@@ -36,6 +36,45 @@ export function bindMetricFields(fields: FillingLineField[], machines: Machine[]
 }
 const groupFor = (metric: MetricDefinition): FillingLineField['group'] => ['primary', 'Toplam'].includes(metric.role) ? 'production' : ['scrap', 'secondary_scrap'].includes(metric.role) && !isBQualityMetric(metric.name) ? 'scrap' : metric.role === 'secondary' || isBQualityMetric(metric.name) ? 'secondQuality' : undefined;
 
+/** Machine definitions own meaning; table fields only own layout and stable cell keys. */
+export function alignFieldsToMachines(fields: FillingLineField[], machines: Machine[]) {
+  const bound = bindMetricFields(fields, machines);
+  const result = bound.map(field => {
+    if (field.computed) return { ...field };
+    const definitions = machines.map(machine => resolveFieldMetric(field, machine)).filter((metric): metric is MetricDefinition => !!metric);
+    const first = definitions[0];
+    if (!first) return { ...field };
+    if (definitions.some(metric => groupFor(metric) !== groupFor(first) || (metric.type === 'number') !== (first.type === 'number'))) throw new Error(`${field.label}: bağlı makinelerde metrik türü veya rolü farklı. Ayrı tablo kullanın.`);
+    const updated: FillingLineField = { ...field, label: first.name, type: first.type === 'number' ? 'number' : 'text', required: definitions.some(metric => !!metric.required) };
+    delete updated.group;
+    if (groupFor(first)) updated.group = groupFor(first);
+    return updated;
+  });
+  for (const machine of machines) {
+    for (const metric of machine.metricDefinitions) {
+      if (isBQualityMetric(metric.name)) {
+        if (!result.some(field => resolveFieldMetric(field, machine) === metric)) {
+          const aggregate = result.find(field => field.key === 'secondQualityTotal');
+          const id = metric.id || legacyMetricId(metric.name);
+          if (aggregate) aggregate.metricIds = { ...aggregate.metricIds, [machine.id]: id };
+          else result.push({ key: 'secondQualityTotal', label: metric.name, type: 'number', computed: true, metricIds: { [machine.id]: id }, width: 125 });
+        }
+        continue;
+      }
+      if (['vardiya', 'shift'].includes(fillingMetricIdentity(metric.name))) continue;
+      if (metric.role === 'Toplam' && machine.metricDefinitions.some(item => item.role === 'primary')) continue;
+      if (result.some(field => resolveFieldMetric(field, machine) === metric)) continue;
+      const id = metric.id || legacyMetricId(metric.name);
+      const same = result.find(field => !field.computed && fillingMetricIdentity(field.label) === fillingMetricIdentity(metric.name) && field.type === (metric.type === 'number' ? 'number' : 'text') && field.group === groupFor(metric));
+      if (same) same.metricIds = { ...same.metricIds, [machine.id]: id };
+      else result.push({ key: `metric_${id}`, label: metric.name, type: metric.type === 'number' ? 'number' : 'text', required: !!metric.required, ...(groupFor(metric) ? { group: groupFor(metric) } : {}), width: 140, machineScoped: true, metricIds: { [machine.id]: id } });
+    }
+    const ids = result.filter(field => !field.computed).map(field => resolveFieldMetric(field, machine)).filter(Boolean).map(metric => metric!.id || legacyMetricId(metric!.name));
+    if (new Set(ids).size !== ids.length) throw new Error(`${machine.name}: aynı metriğe birden fazla sütun bağlı.`);
+  }
+  return result;
+}
+
 /** Preserve field keys/history while new entries follow the current metric identity. */
 export function synchronizeMetricFields(fields: FillingLineField[], before: Machine, after: Machine, peers: Machine[]) {
   const bound = bindMetricFields(fields, [before, ...peers]);
@@ -65,10 +104,10 @@ export function synchronizeMetricFields(fields: FillingLineField[], before: Mach
     result.push(updated as FillingLineField); represented.add(current.id!);
   }
   for (const metric of after.metricDefinitions) {
-    if (represented.has(metric.id!) || isBQualityMetric(metric.name) || metric.type !== 'number' || !groupFor(metric)) continue;
+    if (represented.has(metric.id!) || isBQualityMetric(metric.name) || ['vardiya', 'shift'].includes(fillingMetricIdentity(metric.name)) || (metric.role === 'Toplam' && after.metricDefinitions.some(item => item.role === 'primary'))) continue;
     const same = result.find(field => !field.computed && fillingMetricIdentity(field.label) === fillingMetricIdentity(metric.name));
     if (same) { same.metricIds = { ...same.metricIds, [after.id]: metric.id! }; continue; }
-    result.push({ key: `metric_${metric.id}`, label: metric.name, type: 'number', required: !!metric.required, group: groupFor(metric), metricIds: { [after.id]: metric.id! }, machineScoped: true, width: 140 });
+    result.push({ key: `metric_${metric.id}`, label: metric.name, type: metric.type === 'number' ? 'number' : 'text', required: !!metric.required, ...(groupFor(metric) ? { group: groupFor(metric) } : {}), metricIds: { [after.id]: metric.id! }, machineScoped: true, width: 140 });
   }
   return result;
 }

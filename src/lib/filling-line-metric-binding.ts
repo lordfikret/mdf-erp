@@ -19,7 +19,7 @@ export function completeFillingMachineMetrics(machine: Machine, fields: FillingL
   const completed = ensureMachineMetricContract(machine);
   const definitions = [...completed.metricDefinitions];
   for (const field of fields) {
-    if (field.computed || field.type !== 'number' || (!field.group && field.key !== 'witnessSampleQuantity')) continue;
+    if (field.computed) continue;
     const bound = field.metricIds?.[machine.id];
     if (field.machineScoped && !bound) continue;
     if (bound) {
@@ -28,8 +28,8 @@ export function completeFillingMachineMetrics(machine: Machine, fields: FillingL
     }
     if (definitions.some(metric => fillingMetricMatches(field, metric))) continue;
     if (field.metricName?.trim()) throw new Error(`Tanımlı eşleştirme bulunamadı: ${field.metricName}`);
-    if (field.group === 'production' && definitions.filter(metric => ['primary', 'Toplam'].includes(metric.role)).length === 1) continue;
-    definitions.push({ name: field.label, type: 'number', role: field.group === 'production' ? 'primary' : field.group === 'scrap' ? 'scrap' : field.group === 'secondQuality' ? 'secondary' : 'info', required: false, unitMultiplier: 1 });
+    if (!field.key.startsWith('custom_') && field.group === 'production' && definitions.filter(metric => ['primary', 'Toplam'].includes(metric.role)).length === 1) continue;
+    definitions.push({ name: field.label, type: field.type === 'number' ? 'number' : 'text', role: field.type !== 'number' ? 'info' : field.group === 'production' ? 'primary' : field.group === 'scrap' ? 'scrap' : field.group === 'secondQuality' ? 'secondary' : 'info', required: !!field.required, unitMultiplier: 1 });
   }
   return { ...completed, metricDefinitions: definitions };
 }

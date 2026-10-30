@@ -9,7 +9,7 @@ import { FillingLineExcelImport } from "@/components/filling-line-excel-import";
 import { fillingImportFingerprint, importDate, type FillingImportRow } from "@/lib/filling-line-import";
 import { buildFillingProductionMetrics, isFillingMetricCompatible } from "@/lib/filling-line-production";
 import { completeFillingMachineMetrics } from "@/lib/filling-line-metric-binding";
-import { bindMetricFields, fieldsForMachine, withMetricIds } from "@/lib/metric-synchronization";
+import { alignFieldsToMachines, fieldsForMachine, withMetricIds } from "@/lib/metric-synchronization";
 import { parseFillingLineNumber } from "@/lib/filling-line";
 import { isPackagingMachine, metricDisplayName, metricIdentity } from "@/lib/machine-metric-contract";
 
@@ -128,9 +128,13 @@ export default function FillingLineDataPage() {
     }
   };
   const baseConfig = { label: configuration.processName, shortLabel: configuration.shortLabel, description: configuration.description || "" };
-  const fields = configuration.fields;
   const selectedWorkOrder = workOrders.find(order => order.id === selectedWorkOrderId);
   const entryMachines = React.useMemo(() => configuration.departmentName ? machines.filter(machine => machine.department === configuration.departmentName) : [], [configuration.departmentName, machines]);
+  const metricAlignment = React.useMemo(() => {
+    try { return { fields: alignFieldsToMachines(configuration.fields, entryMachines), error: '' }; }
+    catch (error) { return { fields: configuration.fields, error: errorMessage(error) }; }
+  }, [configuration.fields, entryMachines]);
+  const fields = metricAlignment.fields;
   const fillingWorkOrders = React.useMemo(() => {
     const lineConfigurations = availableConfigurations.filter(item => item.line === line);
     const departmentNames = new Set(lineConfigurations.map(item => item.departmentName).filter(Boolean));
@@ -182,7 +186,7 @@ export default function FillingLineDataPage() {
     return onSnapshot(recordsQuery, snapshot => { setRecords(snapshot.docs.map(item => ({ id: item.id, ...item.data() } as FillingLineRecord)).sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.createdAt || "").localeCompare(a.createdAt || ""))); setLoading(false); }, error => { setQueryError(errorMessage(error)); setLoading(false); });
   }, [canView, queryRevision, selectedWorkOrderId]);
 
-  const visibleRecords = React.useMemo(() => records.filter(record => record.processType === processType && record.workOrderId === selectedWorkOrderId).map(record => ({ ...record, ...(record.fieldsSnapshot || !configuration.legacyFields ? {} : { fieldsSnapshot: configuration.legacyFields }) })), [processType, records, selectedWorkOrderId, configuration.legacyFields]);
+  const visibleRecords = React.useMemo(() => records.filter(record => record.processType === processType && record.workOrderId === selectedWorkOrderId).map(record => ({ ...record, fieldsSnapshot: record.fieldsSnapshot || configuration.legacyFields || configuration.fields })), [processType, records, selectedWorkOrderId, configuration.legacyFields, configuration.fields]);
   const productionTotal = visibleRecords.reduce((sum, record) => sum + fillingLineValuesTotal(record.fieldsSnapshot || fields, record.values || {}, "production"), 0);
   const scrapTotal = visibleRecords.reduce((sum, record) => sum + fillingLineValuesTotal(record.fieldsSnapshot || fields, record.values || {}, "scrap"), 0);
   const secondQualityTotal = visibleRecords.reduce((sum, record) => sum + fillingLineValuesTotal(record.fieldsSnapshot || fields, record.values || {}, "secondQuality"), 0);
@@ -196,6 +200,7 @@ export default function FillingLineDataPage() {
   const changeLine = (nextLine: FillingLineLine) => { const firstProcess = availableConfigurations.find(item => item.line === nextLine); if (!firstProcess) return; setLine(nextLine); setProcessType(firstProcess.processType); setSelectedWorkOrderId(""); };
   const validateValues = (values: Record<string, string>, machineName = draftMachineName, sourceFields = fields) => { const machine = machines.find(machine => machine.name === machineName); const relevant = machine ? fieldsForMachine(sourceFields, machine) : sourceFields; const missing = relevant.find(field => field.required && !field.computed && !String(values[field.key] || "").trim()); if (missing) { toast({ title: "Eksik bilgi", description: `${missing.label} alanını doldurun.`, variant: "destructive" }); return false; } return true; };
   const productionPayload = (machineName: string, values: Record<string, string>, date: string, shift: string, productionEntryId: string, sourceFields = fields, snapshot?: Machine['metricDefinitions']) => {
+    if (!snapshot && metricAlignment.error) throw new Error(metricAlignment.error);
     const current = machines.find(item => item.name === machineName);
     if (!current) throw new Error("Kayıt için geçerli bir makine seçin.");
     const machine = snapshot ? withMetricIds({ ...current, metricDefinitions: snapshot }) : current;
@@ -228,6 +233,9 @@ export default function FillingLineDataPage() {
   const updateRowValue = (record: FillingLineRecord, key: string, value: string) => setEditedRows(previous => ({ ...previous, [record.id]: { ...(previous[record.id] || record.values), [key]: value } }));
   const saveRow = async (record: FillingLineRecord) => {
     const values = editedRows[record.id] || record.values; if (!canManage || saveLock.current || !validateValues(values, record.machineName || configuration.productionMachineName || "", record.fieldsSnapshot || configuration.legacyFields || fields)) return;
+    const historicalFields = record.fieldsSnapshot || configuration.legacyFields || fields;
+    const unsupportedEdit = Object.keys(values).find(key => !historicalFields.some(field => field.key === key) && values[key] !== record.values[key]);
+    if (unsupportedEdit) return toast({ title: 'Bu sütun eski kaydın metriklerinde bulunmuyor', description: 'Yeni eklenen metrikler yeni kayıtlarda kullanılabilir.', variant: 'destructive' });
     saveLock.current = true; setSavingId(record.id); const productionEntryId = record.productionEntryId || `filling-line-${record.id}`;
     try {
       const machineName = record.machineName || configuration.productionMachineName || record.values?.machine || "";
@@ -386,7 +394,13 @@ function ColumnSettingsDialog({ open, onOpenChange, configuration, configuration
   }, []);
 
   React.useEffect(() => { if (open) loadConfiguration(configuration); }, [configuration, loadConfiguration, open]);
-  const updateField = (index: number, updates: Partial<FillingLineField>) => setFields(previous => previous.map((field, fieldIndex) => fieldIndex === index ? { ...field, ...updates } : field));
+  const updateField = (index: number, updates: Partial<FillingLineField>) => {
+    try {
+      const next = { ...fields[index], ...updates };
+      const aligned = updates.metricName ? alignFieldsToMachines([next], linkedMachines)[0] : next;
+      setFields(previous => previous.map((field, fieldIndex) => fieldIndex === index ? aligned : field));
+    } catch (error) { toast({ title: 'Metrik bağlantısı kurulamadı', description: errorMessage(error), variant: 'destructive' }); }
+  };
   const moveField = (index: number, direction: -1 | 1) => setFields(previous => { const next = [...previous]; const target = index + direction; if (target < 0 || target >= next.length) return previous; [next[index], next[target]] = [next[target], next[index]]; return next; });
   const addField = () => setFields(previous => [...previous, { key: `custom_${Date.now()}_${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`, label: "Yeni Sütun", type: "text", width: 140 }]);
   const startNew = () => {
@@ -403,8 +417,9 @@ function ColumnSettingsDialog({ open, onOpenChange, configuration, configuration
   const save = async () => {
     if (!lineName.trim() || !processName.trim()) return toast({ title: "Hat ve bölüm adı zorunludur", variant: "destructive" });
     if (!departmentName) return toast({ title: "ERP bölümü seçin", variant: "destructive" });
+    if (!linkedMachines.length) return toast({ title: "Seçilen bölümde makine bulunamadı", description: "Önce Makineler sayfasından bu bölüme makine ekleyin.", variant: "destructive" });
     if (fields.some(field => !field.label.trim())) return toast({ title: "Boş sütun adı var", variant: "destructive" });
-    if (fields.some(field => field.metricName && !metricOptions.some(metric => metricIdentity(metric.name) === metricIdentity(field.metricName!) && isFillingMetricCompatible(field, metric)))) return toast({ title: 'Makine metriği uyumsuz', description: 'Seçili ERP bölümünden uygun veri tipindeki metriği seçin.', variant: 'destructive' });
+    if (fields.some(field => field.metricName && !metricOptions.some(metric => metricIdentity(metric.name) === metricIdentity(field.metricName!)))) return toast({ title: 'Makine metriği bulunamadı', description: 'Seçili ERP bölümünden bir metrik seçin.', variant: 'destructive' });
     setSaving(true);
     try {
       const now = new Date().toISOString();
@@ -425,6 +440,9 @@ function ColumnSettingsDialog({ open, onOpenChange, configuration, configuration
         const machineRefs = linkedMachines.map(machine => doc(db, 'machines', machine.id));
         const snapshots = await Promise.all(machineRefs.map(ref => transaction.get(ref)));
         const existingConfig = await transaction.get(doc(db, 'fillingLineConfigurations', editingProcessId));
+        const otherConfigurations = configurations.filter(item => item.processType !== editingProcessId && item.departmentName === departmentName);
+        const otherRefs = otherConfigurations.map(item => doc(db, 'fillingLineConfigurations', item.processType));
+        const otherSnapshots = await Promise.all(otherRefs.map(ref => transaction.get(ref)));
         if (!isNew && existingConfig.data()?.updatedAt !== configuration.updatedAt) throw new Error('Tablo yapılandırması başka bir işlemde değişti. Kapatıp yeniden açın.');
         const completedMachines: Machine[] = [];
         const changes = snapshots.map((snapshot, index) => {
@@ -437,10 +455,16 @@ function ColumnSettingsDialog({ open, onOpenChange, configuration, configuration
           return changed ? completed.metricDefinitions : null;
         });
         if (!isNew && lineName.trim() !== configuration.line) {
-          configurations.filter(item => item.line === configuration.line).forEach(item => transaction.set(doc(db, 'fillingLineConfigurations', item.processType), { ...item, line: lineName.trim(), updatedAt: now, updatedBy: currentUserEmail }, { merge: true }));
+          configurations.filter(item => item.line === configuration.line).forEach(item => transaction.set(doc(db, 'fillingLineConfigurations', item.processType), { line: lineName.trim(), updatedAt: now, updatedBy: currentUserEmail }, { merge: true }));
         }
-        saved = { ...next, fields: bindMetricFields(next.fields, completedMachines), legacyFields: existingConfig.data()?.legacyFields || existingConfig.data()?.fields || next.fields };
+        saved = { ...next, fields: alignFieldsToMachines(next.fields, completedMachines), legacyFields: existingConfig.data()?.legacyFields || existingConfig.data()?.fields || next.fields };
+        const otherUpdates = otherSnapshots.map((snapshot, index) => {
+          const source = snapshot.exists() ? snapshot.data() as FillingLineConfiguration : otherConfigurations[index];
+          if (source.departmentName !== departmentName) throw new Error('Bağlı tablo bölümü değişti. Yenileyin.');
+          return { ...source, ...(!isNew && source.line === configuration.line ? { line: lineName.trim() } : {}), fields: alignFieldsToMachines(source.fields, completedMachines), legacyFields: source.legacyFields || source.fields, updatedAt: now, updatedBy: currentUserEmail };
+        });
         transaction.set(doc(db, 'fillingLineConfigurations', editingProcessId), removeUndefinedFields(saved), { merge: true });
+        otherUpdates.forEach((item, index) => transaction.set(otherRefs[index], removeUndefinedFields(item), { merge: true }));
         changes.forEach((definitions, index) => { if (definitions) transaction.update(machineRefs[index], { metricDefinitions: definitions, metricSchemaRevision: (snapshots[index].data()?.metricSchemaRevision || 0) + 1 }); });
       });
       onSaved(saved);
@@ -471,11 +495,11 @@ function ColumnSettingsDialog({ open, onOpenChange, configuration, configuration
         <div className="space-y-2">
           <div className="text-sm font-semibold">Tablo Sütunları</div>
           {fields.map((field, index) => <div key={field.key} className="grid items-end gap-2 rounded-lg border p-2 md:grid-cols-[1.2fr_1.2fr_100px_130px_90px_auto]">
-            <Field label="Sütun Adı"><Input value={field.label} onChange={event => updateField(index, { label: event.target.value })} /></Field>
+            <Field label="Sütun Adı"><Input value={field.label} disabled={!!field.metricName || Object.keys(field.metricIds || {}).length > 0} onChange={event => updateField(index, { label: event.target.value })} /></Field>
             <Field label="Makine Metriği"><Select value={field.metricName || '__auto__'} onValueChange={value => updateField(index, { metricName: value === '__auto__' ? '' : value, metricIds: {}, machineScoped: false })}><SelectTrigger><SelectValue placeholder="Otomatik" /></SelectTrigger><SelectContent><SelectItem value="__auto__">{field.key === 'secondQualityTotal' ? 'B Kalite · otomatik' : 'Otomatik eşleştirme'}</SelectItem>{metricOptions.filter(metric => isFillingMetricCompatible(field, metric)).map(metric => <SelectItem key={metric.name} value={metric.name}>{metric.label}{(metric.unitMultiplier || 1) > 1 ? ` · ×${metric.unitMultiplier}` : ''}</SelectItem>)}{field.metricName && !metricOptions.some(metric => metric.name === field.metricName) && <SelectItem value={field.metricName}>{field.metricName} · bulunamadı</SelectItem>}</SelectContent></Select></Field>
-            <Field label="Veri Tipi"><Select value={field.type || "text"} disabled={field.computed} onValueChange={value => updateField(index, { type: value as "text" | "number" })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="text">Metin</SelectItem><SelectItem value="number">Sayı</SelectItem></SelectContent></Select></Field>
-            <Field label="Toplam Grubu"><Select value={field.group || "none"} disabled={field.computed} onValueChange={value => updateField(index, { group: value === "none" ? undefined : value as FillingLineField["group"] })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Toplama</SelectItem><SelectItem value="production">Üretim</SelectItem><SelectItem value="scrap">Hurda</SelectItem><SelectItem value="secondQuality">B Kalite</SelectItem></SelectContent></Select></Field>
-            <label className="flex h-10 items-center gap-2 rounded-md border px-2 text-xs"><Switch checked={!!field.required} disabled={field.computed} onCheckedChange={checked => updateField(index, { required: checked })} />Zorunlu</label>
+            <Field label="Veri Tipi"><Select value={field.type || "text"} disabled={field.computed || !!field.metricName || Object.keys(field.metricIds || {}).length > 0} onValueChange={value => updateField(index, { type: value as "text" | "number" })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="text">Metin</SelectItem><SelectItem value="number">Sayı</SelectItem></SelectContent></Select></Field>
+            <Field label="Toplam Grubu"><Select value={field.group || "none"} disabled={field.computed || !!field.metricName || Object.keys(field.metricIds || {}).length > 0} onValueChange={value => updateField(index, { group: value === "none" ? undefined : value as FillingLineField["group"] })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Toplama</SelectItem><SelectItem value="production">Üretim</SelectItem><SelectItem value="scrap">Hurda</SelectItem><SelectItem value="secondQuality">B Kalite</SelectItem></SelectContent></Select></Field>
+            <label className="flex h-10 items-center gap-2 rounded-md border px-2 text-xs"><Switch checked={!!field.required} disabled={field.computed || !!field.metricName || Object.keys(field.metricIds || {}).length > 0} onCheckedChange={checked => updateField(index, { required: checked })} />Zorunlu</label>
             <div className="flex"><Button size="icon" variant="ghost" disabled={index === 0} onClick={() => moveField(index, -1)}><ArrowUp className="h-4 w-4" /></Button><Button size="icon" variant="ghost" disabled={index === fields.length - 1} onClick={() => moveField(index, 1)}><ArrowDown className="h-4 w-4" /></Button><Button size="icon" variant="ghost" className="text-destructive" onClick={() => setFields(previous => previous.filter((_, fieldIndex) => fieldIndex !== index))}><Trash2 className="h-4 w-4" /></Button></div>
           </div>)}
         </div>

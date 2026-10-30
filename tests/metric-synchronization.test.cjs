@@ -18,6 +18,65 @@ const { packagingReportSummary } = load('filling-line');
 const { calculateProductionEntryTotals } = load('production-calculations');
 const { preparePackagingReport } = load('packaging-report-sources');
 const { buildQualityWeeklyReport } = load('quality-weekly-report');
+test('mevcut metrikte makine adı türü ve rolü tablo ayarının önündedir', () => {
+  const m = machine();
+  const input = bindMetricFields(fields, [m]).map(field => field.key === 'crack' ? { ...field, label: 'Farklı Sütun Adı', type: 'text', group: 'secondQuality' } : field);
+  const aligned = sync.alignFieldsToMachines(input, [m]);
+  const crack = aligned.find(field => field.key === 'crack');
+  assert.equal(crack.label, 'Çatlak'); assert.equal(crack.type, 'number'); assert.equal(crack.group, 'scrap');
+  assert.equal(metrics(m, aligned, { quantity: '1000', crack: '5' }, 'X').Çatlak, 5);
+});
+test('dolumdan yeni metin ve toplamsız sayı metriği makineye eklenir; tek şema kullanılır', () => {
+  const extra = [{ key: 'custom_note', label: 'Malzeme Açıklaması', type: 'text' }, { key: 'custom_count', label: 'Kontrol Adedi', type: 'number' }];
+  const m = withMetricIds(load('filling-line-metric-binding').completeFillingMachineMetrics(machine(), [...fields, ...extra]));
+  const aligned = sync.alignFieldsToMachines([...fields, ...extra], [m]);
+  assert.equal(m.metricDefinitions.find(metric => metric.name === 'Malzeme Açıklaması').role, 'info');
+  assert.equal(m.metricDefinitions.find(metric => metric.name === 'Kontrol Adedi').role, 'info');
+  const values = metrics(m, aligned, { quantity: '1000', custom_note: 'Kontrol edildi', custom_count: '50' }, 'X');
+  assert.equal(values['Malzeme Açıklaması'], 'Kontrol edildi'); assert.equal(values['Kontrol Adedi'], 50);
+  assert.equal(calculateProductionEntryTotals(m, { metrics: values }).production, 1000);
+});
+test('makineye eklenen bilgi metrikleri de dolum tablosuna yansır', () => {
+  const m = withMetricIds({ ...machine(), metricDefinitions: [...machine().metricDefinitions, { name: 'Yeni Bilgi', type: 'text', role: 'info' }] });
+  const aligned = sync.alignFieldsToMachines(fields, [m]);
+  assert.ok(aligned.find(field => field.label === 'Yeni Bilgi').metricIds.m);
+  assert.equal(sync.alignFieldsToMachines(aligned, [m]).length, aligned.length);
+});
+test('yeni özel üretim metriği mevcut üretimin adına sessizce eşlenmez', () => {
+  const m = load('filling-line-metric-binding').completeFillingMachineMetrics(machine(), [{ key: 'custom_output', label: 'Ek Üretim', type: 'number', group: 'production' }]);
+  assert.ok(m.metricDefinitions.some(metric => metric.name === 'Ek Üretim'));
+});
+test('makine bazlı tek şema aynı metriğe çift sütunu kabul etmez', () => {
+  assert.throws(() => sync.alignFieldsToMachines([...fields, { ...fields[1], key: 'duplicate' }], [machine()]), /birden fazla sütun/);
+});
+test('dolum yapılandırması yeni metriği makineye ve diğer tabloya atomik yazar; yetkisiz kayıtta hiçbiri değişmez', async () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/dolum-hatti-verileri/page.tsx'), 'utf8');
+  const ast = ts.createSourceFile('page.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX); let expression;
+  const walk = node => { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'save' && node.initializer?.getText(ast).includes('completeFillingMachineMetrics')) expression = node.initializer.getText(ast); ts.forEachChild(node, walk); }; walk(ast);
+  const code = ts.transpileModule('return ' + expression, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  for (const permitted of [false, true]) {
+    const m = machine(), config = { processType: 'packaging', line: '9mm', processName: 'Paketleme', departmentName: m.department, fields, updatedAt: 'initial' };
+    const other = { ...config, processType: 'other' };
+    const database = new Map([['machines/m', m], ['fillingLineConfigurations/packaging', config], ['fillingLineConfigurations/other', other]]);
+    const before = structuredClone([...database]); const messages = []; let saved;
+    const deps = { ...sync, ...load('filling-line-metric-binding'), ...load('machine-metric-contract'), fields: [...fields, { key: 'custom_note', label: 'Yeni Bilgi', type: 'text' }], lineName: '9mm', processName: 'Paketleme', description: '', departmentName: m.department, linkedMachines: [m], configuration: config, configurations: [config, other], isNew: false, editingProcessId: 'packaging', currentUserEmail: 'test@example.invalid', metricOptions: m.metricDefinitions, hasPermission: () => permitted, db: {}, doc: (_, col, id) => `${col}/${id}`, setSaving: () => {}, onSaved: value => { saved = value; }, onOpenChange: () => {}, toast: value => messages.push(value), errorMessage: error => error.message, removeUndefinedFields: value => JSON.parse(JSON.stringify(value)), runTransaction: async (_, fn) => {
+      const writes = [];
+      await fn({ get: async key => { assert.equal(writes.length, 0); const value = structuredClone(database.get(key)); return { exists: () => !!value, data: () => value }; }, set: (key, data) => writes.push([key, data]), update: (key, data) => writes.push([key, data]) });
+      writes.forEach(([key, data]) => database.set(key, { ...database.get(key), ...data }));
+    } };
+    await Function(...Object.keys(deps), code)(...Object.values(deps))();
+    if (!permitted) { assert.deepEqual([...database], before); assert.equal(saved, undefined); assert.match(messages.at(-1).description, /yetkisi/); continue; }
+    assert.ok(saved);
+    const metric = database.get('machines/m').metricDefinitions.find(metric => metric.name === 'Yeni Bilgi');
+    assert.equal(metric.role, 'info'); assert.ok(metric.id);
+    for (const id of ['packaging', 'other']) {
+      const updated = database.get(`fillingLineConfigurations/${id}`);
+      assert.equal(updated.fields.find(field => field.label === 'Yeni Bilgi').metricIds.m, metric.id);
+      assert.deepEqual(updated.legacyFields, fields);
+    }
+    assert.equal(database.get('machines/m').metricSchemaRevision, 4);
+  }
+});
 const machine = () => withMetricIds({ id: 'm', name: 'Paketleme', department: 'Paketleme 9mm', metricSchemaRevision: 3, metricDefinitions: [{ name: 'Üretim', type: 'number', role: 'primary', unitMultiplier: 1000 }, { name: 'Çatlak', type: 'number', role: 'scrap' }, { name: 'B Kalite', type: 'number', role: 'secondary' }] });
 const fields = [{ key: 'quantity', label: 'Üretim', type: 'number', group: 'production' }, { key: 'crack', label: 'Çatlak', type: 'number', group: 'scrap' }, { key: 'secondQualityTotal', label: 'B Kalite Toplam', type: 'number', computed: true }];
 test('metrik adı değişince sabit alan anahtarı ve bağlantı korunur', () => {

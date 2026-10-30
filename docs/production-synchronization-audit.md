@@ -66,3 +66,18 @@ Giriş kodu eş anlamlı metrikleri bağlar; eksik makine alanları yetkili tabl
 - Detaylı raporun kalite grafiği ortak, kayıt anındaki tanımları kullanan hesaplamaya bağlandı; B Kalite ayrı dilimdir. Üretim Adetleri ekranında toplam B Kalite adedi ve makine bazında B Kalite çubuğu bulunur. Tablolardaki B Kalite adetleri korunur.
 
 287 otomatik test ve `npm run typecheck` geçti. Gerçek hesapla uçtan uca kayıt işlemi veya bu turda canlı veri değişikliği yapılmadı. Önceki 8 kayıt onarımı tekrarlanmadı. Güvenlik kuralları değiştirilmedi; deploy yapılmadı. Uzak Git deposu tanımlı olmadığından Git kaydı yereldir.
+
+## Tek metrik kaynağı: makineler
+
+Dolum tablosunun sütunları artık mevcut makine metriklerinin adını, veri tipini, zorunluluğunu ve rolünü esas alır. Sabit hücre anahtarı ve görsel genişlik tabloda kalır; ayrı bir hesap tanımı tutulmaz. Okuma sırasında güncel makine tanımlarına göre alanlar projekte edilir. Bağlı metriklerde ad/tip/toplam grubu tablo editöründe değiştirilemez; bu düzenlemeler Makineler ekranından yapılır.
+
+Dolum yapılandırmasından eklenen yeni sayı, metin ve toplama girmeyen bilgi alanları bağlı bölümün makinelerinde metrik olarak oluşturulur. Bu işlem makine düzenleme yetkisi gerektirir. Mevcut makine tanımları ve bilinçli çarpanlar korunur. Yeni özel üretim alanı mevcut tek üretim metriğine sessizce eşlenmez. Aynı metriğe iki sütun bağlanamaz. Aynı bölümdeki diğer dolum yapılandırmaları da aynı transaction içinde güncellenir; alan/metrik görüntüleri geçmiş kayıtları korur. Tanım görüntüsünde bulunmayan yeni alanı eski kayda ekleme girişimi sessizce yok sayılmaz, açık hata verir.
+
+Hat adını değiştirirken diğer tabloların bütün eski nesnesini yazmak yerine sadece hat adı güncellenir; böylece güncel alan düzeni eski kopyayla ezilmez. 293 otomatik test ve TypeScript kontrolü geçti. Testler gerçek yapılandırma kaydetme fonksiyonunun taklit transaction üzerinde yeni metriği makine ve diğer tabloya eşli yazmasını, makine düzenleme yetkisi yokken hiçbir belgeyi değiştirmemesini de kapsar. Canlı veri değişikliği/deploy yapılmadı.
+
+Tarama sınırları ve açık bulgular:
+
+- Yerel `firestore.rules`, `allow read, write: if true` içeriyor. Bu dosya etkinse istemci tarafındaki yetki kontrolleri veritabanını korumaz. Canlıda etkin kural bu turda okunmadı; kullanıcı talimatıyla kurallara dokunulmadı.
+- Dolum ekranı iş emirlerini en fazla 300 kayıtla getiriyor; eski iş emri listede olmayabilir. Bu sınır veya tarihli arama akışı bu görevde değiştirilmedi.
+- Tanım görüntüsü olmayan eski kayıtlar için daha önce kaybedilmiş metrik şema geçmişi geri oluşturulamaz. Önceki 8 kayıt dışındaki eski verilerin tamamına canlı mutabakat yapılmış sayılmaz.
+- Bu bir üretim/veri hattı kod taramasıdır; tüm ERP modüllerinin gerçek kullanıcıyla uçtan uca denendiği anlamına gelmez.
