@@ -63,7 +63,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
-import { calculateProductionEntryTotals } from "@/lib/production-calculations"
+import { calculateGoodProduction, calculateProductionEntryTotals } from "@/lib/production-calculations"
 
 
 // Define the shape of our report data
@@ -80,6 +80,8 @@ type DetailedReportRow = {
   netProduction: number;
   secondaryProduction: number;
   bQuality: number;
+  scrap: number;
+  goodProduction: number;
   efficiency: number; // percentage
 };
 
@@ -402,9 +404,9 @@ export default function DetailedReportsPage() {
 
     setIsSaving(true);
     
-    const metrics: Record<string, string | number> = {};
+    const metrics: Record<string, string | number> = { ...selectedEntry.metrics };
     const machine = machines.find(m => m.name === selectedEntry.machine);
-    for (const def of machine?.metricDefinitions || []) {
+    for (const def of selectedEntry.metricDefinitionsSnapshot || machine?.metricDefinitions || []) {
          const value = editMetricValues[def.name] || (def.type === 'number' ? '0' : '');
          if (def.type === 'number') {
             metrics[def.name] = parseInt(value, 10) || 0;
@@ -527,7 +529,7 @@ export default function DetailedReportsPage() {
           id: entry.id, machine: entry.machine, department: entry.department, operator: entry.operator,
           timestamp: entry.timestamp, workOrderId: entry.workOrderId, workOrderCustomId: workOrder?.id_custom,
           workOrderMarkalama: workOrder?.markalama,
-          metrics: entry.metrics, netProduction: 0, secondaryProduction: 0, bQuality: 0, efficiency: 0,
+          metrics: entry.metrics, netProduction: 0, secondaryProduction: 0, bQuality: 0, scrap: 0, goodProduction: 0, efficiency: 0,
         };
       }
       
@@ -536,14 +538,14 @@ export default function DetailedReportsPage() {
       const scrapValue = entryTotals.scrap;
       
       const netProduction = grossProduction;
-      const efficiencyDenominator = grossProduction + scrapValue;
+      const efficiencyDenominator = grossProduction + scrapValue + entryTotals.bQuality;
       const efficiency = efficiencyDenominator > 0 ? (grossProduction / efficiencyDenominator) * 100 : 0;
       
       return {
         id: entry.id, machine: entry.machine, department: entry.department, operator: entry.operator,
         timestamp: entry.timestamp, workOrderId: entry.workOrderId, workOrderCustomId: workOrder?.id_custom,
         workOrderMarkalama: workOrder?.markalama,
-        metrics: entry.metrics, netProduction: netProduction, secondaryProduction: entryTotals.secondaryProduction, bQuality: entryTotals.bQuality, efficiency: efficiency,
+        metrics: entry.metrics, netProduction: netProduction, secondaryProduction: entryTotals.secondaryProduction, bQuality: entryTotals.bQuality, scrap: entryTotals.scrap, goodProduction: calculateGoodProduction(machine, entry), efficiency: efficiency,
       };
     });
     
@@ -590,24 +592,11 @@ export default function DetailedReportsPage() {
       .slice(0, 10);
   }, [data]);
 
-  const productionVsScrap = React.useMemo(() => {
-      let totalGrossProduction = 0;
-      let totalGrossScrap = 0;
-
-      data.forEach(row => {
-          const machine = machinesByName.get(row.machine);
-          if (!machine || !machine.metricDefinitions) return;
-
-          const rowTotals = calculateProductionEntryTotals(machine, { metrics: row.metrics });
-          totalGrossProduction += rowTotals.production;
-          totalGrossScrap += rowTotals.scrap;
-      });
-
-      return [
-        { name: 'Toplam Üretilen', value: totalGrossProduction },
-        { name: 'Toplam Hurda', value: totalGrossScrap },
-      ].filter(item => item.value > 0);
-  }, [data, machinesByName]);
+  const productionVsScrap = React.useMemo(() => [
+    { name: 'OK Ürün', value: data.reduce((sum, row) => sum + row.goodProduction, 0), color: '#059669' },
+    { name: 'B Kalite', value: data.reduce((sum, row) => sum + row.bQuality, 0), color: '#f59e0b' },
+    { name: 'Hurda', value: data.reduce((sum, row) => sum + row.scrap, 0), color: '#ef4444' },
+  ].filter(item => item.value > 0), [data]);
 
   // Memoize filtering
   const filteredData = React.useMemo(() => {
@@ -1003,14 +992,14 @@ export default function DetailedReportsPage() {
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle>Toplam Üretilen vs Hurda Oranı</CardTitle>
+                <CardTitle>Üretim, B Kalite ve Hurda</CardTitle>
               </CardHeader>
               <CardContent>
                 <ResponsiveContainer width="100%" height={250}>
                   <PieChart>
                     <Pie data={productionVsScrap} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
                        {productionVsScrap.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                        <Cell key={`cell-${index}`} fill={entry.color} />
                       ))}
                     </Pie>
                     <Tooltip formatter={(value: number) => value.toLocaleString('tr-TR')} />
@@ -1331,7 +1320,7 @@ export default function DetailedReportsPage() {
                   </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
-                  {selectedEntry && machinesByName.get(selectedEntry.machine)?.metricDefinitions.map(metric => (
+                  {selectedEntry && (selectedEntry.metricDefinitionsSnapshot || machinesByName.get(selectedEntry.machine)?.metricDefinitions || []).map(metric => (
                       <div key={metric.name} className="grid grid-cols-4 items-center gap-4">
                           <Label htmlFor={`edit-metric-${metric.name}`} className="text-right">
                               {metric.name}

@@ -87,10 +87,12 @@ function storeFixture({ failFilling = false, permission = () => true } = {}) {
     ...calculations,
     ...load('production-inventory'),
     ...load('filling-line-metric-binding'),
+    ...load('metric-synchronization'),
+    ...load('machine-metric-contract'),
     runTransaction: async (_, fn) => {
       const writes = [];
       await fn({
-        get: async key => { if (writes.length) { readsAfterWrites++; throw new Error('Read after write'); } return snapshot(key); },
+        get: async key => { if (writes.length) { readsAfterWrites++; throw new Error('Read after write'); } return key === 'machines/m' && !records.has(key) ? { exists: () => true, data: () => m } : snapshot(key); },
         set: (key, value) => { if (failFilling && key.startsWith('fillingLineRecords/')) throw new Error('Filling write denied'); writes.push(['set', key, value]); },
         update: (key, value) => { if (failFilling && key.startsWith('fillingLineRecords/')) throw new Error('Filling write denied'); writes.push(['update', key, value]); },
         delete: key => writes.push(['delete', key]),
@@ -106,6 +108,18 @@ function storeFixture({ failFilling = false, permission = () => true } = {}) {
   return { deps, records, readsAfterWrites: () => readsAfterWrites };
 }
 const payload = () => ({ machine: 'Paketleme 1', workOrderId: 'w', metrics: { Üretim: 1000, Hurda: 5 }, entryDateString: '29.10.2026 12:00:00', entryQueryTimestamp: '2026-10-29T10:00:00Z', submissionId: 'filling-line-r', fillingLineRecord: { id: 'r', data: { values: { production: '1000' }, syncStatus: 'synced' } } });
+test('metrikler form açıkken değişirse eski şemayla yeni kayıt yazılmaz', async () => {
+  const fixture = storeFixture();
+  await assert.rejects(callback('addProductionEntry', fixture.deps)({ ...payload(), metricDefinitionsSnapshot: [metric('Eski Üretim', 'primary')] }), /Makine metrikleri değişti/);
+  assert.equal(fixture.records.has('productionEntries/filling-line-r'), false);
+});
+test('sunucuda şema değişirse transaction her iki üretim belgesini yazmadan durur', async () => {
+  const fixture = storeFixture();
+  fixture.records.set('machines/m', { ...fixture.deps.state.machines[0], metricDefinitions: [metric('Yeni Üretim', 'primary')] });
+  await assert.rejects(callback('addProductionEntry', fixture.deps)(payload()), /metrikleri kayıt sırasında değişti/);
+  assert.equal(fixture.records.has('productionEntries/filling-line-r'), false);
+  assert.equal(fixture.records.has('fillingLineRecords/r'), false);
+});
 test('üretim ve dolum tek transaction ile kaydedilir; tekrar istek adetleri çoğaltmaz', async () => {
   const fixture = storeFixture(); const add = callback('addProductionEntry', fixture.deps);
   await add(payload()); await add(payload());

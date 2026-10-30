@@ -435,7 +435,7 @@ export default function UretimAdetleriPage() {
     const qualityTotal = reportSummary.ok + reportSummary.scrap + reportSummary.bQuality;
     const qualityOkRate = qualityTotal > 0 ? (reportSummary.ok / qualityTotal) * 100 : 0;
     // Prepare table grouping & columns structure
-    const departmentChart = machineSummary.map(machine => ({ name: machine.name, Üretim: machine.production, Hurda: machine.scrap }));
+    const departmentChart = machineSummary.map(machine => ({ name: machine.name, Üretim: machine.production, 'B Kalite': machine.bQuality, Hurda: machine.scrap }));
     const rawRows = React.useMemo(() => sortProductionEntryRows(productionEntries.map(entry => {
         const machine = machines.find(item => item.name === entry.machine);
         const totals = calculateProductionEntryTotals(machine, entry);
@@ -577,7 +577,7 @@ export default function UretimAdetleriPage() {
             </Card>
 
             {wasReportGenerated && machineSummary.length > 0 && <Card className="overflow-hidden">
-                <CardHeader className="py-3"><CardTitle className="text-base">Makine Üretim Adetleri</CardTitle></CardHeader>
+                <CardHeader className="flex-row items-center justify-between gap-3 py-3"><CardTitle className="text-base">Makine Üretim Adetleri</CardTitle><span className="text-sm font-semibold text-amber-700">B Kalite: {machineSummary.reduce((sum, machine) => sum + machine.bQuality, 0).toLocaleString('tr-TR')} adet</span></CardHeader>
                 <CardContent className="p-0"><div className="overflow-x-auto">
                     <table className="w-full text-sm"><thead className="bg-slate-900 text-white"><tr><th className="px-3 py-2 text-center">Makine</th>{["Üretim", "OK", "Hurda", "B Kalite", "İkincil Üretim", "Hata %"].map(label => <th key={label} className="px-3 py-2 text-center">{label}</th>)}</tr></thead>
                         <tbody>{departmentSummary.map(group => <React.Fragment key={group.name}>
@@ -656,10 +656,11 @@ export default function UretimAdetleriPage() {
                                 <Tooltip formatter={(value: number) => value.toLocaleString("tr-TR")} />
                                 <Bar dataKey="Üretim" fill="#10b981" maxBarSize={18} />
                                 <Bar dataKey="Hurda" fill="#f43f5e" maxBarSize={18} radius={[0, 3, 3, 0]} />
+                                <Bar dataKey="B Kalite" fill="#f59e0b" maxBarSize={18} radius={[0, 3, 3, 0]} />
                             </BarChart>
                         </ResponsiveContainer>
                     </div>
-                    </div><div className="flex justify-end gap-4 text-xs"><span className="text-emerald-700">● Üretim</span><span className="text-rose-700">● Hurda</span></div>
+                    </div><div className="flex justify-end gap-4 text-xs"><span className="text-emerald-700">● Üretim</span><span className="text-amber-700">● B Kalite</span><span className="text-rose-700">● Hurda</span></div>
                 </CardContent>
             </Card>}
 

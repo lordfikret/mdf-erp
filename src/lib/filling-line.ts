@@ -10,6 +10,8 @@ export type FillingLineField = {
   group?: 'scrap' | 'secondQuality' | 'production';
   computed?: boolean;
   metricName?: string;
+  metricIds?: Record<string, string>;
+  machineScoped?: boolean;
 };
 
 export type FillingLineRecord = {
@@ -30,6 +32,8 @@ export type FillingLineRecord = {
   productionEntryId?: string;
   syncStatus?: 'synced' | 'failed';
   syncError?: string;
+  fieldsSnapshot?: FillingLineField[];
+  metricDefinitionsSnapshot?: import('./data').MetricDefinition[];
 };
 
 export type FillingLineConfiguration = {
@@ -43,6 +47,7 @@ export type FillingLineConfiguration = {
   productionMachineName?: string;
   updatedAt?: string;
   updatedBy?: string;
+  legacyFields?: FillingLineField[];
 };
 
 export type FillingLineProcessConfig = {
@@ -275,7 +280,7 @@ export const fillingLineValuesTotal = (
   fields: FillingLineField[],
   values: Record<string, string>,
   group: 'scrap' | 'secondQuality' | 'production',
-) => fields.filter(field => field.group === group)
+) => fields.filter(field => field.group === group && !field.computed)
   .reduce((sum, field) => sum + numericValue(values[field.key]), 0);
 
 export const isPackagingProcess = (processType: FillingLineProcess) => processType === 'packaging' || processType === 'packaging556';
@@ -321,16 +326,18 @@ export const packagingReportSummary = (
   fields: FillingLineField[],
   records: FillingLineRecord[],
 ): PackagingReportSummary => {
+  const recordFields = (record: FillingLineRecord) => record.fieldsSnapshot || fields;
   const sumGroup = (group: 'scrap' | 'secondQuality' | 'production') => records.reduce(
-    (total, record) => total + fillingLineValuesTotal(fields, record.values || {}, group),
+    (total, record) => total + fillingLineValuesTotal(recordFields(record), record.values || {}, group),
     0,
   );
-  const details = (group: 'scrap' | 'secondQuality') => fields
+  const allFields = [...new Map([...fields, ...records.flatMap(record => recordFields(record))].map(field => [`${field.key}:${field.group}`, field])).values()];
+  const details = (group: 'scrap' | 'secondQuality') => allFields
     .filter(field => field.group === group && !field.computed)
     .map(field => ({
       key: field.key,
       label: field.key === 'primerDeformed' ? 'Kapsül Çizik' : field.label,
-      quantity: records.reduce((total, record) => total + numericValue(record.values?.[field.key]), 0),
+      quantity: records.reduce((total, record) => total + (recordFields(record).some(item => item.key === field.key && item.group === group && !item.computed) ? numericValue(record.values?.[field.key]) : 0), 0),
       rate: 0,
     }));
   const aQuality = sumGroup('production');

@@ -20,6 +20,12 @@ export function completeFillingMachineMetrics(machine: Machine, fields: FillingL
   const definitions = [...completed.metricDefinitions];
   for (const field of fields) {
     if (field.computed || field.type !== 'number' || (!field.group && field.key !== 'witnessSampleQuantity')) continue;
+    const bound = field.metricIds?.[machine.id];
+    if (field.machineScoped && !bound) continue;
+    if (bound) {
+      if (!definitions.some(metric => (metric.id || `legacy:${encodeURIComponent(metric.name)}`) === bound)) throw new Error(`Bağlı metrik silinmiş: ${field.label}`);
+      continue;
+    }
     if (definitions.some(metric => fillingMetricMatches(field, metric))) continue;
     if (field.metricName?.trim()) throw new Error(`Tanımlı eşleştirme bulunamadı: ${field.metricName}`);
     if (field.group === 'production' && definitions.filter(metric => ['primary', 'Toplam'].includes(metric.role)).length === 1) continue;

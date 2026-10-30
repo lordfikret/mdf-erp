@@ -3,6 +3,7 @@ import type { FillingLineField } from './filling-line';
 import { fillingLineValuesTotal, parseFillingLineNumber } from './filling-line';
 import { isBQualityMetric } from './machine-metric-contract';
 import { fillingMetricMatches, normalizePackagingQualityMetrics } from './filling-line-metric-binding';
+import { fieldsForMachine, resolveFieldMetric } from './metric-synchronization';
 
 const normalized = (value: string) => value.toLocaleLowerCase('tr-TR').replace(/[^a-z0-9çğıöşü]/g, '');
 export function isFillingMetricCompatible(field: FillingLineField, metric: MetricDefinition) {
@@ -22,17 +23,20 @@ const numeric = (value: string) => {
 
 /** Map by identity first; distribute only the remaining amount, never by definition order. */
 export function buildFillingProductionMetrics(machine: Machine, fields: FillingLineField[], values: Record<string, string>, shift: string) {
+  fields = fieldsForMachine(fields, machine);
   fields.filter(field => field.type === 'number' && !field.computed && values[field.key]?.trim()).forEach(field => numeric(values[field.key]));
   const definitions = machine.metricDefinitions || [];
-  for (const field of fields.filter(field => field.metricName?.trim())) {
-    const metric = definitions.find(metric => normalized(metric.name) === normalized(field.metricName!));
+  for (const field of fields.filter(field => field.metricName?.trim() || field.metricIds?.[machine.id])) {
+    const metric = resolveFieldMetric(field, machine);
     if (!metric) throw new Error(`${machine.name}: ${field.metricName} metriği bulunamadı.`);
     if (!isFillingMetricCompatible(field, metric)) throw new Error(`${machine.name}: ${field.label} ile ${metric.name} veri tipi veya toplam grubu uyumsuz.`);
   }
   const metrics: Record<string, string | number> = {};
   const matched = new Set<string>();
   for (const metric of definitions) {
-    const matches = fields.filter(field => field.metricName?.trim()
+    const matches = fields.filter(field => field.metricIds?.[machine.id]
+      ? resolveFieldMetric(field, machine) === metric
+      : field.metricName?.trim()
       ? normalized(field.metricName) === normalized(metric.name)
       : field.computed
         ? field.key === 'secondQualityTotal' && isBQualityMetric(metric.name)

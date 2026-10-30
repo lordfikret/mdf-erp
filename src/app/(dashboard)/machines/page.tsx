@@ -53,7 +53,7 @@ import { isBQualityMetric } from "@/lib/machine-metric-contract"
 const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions: MetricDefinition[], setDefinitions: React.Dispatch<React.SetStateAction<MetricDefinition[]>> }) => {
     
     const handleAddDefinition = () => {
-        setDefinitions([...definitions, { name: '', type: 'number', role: 'info', options: [], required: false, unitMultiplier: 1 }]);
+        setDefinitions([...definitions, { id: crypto.randomUUID(), name: '', type: 'number', role: 'info', options: [], required: false, unitMultiplier: 1 }]);
     };
 
     const handleRemoveDefinition = (index: number) => {
@@ -62,7 +62,7 @@ const MetricDefinitionsEditor = ({ definitions, setDefinitions }: { definitions:
 
     const handleDefinitionChange = <K extends keyof MetricDefinition>(index: number, field: K, value: MetricDefinition[K]) => {
         const newDefinitions = [...definitions];
-        newDefinitions[index][field] = value;
+        newDefinitions[index] = { ...newDefinitions[index], [field]: value };
         setDefinitions(newDefinitions);
     };
 
@@ -347,6 +347,8 @@ export default function MachinesPage() {
   const [editedMachineHat, setEditedMachineHat] = React.useState("");
   const [editedMachineDepartment, setEditedMachineDepartment] = React.useState("");
   const [editedMachineMetricDefs, setEditedMachineMetricDefs] = React.useState<MetricDefinition[]>([]);
+  const [isSavingMachine, setIsSavingMachine] = React.useState(false);
+  const machineSaveLock = React.useRef(false);
   const [editedMachineHourlyCapacity, setEditedMachineHourlyCapacity] = React.useState("");
   const [editedMachineWorkingHours, setEditedMachineWorkingHours] = React.useState("16");
   const [editedMachineImageUrl, setEditedMachineImageUrl] = React.useState("");
@@ -434,14 +436,14 @@ export default function MachinesPage() {
     setEditedMachineCategory(machineHat?.category || "");
     setEditedMachineHat(machineDept?.hat || "");
     setEditedMachineDepartment(machine.department);
-    setEditedMachineMetricDefs(machine.metricDefinitions || []);
+    setEditedMachineMetricDefs((machine.metricDefinitions || []).map(metric => ({ ...metric })));
     setEditedMachineHourlyCapacity(String(machine.hourlyCapacity || ""));
     setEditedMachineWorkingHours(String(machine.workingHoursPerDay || "16"));
     setEditedMachineImageUrl(machine.imageUrl || "");
     setEditMachineDialogOpen(true);
   };
 
-  const handleUpdateMachine = () => {
+  const handleUpdateMachine = async () => {
     if (!editingMachine || !editedMachineName || !editedMachineDepartment || editedMachineMetricDefs.length === 0) {
       toast({ title: "Hata", description: "Lütfen tüm zorunlu alanları doldurun ve en az bir metrik tanımı olduğundan emin olun.", variant: "destructive" });
       return;
@@ -451,9 +453,13 @@ export default function MachinesPage() {
       return;
     }
     
-    store.updateMachine(editingMachine.id!, {
+    if (machineSaveLock.current) return;
+    machineSaveLock.current = true; setIsSavingMachine(true);
+    try {
+    await store.updateMachine(editingMachine.id!, {
       department: editedMachineDepartment,
       metricDefinitions: editedMachineMetricDefs,
+      metricSchemaRevision: editingMachine.metricSchemaRevision || 0,
       hourlyCapacity: editedMachineHourlyCapacity ? parseInt(editedMachineHourlyCapacity, 10) : undefined,
       workingHoursPerDay: editedMachineWorkingHours ? parseInt(editedMachineWorkingHours, 10) as 8 | 16 | 24 : 16,
       imageUrl: editedMachineImageUrl || undefined,
@@ -461,6 +467,9 @@ export default function MachinesPage() {
 
     setEditMachineDialogOpen(false);
     setEditingMachine(null);
+    toast({ title: 'Makine ve bağlı tablo metrikleri güncellendi' });
+    } catch (error) { toast({ title: 'Makine kaydedilemedi', description: error instanceof Error ? error.message : 'Metrik eşleştirmelerini kontrol edin.', variant: 'destructive' }); }
+    finally { machineSaveLock.current = false; setIsSavingMachine(false); }
   };
 
   const handleDelete = async (type: 'category' | 'hat' | 'department' | 'machine', data: any) => {
@@ -1164,7 +1173,7 @@ export default function MachinesPage() {
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setEditMachineDialogOpen(false)}>İptal</Button>
-              <Button type="submit" onClick={handleUpdateMachine}>Kaydet</Button>
+              <Button type="submit" disabled={isSavingMachine} onClick={handleUpdateMachine}>{isSavingMachine ? 'Kaydediliyor…' : 'Kaydet'}</Button>
             </DialogFooter>
         </DialogContent>
       </Dialog>

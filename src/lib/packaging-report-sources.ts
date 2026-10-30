@@ -54,15 +54,23 @@ export function preparePackagingReport(source: PackagingReportSource, fillingRow
     const effective = new Map((['packaging', 'packaging556'].includes(config.processType) ? defaultFillingLineConfiguration(config.processType).fields : []).map(field => [field.key, field]));
     config.fields.forEach(field => effective.set(field.key, field));
     const relevant = selected.filter(row => row.processType === config.processType);
+    const prefixed = (field: FillingLineField) => field.key === 'witnessSampleQuantity' ? field.key : `f:${config.processType}:${field.group || 'info'}:${field.key}`;
     relevant.forEach(row => {
+      const rowFields = row.fieldsSnapshot || config.legacyFields || [...effective.values()];
       const mirror = entriesById.get(row.productionEntryId || `filling-line-${row.id}`) || entries.find(entry => entry.fillingLineRecordId === row.id);
-      if (!mirror) return;
-      const raw = packagingReportSummary([...effective.values()], [row]);
-      const actual = calculateProductionEntryTotals(machines.find(machine => machine.name === mirror.machine), mirror);
-      if (raw.aQuality !== actual.production || raw.scrap !== actual.scrap || raw.secondQuality !== actual.bQuality) quantityMismatches.push(row.id);
+      if (mirror) {
+        const raw = packagingReportSummary(rowFields, [row]);
+        const actual = calculateProductionEntryTotals(machines.find(machine => machine.name === mirror.machine), mirror);
+        if (raw.aQuality !== actual.production || raw.scrap !== actual.scrap || raw.secondQuality !== actual.bQuality) quantityMismatches.push(row.id);
+      }
+      const normalizedFields = rowFields.filter(field => !field.computed).map(field => ({ ...field, key: prefixed(field) }));
+      normalizedFields.forEach(field => fields.set(field.key, field));
+      const values = Object.fromEntries(Object.entries(row.values || {}).filter(([key]) => !rowFields.find(field => field.key === key)?.computed).map(([key, value]) => {
+        const field = rowFields.find(field => field.key === key);
+        return [field ? prefixed(field) : `f:${config.processType}:unknown:${key}`, value];
+      }));
+      rows.push({ ...row, id: `f:${row.id}`, processType: source.id, values, fieldsSnapshot: normalizedFields });
     });
-    for (const field of effective.values()) if (!field.computed) fields.set(field.key === 'witnessSampleQuantity' ? field.key : `f:${config.processType}:${field.key}`, { ...field, key: field.key === 'witnessSampleQuantity' ? field.key : `f:${config.processType}:${field.key}` });
-    relevant.forEach(row => rows.push({ ...row, id: `f:${row.id}`, processType: source.id, values: Object.fromEntries(Object.entries(row.values || {}).filter(([key]) => !effective.get(key)?.computed).map(([key, value]) => [key === 'witnessSampleQuantity' ? key : `f:${config.processType}:${key}`, value])) }));
   }
   const missingMirrors: string[] = [];
   for (const entry of new Map(entries.map(entry => [entry.id, entry])).values()) {

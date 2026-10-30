@@ -86,6 +86,8 @@ import { applyProductionDelta, calculateProductionEntryTotals, calculateWorkOrde
 import { ensureMachineMetricContract } from '@/lib/machine-metric-contract';
 import { productionInventoryDeltas } from '@/lib/production-inventory';
 import { normalizePackagingQualityMetrics } from '@/lib/filling-line-metric-binding';
+import { withMetricIds, synchronizeMetricFields, metricSchemaSignature } from '@/lib/metric-synchronization';
+import { defaultFillingLineConfiguration, fillingLineProcessConfigs, type FillingLineConfiguration } from '@/lib/filling-line';
 type FillingLineWrite = { id: string; data: Record<string, unknown> };
 import { planPalletBoxesChange, type PalletBoxesInput } from '@/lib/shipment-pallet-boxes';
 import { changeTaskChecklist, type TaskChecklistChange } from '@/lib/task-checklist';
@@ -889,7 +891,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const q = query(collection(db, 'machines'));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
-        const loadedMachines = snapshot.docs.map(doc => ensureMachineMetricContract({ id: doc.id, ...doc.data() } as Machine));
+        const loadedMachines = snapshot.docs.map(doc => withMetricIds(ensureMachineMetricContract({ id: doc.id, ...doc.data() } as Machine)));
         setState(prev => {
             if (_.isEqual(prev.machines, loadedMachines)) {
                 if (prev.dataLoaded.machines) return prev;
@@ -2424,6 +2426,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const machine = machines.find(m => m.name === data.machine);
     if (!machine) throw new Error("Machine not found!");
     data = { ...data, metrics: normalizePackagingQualityMetrics(machine, data.metrics) };
+    if (data.metricDefinitionsSnapshot && metricSchemaSignature(data.metricDefinitionsSnapshot) !== metricSchemaSignature(machine.metricDefinitions)) throw new Error('Makine metrikleri değişti. Formu yenileyip tekrar kontrol edin.');
     const department = departments.find(d => d.name === machine.department);
     if (!department) throw new Error("Department not found!");
     const hat = hats.find(h => h.name === department.hat);
@@ -2482,6 +2485,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }
             
             const currentWorkOrder = workOrderDoc.data() as WorkOrder;
+            const machineSnapshot = await transaction.get(doc(db, 'machines', machine.id));
+            if (!machineSnapshot.exists() || metricSchemaSignature(withMetricIds(ensureMachineMetricContract(machineSnapshot.data() as Machine)).metricDefinitions) !== metricSchemaSignature(withMetricIds(ensureMachineMetricContract(machine)).metricDefinitions)) throw new Error('Makine metrikleri kayıt sırasında değişti. Formu yenileyin.');
             const inventoryKalibre = data.metrics['Kalibre'];
             const inventoryPaketTipi = data.metrics['Paket Tipi'];
             const inventoryId = machine.name.includes('Paketleme') && inventoryKalibre && inventoryPaketTipi
@@ -2574,8 +2579,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (linkedId && !fillingLineRecord) throw new Error('Bu kayıt Dolum Hattı Verileri sayfasından düzenlenmelidir.');
     if (fillingLineRecord && (!hasPermission('manage_filling_line_records') || fillingLineRecord.id !== linkedId)) throw new Error('Dolum bağlantısı geçersiz.');
     const machine = state.machines.find(machine => machine.name === (updatedData.machine || currentEntry.machine));
-    const definitions = fillingLineRecord ? machine?.metricDefinitions || [] : currentEntry.metricDefinitionsSnapshot || machine?.metricDefinitions || [];
-    const metrics = machine ? normalizePackagingQualityMetrics(machine, updatedData.metrics || currentEntry.metrics) : updatedData.metrics || currentEntry.metrics;
+    const definitions = updatedData.metricDefinitionsSnapshot || currentEntry.metricDefinitionsSnapshot || machine?.metricDefinitions || [];
+    const metricMachine = machine ? { ...machine, metricDefinitions: definitions } : undefined;
+    const metrics = metricMachine ? normalizePackagingQualityMetrics(metricMachine, updatedData.metrics || currentEntry.metrics) : updatedData.metrics || currentEntry.metrics;
     for (const definition of definitions) {
       const value = metrics[definition.name];
       if (definition.required && (value === undefined || String(value).trim() === '')) throw new Error(`Zorunlu alan boş: ${definition.name}`);
@@ -2586,7 +2592,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (updatedData.timestamp !== undefined && !parsedTimestamp) throw new Error('Geçersiz giriş tarihi.');
     const synchronizedData = {
       ...updatedData,
-      ...(updatedData.metrics ? { metrics } : {}),
+      ...(updatedData.metrics ? { metrics, metricDefinitionsSnapshot: definitions } : {}),
       ...(updatedData.timestamp !== undefined && parsedTimestamp ? { queryTimestamp: parsedTimestamp.toISOString() } : {}),
     };
 
@@ -2751,7 +2757,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const newMachineData = {
         name: data.name,
         department: data.department,
-        metricDefinitions: ensureMachineMetricContract(data).metricDefinitions,
+        metricDefinitions: withMetricIds(ensureMachineMetricContract(data)).metricDefinitions,
         hourlyCapacity: data.hourlyCapacity,
         imageUrl: data.imageUrl,
         status: 'Aktif' as const,
@@ -2761,11 +2767,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission]);
   
   const updateMachine = React.useCallback(async (machineId: string, updates: Partial<Omit<Machine, 'id' | 'name'>>) => {
-    if (!hasPermission('edit_machine')) return;
+    if (!hasPermission('edit_machine')) throw new Error('Makine düzenleme yetkiniz yok.');
     const machine = state.machines.find(machine => machine.id === machineId);
     if (!machine) throw new Error('Makine bilgisi yüklenmedi. Yenileyip tekrar deneyin.');
-    const merged = ensureMachineMetricContract({ ...machine, ...updates });
-    await updateItem('machines', machineId, { ...updates, metricDefinitions: merged.metricDefinitions });
+    if (!updates.metricDefinitions && !updates.department) { await updateItem('machines', machineId, updates); return; }
+    const configurations = await getDocs(collection(db, 'fillingLineConfigurations'));
+    const candidates = new Map(configurations.docs.map(item => [item.id, { ref: item.ref, config: item.data() as FillingLineConfiguration }]));
+    Object.keys(fillingLineProcessConfigs).forEach(id => { if (!candidates.has(id)) candidates.set(id, { ref: doc(db, 'fillingLineConfigurations', id), config: defaultFillingLineConfiguration(id) }); });
+    const linked = [...candidates.values()].filter(item => [machine.department, updates.department].filter(Boolean).includes(item.config.departmentName) || item.config.productionMachineName === machine.name);
+    const peerIds = state.machines.filter(peer => peer.id !== machineId && [machine.department, updates.department].filter(Boolean).includes(peer.department)).map(peer => peer.id);
+    await runTransaction(db, async transaction => {
+      const target = doc(db, 'machines', machineId);
+      const [latest, configDocs, peerDocs] = await Promise.all([
+        transaction.get(target), Promise.all(linked.map(item => transaction.get(item.ref))), Promise.all(peerIds.map(id => transaction.get(doc(db, 'machines', id)))),
+      ]);
+      if (!latest.exists()) throw new Error('Makine bulunamadı.');
+      const current = withMetricIds({ ...latest.data(), id: machineId } as Machine);
+      if (updates.metricSchemaRevision !== undefined && updates.metricSchemaRevision !== (current.metricSchemaRevision || 0)) throw new Error('Metrikler başka bir kullanıcı tarafından değiştirildi. Yenileyip tekrar deneyin.');
+      const after = withMetricIds(ensureMachineMetricContract({ ...current, ...updates }));
+      if (new Set(after.metricDefinitions.map(metric => metric.id)).size !== after.metricDefinitions.length || new Set(after.metricDefinitions.map(metric => metric.name.trim().toLocaleLowerCase('tr-TR'))).size !== after.metricDefinitions.length) throw new Error('Metrik adları ve kimlikleri benzersiz olmalıdır.');
+      const configChanges = configDocs.map((item, index) => {
+        const config = item.exists() ? item.data() as FillingLineConfiguration : linked[index].config;
+        if (after.department !== current.department && config.departmentName === current.department) throw new Error('Makine bağlı dolum tablosundan ayrılıyor. Önce tablo bölüm bağlantısını düzenleyin.');
+        const peers = peerDocs.filter(item => item.exists() && item.data().department === config.departmentName).map(item => withMetricIds({ ...item.data(), id: item.id } as Machine));
+        return { ref: linked[index].ref, exists: item.exists(), config, fields: synchronizeMetricFields(config.fields, current, after, peers), legacyFields: config.legacyFields || config.fields };
+      });
+      transaction.update(target, removeUndefinedFields({ ...updates, metricDefinitions: after.metricDefinitions, metricSchemaRevision: (current.metricSchemaRevision || 0) + 1 }));
+      configChanges.forEach(change => {
+        const data = removeUndefinedFields({ ...change.config, fields: change.fields, legacyFields: change.legacyFields, updatedAt: new Date().toISOString() });
+        if (change.exists) transaction.update(change.ref, data); else transaction.set(change.ref, data);
+      });
+    });
   }, [hasPermission, state.machines]);
 
   const updateMachineOrder = React.useCallback(async (machines: Machine[]) => {
@@ -2802,7 +2834,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const newMachineData: Omit<Machine, 'id'> = {
           name: newMachineName,
           department: originalMachine.department,
-          metricDefinitions: ensureMachineMetricContract({ ...originalMachine, name: newMachineName }).metricDefinitions || [],
+          metricDefinitions: withMetricIds(ensureMachineMetricContract({ ...originalMachine, name: newMachineName })).metricDefinitions || [],
           hourlyCapacity: originalMachine.hourlyCapacity,
           imageUrl: originalMachine.imageUrl,
           status: 'Aktif',

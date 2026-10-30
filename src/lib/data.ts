@@ -28,6 +28,7 @@ export type User = {
 };
 
 export type MetricDefinition = {
+  id?: string;
   name: string;
   type: 'number' | 'text' | 'textarea' | 'select' | 'capsule_lot';
   role: 'primary' | 'secondary' | 'scrap' | 'secondary_scrap' | 'info' | 'Toplam' | 'salvage' | 'tertiary_salvage';
@@ -49,6 +50,7 @@ export type Machine = {
   department: string;
   status: 'Aktif' | 'Bakımda';
   metricDefinitions: MetricDefinition[];
+  metricSchemaRevision?: number;
   hourlyCapacity?: number;
   workingHoursPerDay?: 8 | 16 | 24;
   sortOrder: number;

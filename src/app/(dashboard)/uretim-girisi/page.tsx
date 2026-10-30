@@ -560,6 +560,7 @@ export default function UretimGirisiPage() {
         }
 
         setEntryToConfirm({
+            metricDefinitionsSnapshot: selectedMachineObject?.metricDefinitions,
             machine: selectedMachine,
             workOrder: workOrder,
             metrics: metrics,
@@ -579,6 +580,7 @@ export default function UretimGirisiPage() {
             await addProductionEntry({ 
                 machine: entryToConfirm.machine,
                 metrics: entryToConfirm.metrics, 
+                metricDefinitionsSnapshot: entryToConfirm.metricDefinitionsSnapshot,
                 workOrderId: entryToConfirm.workOrder.id,
                 entryDateString: entryToConfirm.date,
                 entryQueryTimestamp: entryToConfirm.queryTimestamp,
@@ -691,9 +693,9 @@ export default function UretimGirisiPage() {
 
         setIsSaving(true);
         
-        const metrics: Record<string, string | number> = {};
+        const metrics: Record<string, string | number> = { ...selectedEntry.metrics };
         const machine = machines.find(m => m.name === selectedEntry.machine);
-        for (const def of machine?.metricDefinitions || []) {
+        for (const def of selectedEntry.metricDefinitionsSnapshot || machine?.metricDefinitions || []) {
              const value = editMetricValues[def.name] || (def.type === 'number' ? '0' : '');
              if (def.type === 'number') {
                 metrics[def.name] = parseInt(value, 10) || 0;
@@ -1080,7 +1082,7 @@ export default function UretimGirisiPage() {
                             disabled
                         />
                     </div>
-                    {selectedEntry && machines.find(m => m.name === selectedEntry.machine)?.metricDefinitions.map(metric => (
+                    {selectedEntry && (selectedEntry.metricDefinitionsSnapshot || machines.find(m => m.name === selectedEntry.machine)?.metricDefinitions || []).map(metric => (
                         <div key={metric.name} className="grid grid-cols-4 items-start gap-4">
                             <Label htmlFor={`edit-metric-${metric.name}`} className="text-right pt-2">
                                 {metricDisplayName(metric, isPackagingMachine({ name: selectedEntry.machine, department: selectedEntry.department }))}
