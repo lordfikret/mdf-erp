@@ -25,15 +25,16 @@ export function WitnessSampleLabel({ shipment, pallet }: { shipment: Shipment; p
 
 export const witnessSamplePrintCss = '@page{size:A4 portrait;margin:8mm}html,body{margin:0;background:white;color:black}.sample-print-page{position:relative;width:194mm;height:280mm;box-sizing:border-box;overflow:hidden;break-inside:avoid}.sample-print-page>.sample-label{position:absolute;left:0;top:0}.sample-label{transform-origin:top left;break-inside:avoid}.sample-label th,.sample-label td{overflow-wrap:anywhere}';
 
-export function witnessSampleFitScale(pageWidth: number, pageHeight: number, labelWidth: number, labelHeight: number) {
+export function witnessSampleFitScale(pageWidth: number, pageHeight: number, labelWidth: number, labelHeight: number, enlarge = false) {
   if (![pageWidth, pageHeight, labelWidth, labelHeight].every(value => Number.isFinite(value) && value > 2)) throw new Error('Etiket ölçüleri geçersiz.');
-  return Math.min(1, (pageWidth - 2) / labelWidth, (pageHeight - 2) / labelHeight);
+  return Math.min(enlarge ? Infinity : 1, (pageWidth - 2) / labelWidth, (pageHeight - 2) / labelHeight);
 }
 
 // Print pagination must use the scaled layout size. A transform only scales paint,
 // so Chromium can fragment/clip the original tall box and hide its total/footer.
+// Batch SVG viewports follow the final paper size even if it changes after beforeprint.
 export const witnessSamplePrintScript = `const scaleForLabel=${witnessSampleFitScale.toString()};
-const fitLabel=()=>{document.querySelectorAll('.sample-print-page').forEach(page=>{const label=page.querySelector('.sample-label');if(!label)return;label.style.transform='none';label.style.zoom='1';label.style.left='0';label.style.top='0';label.style.width=page.clientWidth+'px';const rect=label.getBoundingClientRect();const width=Math.max(rect.width,label.scrollWidth);const height=Math.max(rect.height,label.scrollHeight);let ratio=scaleForLabel(page.clientWidth,page.clientHeight,width,height);for(let pass=0;pass<6;pass++){label.style.zoom=String(ratio);const scaled=label.getBoundingClientRect();const correction=Math.min(1,(page.clientWidth-4)/scaled.width,(page.clientHeight-4)/scaled.height);if(correction>=1)break;ratio*=correction*0.99;}label.style.zoom=String(ratio);const fitted=label.getBoundingClientRect();const left=Math.max(0,(page.clientWidth-fitted.width)/2);const top=Math.max(0,(page.clientHeight-fitted.height)/2);label.style.left=(left/ratio)+'px';label.style.top=(top/ratio)+'px'})};
+const fitLabel=()=>{document.querySelectorAll('.sample-print-page').forEach(page=>{const label=page.querySelector('.sample-label');if(!label)return;const svg=page.querySelector('.sample-print-svg');if(svg){const width=Number(page.dataset.labelWidth);label.style.width=width+'px';const height=Math.max(label.offsetHeight,label.scrollHeight)+4;svg.setAttribute('viewBox','0 0 '+width+' '+height);const content=svg.querySelector('foreignObject');content.setAttribute('width',String(width));content.setAttribute('height',String(height));return;}const area=page;label.style.transform='none';label.style.zoom='1';label.style.left='0';label.style.top='0';label.style.width=area.clientWidth+'px';const rect=label.getBoundingClientRect();const width=Math.max(rect.width,label.scrollWidth);const height=Math.max(rect.height,label.scrollHeight);let ratio=scaleForLabel(area.clientWidth,area.clientHeight,width,height);for(let pass=0;pass<6;pass++){label.style.zoom=String(ratio);const scaled=label.getBoundingClientRect();const correction=Math.min(1,(area.clientWidth-4)/scaled.width,(area.clientHeight-4)/scaled.height);if(correction>=1)break;ratio*=correction*0.99;}label.style.zoom=String(ratio);const fitted=label.getBoundingClientRect();const left=Math.max(0,(area.clientWidth-fitted.width)/2);const top=Math.max(0,(area.clientHeight-fitted.height)/2);label.style.left=(left/ratio)+'px';label.style.top=(top/ratio)+'px'})};
 window.addEventListener('beforeprint',fitLabel);
 window.onload=async()=>{if(document.fonts)await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));fitLabel();window.onafterprint=()=>window.close();window.print()}`;
 
@@ -72,7 +73,7 @@ export function WitnessSampleBatchLabel({ shipment, pallet, label, size = '70x10
 
 export function witnessSampleBatchPrintCss(size: '70x100' | '100x70') {
   const [width, height] = size === '100x70' ? [100, 70] : [70, 100];
-  return `@page{size:${width}mm ${height}mm;margin:2mm}html,body{margin:0;background:white;color:black}.sample-print-page{position:relative;width:${width - 4}mm;height:${height - 4}mm;box-sizing:border-box;overflow:hidden;break-inside:avoid;break-after:page;page-break-after:always}.sample-print-page:last-child{break-after:auto;page-break-after:auto}.sample-print-page>.sample-label{position:absolute;left:0;top:0}.sample-label{transform-origin:top left;break-inside:avoid}`;
+  return `@page{size:auto;margin:0}html,body{margin:0;background:white;color:black}.sample-print-page{position:relative;width:${width}mm;height:${height}mm;box-sizing:border-box;overflow:hidden;break-inside:avoid;break-after:page;page-break-after:always}.sample-print-page:last-child{break-after:auto;page-break-after:auto}.sample-print-area{position:absolute;inset:2mm;border:1.5px solid black;border-radius:3mm;overflow:hidden}.sample-print-svg{position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px)}.sample-print-svg .sample-label{border:0!important}.sample-label{transform-origin:top left;break-inside:avoid}@media print{.sample-print-page{width:100vw;height:calc(100vh - 1px)}}`;
 }
 
 export function WitnessSamplePrintButton({ shipment, pallet, batchSize, size = '70x100' }: { shipment: Shipment; pallet?: ShipmentPallet; batchSize?: 500 | 1000; size?: '70x100' | '100x70' }) {
@@ -86,7 +87,10 @@ export function WitnessSamplePrintButton({ shipment, pallet, batchSize, size = '
     }
     const popup = window.open('', '_blank', 'width=850,height=900');
     if (!popup) { toast({ title: 'Yazdırma penceresi açılamadı', description: 'Tarayıcıda açılır pencerelere izin verin.', variant: 'destructive' }); return; }
-    const markup = batchSize ? labels.map((label, index) => renderToStaticMarkup(<div key={index} className="sample-print-page"><WitnessSampleBatchLabel shipment={shipment} pallet={pallet} label={label} size={size} /></div>)).join('') : renderToStaticMarkup(<div className="sample-print-page"><WitnessSampleLabel shipment={shipment} pallet={pallet} /></div>);
+    const markup = batchSize ? labels.map((label, index) => {
+      const width = ((size === '100x70' ? 100 : 70) - 4) * 96 / 25.4;
+      return renderToStaticMarkup(<div key={index} className="sample-print-page" data-label-width={width}><div className="sample-print-area"><svg className="sample-print-svg" viewBox={`0 0 ${width} 1000`} preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg"><foreignObject width={width} height={100000}><WitnessSampleBatchLabel shipment={shipment} pallet={pallet} label={label} size={size} /></foreignObject></svg></div></div>);
+    }).join('') : renderToStaticMarkup(<div className="sample-print-page"><WitnessSampleLabel shipment={shipment} pallet={pallet} /></div>);
     popup.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Şahit Numune</title><style>${batchSize ? witnessSampleBatchPrintCss(size) : witnessSamplePrintCss}</style></head><body>${markup}<script>${witnessSamplePrintScript}<\/script></body></html>`);
     popup.document.close();
   };

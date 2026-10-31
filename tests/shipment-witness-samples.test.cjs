@@ -91,11 +91,11 @@ test('pallet label batches include only allocated lots and skip zero and unknown
   assert.throws(() => components.buildWitnessSampleLabels(fixture, undefined, 100), /500/);
   assert.throws(() => components.buildWitnessSampleLabels({ ...fixture, lots: [{ ...fixture.lots[0], witnessSampleCount: 2000000 }] }, undefined, 500), /2.000/);
 });
-test('label formats are physical portrait and landscape pages with no trailing blank page', () => {
-  assert.match(components.witnessSampleBatchPrintCss('70x100'), /size:70mm 100mm/);
-  assert.match(components.witnessSampleBatchPrintCss('70x100'), /width:66mm;height:96mm/);
-  assert.match(components.witnessSampleBatchPrintCss('100x70'), /size:100mm 70mm/);
-  assert.match(components.witnessSampleBatchPrintCss('100x70'), /width:96mm;height:66mm/);
+test('label previews keep both formats while print pages follow the selected paper', () => {
+  assert.match(components.witnessSampleBatchPrintCss('70x100'), /@page\{size:auto;margin:0/);
+  assert.match(components.witnessSampleBatchPrintCss('70x100'), /width:70mm;height:100mm/);
+  assert.match(components.witnessSampleBatchPrintCss('100x70'), /width:100mm;height:70mm/);
+  assert.match(components.witnessSampleBatchPrintCss('100x70'), /width:100vw;height:calc\(100vh - 1px\)/);
   assert.match(components.witnessSampleBatchPrintCss('70x100'), /last-child\{break-after:auto/);
   assert.match(components.witnessSamplePrintScript, /querySelectorAll/);
 });
@@ -129,7 +129,7 @@ test('each print page uses layout-aware zoom, fits its footer and resets before 
   const vm = require('node:vm');
   const pages = [[249, 363, 249, 1200], [363, 249, 363, 180], [249, 363, 800, 9000]].map(([pageWidth, pageHeight, width, height]) => {
     const label = { style: { transform: 'old' }, scrollWidth: width, scrollHeight: height, getBoundingClientRect: () => { assert.equal(label.style.transform, 'none'); const scale = Number(label.style.zoom); return { width: width * scale, height: height * scale + (scale < 1 ? 12 : 0) }; } };
-    return { clientWidth: pageWidth, clientHeight: pageHeight, label, querySelector: () => label };
+    return { clientWidth: pageWidth, clientHeight: pageHeight, label, querySelector: selector => selector === '.sample-label' ? label : null };
   });
   let beforePrint;
   vm.runInNewContext(components.witnessSamplePrintScript, { document: { querySelectorAll: () => pages }, window: { addEventListener: (name, callback) => { if (name === 'beforeprint') beforePrint = callback; } } });
@@ -145,6 +145,34 @@ test('each print page uses layout-aware zoom, fits its footer and resets before 
   });
   beforePrint(); assert.deepEqual(pages.map(page => ({ ...page.label.style })), placements);
   assert.match(components.witnessSampleBatchPrintCss('100x70'), /position:absolute/);
+});
+test('labels can enlarge to the selected paper but summary keeps its existing shrink-only behavior', () => {
+  assert.equal(components.witnessSampleFitScale(800, 1100, 200, 300), 1);
+  const scale = components.witnessSampleFitScale(800, 1100, 200, 300, true);
+  assert.ok(scale > 3 && scale <= 1100 / 300);
+  assert.ok(200 * scale <= 798 && 300 * scale <= 1098);
+});
+test('batch labels use an atomic aspect-ratio viewport independent of stale beforeprint paper dimensions', () => {
+  const vm = require('node:vm');
+  const attributes = {}, foreign = {};
+  const svg = { setAttribute: (name, value) => { attributes[name] = value; }, querySelector: () => ({ setAttribute: (name, value) => { foreign[name] = value; } }) };
+  const label = { style: {}, offsetHeight: 400, scrollHeight: 500 };
+  const page = { dataset: { labelWidth: '249' }, querySelector: selector => selector === '.sample-label' ? label : selector === '.sample-print-svg' ? svg : null };
+  let beforePrint;
+  vm.runInNewContext(components.witnessSamplePrintScript, { document: { querySelectorAll: () => [page] }, window: { addEventListener: (_, callback) => { beforePrint = callback; } } });
+  beforePrint();
+  assert.equal(attributes.viewBox, '0 0 249 504');
+  assert.deepEqual(foreign, { width: '249', height: '504' });
+  label.scrollHeight = 900; beforePrint(); assert.equal(attributes.viewBox, '0 0 249 904');
+  let html;
+  const previous = global.window;
+  try {
+    global.window = { open: () => ({ document: { write: value => { html = value; }, close() {} } }) };
+    components.WitnessSamplePrintButton({ shipment: fixture, batchSize: 500 }).props.onClick();
+  } finally { if (previous === undefined) delete global.window; else global.window = previous; }
+  assert.match(html, /preserveAspectRatio="xMidYMid meet"/);
+  assert.match(html, /<foreignObject/);
+  assert.match(html, /Toplam: 200 adet/);
 });
 test('landscape metadata uses two columns without losing long lot or quantity details', () => {
   const shipment = { ...fixture, lots: Array.from({ length: 20 }, (_, index) => ({ ...fixture.lots[0], id: String(index), lotNumber: `LONG-LOT-${index}`, witnessSampleCount: 25 })) };
