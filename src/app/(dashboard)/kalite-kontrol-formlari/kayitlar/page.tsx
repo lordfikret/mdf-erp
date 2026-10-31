@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { collection, deleteDoc, doc, getDocs, query, where } from "firebase/firestore";
-import { AlertTriangle, CheckCircle2, ClipboardList, CloudUpload, Download, FileText, Loader2, Pencil, Printer, RefreshCw, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ClipboardList, CloudUpload, Download, Eye, EyeOff, FileText, Loader2, Pencil, Printer, RefreshCw, Search, Trash2 } from "lucide-react";
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -28,7 +28,7 @@ import { printQCRecord } from "@/lib/quality-control-print";
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Beklenmeyen bir hata oluştu.";
 
 export default function QualityControlRecords() {
-  const { hasPermission, dataLoaded, fetchUsers } = useStore();
+  const { hasPermission, dataLoaded, fetchUsers, currentUser, updateUserReportConfig } = useStore();
   const { toast } = useToast();
   const router = useRouter();
   const [templates, setTemplates] = React.useState<QCTemplate[]>([]);
@@ -47,6 +47,19 @@ export default function QualityControlRecords() {
   const [loading, setLoading] = React.useState(true);
   const [deleting, setDeleting] = React.useState(false);
   const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [savingTimePreference, setSavingTimePreference] = React.useState(false);
+  const timePreferenceLock = React.useRef(false);
+  const canViewMeasurementTimes = hasPermission('view_qc_measurement_times');
+  const showMeasurementTimes = canViewMeasurementTimes && currentUser?.reportConfigs?.['qc-records']?.showMeasurementTimes !== false;
+  const toggleMeasurementTimes = async () => {
+    if (!canViewMeasurementTimes || !currentUser?.id || timePreferenceLock.current) return;
+    timePreferenceLock.current = true; setSavingTimePreference(true);
+    try {
+      await updateUserReportConfig({ 'qc-records': { ...currentUser.reportConfigs?.['qc-records'], visibleColumns: currentUser.reportConfigs?.['qc-records']?.visibleColumns || [], showMeasurementTimes: !showMeasurementTimes } });
+    } catch (error) {
+      toast({ title: 'Görünüm tercihi kaydedilemedi', description: errorMessage(error), variant: 'destructive' });
+    } finally { timePreferenceLock.current = false; setSavingTimePreference(false); }
+  };
 
   React.useEffect(() => {
     void fetchUsers();
@@ -203,6 +216,7 @@ export default function QualityControlRecords() {
 
       {hasPermission("view_qc_records") && <div className="qc-no-print flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3">
         <span className="mr-auto text-sm font-semibold">{formatQCDate(selectedDate)} · Tüm hatlar ve vardiyalar</span>
+        {canViewMeasurementTimes && <Button variant="outline" disabled={savingTimePreference} aria-pressed={showMeasurementTimes} onClick={toggleMeasurementTimes}>{savingTimePreference ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : showMeasurementTimes ? <EyeOff className="mr-2 h-4 w-4" /> : <Eye className="mr-2 h-4 w-4" />}{showMeasurementTimes ? 'Giriş saatlerini gizle' : 'Giriş saatlerini göster'}</Button>}
         <Button variant="outline" disabled={loading || exportingPdf || !!bulkAction || !records.length} onClick={() => exportAll("pdf")}>{bulkAction === "pdf" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}Tüm Hatlar · PDF</Button>
         <Button disabled={loading || exportingPdf || !!bulkAction || !records.length} onClick={() => exportAll("backup")}>{bulkAction === "backup" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CloudUpload className="mr-2 h-4 w-4" />}Drive’a Yedekle</Button>
         {backupUrl && <a className="text-sm font-medium text-primary underline" href={backupUrl} target="_blank" rel="noreferrer">Yedeği aç</a>}
@@ -228,7 +242,8 @@ export default function QualityControlRecords() {
 }
 
 function PrintableRecord({ record, template, hours }: { record: QCRecord; template: QCTemplate; hours: string[] }) {
-  const showMeasurementTimes = useStore().hasPermission('view_qc_measurement_times');
+  const { hasPermission, currentUser } = useStore();
+  const showMeasurementTimes = hasPermission('view_qc_measurement_times') && currentUser?.reportConfigs?.['qc-records']?.showMeasurementTimes !== false;
   const stats = recordStats(template, hours, record.measurements || {});
   return <div data-qc-record className="bg-white text-slate-950"><div className="mb-4 grid grid-cols-[150px_1fr_220px] items-stretch border-2 border-slate-900"><div className="flex items-center justify-center border-r-2 p-3"><img src="/MEDEF_LOGO.png" alt="MEDEF" className="max-h-12" /></div><div className="flex flex-col items-center justify-center border-r-2 p-3 text-center"><h2 className="text-lg font-black">KALİTE KONTROL FORMU</h2><div className="mt-1 text-sm font-semibold">{template.name}</div></div><div className="grid grid-cols-[75px_1fr] content-center gap-x-2 p-3 text-[10px]"><strong>Tarih</strong><span>{formatQCDate(record.date)}</span><strong>Vardiya</strong><span>{record.shift}</span><strong>Durum</strong><span>{record.status || "Tamamlandı"}</span><strong>Sonuç</strong><span>{record.result || (stats.nonconforming ? "Uygunsuzluk Var" : "Uygun")}</span></div></div><div className="overflow-x-auto"><table className="w-full min-w-[920px] border-collapse border-2 border-slate-900 text-[10px]"><thead><tr className="bg-slate-900 text-white"><th className="border-r p-2 text-left">Kontrol Noktası</th><th className="border-r p-2">Makine</th><th className="border-r p-2">Hat</th><th className="border-r p-2">Tolerans</th><th className="border-r p-2">Cihaz</th>{hours.map(hour => <th key={hour} colSpan={2} className="border-r p-2">{hour}</th>)}<th className="p-2">Açıklama</th></tr><tr className="border-b bg-slate-100">{["", "", "", "", ""].map((_, index) => <th key={index} />)}{hours.map(hour => <React.Fragment key={hour}><th className="border-r p-1">Min</th><th className="border-r p-1">Max</th></React.Fragment>)}<th /></tr></thead><tbody>{template.parameters.map(parameter => <tr key={parameter.id} className="border-b"><td className="border-r p-2 font-semibold">{parameter.name}<QCPointInspectors measurements={record.measurements || {}} hours={hours} parameterId={parameter.id} inspectors={record.inspectors} /></td><td className="border-r p-2 text-center">{parameter.machineNo || "—"}</td><td className="border-r p-2 text-center">{parameter.hatNo || "—"}</td><td className="border-r p-2 text-center font-mono">{parameter.tolerance || "—"}</td><td className="border-r p-2">{parameter.equipment || "—"}</td>{hours.map(hour => {
     const value = record.measurements?.[hour]?.[parameter.id] || { min: "", max: "" };

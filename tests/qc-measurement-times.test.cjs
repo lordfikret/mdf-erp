@@ -99,11 +99,40 @@ test('form çıktısında yalnız yetkili kullanıcı Min/Maks ve mastar saatler
   const code = ts.transpileModule(functions.join('\n') + '\nreturn PrintableRecord;', { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const template = { name: 'Test', parameters: [{ id: 'p', name: 'Ölçü', tolerance: '12 - 13', equipment: '', machineNo: 'M1' }, { id: 'm', name: 'Mastar', isMaster: true, tolerance: '', equipment: '', machineNo: 'M1' }] };
   const record = { date: '2026-10-31', shift: 'Vardiya 1', measurements: { '09:30': { p: { min: '12.89', max: '12.95', minRecordedAt: t1, maxRecordedAt: t2 }, m: { min: 'OK', max: 'OK', minRecordedAt: t1 } } } };
-  for (const allowed of [false, true]) {
-    const deps = { require, exports: {}, React, ...qc, QCMeasurementTime, QCMeasurementInspector: () => null, QCPointInspectors: () => null, QCRecordPhotos: () => null, cn: (...values) => values.filter(Boolean).join(' '), useStore: () => ({ hasPermission: permission => allowed && permission === 'view_qc_measurement_times' }) };
+  for (const [allowed, preference] of [[false, undefined], [false, true], [true, undefined], [true, false], [true, true]]) {
+    const expected = allowed && preference !== false;
+    const deps = { require, exports: {}, React, ...qc, QCMeasurementTime, QCMeasurementInspector: () => null, QCPointInspectors: () => null, QCRecordPhotos: () => null, cn: (...values) => values.filter(Boolean).join(' '), useStore: () => ({ currentUser: { reportConfigs: { 'qc-records': { showMeasurementTimes: preference } } }, hasPermission: permission => allowed && permission === 'view_qc_measurement_times' }) };
     const View = Function(...Object.keys(deps), code)(...Object.values(deps));
     const html = renderToStaticMarkup(React.createElement(View, { record, template, hours: ['09:30'] }));
-    assert.equal(html.includes('10:12:13'), allowed); assert.equal(html.includes('11:14:15'), allowed);
+    assert.equal(html.includes('10:12:13'), expected); assert.equal(html.includes('11:14:15'), expected);
     assert.match(html, /12.89/); assert.match(html, /UYGUN/);
   }
+});
+test('göster/gizle yalnız kişisel görünüm tercihini kaydeder; yetkileri değiştirmez', async () => {
+  const source = read('app/(dashboard)/kalite-kontrol-formlari/kayitlar/page.tsx'), ast = ts.createSourceFile('page.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX); let expression;
+  const walk = node => { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'toggleMeasurementTimes') expression = node.initializer.getText(ast); ts.forEachChild(node, walk); }; walk(ast);
+  const code = ts.transpileModule('return ' + expression, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  for (const allowed of [false, true]) {
+    const writes = [], messages = [], lock = { current: false };
+    const currentUser = { id: 'u', role: 'Admin', customPermissions: { view_qc_measurement_times: true }, reportConfigs: { 'qc-records': { visibleColumns: ['kept'], showMeasurementTimes: true } } };
+    const before = structuredClone(currentUser);
+    const deps = { canViewMeasurementTimes: allowed, currentUser, showMeasurementTimes: true, timePreferenceLock: lock, setSavingTimePreference: () => {}, updateUserReportConfig: async changes => writes.push(changes), toast: value => messages.push(value), errorMessage: error => error.message };
+    await Function(...Object.keys(deps), code)(...Object.values(deps))();
+    assert.deepEqual(currentUser, before);
+    assert.equal(lock.current, false);
+    if (!allowed) assert.equal(writes.length, 0);
+    else assert.deepEqual(writes, [{ 'qc-records': { visibleColumns: ['kept'], showMeasurementTimes: false } }]);
+    assert.equal(messages.length, 0);
+  }
+  assert.match(source, /canViewMeasurementTimes && <Button/);
+  assert.match(source, /Giriş saatlerini gizle/); assert.match(source, /Giriş saatlerini göster/);
+});
+test('kişisel görünüm tercihi kaydedilemezse açık hata verilir ve düğme kilidi çözülür', async () => {
+  const source = read('app/(dashboard)/kalite-kontrol-formlari/kayitlar/page.tsx'), ast = ts.createSourceFile('page.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX); let expression;
+  const walk = node => { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'toggleMeasurementTimes') expression = node.initializer.getText(ast); ts.forEachChild(node, walk); }; walk(ast);
+  const code = ts.transpileModule('return ' + expression, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const lock = { current: false }, messages = [], saving = [];
+  const deps = { canViewMeasurementTimes: true, currentUser: { id: 'u' }, showMeasurementTimes: false, timePreferenceLock: lock, setSavingTimePreference: value => saving.push(value), updateUserReportConfig: async () => { throw new Error('Denied'); }, toast: value => messages.push(value), errorMessage: error => error.message };
+  await Function(...Object.keys(deps), code)(...Object.values(deps))();
+  assert.equal(lock.current, false); assert.deepEqual(saving, [true, false]); assert.equal(messages[0].description, 'Denied');
 });

@@ -21,6 +21,7 @@ export type User = {
   reportConfigs?: {
     [reportId: string]: {
       visibleColumns: any[];
+      showMeasurementTimes?: boolean;
     };
   };
   loginId?: string; // New field for ID-based login
