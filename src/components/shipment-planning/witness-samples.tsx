@@ -23,7 +23,7 @@ export function WitnessSampleLabel({ shipment, pallet }: { shipment: Shipment; p
   </section>;
 }
 
-export const witnessSamplePrintCss = '@page{size:A4 portrait;margin:8mm}html,body{margin:0;background:white;color:black}.sample-print-page{width:194mm;height:280mm;box-sizing:border-box;overflow:hidden;break-inside:avoid}.sample-label{transform-origin:top left;break-inside:avoid}.sample-label th,.sample-label td{overflow-wrap:anywhere}';
+export const witnessSamplePrintCss = '@page{size:A4 portrait;margin:8mm}html,body{margin:0;background:white;color:black}.sample-print-page{position:relative;width:194mm;height:280mm;box-sizing:border-box;overflow:hidden;break-inside:avoid}.sample-print-page>.sample-label{position:absolute;left:0;top:0}.sample-label{transform-origin:top left;break-inside:avoid}.sample-label th,.sample-label td{overflow-wrap:anywhere}';
 
 export function witnessSampleFitScale(pageWidth: number, pageHeight: number, labelWidth: number, labelHeight: number) {
   if (![pageWidth, pageHeight, labelWidth, labelHeight].every(value => Number.isFinite(value) && value > 2)) throw new Error('Etiket ölçüleri geçersiz.');
@@ -31,7 +31,7 @@ export function witnessSampleFitScale(pageWidth: number, pageHeight: number, lab
 }
 
 export const witnessSamplePrintScript = `const scaleForLabel=${witnessSampleFitScale.toString()};
-const fitLabel=()=>{document.querySelectorAll('.sample-print-page').forEach(page=>{const label=page.querySelector('.sample-label');label.style.transform='none';const rect=label.getBoundingClientRect();const ratio=scaleForLabel(page.clientWidth,page.clientHeight,Math.max(rect.width,label.scrollWidth),Math.max(rect.height,label.scrollHeight));const left=Math.max(0,(page.clientWidth-rect.width*ratio)/2);label.style.transform='translateX('+left+'px) scale('+ratio+')'})};
+const fitLabel=()=>{document.querySelectorAll('.sample-print-page').forEach(page=>{const label=page.querySelector('.sample-label');if(!label)return;label.style.transform='none';const rect=label.getBoundingClientRect();const width=Math.max(rect.width,label.scrollWidth);const height=Math.max(rect.height,label.scrollHeight);const ratio=scaleForLabel(page.clientWidth,page.clientHeight,width,height);const left=Math.max(0,(page.clientWidth-width*ratio)/2);const top=Math.max(0,(page.clientHeight-height*ratio)/2);label.style.transform='translate('+left+'px,'+top+'px) scale('+ratio+')'})};
 window.addEventListener('beforeprint',fitLabel);
 window.onload=async()=>{if(document.fonts)await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));fitLabel();window.onafterprint=()=>window.close();window.print()}`;
 
@@ -59,19 +59,18 @@ export function buildWitnessSampleLabels(shipment: Shipment, pallet: ShipmentPal
   return result;
 }
 
-export function WitnessSampleBatchLabel({ shipment, pallet, label }: { shipment: Shipment; pallet?: ShipmentPallet; label: ReturnType<typeof buildWitnessSampleLabels>[number] }) {
+export function WitnessSampleBatchLabel({ shipment, pallet, label, size = '70x100' }: { shipment: Shipment; pallet?: ShipmentPallet; label: ReturnType<typeof buildWitnessSampleLabels>[number]; size?: '70x100' | '100x70' }) {
   return <section className="sample-label" style={{ width: '100%', boxSizing: 'border-box', padding: 10, border: '1.5px solid black', borderRadius: 9, fontFamily: 'Arial, sans-serif', overflowWrap: 'anywhere', color: '#000', background: '#fff' }}>
     <h1 style={{ margin: '0 0 8px', textAlign: 'center', fontSize: 18 }}>ŞAHİT NUMUNE</h1>
-    <div style={{ fontSize: 14, lineHeight: 1.4 }}><div><strong>Ürün:</strong> {shipment.productName || shipment.product || '—'}</div><div><strong>İş Emri:</strong> {shipment.workOrderNumber}</div><div><strong>SKU:</strong> {shipment.sku || '—'}</div>{pallet && <div><strong>Palet:</strong> {pallet.name}</div>}</div>
-    <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', marginTop: 8, fontSize: 14 }}><thead><tr><th style={{ textAlign: 'left', borderBottom: '1px solid black', padding: '5px 0' }}>Lot Numarası</th><th style={{ textAlign: 'right', borderBottom: '1px solid black', width: '30%' }}>Adet</th></tr></thead><tbody>{label.rows.map((row, index) => <tr key={`${row.lotId}-${index}`}><td style={{ borderBottom: '1px solid #999', padding: '5px 0', overflowWrap: 'anywhere' }}><strong>{row.lotNumber}</strong>{row.productName && row.productName !== (shipment.productName || shipment.product) && <div style={{ fontSize: 11 }}>{row.productName}</div>}</td><td style={{ textAlign: 'right', borderBottom: '1px solid #999' }}>{row.count.toLocaleString('tr-TR')}</td></tr>)}</tbody></table>
-    <div style={{ fontSize: 26, fontWeight: 700, textAlign: 'center', marginTop: 8 }}>Toplam: {label.count.toLocaleString('tr-TR')} adet</div>
-    <div style={{ fontSize: 12, textAlign: 'right', marginTop: 5 }}>Etiket {label.part} / {label.parts}</div>
+    <div style={{ fontSize: 14, lineHeight: 1.3, display: 'grid', gridTemplateColumns: size === '100x70' ? 'minmax(0,1fr) minmax(0,1fr)' : 'minmax(0,1fr)', gap: '2px 8px' }}><div style={{ gridColumn: '1 / -1' }}><strong>Ürün:</strong> {shipment.productName || shipment.product || '—'}</div><div><strong>İş Emri:</strong> {shipment.workOrderNumber}</div><div><strong>SKU:</strong> {shipment.sku || '—'}</div>{pallet && <div><strong>Palet:</strong> {pallet.name}</div>}</div>
+    <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', marginTop: 6, fontSize: label.rows.length > 8 ? 12 : 14 }}><thead><tr><th style={{ textAlign: 'left', borderBottom: '1px solid black', padding: '3px 0' }}>Lot Numarası</th><th style={{ textAlign: 'right', borderBottom: '1px solid black', width: '30%' }}>Adet</th></tr></thead><tbody>{label.rows.map((row, index) => <tr key={`${row.lotId}-${index}`}><td style={{ borderBottom: '1px solid #999', padding: '3px 0', overflowWrap: 'anywhere' }}><strong>{row.lotNumber}</strong>{row.productName && row.productName !== (shipment.productName || shipment.product) && <div style={{ fontSize: 11 }}>{row.productName}</div>}</td><td style={{ textAlign: 'right', borderBottom: '1px solid #999' }}>{row.count.toLocaleString('tr-TR')}</td></tr>)}</tbody></table>
+    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4, marginTop: 6 }}><strong style={{ fontSize: 22 }}>Toplam: {label.count.toLocaleString('tr-TR')} adet</strong><span style={{ fontSize: 12 }}>Etiket {label.part} / {label.parts}</span></div>
   </section>;
 }
 
 export function witnessSampleBatchPrintCss(size: '70x100' | '100x70') {
   const [width, height] = size === '100x70' ? [100, 70] : [70, 100];
-  return `@page{size:${width}mm ${height}mm;margin:2mm}html,body{margin:0;background:white;color:black}.sample-print-page{width:${width - 4}mm;height:${height - 4}mm;box-sizing:border-box;overflow:hidden;break-inside:avoid;break-after:page;page-break-after:always}.sample-print-page:last-child{break-after:auto;page-break-after:auto}.sample-label{transform-origin:top left;break-inside:avoid}`;
+  return `@page{size:${width}mm ${height}mm;margin:2mm}html,body{margin:0;background:white;color:black}.sample-print-page{position:relative;width:${width - 4}mm;height:${height - 4}mm;box-sizing:border-box;overflow:hidden;break-inside:avoid;break-after:page;page-break-after:always}.sample-print-page:last-child{break-after:auto;page-break-after:auto}.sample-print-page>.sample-label{position:absolute;left:0;top:0}.sample-label{transform-origin:top left;break-inside:avoid}`;
 }
 
 export function WitnessSamplePrintButton({ shipment, pallet, batchSize, size = '70x100' }: { shipment: Shipment; pallet?: ShipmentPallet; batchSize?: 500 | 1000; size?: '70x100' | '100x70' }) {
@@ -85,7 +84,7 @@ export function WitnessSamplePrintButton({ shipment, pallet, batchSize, size = '
     }
     const popup = window.open('', '_blank', 'width=850,height=900');
     if (!popup) { toast({ title: 'Yazdırma penceresi açılamadı', description: 'Tarayıcıda açılır pencerelere izin verin.', variant: 'destructive' }); return; }
-    const markup = batchSize ? labels.map((label, index) => renderToStaticMarkup(<div key={index} className="sample-print-page"><WitnessSampleBatchLabel shipment={shipment} pallet={pallet} label={label} /></div>)).join('') : renderToStaticMarkup(<div className="sample-print-page"><WitnessSampleLabel shipment={shipment} pallet={pallet} /></div>);
+    const markup = batchSize ? labels.map((label, index) => renderToStaticMarkup(<div key={index} className="sample-print-page"><WitnessSampleBatchLabel shipment={shipment} pallet={pallet} label={label} size={size} /></div>)).join('') : renderToStaticMarkup(<div className="sample-print-page"><WitnessSampleLabel shipment={shipment} pallet={pallet} /></div>);
     popup.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Şahit Numune</title><style>${batchSize ? witnessSampleBatchPrintCss(size) : witnessSamplePrintCss}</style></head><body>${markup}<script>${witnessSamplePrintScript}<\/script></body></html>`);
     popup.document.close();
   };

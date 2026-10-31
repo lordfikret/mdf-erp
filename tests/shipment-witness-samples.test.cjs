@@ -124,3 +124,31 @@ test('300 from first lot and 400 from next produce one full label and one remain
   const html = renderToStaticMarkup(React.createElement(components.WitnessSampleBatchLabel, { shipment, label: labels[0] }));
   assert.match(html, /11160701/); assert.match(html, /11160702/); assert.match(html, /Toplam: 500 adet/);
 });
+
+test('each print page fits and centers independently without accumulating transforms', () => {
+  const vm = require('node:vm');
+  const pages = [[249, 363, 249, 1200], [363, 249, 363, 180], [249, 363, 800, 9000]].map(([pageWidth, pageHeight, width, height]) => {
+    const label = { style: { transform: 'old' }, scrollWidth: width, scrollHeight: height, getBoundingClientRect: () => { assert.equal(label.style.transform, 'none'); return { width, height }; } };
+    return { clientWidth: pageWidth, clientHeight: pageHeight, label, querySelector: () => label };
+  });
+  let beforePrint;
+  vm.runInNewContext(components.witnessSamplePrintScript, { document: { querySelectorAll: () => pages }, window: { addEventListener: (name, callback) => { if (name === 'beforeprint') beforePrint = callback; } } });
+  beforePrint();
+  const transforms = pages.map(page => page.label.style.transform);
+  pages.forEach(page => {
+    const [, left, top, scale] = page.label.style.transform.match(/translate\(([\d.]+)px,([\d.]+)px\) scale\(([\d.]+)\)/).map(Number);
+    assert.ok(left >= 0 && top >= 0 && scale > 0 && scale <= 1);
+    assert.ok(left + page.label.scrollWidth * scale <= page.clientWidth);
+    assert.ok(top + page.label.scrollHeight * scale <= page.clientHeight);
+  });
+  beforePrint(); assert.deepEqual(pages.map(page => page.label.style.transform), transforms);
+  assert.match(components.witnessSampleBatchPrintCss('100x70'), /position:absolute/);
+});
+test('landscape metadata uses two columns without losing long lot or quantity details', () => {
+  const shipment = { ...fixture, lots: Array.from({ length: 20 }, (_, index) => ({ ...fixture.lots[0], id: String(index), lotNumber: `LONG-LOT-${index}`, witnessSampleCount: 25 })) };
+  const label = components.buildWitnessSampleLabels(shipment, undefined, 500)[0];
+  const html = renderToStaticMarkup(React.createElement(components.WitnessSampleBatchLabel, { shipment, label, size: '100x70' }));
+  assert.match(html, /grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/);
+  assert.match(html, /LONG-LOT-19/); assert.match(html, /Toplam: 500 adet/);
+  assert.equal(label.rows.length, 20);
+});
