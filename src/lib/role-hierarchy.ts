@@ -20,6 +20,7 @@ export function assertLowerRole(actor: Pick<User, 'role'> | null | undefined, ta
 export function assertPermissionDelegation(previous: Partial<Record<Permission, boolean>>, next: Partial<Record<Permission, boolean>>, canGrant: (permission: Permission) => boolean) {
   // Callers skip this validator for Admin; a grantee may use but never delegate this flag.
   if ((previous.use_qc_autofill === true) !== (next.use_qc_autofill === true)) throw new Error('Otomatik doldurma yetkisini yalnızca Admin verebilir veya kaldırabilir.');
+  if ((previous.view_qc_measurement_times === true) !== (next.view_qc_measurement_times === true)) throw new Error('Ölçüm giriş saatlerini görme yetkisini yalnızca Admin verebilir veya kaldırabilir.');
   for (const permission of Object.keys(next) as Permission[]) {
     if (next[permission] === true && previous[permission] !== true && !canGrant(permission)) {
       throw new Error('Kendinizde bulunmayan bir yetkiyi başkasına veremezsiniz.');

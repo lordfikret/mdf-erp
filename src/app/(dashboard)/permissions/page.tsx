@@ -125,7 +125,7 @@ export default function PermissionsPage() {
   const canManageRoles = hasPermission('manage_roles');
   const canEditRole = (roleId: string) => canManageRoles && canManageLowerRole(currentUser, roleId, roles);
   const canEditTarget = (user: User) => canManageLowerRole(currentUser, user.role, roles);
-  const canGrantPermission = (permission: Permission) => currentUser?.role === 'Admin' || (permission !== 'use_qc_autofill' && hasPermission(permission));
+  const canGrantPermission = (permission: Permission) => currentUser?.role === 'Admin' || (permission !== 'use_qc_autofill' && hasPermission(permission) && permission !== 'view_qc_measurement_times');
 
   // Custom Permissions Dialog State
   const [isCustomPermissionsDialogOpen, setCustomPermissionsDialogOpen] = React.useState(false);
@@ -690,7 +690,7 @@ export default function PermissionsPage() {
                                 {group.label}
                               </td>
                             </tr>
-                            {group.permissions.filter(permission => permission.id !== 'use_qc_autofill' || isAdmin).map(permission => (
+                            {group.permissions.filter(permission => permission.id !== 'use_qc_autofill' || isAdmin).filter(permission => permission.id !== 'view_qc_measurement_times' || isAdmin).map(permission => (
                               <tr 
                                 key={`${groupKey}-${permission.id}`} 
                                 className={cn(
@@ -726,7 +726,7 @@ export default function PermissionsPage() {
                                     }}
                                   >
                                     <Checkbox
-                                      checked={permission.id === 'use_qc_autofill' && role.id === 'Admin' ? true : modifiedPermissions[role.id]?.[permission.id] || false}
+                                      checked={(permission.id === 'use_qc_autofill' || permission.id === 'view_qc_measurement_times') && role.id === 'Admin' ? true : modifiedPermissions[role.id]?.[permission.id] || false}
                                       onCheckedChange={(checked) => handlePermissionChange(role.id, permission.id, !!checked)}
                                       disabled={!canEditRole(role.id) || !canGrantPermission(permission.id) || role.id === 'Admin'}
                                       className="h-3.5 w-3.5"
@@ -777,7 +777,7 @@ export default function PermissionsPage() {
                     <div key={groupKey} className="space-y-2">
                       <h4 className="font-bold text-sm text-primary border-b pb-1">{group.label}</h4>
                       <div className="grid gap-2">
-                        {group.permissions.filter(permission => permission.id !== 'use_qc_autofill' || isAdmin).map(permission => {
+                        {group.permissions.filter(permission => permission.id !== 'use_qc_autofill' || isAdmin).filter(permission => permission.id !== 'view_qc_measurement_times' || isAdmin).map(permission => {
                           const customValue = tempCustomPermissions[permission.id];
                           const uiValue = customValue === undefined ? 'inherit' : (customValue ? 'allow' : 'deny');
                           return (

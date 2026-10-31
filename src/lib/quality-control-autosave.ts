@@ -28,10 +28,13 @@ export function undoQCAutofill(measurements: QCMeasurements, hour: string, track
   const values = { ...measurements[hour] };
   const changes: Record<string, unknown> = {};
   Object.entries(tracked).forEach(([id, item]) => {
-    const restoreInspector = values[id]?.min === item.generated.min && values[id]?.max === item.generated.max && values[id]?.inspector === item.generated.inspector;
-    for (const field of ['min', 'max'] as const) if (values[id]?.[field] === item.generated[field]) {
-      values[id] = { ...values[id], [field]: item.previous[field] };
+    const restoreInspector = values[id]?.min === item.generated.min && values[id]?.max === item.generated.max && values[id]?.minRecordedAt === item.generated.minRecordedAt && values[id]?.maxRecordedAt === item.generated.maxRecordedAt && values[id]?.inspector === item.generated.inspector;
+    for (const field of ['min', 'max'] as const) if (values[id]?.[field] === item.generated[field] && values[id]?.[`${field}RecordedAt`] === item.generated[`${field}RecordedAt`]) {
+      const recordedAt = item.previous[`${field}RecordedAt`] || '';
+      const hasRecordedAt = item.previous[`${field}RecordedAt`] !== undefined || item.generated[`${field}RecordedAt`] !== undefined;
+      values[id] = { ...values[id], [field]: item.previous[field], ...(hasRecordedAt ? { [`${field}RecordedAt`]: recordedAt } : {}) };
       changes[`measurements.${hour}.${id}.${field}`] = item.previous[field];
+      if (hasRecordedAt) changes[`measurements.${hour}.${id}.${field}RecordedAt`] = recordedAt;
     }
     if (restoreInspector) {
       values[id] = { ...values[id], inspector: item.previous.inspector || '' };

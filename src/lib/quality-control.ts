@@ -25,7 +25,7 @@ export type QCTemplate = {
   updatedBy?: string;
 };
 
-export type QCMeasurement = { min: string; max: string; inspector?: string };
+export type QCMeasurement = { min: string; max: string; inspector?: string; minRecordedAt?: string; maxRecordedAt?: string };
 export type QCMeasurements = Record<string, Record<string, QCMeasurement>>;
 
 export type QCRecord = {

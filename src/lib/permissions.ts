@@ -88,6 +88,7 @@ export type Permission =
   | 'add_qc_record'
   | 'delete_qc_record'
   | 'use_qc_autofill'
+  | 'view_qc_measurement_times'
   // Maintenance
   | 'view_maintenance'
   | 'manage_malfunctions'
@@ -263,6 +264,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'view_qc_reports', label: 'Kalite Raporlarını Görüntüle ve Yazdır' },
             { id: 'add_qc_record', label: 'Yeni Ölçüm Verisi Girişi Yap' },
             { id: 'use_qc_autofill', label: 'Ölçüm Değerlerini Otomatik Doldur' },
+            { id: 'view_qc_measurement_times', label: 'Kalite Form Kayıtlarında Ölçüm Giriş Saatlerini Gör' },
             { id: 'delete_qc_record', label: 'Ölçüm Kayıtlarını Sil' },
         ]
     },

@@ -17,6 +17,7 @@ import { useToast } from '@/hooks/use-toast';
 import { db, storage } from '@/lib/firebase/config';
 import { type QCAttachment, type QCMeasurements, type QCRecord, type QCTemplate, QC_SHIFTS, QC_TIME_ZONE, compareQCTemplates, qcProductionContext, normalizeQCRecord, shiftQCDate, mergeMeasurements, normalizeMeasurementValue, normalizeTemplate, qcRecordId, recordStats, shiftHours } from '@/lib/quality-control';
 import { autofillQCMeasurements } from '@/lib/quality-control-entry';
+import { timedQCMeasurement } from '@/lib/quality-control-measurement-time';
 import { expandQCChanges, qcStateAfterChanges, undoQCAutofill } from '@/lib/quality-control-autosave';
 import { useStore } from '@/lib/store';
 
@@ -140,15 +141,17 @@ export default function QualityControlDataEntry() {
   const updateMeasurement = (hour: string, id: string, field: 'min' | 'max', value: string) => {
     if (!editable) return;
     const normalized = normalizeMeasurementValue(value);
-    setMeasurements(previous => ({ ...previous, [hour]: { ...previous[hour], [id]: { ...previous[hour]?.[id], [field]: normalized, ...(normalized ? { inspector: userName } : {}) } } }));
-    const changes: Record<string, unknown> = { [`measurements.${hour}.${id}.${field}`]: normalized };
+    const recordedAt = normalized ? new Date().toISOString() : '';
+    setMeasurements(previous => ({ ...previous, [hour]: { ...previous[hour], [id]: timedQCMeasurement(previous[hour]?.[id], field, normalized, userName, recordedAt) } }));
+    const changes: Record<string, unknown> = { [`measurements.${hour}.${id}.${field}`]: normalized, [`measurements.${hour}.${id}.${field}RecordedAt`]: recordedAt };
     if (normalized) changes[`measurements.${hour}.${id}.inspector`] = userName;
     ensureInspector(hour, changes); queue(changes);
   };
   const masterChange = (hour: string, id: string, value: 'OK' | 'RED' | '') => {
     if (!editable) return;
-    setMeasurements(previous => ({ ...previous, [hour]: { ...previous[hour], [id]: { ...previous[hour]?.[id], min: value, max: value, ...(value ? { inspector: userName } : {}) } } }));
-    const changes: Record<string, unknown> = { [`measurements.${hour}.${id}.min`]: value, [`measurements.${hour}.${id}.max`]: value };
+    const recordedAt = value ? new Date().toISOString() : '';
+    setMeasurements(previous => ({ ...previous, [hour]: { ...previous[hour], [id]: timedQCMeasurement(timedQCMeasurement(previous[hour]?.[id], 'min', value, userName, recordedAt), 'max', value, userName, recordedAt) } }));
+    const changes: Record<string, unknown> = { [`measurements.${hour}.${id}.min`]: value, [`measurements.${hour}.${id}.max`]: value, [`measurements.${hour}.${id}.minRecordedAt`]: recordedAt, [`measurements.${hour}.${id}.maxRecordedAt`]: recordedAt };
     if (value) changes[`measurements.${hour}.${id}.inspector`] = userName;
     ensureInspector(hour, changes); queue(changes);
   };
@@ -163,11 +166,18 @@ export default function QualityControlDataEntry() {
       setAutoFilled(previous => { const result = { ...previous }; delete result[hour]; return result; }); changes[`autoFilled.${hour}`] = deleteField();
     } else {
       next = autofillQCMeasurements(active, measurements, hour, userName).measurements;
+      const recordedAt = new Date().toISOString();
       const history: NonNullable<QCRecord['autoFilled']>[string] = {};
       active.parameters.forEach(parameter => {
         const before = measurements[hour]?.[parameter.id] || { min: '', max: '' };
         const after = next[hour]?.[parameter.id];
-        if (after && (after.min !== before.min || after.max !== before.max)) { history[parameter.id] = { previous: before, generated: after }; changes[`measurements.${hour}.${parameter.id}.min`] = after.min; changes[`measurements.${hour}.${parameter.id}.max`] = after.max; changes[`measurements.${hour}.${parameter.id}.inspector`] = after.inspector || userName; }
+        if (after && (after.min !== before.min || after.max !== before.max)) {
+          for (const field of ['min', 'max'] as const) if (after[field] !== before[field]) {
+            after[`${field}RecordedAt`] = after[field] ? recordedAt : '';
+            changes[`measurements.${hour}.${parameter.id}.${field}RecordedAt`] = after[`${field}RecordedAt`];
+          }
+          history[parameter.id] = { previous: before, generated: after }; changes[`measurements.${hour}.${parameter.id}.min`] = after.min; changes[`measurements.${hour}.${parameter.id}.max`] = after.max; changes[`measurements.${hour}.${parameter.id}.inspector`] = after.inspector || userName;
+        }
       });
       if (!Object.keys(history).length) return;
       setAutoFilled(previous => ({ ...previous, [hour]: history })); changes[`autoFilled.${hour}`] = history;
