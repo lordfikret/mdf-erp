@@ -125,23 +125,25 @@ test('300 from first lot and 400 from next produce one full label and one remain
   assert.match(html, /11160701/); assert.match(html, /11160702/); assert.match(html, /Toplam: 500 adet/);
 });
 
-test('each print page fits and centers independently without accumulating transforms', () => {
+test('each print page uses layout-aware zoom, fits its footer and resets before every measurement', () => {
   const vm = require('node:vm');
   const pages = [[249, 363, 249, 1200], [363, 249, 363, 180], [249, 363, 800, 9000]].map(([pageWidth, pageHeight, width, height]) => {
-    const label = { style: { transform: 'old' }, scrollWidth: width, scrollHeight: height, getBoundingClientRect: () => { assert.equal(label.style.transform, 'none'); return { width, height }; } };
+    const label = { style: { transform: 'old' }, scrollWidth: width, scrollHeight: height, getBoundingClientRect: () => { assert.equal(label.style.transform, 'none'); const scale = Number(label.style.zoom); return { width: width * scale, height: height * scale + (scale < 1 ? 12 : 0) }; } };
     return { clientWidth: pageWidth, clientHeight: pageHeight, label, querySelector: () => label };
   });
   let beforePrint;
   vm.runInNewContext(components.witnessSamplePrintScript, { document: { querySelectorAll: () => pages }, window: { addEventListener: (name, callback) => { if (name === 'beforeprint') beforePrint = callback; } } });
   beforePrint();
-  const transforms = pages.map(page => page.label.style.transform);
+  const placements = pages.map(page => ({ ...page.label.style }));
   pages.forEach(page => {
-    const [, left, top, scale] = page.label.style.transform.match(/translate\(([\d.]+)px,([\d.]+)px\) scale\(([\d.]+)\)/).map(Number);
+    const scale = Number(page.label.style.zoom);
+    const left = parseFloat(page.label.style.left) * scale, top = parseFloat(page.label.style.top) * scale;
     assert.ok(left >= 0 && top >= 0 && scale > 0 && scale <= 1);
     assert.ok(left + page.label.scrollWidth * scale <= page.clientWidth);
     assert.ok(top + page.label.scrollHeight * scale <= page.clientHeight);
+    assert.ok(top + page.label.getBoundingClientRect().height <= page.clientHeight);
   });
-  beforePrint(); assert.deepEqual(pages.map(page => page.label.style.transform), transforms);
+  beforePrint(); assert.deepEqual(pages.map(page => ({ ...page.label.style })), placements);
   assert.match(components.witnessSampleBatchPrintCss('100x70'), /position:absolute/);
 });
 test('landscape metadata uses two columns without losing long lot or quantity details', () => {

@@ -30,8 +30,10 @@ export function witnessSampleFitScale(pageWidth: number, pageHeight: number, lab
   return Math.min(1, (pageWidth - 2) / labelWidth, (pageHeight - 2) / labelHeight);
 }
 
+// Print pagination must use the scaled layout size. A transform only scales paint,
+// so Chromium can fragment/clip the original tall box and hide its total/footer.
 export const witnessSamplePrintScript = `const scaleForLabel=${witnessSampleFitScale.toString()};
-const fitLabel=()=>{document.querySelectorAll('.sample-print-page').forEach(page=>{const label=page.querySelector('.sample-label');if(!label)return;label.style.transform='none';const rect=label.getBoundingClientRect();const width=Math.max(rect.width,label.scrollWidth);const height=Math.max(rect.height,label.scrollHeight);const ratio=scaleForLabel(page.clientWidth,page.clientHeight,width,height);const left=Math.max(0,(page.clientWidth-width*ratio)/2);const top=Math.max(0,(page.clientHeight-height*ratio)/2);label.style.transform='translate('+left+'px,'+top+'px) scale('+ratio+')'})};
+const fitLabel=()=>{document.querySelectorAll('.sample-print-page').forEach(page=>{const label=page.querySelector('.sample-label');if(!label)return;label.style.transform='none';label.style.zoom='1';label.style.left='0';label.style.top='0';label.style.width=page.clientWidth+'px';const rect=label.getBoundingClientRect();const width=Math.max(rect.width,label.scrollWidth);const height=Math.max(rect.height,label.scrollHeight);let ratio=scaleForLabel(page.clientWidth,page.clientHeight,width,height);for(let pass=0;pass<6;pass++){label.style.zoom=String(ratio);const scaled=label.getBoundingClientRect();const correction=Math.min(1,(page.clientWidth-4)/scaled.width,(page.clientHeight-4)/scaled.height);if(correction>=1)break;ratio*=correction*0.99;}label.style.zoom=String(ratio);const fitted=label.getBoundingClientRect();const left=Math.max(0,(page.clientWidth-fitted.width)/2);const top=Math.max(0,(page.clientHeight-fitted.height)/2);label.style.left=(left/ratio)+'px';label.style.top=(top/ratio)+'px'})};
 window.addEventListener('beforeprint',fitLabel);
 window.onload=async()=>{if(document.fonts)await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));fitLabel();window.onafterprint=()=>window.close();window.print()}`;
 
