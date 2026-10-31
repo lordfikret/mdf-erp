@@ -38,23 +38,33 @@ window.onload=async()=>{if(document.fonts)await document.fonts.ready;await new P
 export function buildWitnessSampleLabels(shipment: Shipment, pallet: ShipmentPallet | undefined, batchSize: 500 | 1000) {
   if (batchSize !== 500 && batchSize !== 1000) throw new Error('Etiket adedi 500 veya 1.000 olmalıdır.');
   const rows = getShipmentWitnessLots(shipment, pallet);
-  const result: { lotId: string; lotNumber: string; productName: string; count: number; part: number; parts: number }[] = [];
+  const result: { rows: { lotId: string; lotNumber: string; productName: string; count: number }[]; count: number; part: number; parts: number }[] = [];
   for (const row of rows) {
-    const count = row.count || 0;
-    if (!Number.isSafeInteger(count) || count < 0) throw new Error('Numune adedi geçersiz.');
-    const parts = Math.ceil(count / batchSize);
-    if (result.length + parts > 2000) throw new Error('Tek seferde en fazla 2.000 etiket yazdırılabilir. Palet seçerek yazdırın.');
-    for (let part = 1; part <= parts; part++) result.push({ ...row, count: Math.min(batchSize, count - (part - 1) * batchSize), part, parts });
+    let remaining = row.count || 0;
+    if (!Number.isSafeInteger(remaining) || remaining < 0) throw new Error('Numune adedi geçersiz.');
+    while (remaining > 0) {
+      let label = result[result.length - 1];
+      if (!label || label.count === batchSize) {
+        if (result.length >= 2000) throw new Error('Tek seferde en fazla 2.000 etiket yazdırılabilir. Palet seçerek yazdırın.');
+        label = { rows: [], count: 0, part: result.length + 1, parts: 0 };
+        result.push(label);
+      }
+      const count = Math.min(remaining, batchSize - label.count);
+      label.rows.push({ ...row, count });
+      label.count += count;
+      remaining -= count;
+    }
   }
+  result.forEach(label => { label.parts = result.length; });
   return result;
 }
 
 export function WitnessSampleBatchLabel({ shipment, pallet, label }: { shipment: Shipment; pallet?: ShipmentPallet; label: ReturnType<typeof buildWitnessSampleLabels>[number] }) {
   return <section className="sample-label" style={{ width: '100%', boxSizing: 'border-box', padding: 10, border: '1.5px solid black', borderRadius: 9, fontFamily: 'Arial, sans-serif', overflowWrap: 'anywhere', color: '#000', background: '#fff' }}>
     <h1 style={{ margin: '0 0 8px', textAlign: 'center', fontSize: 18 }}>ŞAHİT NUMUNE</h1>
-    <div style={{ fontSize: 14, lineHeight: 1.4 }}><div><strong>Ürün:</strong> {label.productName || shipment.productName || shipment.product || '—'}</div><div><strong>İş Emri:</strong> {shipment.workOrderNumber}</div><div><strong>SKU:</strong> {shipment.sku || '—'}</div>{pallet && <div><strong>Palet:</strong> {pallet.name}</div>}</div>
-    <div style={{ borderTop: '1px solid black', marginTop: 8, paddingTop: 8, fontSize: 16 }}><strong>Lot: {label.lotNumber}</strong></div>
-    <div style={{ fontSize: 30, fontWeight: 700, textAlign: 'center', marginTop: 8 }}>{label.count.toLocaleString('tr-TR')} adet</div>
+    <div style={{ fontSize: 14, lineHeight: 1.4 }}><div><strong>Ürün:</strong> {shipment.productName || shipment.product || '—'}</div><div><strong>İş Emri:</strong> {shipment.workOrderNumber}</div><div><strong>SKU:</strong> {shipment.sku || '—'}</div>{pallet && <div><strong>Palet:</strong> {pallet.name}</div>}</div>
+    <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', marginTop: 8, fontSize: 14 }}><thead><tr><th style={{ textAlign: 'left', borderBottom: '1px solid black', padding: '5px 0' }}>Lot Numarası</th><th style={{ textAlign: 'right', borderBottom: '1px solid black', width: '30%' }}>Adet</th></tr></thead><tbody>{label.rows.map((row, index) => <tr key={`${row.lotId}-${index}`}><td style={{ borderBottom: '1px solid #999', padding: '5px 0', overflowWrap: 'anywhere' }}><strong>{row.lotNumber}</strong>{row.productName && row.productName !== (shipment.productName || shipment.product) && <div style={{ fontSize: 11 }}>{row.productName}</div>}</td><td style={{ textAlign: 'right', borderBottom: '1px solid #999' }}>{row.count.toLocaleString('tr-TR')}</td></tr>)}</tbody></table>
+    <div style={{ fontSize: 26, fontWeight: 700, textAlign: 'center', marginTop: 8 }}>Toplam: {label.count.toLocaleString('tr-TR')} adet</div>
     <div style={{ fontSize: 12, textAlign: 'right', marginTop: 5 }}>Etiket {label.part} / {label.parts}</div>
   </section>;
 }

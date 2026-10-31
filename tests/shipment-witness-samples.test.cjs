@@ -73,19 +73,20 @@ test('any finite long or wide label is proportionally fitted within one page wit
   assert.throws(() => scale(733, 1058, 0, 300));
 });
 
-test('sample labels split by lot into 500 or 1000 with exact remainders and no source changes', () => {
+test('sample labels fill capacity across lots with exact remainders and no source changes', () => {
   const shipment = { ...fixture, lots: [{ ...fixture.lots[0], witnessSampleCount: 1200 }, { ...fixture.lots[1], witnessSampleCount: 1000 }] };
   const before = structuredClone(shipment);
   const labels = components.buildWitnessSampleLabels(shipment, undefined, 500);
-  assert.deepEqual(labels.map(label => label.count), [500, 500, 200, 500, 500]);
-  assert.deepEqual(labels.map(label => [label.part, label.parts]), [[1, 3], [2, 3], [3, 3], [1, 2], [2, 2]]);
+  assert.deepEqual(labels.map(label => label.count), [500, 500, 500, 500, 200]);
+  assert.deepEqual(labels.map(label => [label.part, label.parts]), [[1, 5], [2, 5], [3, 5], [4, 5], [5, 5]]);
+  assert.deepEqual(labels[2].rows.map(row => [row.lotId, row.count]), [['a', 200], ['b', 300]]);
   assert.equal(labels.reduce((sum, label) => sum + label.count, 0), 2200);
-  assert.deepEqual(components.buildWitnessSampleLabels(shipment, undefined, 1000).map(label => label.count), [1000, 200, 1000]);
+  assert.deepEqual(components.buildWitnessSampleLabels(shipment, undefined, 1000).map(label => label.count), [1000, 1000, 200]);
   assert.deepEqual(shipment, before);
 });
 test('pallet label batches include only allocated lots and skip zero and unknown samples', () => {
   const shipment = { ...fixture, lots: [{ ...fixture.lots[0], witnessSampleCount: 1000 }, { ...fixture.lots[1], witnessSampleCount: 500 }] };
-  assert.deepEqual(components.buildWitnessSampleLabels(shipment, fixture.pallets[0], 500).map(label => label.lotId), ['a', 'a']);
+  assert.deepEqual(components.buildWitnessSampleLabels(shipment, fixture.pallets[0], 500).flatMap(label => label.rows.map(row => row.lotId)), ['a', 'a']);
   assert.equal(components.buildWitnessSampleLabels({ ...fixture, lots: [{ ...fixture.lots[0], witnessSampleCount: 0 }, fixture.lots[1]] }, undefined, 500).length, 0);
   assert.throws(() => components.buildWitnessSampleLabels(fixture, undefined, 100), /500/);
   assert.throws(() => components.buildWitnessSampleLabels({ ...fixture, lots: [{ ...fixture.lots[0], witnessSampleCount: 2000000 }] }, undefined, 500), /2.000/);
@@ -101,8 +102,25 @@ test('label formats are physical portrait and landscape pages with no trailing b
 test('individual labels show only their lot and quantity, escape text and preserve summary total', () => {
   const shipment = { ...fixture, lots: [{ ...fixture.lots[0], witnessSampleCount: 1200 }] };
   const label = components.buildWitnessSampleLabels(shipment, undefined, 500)[2];
-  const html = renderToStaticMarkup(React.createElement(components.WitnessSampleBatchLabel, { shipment, label: { ...label, productName: '<img src=x onerror=alert(1)>' } }));
+  const html = renderToStaticMarkup(React.createElement(components.WitnessSampleBatchLabel, { shipment, label: { ...label, rows: label.rows.map(row => ({ ...row, productName: '<img src=x onerror=alert(1)>' })) } }));
   assert.match(html, /200 adet/); assert.match(html, /Etiket 3 \/ 3/); assert.match(html, /11160701/); assert.match(html, /&lt;img/);
   assert.doesNotMatch(html, /1.200 adet/);
   assert.match(renderToStaticMarkup(React.createElement(components.WitnessSampleLabel, { shipment })), /Toplam: 1.200 adet/);
+});
+test('300 from first lot and 400 from next produce one full label and one remaining label', () => {
+  const shipment = { ...fixture, lots: [{ ...fixture.lots[0], witnessSampleCount: 300 }, { ...fixture.lots[1], witnessSampleCount: 400 }] };
+  const labels = components.buildWitnessSampleLabels(shipment, undefined, 500);
+  assert.deepEqual(labels.map(label => label.count), [500, 200]);
+  assert.deepEqual(labels[0].rows.map(row => [row.lotId, row.count]), [['a', 300], ['b', 200]]);
+  assert.deepEqual(labels[1].rows.map(row => [row.lotId, row.count]), [['b', 200]]);
+  for (const size of [500, 1000]) {
+    const result = components.buildWitnessSampleLabels(shipment, undefined, size);
+    for (const label of result) {
+      assert.ok(label.count <= size);
+      assert.equal(label.rows.reduce((total, row) => total + row.count, 0), label.count);
+    }
+    for (const lot of shipment.lots) assert.equal(result.flatMap(label => label.rows).filter(row => row.lotId === lot.id).reduce((sum, row) => sum + row.count, 0), lot.witnessSampleCount);
+  }
+  const html = renderToStaticMarkup(React.createElement(components.WitnessSampleBatchLabel, { shipment, label: labels[0] }));
+  assert.match(html, /11160701/); assert.match(html, /11160702/); assert.match(html, /Toplam: 500 adet/);
 });
