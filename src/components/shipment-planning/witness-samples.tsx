@@ -1,6 +1,7 @@
 "use client";
 
 import { renderToStaticMarkup } from 'react-dom/server';
+import { useState } from 'react';
 import { Printer } from 'lucide-react';
 import type { Shipment, ShipmentPallet } from '@/lib/data';
 import { getPalletWitnessSampleCount, getShipmentPlanningTotals, getShipmentWitnessLots } from '@/lib/shipment-planning';
@@ -30,22 +31,59 @@ export function witnessSampleFitScale(pageWidth: number, pageHeight: number, lab
 }
 
 export const witnessSamplePrintScript = `const scaleForLabel=${witnessSampleFitScale.toString()};
-const fitLabel=()=>{const page=document.querySelector('.sample-print-page');const label=document.querySelector('.sample-label');label.style.transform='none';const rect=label.getBoundingClientRect();const ratio=scaleForLabel(page.clientWidth,page.clientHeight,Math.max(rect.width,label.scrollWidth),Math.max(rect.height,label.scrollHeight));const left=Math.max(0,(page.clientWidth-rect.width*ratio)/2);label.style.transform='translateX('+left+'px) scale('+ratio+')'};
+const fitLabel=()=>{document.querySelectorAll('.sample-print-page').forEach(page=>{const label=page.querySelector('.sample-label');label.style.transform='none';const rect=label.getBoundingClientRect();const ratio=scaleForLabel(page.clientWidth,page.clientHeight,Math.max(rect.width,label.scrollWidth),Math.max(rect.height,label.scrollHeight));const left=Math.max(0,(page.clientWidth-rect.width*ratio)/2);label.style.transform='translateX('+left+'px) scale('+ratio+')'})};
 window.addEventListener('beforeprint',fitLabel);
 window.onload=async()=>{if(document.fonts)await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));fitLabel();window.onafterprint=()=>window.close();window.print()}`;
 
-export function WitnessSamplePrintButton({ shipment, pallet }: { shipment: Shipment; pallet?: ShipmentPallet }) {
+export function buildWitnessSampleLabels(shipment: Shipment, pallet: ShipmentPallet | undefined, batchSize: 500 | 1000) {
+  if (batchSize !== 500 && batchSize !== 1000) throw new Error('Etiket adedi 500 veya 1.000 olmalıdır.');
+  const rows = getShipmentWitnessLots(shipment, pallet);
+  const result: { lotId: string; lotNumber: string; productName: string; count: number; part: number; parts: number }[] = [];
+  for (const row of rows) {
+    const count = row.count || 0;
+    if (!Number.isSafeInteger(count) || count < 0) throw new Error('Numune adedi geçersiz.');
+    const parts = Math.ceil(count / batchSize);
+    if (result.length + parts > 2000) throw new Error('Tek seferde en fazla 2.000 etiket yazdırılabilir. Palet seçerek yazdırın.');
+    for (let part = 1; part <= parts; part++) result.push({ ...row, count: Math.min(batchSize, count - (part - 1) * batchSize), part, parts });
+  }
+  return result;
+}
+
+export function WitnessSampleBatchLabel({ shipment, pallet, label }: { shipment: Shipment; pallet?: ShipmentPallet; label: ReturnType<typeof buildWitnessSampleLabels>[number] }) {
+  return <section className="sample-label" style={{ width: '100%', boxSizing: 'border-box', padding: 10, border: '1.5px solid black', borderRadius: 9, fontFamily: 'Arial, sans-serif', overflowWrap: 'anywhere', color: '#000', background: '#fff' }}>
+    <h1 style={{ margin: '0 0 8px', textAlign: 'center', fontSize: 18 }}>ŞAHİT NUMUNE</h1>
+    <div style={{ fontSize: 14, lineHeight: 1.4 }}><div><strong>Ürün:</strong> {label.productName || shipment.productName || shipment.product || '—'}</div><div><strong>İş Emri:</strong> {shipment.workOrderNumber}</div><div><strong>SKU:</strong> {shipment.sku || '—'}</div>{pallet && <div><strong>Palet:</strong> {pallet.name}</div>}</div>
+    <div style={{ borderTop: '1px solid black', marginTop: 8, paddingTop: 8, fontSize: 16 }}><strong>Lot: {label.lotNumber}</strong></div>
+    <div style={{ fontSize: 30, fontWeight: 700, textAlign: 'center', marginTop: 8 }}>{label.count.toLocaleString('tr-TR')} adet</div>
+    <div style={{ fontSize: 12, textAlign: 'right', marginTop: 5 }}>Etiket {label.part} / {label.parts}</div>
+  </section>;
+}
+
+export function witnessSampleBatchPrintCss(size: '70x100' | '100x70') {
+  const [width, height] = size === '100x70' ? [100, 70] : [70, 100];
+  return `@page{size:${width}mm ${height}mm;margin:2mm}html,body{margin:0;background:white;color:black}.sample-print-page{width:${width - 4}mm;height:${height - 4}mm;box-sizing:border-box;overflow:hidden;break-inside:avoid;break-after:page;page-break-after:always}.sample-print-page:last-child{break-after:auto;page-break-after:auto}.sample-label{transform-origin:top left;break-inside:avoid}`;
+}
+
+export function WitnessSamplePrintButton({ shipment, pallet, batchSize, size = '70x100' }: { shipment: Shipment; pallet?: ShipmentPallet; batchSize?: 500 | 1000; size?: '70x100' | '100x70' }) {
   const { toast } = useToast();
   const print = () => {
+    let labels: ReturnType<typeof buildWitnessSampleLabels> = [];
+    if (batchSize) {
+      try { labels = buildWitnessSampleLabels(shipment, pallet, batchSize); }
+      catch (error) { toast({ title: 'Etiket oluşturulamadı', description: error instanceof Error ? error.message : 'Adetleri kontrol edin.', variant: 'destructive' }); return; }
+      if (!labels.length) { toast({ title: 'Etiketlenecek numune yok', description: 'Lot bazında şahit numune adedi bulunamadı.', variant: 'destructive' }); return; }
+    }
     const popup = window.open('', '_blank', 'width=850,height=900');
     if (!popup) { toast({ title: 'Yazdırma penceresi açılamadı', description: 'Tarayıcıda açılır pencerelere izin verin.', variant: 'destructive' }); return; }
-    const markup = renderToStaticMarkup(<WitnessSampleLabel shipment={shipment} pallet={pallet} />);
-    popup.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Şahit Numune Etiketi</title><style>${witnessSamplePrintCss}</style></head><body><div class="sample-print-page">${markup}</div><script>${witnessSamplePrintScript}<\/script></body></html>`);
+    const markup = batchSize ? labels.map((label, index) => renderToStaticMarkup(<div key={index} className="sample-print-page"><WitnessSampleBatchLabel shipment={shipment} pallet={pallet} label={label} /></div>)).join('') : renderToStaticMarkup(<div className="sample-print-page"><WitnessSampleLabel shipment={shipment} pallet={pallet} /></div>);
+    popup.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Şahit Numune</title><style>${batchSize ? witnessSampleBatchPrintCss(size) : witnessSamplePrintCss}</style></head><body>${markup}<script>${witnessSamplePrintScript}<\/script></body></html>`);
     popup.document.close();
   };
-  return <Button variant="outline" onClick={print}><Printer className="mr-2 h-4 w-4" />Şahit Numune Etiketi</Button>;
+  return <Button variant="outline" onClick={print}><Printer className="mr-2 h-4 w-4" />{batchSize ? 'Etiketleri Yazdır' : 'Bilgileri Yazdır (1 sayfa)'}</Button>;
 }
 
 export function WitnessSampleDialog({ shipment, pallet, open, onOpenChange }: { shipment: Shipment; pallet?: ShipmentPallet; open: boolean; onOpenChange: (open: boolean) => void }) {
-  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>Şahit Numune Bilgileri{pallet ? ` · ${pallet.name}` : ''}</DialogTitle></DialogHeader><WitnessSampleLabel shipment={shipment} pallet={pallet} /><DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button><WitnessSamplePrintButton shipment={shipment} pallet={pallet} /></DialogFooter></DialogContent></Dialog>;
+  const [batchSize, setBatchSize] = useState<500 | 1000>(500);
+  const [size, setSize] = useState<'70x100' | '100x70'>('70x100');
+  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>Şahit Numune Bilgileri{pallet ? ` · ${pallet.name}` : ''}</DialogTitle></DialogHeader><WitnessSampleLabel shipment={shipment} pallet={pallet} /><div className="space-y-3 rounded-lg border p-3"><div className="flex flex-wrap items-center gap-2"><span className="mr-2 text-sm font-medium">Etiket başına</span>{([500, 1000] as const).map(count => <Button key={count} size="sm" variant={batchSize === count ? 'default' : 'outline'} aria-pressed={batchSize === count} onClick={() => setBatchSize(count)}>{count.toLocaleString('tr-TR')} adet</Button>)}</div><div className="flex flex-wrap items-center gap-2"><span className="mr-2 text-sm font-medium">Etiket boyutu</span>{(['70x100', '100x70'] as const).map(format => <Button key={format} size="sm" variant={size === format ? 'default' : 'outline'} aria-pressed={size === format} onClick={() => setSize(format)}>{format.replace('x', ' × ')} mm</Button>)}</div><WitnessSamplePrintButton shipment={shipment} pallet={pallet} batchSize={batchSize} size={size} /></div><DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button><WitnessSamplePrintButton shipment={shipment} pallet={pallet} /></DialogFooter></DialogContent></Dialog>;
 }
