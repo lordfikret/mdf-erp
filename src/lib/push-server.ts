@@ -8,6 +8,13 @@ import webpush from 'web-push';
 import { validPushEndpoint } from './task-notifications';
 
 export class PushError extends Error { constructor(message: string, public status = 400) { super(message); } }
+export function pushAuthFailure(error: unknown) {
+  const code = (error as { code?: string })?.code;
+  if (code === 'auth/insufficient-permission') return new PushError('Bildirim sunucusunun Firebase Authentication okuma yetkisi eksik. Yönetici kurulumu gerekli.', 503);
+  if (code === 'auth/id-token-expired') return new PushError('E-posta oturumunun süresi dolmuş. Sayfayı yenileyip tekrar deneyin.', 401);
+  if (['auth/id-token-revoked', 'auth/user-disabled', 'auth/user-not-found', 'auth/invalid-id-token', 'auth/argument-error', 'auth/invalid-argument'].includes(code || '')) return new PushError('E-posta oturumu doğrulanamadı. Yeniden giriş yapıp deneyin.', 401);
+  return new PushError('Bildirim sunucusu oturumu doğrulayamıyor. Lütfen daha sonra tekrar deneyin.', 503);
+}
 export function pushSettings() {
   const publicKey = process.env.WEB_PUSH_PUBLIC_KEY || '';
   const privateKey = process.env.WEB_PUSH_PRIVATE_KEY || '';
@@ -50,7 +57,7 @@ export async function pushActor(request: Request) {
   if (!bearer?.startsWith('Bearer ')) throw new PushError('Mevcut e-posta oturumu gerekli.', 401);
   let token;
   try { token = await getAuth(adminApp()).verifyIdToken(bearer.slice(7), true); }
-  catch { throw new PushError('E-posta oturumu doğrulanamadı.', 401); }
+  catch (error) { throw pushAuthFailure(error); }
   if (!token.email) throw new PushError('Telefon bildirimi için e-posta oturumu gerekli.', 401);
   const db = pushDatabase();
   const direct = await db.collection('users').doc(token.uid).get();

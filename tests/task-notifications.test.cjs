@@ -101,6 +101,22 @@ test('telefon aboneliği sadece mevcut e-posta tokenından alınır; genel ayarl
   const denied = load('app/api/notifications/push/route.ts', { '@/lib/push-server': { ...helper, pushActor: async () => { throw new server.PushError('Denied', 401); } } });
   assert.equal((await denied.POST(new Request('https://erp.example/api', { method: 'POST', body: '{}' }))).status, 401);
 });
+test('sunucu IAM hatası kullanıcı giriş hatası gibi gösterilmez; iptal denetimi kapatılmaz', async () => {
+  for (const [code, status] of [['auth/insufficient-permission', 503], ['auth/id-token-expired', 401], ['auth/id-token-revoked', 401], ['auth/user-disabled', 401], ['auth/invalid-id-token', 401], ['auth/internal-error', 503], ['app/invalid-credential', 503], ['app/network-error', 503]]) {
+    let checkedRevoked;
+    const helper = load('lib/push-server.ts', {
+      'firebase-admin/app': { getApps: () => [{ name: 'medef-notifications' }] },
+      'firebase-admin/auth': { getAuth: () => ({ verifyIdToken: async (_, revoked) => { checkedRevoked = revoked; throw Object.assign(new Error('Sensitive error details'), { code }); } }) },
+    });
+    await assert.rejects(helper.pushActor(new Request('https://erp.example/api', { headers: { Authorization: 'Bearer test-token' } })), error => {
+      assert.equal(error.status, status);
+      assert.ok(!error.message.includes('Sensitive error details'));
+      if (code === 'auth/insufficient-permission') assert.match(error.message, /okuma yetkisi eksik/);
+      return true;
+    });
+    assert.equal(checkedRevoked, true);
+  }
+});
 
 test('izin istemi otomatik etki içinde çağrılmaz; görev bağlantısı aynı sayfada yeniden açılabilir', () => {
   const client = read('lib/push-client.ts'), bell = read('components/task-notification-bell.tsx');
