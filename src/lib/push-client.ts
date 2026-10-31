@@ -1,0 +1,97 @@
+import { auth } from './firebase/config';
+
+const DEVICE_KEY = 'medef.push.device.v1';
+const OUTBOX_KEY = 'medef.push.outbox.v1';
+type Device = { ownerId: string; deviceId: string; revokeSecret: string };
+let operation: Promise<unknown> = Promise.resolve();
+let desiredOwner: string | null | undefined;
+const serial = <T>(work: () => Promise<T>): Promise<T> => { const result = operation.then(work, work); operation = result.catch(() => {}); return result; };
+const secret = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), value => value.toString(16).padStart(2, '0')).join('');
+const hash = async (value: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))), byte => byte.toString(16).padStart(2, '0')).join('');
+export async function taskPushCapability() {
+  if (!globalThis.crypto?.subtle) return null;
+  const token = secret(); return { secret: token, hash: await hash(token) };
+}
+function device(): Device | null {
+  try { const saved = JSON.parse(localStorage.getItem(DEVICE_KEY) || 'null'); return saved?.deviceId && saved?.revokeSecret && saved?.ownerId ? saved : null; } catch { return null; }
+}
+async function registration() { return navigator.serviceWorker.getRegistration('/'); }
+async function bindWorker(reg: ServiceWorkerRegistration, ownerId: string | null) {
+  const worker = reg.active;
+  if (!worker) return;
+  await new Promise<void>((resolve, reject) => {
+    const channel = new MessageChannel(), timeout = setTimeout(() => reject(new Error('Bildirim cihazı hazırlanamadı.')), 5000);
+    channel.port1.onmessage = event => { clearTimeout(timeout); channel.port1.close(); event.data?.ok ? resolve() : reject(new Error('Cihaz hesabı kaydedilemedi.')); };
+    worker.postMessage({ type: 'PUSH_ACCOUNT', ownerId }, [channel.port2]);
+  });
+}
+async function disable() {
+  const saved = device(), reg = 'serviceWorker' in navigator ? await registration() : undefined;
+  if (reg) { await bindWorker(reg, null).catch(() => {}); await (await reg.pushManager.getSubscription())?.unsubscribe(); }
+  if (saved) {
+    const response = await fetch('/api/notifications/push', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saved), signal: AbortSignal.timeout(12000) });
+    if (!response.ok) throw new Error('Bu cihazın sunucu aboneliği kaldırılamadı. İnternet bağlantısında tekrar denenecek.');
+    localStorage.removeItem(DEVICE_KEY);
+  }
+}
+export const disableDevicePush = () => serial(disable);
+export function synchronizePushAccount(ownerId: string | null) {
+  desiredOwner = ownerId;
+  if (device()?.ownerId !== ownerId && 'serviceWorker' in navigator) void registration().then(reg => reg && bindWorker(reg, null)).catch(() => {});
+  return serial(async () => { const saved = device(); if (saved && saved.ownerId !== ownerId) await disable(); });
+}
+export async function devicePushEnabled(ownerId: string) {
+  if (!('serviceWorker' in navigator) || !('Notification' in window) || Notification.permission !== 'granted' || device()?.ownerId !== ownerId) return false;
+  const reg = await registration(); return !!await reg?.pushManager.getSubscription();
+}
+export async function enableDevicePush(owner: { id: string; email: string }, publicKey: string) {
+  // Must be called before any await: iOS requires the permission prompt to originate from the tap.
+  const permissionPromise = Notification.permission === 'default' ? Notification.requestPermission() : Promise.resolve(Notification.permission);
+  const permission = await permissionPromise;
+  if (permission !== 'granted') throw new Error(permission === 'denied' ? 'Bildirim izni kapalı. Telefonun tarayıcı/bildirim ayarlarından izin verin.' : 'Bildirim izni verilmedi. İsterseniz daha sonra açabilirsiniz.');
+  return serial(async () => {
+    const user = auth.currentUser;
+    if (!user?.email || user.email.toLowerCase() !== owner.email.toLowerCase()) throw new Error('Telefon bildirimleri için mevcut e-posta hesabınızla oturum açık olmalı.');
+    const saved = device(); if (saved && saved.ownerId !== owner.id) await disable();
+    const reg = await navigator.serviceWorker.register('/notifications-sw.js', { scope: '/' });
+    await navigator.serviceWorker.ready;
+    const previous = await reg.pushManager.getSubscription(); if (previous) await previous.unsubscribe();
+    const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0));
+    const subscription = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const record: Device = { ownerId: owner.id, deviceId: await hash(subscription.endpoint), revokeSecret: secret() };
+    try {
+      if (desiredOwner !== undefined && desiredOwner !== owner.id) throw new Error('Hesap değişti. Bildirimi mevcut hesabınızda yeniden açın.');
+      localStorage.setItem(DEVICE_KEY, JSON.stringify(record));
+      await bindWorker(reg, owner.id);
+      if (desiredOwner !== undefined && desiredOwner !== owner.id) throw new Error('Hesap değişti.');
+      const response = await fetch('/api/notifications/push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` }, body: JSON.stringify({ subscription: subscription.toJSON(), revokeSecret: record.revokeSecret }), signal: AbortSignal.timeout(20000) });
+      const result = await response.json();
+      if (!response.ok || result.ownerId !== owner.id || result.deviceId !== record.deviceId) throw new Error(result.error || 'Cihaz hesaba bağlanamadı.');
+      if (desiredOwner !== undefined && desiredOwner !== owner.id) throw new Error('Hesap değişti.');
+      return true;
+    } catch (error) { await subscription.unsubscribe(); await bindWorker(reg, null).catch(() => {}); throw error; }
+  });
+}
+type DispatchJob = { ownerId: string; taskId: string; secret: string; createdAt: number };
+let sending = false;
+export async function enqueueTaskPush(job: Omit<DispatchJob, 'createdAt'>) {
+  try {
+    const jobs: DispatchJob[] = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
+    localStorage.setItem(OUTBOX_KEY, JSON.stringify([...jobs.filter(item => item.taskId !== job.taskId && Date.now() - item.createdAt < 30 * 60000), { ...job, createdAt: Date.now() }].slice(-50)));
+    await flushTaskPushOutbox(job.ownerId);
+  } catch { /* A task is already saved; push retries must never make users create it again. */ }
+}
+export async function flushTaskPushOutbox(ownerId: string) {
+  if (sending) return; sending = true;
+  try {
+    const jobs: DispatchJob[] = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
+    for (const job of jobs.filter(item => item.ownerId === ownerId && Date.now() - item.createdAt < 30 * 60000)) {
+      const response = await fetch('/api/notifications/dispatch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId: job.taskId, secret: job.secret }), keepalive: true, signal: AbortSignal.timeout(60000) });
+      if (response.status === 200 || response.status === 403 || response.status === 404) {
+        const latest: DispatchJob[] = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
+        localStorage.setItem(OUTBOX_KEY, JSON.stringify(latest.filter(item => item.taskId !== job.taskId && Date.now() - item.createdAt < 30 * 60000)));
+      }
+    }
+  } catch { /* Retained for the next online/focus event. */ }
+  finally { sending = false; }
+}

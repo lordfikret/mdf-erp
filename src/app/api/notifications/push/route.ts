@@ -1,0 +1,38 @@
+import { NextResponse } from 'next/server';
+import { PushError, equalPushSecret, mayReceiveTasks, parseSubscription, pushActor, pushDatabase, pushHash, pushSettings, readPushBody, sealSubscription } from '@/lib/push-server';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+const respondError = (error: unknown) => NextResponse.json({ error: error instanceof PushError ? error.message : 'Bildirim servisine ulaşılamadı.' }, { status: error instanceof PushError ? error.status : 503 });
+export async function GET() {
+  const config = pushSettings();
+  return NextResponse.json({ enabled: config.enabled, publicKey: config.enabled ? config.publicKey : null }, { headers: { 'Cache-Control': 'no-store' } });
+}
+export async function POST(request: Request) {
+  try {
+    if (!pushSettings().enabled) throw new PushError('Telefon bildirimleri sunucuda henüz yapılandırılmadı.', 503);
+    const actor = await pushActor(request);
+    if (!await mayReceiveTasks(actor.id)) throw new PushError('Görev görüntüleme yetkisi gerekli.', 403);
+    const body = await readPushBody(request), subscription = parseSubscription(body.subscription);
+    if (!/^[a-f0-9]{64}$/.test(body.revokeSecret || '')) throw new PushError('Cihaz anahtarı geçersiz.');
+    const deviceId = pushHash(subscription.endpoint), db = pushDatabase();
+    const devices = await db.collection('privatePushDevices').where('ownerId', '==', actor.id).limit(11).get();
+    if (devices.size >= 10 && !devices.docs.some(doc => doc.id === deviceId)) throw new PushError('En fazla 10 cihaz kullanılabilir.', 409);
+    await db.collection('privatePushDevices').doc(deviceId).set({ ownerId: actor.id, uid: actor.uid, encrypted: sealSubscription({ ...subscription, ownerId: actor.id }, deviceId), revokeHash: pushHash(body.revokeSecret), updatedAt: new Date().toISOString() });
+    return NextResponse.json({ deviceId, ownerId: actor.id });
+  } catch (error) { return respondError(error); }
+}
+export async function DELETE(request: Request) {
+  try {
+    const body = await readPushBody(request);
+    if (!/^[a-f0-9]{64}$/.test(body.deviceId || '')) throw new PushError('Cihaz geçersiz.');
+    const db = pushDatabase(), ref = db.collection('privatePushDevices').doc(body.deviceId);
+    await db.runTransaction(async transaction => {
+      const saved = await transaction.get(ref);
+      if (!saved.exists) return;
+      if (!equalPushSecret(body.revokeSecret, saved.data()?.revokeHash)) throw new PushError('Cihaz doğrulanamadı.', 403);
+      transaction.delete(ref);
+    });
+    return NextResponse.json({ ok: true });
+  } catch (error) { return respondError(error); }
+}

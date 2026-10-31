@@ -4,14 +4,18 @@ import './globals.css';
 import { Toaster } from "@/components/ui/toaster"
 import { StoreProvider } from '@/lib/store';
 import { ThemeProvider } from '@/components/theme-provider';
+import { PushAccountGuard } from '@/components/task-notification-bell';
 
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
   title: "MEDEF DEFENCE ERP",
   description: "Üretim Takip - Üretim adetleri girebileceğimiz bir ERP sistemi",
+  manifest: '/manifest.webmanifest',
+  appleWebApp: { capable: true, title: 'MEDEF ERP', statusBarStyle: 'default' },
   icons: {
     icon: 'https://i.hizliresim.com/14wt7gf.png',
+    apple: '/erp-icon-180.png',
   },
 };
 
@@ -25,6 +29,7 @@ export default function RootLayout({
       <body className={`${inter.className} antialiased`}>
         <ThemeProvider>
           <StoreProvider>
+            <PushAccountGuard />
             {children}
             <Toaster />
           </StoreProvider>

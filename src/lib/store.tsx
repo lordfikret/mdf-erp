@@ -91,6 +91,8 @@ import { defaultFillingLineConfiguration, fillingLineProcessConfigs, type Fillin
 type FillingLineWrite = { id: string; data: Record<string, unknown> };
 import { planPalletBoxesChange, type PalletBoxesInput } from '@/lib/shipment-pallet-boxes';
 import { changeTaskChecklist, type TaskChecklistChange } from '@/lib/task-checklist';
+import { taskNotification, taskNotificationRecipients } from '@/lib/task-notifications';
+import { enqueueTaskPush, taskPushCapability } from '@/lib/push-client';
 
 const createCupShipmentQrToken = () => Array.from(
   crypto.getRandomValues(new Uint8Array(8)),
@@ -4593,7 +4595,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       createdAt: new Date().toISOString(),
       comments: []
     };
-    await addItem<Task>('tasks', newTaskData);
+    const ref = doc(collection(db, 'tasks'));
+    const capability = await taskPushCapability().catch(() => null);
+    const task = { ...newTaskData, id: ref.id } as Task;
+    const recipients = taskNotificationRecipients(task).filter(id => assignees.some(user => user.id === id));
+    if (recipients.length > 100) throw new Error('Bir görev en fazla 100 kişiye atanabilir.');
+    const batch = writeBatch(db);
+    batch.set(ref, removeUndefinedFields({ ...newTaskData, ...(capability ? { pushDispatchHash: capability.hash } : {}) }));
+    recipients.forEach(id => batch.set(doc(db, 'users', id, 'taskNotifications', ref.id), taskNotification(task, id)));
+    await batch.commit();
+    if (capability && recipients.length) void enqueueTaskPush({ ownerId: currentUser.id, taskId: ref.id, secret: capability.secret });
   }, [hasPermission, state.currentUser, state.users]);
 
   const updateTaskStatus = React.useCallback(async (taskId: string, newStatus: Task['status']) => {

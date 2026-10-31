@@ -15,6 +15,7 @@ import {
   SidebarInset,
 } from "@/components/ui/sidebar";
 import { UserNav } from "@/components/user-nav";
+import { TaskNotificationBell } from '@/components/task-notification-bell';
 import { useStore } from "@/lib/store";
 import { Loader2 } from "lucide-react";
 import { GlobalDataLoader } from "@/components/global-data-loader";
@@ -107,6 +108,7 @@ export default function DashboardLayout({
               </div>
               <ThemeToggle />
               <UserNav />
+              <TaskNotificationBell />
             </div>
           </div>
         </header>

@@ -132,7 +132,14 @@ export default function TasksPage() {
   const [sortBy, setSortBy] = React.useState<"createdAt" | "dueDate" | "priority">("createdAt");
   const [view, setView] = React.useState<'board' | 'list'>('board');
   const [focus, setFocus] = React.useState<'all' | 'today' | 'overdue'>('all');
-  const deepLinkHandled = React.useRef(false);
+  const deepLinkHandled = React.useRef('');
+  const [notificationTaskId, setNotificationTaskId] = React.useState('');
+  const [notificationTaskVersion, setNotificationTaskVersion] = React.useState(0);
+  React.useEffect(() => {
+    const openTask = (event: Event) => { const id = (event as CustomEvent<string>).detail; if (typeof id === 'string') { deepLinkHandled.current = ''; setNotificationTaskId(id); setNotificationTaskVersion(previous => previous + 1); } };
+    window.addEventListener('medef:open-task', openTask);
+    return () => window.removeEventListener('medef:open-task', openTask);
+  }, []);
   
   const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
   const [taskToDelete, setTaskToDelete] = React.useState<Task | null>(null);
@@ -251,13 +258,17 @@ export default function TasksPage() {
   }, [tasks, showArchived, searchTerm, priorityFilter, sortBy, focus]);
 
   React.useEffect(() => {
-    if (!dataLoaded.tasks || !dataLoaded.users || deepLinkHandled.current) return;
+    if (!dataLoaded.tasks || !dataLoaded.users) return;
     const params = new URLSearchParams(window.location.search);
-    const target = tasks.find(task => task.id === params.get('task'));
-    deepLinkHandled.current = true;
-    if (canManageTasks && (params.get('new') === '1' || (target && params.get('edit') === '1'))) { setEditingTask(target || null); setNewTaskDialogOpen(true); }
+    const requested = notificationTaskId || params.get('task');
+    const key = `${requested || ''}:${params.get('new') || ''}:${params.get('edit') || ''}`;
+    if (deepLinkHandled.current === key) return;
+    const target = tasks.find(task => task.id === requested);
+    if (requested && !target) return;
+    deepLinkHandled.current = key;
+    if (!notificationTaskId && canManageTasks && (params.get('new') === '1' || (target && params.get('edit') === '1'))) { setEditingTask(target || null); setNewTaskDialogOpen(true); }
     else if (target) { setSelectedTask(target); setTaskDetailOpen(true); }
-  }, [tasks, dataLoaded.tasks, dataLoaded.users, canManageTasks]);
+  }, [tasks, dataLoaded.tasks, dataLoaded.users, canManageTasks, notificationTaskId, notificationTaskVersion]);
 
 
   const columns: Record<ColumnId, Task[]> = {
