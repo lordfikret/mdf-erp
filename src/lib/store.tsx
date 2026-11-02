@@ -2496,7 +2496,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           await runTransaction(db, async (transaction) => {
                 const latestEntry = await transaction.get(doc(db, 'productionEntries', entryId));
                 if (!latestEntry.exists()) return;
-                if (JSON.stringify(latestEntry.data()) !== JSON.stringify(entryToDeleteDoc.data())) throw new Error('Kayıt değişti. Yenileyip tekrar deneyin.');
+                // Firestore map key order may differ across reads. Compare values,
+                // including nested metrics/links, without weakening conflict protection.
+                if (!_.isEqual(latestEntry.data(), entryToDeleteDoc.data())) throw new Error('Kayıt değişti. Yenileyip tekrar deneyin.');
                 const workOrderDoc = await transaction.get(workOrderRef);
                 if (!workOrderDoc.exists()) {
                     throw new Error("Work Order does not exist!");

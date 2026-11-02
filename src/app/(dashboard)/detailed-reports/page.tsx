@@ -360,7 +360,7 @@ export default function DetailedReportsPage() {
       console.error("Failed to delete production entry:", error);
       toast({
         title: "Hata",
-        description: "Üretim girdisi silinirken bir hata oluştu.",
+        description: error instanceof Error ? error.message : "Üretim girdisi silinirken bir hata oluştu.",
         variant: "destructive",
       });
     } finally {

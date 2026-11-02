@@ -79,7 +79,7 @@ function storeFixture({ failFilling = false, permission = () => true } = {}) {
   let readsAfterWrites = 0;
   const snapshot = key => { const captured = structuredClone(records.get(key)); return { id: key.split('/').at(-1), exists: () => captured !== undefined, data: () => captured }; };
   const deps = {
-    React: { useCallback: fn => fn }, db: {}, state: { machines: [m], departments: [{ name: 'Paketleme', hat: 'Hat' }], hats: [{ name: 'Hat', category: 'Fişek' }], currentUser: { name: 'Personel' }, malfunctions: [], downtimes: [] },
+    React: { useCallback: fn => fn }, _: require('lodash'), db: {}, state: { machines: [m], departments: [{ name: 'Paketleme', hat: 'Hat' }], hats: [{ name: 'Hat', category: 'Fişek' }], currentUser: { name: 'Personel' }, malfunctions: [], downtimes: [] },
     hasPermission: permission, doc: (_, collection, id) => `${collection}/${id}`, collection: (_, name) => name,
     getDoc: async key => snapshot(key), increment: amount => ({ increment: amount }),
     parseTurkishDate: () => new Date('2026-10-29T10:00:00Z'), removeUndefinedFields: value => JSON.parse(JSON.stringify(value)),
@@ -95,7 +95,7 @@ function storeFixture({ failFilling = false, permission = () => true } = {}) {
         get: async key => { if (writes.length) { readsAfterWrites++; throw new Error('Read after write'); } return key === 'machines/m' && !records.has(key) ? { exists: () => true, data: () => m } : snapshot(key); },
         set: (key, value) => { if (failFilling && key.startsWith('fillingLineRecords/')) throw new Error('Filling write denied'); writes.push(['set', key, value]); },
         update: (key, value) => { if (failFilling && key.startsWith('fillingLineRecords/')) throw new Error('Filling write denied'); writes.push(['update', key, value]); },
-        delete: key => writes.push(['delete', key]),
+        delete: key => { if (failFilling && key.startsWith('fillingLineRecords/')) throw new Error('Filling write denied'); writes.push(['delete', key]); },
       });
       for (const [op, key, value] of writes) {
         if (op === 'delete') { records.delete(key); continue; }
@@ -154,6 +154,103 @@ test('silme dolum ve üretimi birlikte kaldırır, tekrar silme toplamı azaltma
   const remove = callback('deleteProductionEntry', fixture.deps);
   await remove('filling-line-r'); await remove('filling-line-r');
   assert.equal(fixture.records.has('productionEntries/filling-line-r'), false); assert.equal(fixture.records.has('fillingLineRecords/r'), false);
+  assert.equal(fixture.records.get('workOrders/w').produced, 0);
+});
+
+const reversedKeys = value => Array.isArray(value) ? value.map(reversedKeys) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).reverse().map(([key, item]) => [key, reversedKeys(item)])) : value;
+test('silmede yalnız üst/nested alan sırası değişen paketleme kaydı ve bağlı dolum birlikte silinir', async () => {
+  const fixture = storeFixture(); await callback('addProductionEntry', fixture.deps)(payload());
+  const beforeRead = fixture.deps.getDoc;
+  fixture.deps.getDoc = async key => {
+    const before = await beforeRead(key);
+    if (key === 'productionEntries/filling-line-r' && before.exists()) {
+      const reordered = reversedKeys(fixture.records.get(key));
+      assert.notEqual(JSON.stringify(reordered), JSON.stringify(before.data()));
+      assert.deepEqual(reordered, before.data()); fixture.records.set(key, reordered);
+    }
+    return before;
+  };
+  const remove = callback('deleteProductionEntry', fixture.deps);
+  await remove('filling-line-r'); await remove('filling-line-r');
+  assert.equal(fixture.records.has('productionEntries/filling-line-r'), false);
+  assert.equal(fixture.records.has('fillingLineRecords/r'), false);
+  assert.equal(fixture.records.get('workOrders/w').produced, 0);
+  assert.equal(fixture.readsAfterWrites(), 0);
+});
+
+for (const [label, change] of [
+  ['üretim adedi', entry => ({ ...entry, metrics: { ...entry.metrics, Üretim: 1200 } })],
+  ['iş emri bağlantısı', entry => ({ ...entry, workOrderId: 'another-work-order' })],
+  ['dolum bağlantısı', entry => ({ ...entry, fillingLineRecordId: 'another-row' })],
+  ['iç içe metrik alanı', entry => ({ ...entry, metrics: { ...entry.metrics, Hurda: 6 } })],
+  ['metrik sırası', entry => ({ ...entry, metricDefinitionsSnapshot: [...entry.metricDefinitionsSnapshot].reverse() })],
+]) test(`silmede gerçekten değişen ${label} korunur; hiçbir bağlantı veya toplam silinmez`, async () => {
+  const fixture = storeFixture(); await callback('addProductionEntry', fixture.deps)(payload());
+  const beforeRead = fixture.deps.getDoc, initialOrder = structuredClone(fixture.records.get('workOrders/w'));
+  fixture.deps.getDoc = async key => {
+    const before = await beforeRead(key);
+    if (key === 'productionEntries/filling-line-r') fixture.records.set(key, change(fixture.records.get(key)));
+    return before;
+  };
+  const log = console.error; console.error = () => {};
+  try { await assert.rejects(callback('deleteProductionEntry', fixture.deps)('filling-line-r'), /Kayıt değişti/); }
+  finally { console.error = log; }
+  assert.equal(fixture.records.has('productionEntries/filling-line-r'), true);
+  assert.equal(fixture.records.has('fillingLineRecords/r'), true);
+  assert.deepEqual(fixture.records.get('workOrders/w'), initialOrder);
+});
+
+test('bağlı dolum silinemiyorsa transaction üretimi ve toplamları da değiştirmez', async () => {
+  const fixture = storeFixture(); await callback('addProductionEntry', fixture.deps)(payload());
+  const initial = structuredClone([...fixture.records]); const transaction = fixture.deps.runTransaction;
+  fixture.deps.runTransaction = (_, run) => transaction(_, t => run({ ...t, delete: key => { if (key.startsWith('fillingLineRecords/')) throw new Error('Filling write denied'); t.delete(key); } }));
+  const log = console.error; console.error = () => {};
+  try { await assert.rejects(callback('deleteProductionEntry', fixture.deps)('filling-line-r'), /Filling write denied/); }
+  finally { console.error = log; }
+  assert.deepEqual([...fixture.records], initial);
+});
+
+test('iki sayfa ortak silmeyi kullanır ve gerçek hata mesajını gösterir', () => {
+  const reports = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/detailed-reports/page.tsx'), 'utf8');
+  const filling = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/dolum-hatti-verileri/page.tsx'), 'utf8');
+  assert.match(reports, /idsToDelete.map\(id => deleteProductionEntry\(id\)\)/);
+  assert.match(reports, /description: error instanceof Error \? error.message : "Üretim girdisi silinirken/);
+  assert.match(filling, /await deleteProductionEntry\(record.productionEntryId\)/);
+  assert.match(filling, /title: "Satır silinemedi", description: errorMessage\(error\)/);
+});
+
+function pageCallback(relative, name, deps) {
+  const page = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)', relative), 'utf8');
+  const tree = ts.createSourceFile(relative, page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX); let expression;
+  const visit = node => { if (ts.isVariableDeclaration(node) && node.name.getText(tree) === name) expression = node.initializer.getText(tree); ts.forEachChild(node, visit); }; visit(tree);
+  assert.ok(expression, name);
+  return Function(...Object.keys(deps), ts.transpileModule('return ' + expression, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText)(...Object.values(deps));
+}
+for (const page of ['reports', 'filling']) test(`${page} ekranının gerçek silme handlerı alan sırası değişse de bağlı kayıtları birlikte kaldırır`, async () => {
+  const fixture = storeFixture(); await callback('addProductionEntry', fixture.deps)(payload());
+  const beforeRead = fixture.deps.getDoc;
+  fixture.deps.getDoc = async key => {
+    const before = await beforeRead(key);
+    if (key === 'productionEntries/filling-line-r' && before.exists()) fixture.records.set(key, reversedKeys(fixture.records.get(key)));
+    return before;
+  };
+  const messages = [], deleteProductionEntry = callback('deleteProductionEntry', fixture.deps);
+  if (page === 'reports') {
+    const confirm = pageCallback('detailed-reports/page.tsx', 'handleConfirmDelete', {
+      entryToDelete: 'filling-line-r', selectedEntryIds: new Set(), deleteProductionEntry,
+      toast: value => messages.push(value), handleFetchData: () => {}, setSelectedEntryIds: () => {}, setIsAlertOpen: () => {}, setEntryToDelete: () => {},
+    });
+    await confirm();
+  } else {
+    const remove = pageCallback('dolum-hatti-verileri/page.tsx', 'removeRow', {
+      canDelete: true, saveLock: { current: false }, window: { confirm: () => true }, setSavingId: () => {}, deleteProductionEntry,
+      deleteDoc: () => { throw new Error('Bağlı kayıt ayrı silinmemeli'); }, doc: () => {}, db: {}, toast: value => messages.push(value), errorMessage: error => error.message,
+    });
+    await remove({ id: 'r', productionEntryId: 'filling-line-r', workOrderNumber: '260150' });
+  }
+  assert.equal(messages.length, 1); assert.notEqual(messages[0].variant, 'destructive');
+  assert.equal(fixture.records.has('productionEntries/filling-line-r'), false);
+  assert.equal(fixture.records.has('fillingLineRecords/r'), false);
   assert.equal(fixture.records.get('workOrders/w').produced, 0);
 });
 test('yalnız dolum silme yetkisi normal üretim kayıtlarını silemez', async () => {
