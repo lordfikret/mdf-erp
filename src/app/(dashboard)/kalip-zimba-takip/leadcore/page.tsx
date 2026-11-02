@@ -601,6 +601,7 @@ export default function LeadcoreTakipPage() {
         fetchPartMappings,
         fetchWorkOrders,
         hasPermission,
+        historyReadErrors,
         dataLoaded 
     } = useStore()
     
@@ -633,19 +634,31 @@ export default function LeadcoreTakipPage() {
     };
 
     const canManage = hasPermission('manage_mold_logs');
+    React.useEffect(() => {
+        if (historyReadErrors.leadcoreLogs) toast({ title: "Kayıtlar güncellenemedi", description: historyReadErrors.leadcoreLogs, variant: "destructive" });
+    }, [historyReadErrors.leadcoreLogs, toast]);
     const { brands, addBrand } = useMoldBrands(leadcoreLogs.map(log => log.brand), {
         migrateLegacy: canManage,
     });
 
     React.useEffect(() => {
-        fetchLeadcoreLogs()
         fetchMachines()
         fetchCategories()
         fetchHats()
         fetchDepartments()
         fetchPartMappings()
         fetchWorkOrders()
-    }, [fetchLeadcoreLogs, fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
+    }, [fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
+    React.useEffect(() => {
+        let cancelled = false;
+        let release: (() => void) | undefined;
+        void fetchLeadcoreLogs(date).then(stop => {
+            if (cancelled) stop();
+            else release = stop;
+        }).catch(() => toast({ title: "Kayıtlar yüklenemedi", variant: "destructive" }));
+        return () => { cancelled = true; release?.(); };
+    }, [fetchLeadcoreLogs, date, toast])
+
     
     const filteredLogs = React.useMemo(() => {
         let logs = leadcoreLogs.filter(log => {

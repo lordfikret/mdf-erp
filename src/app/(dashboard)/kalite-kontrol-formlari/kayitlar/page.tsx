@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { collection, deleteDoc, doc, getDocs, query, where } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDocs, query, where, type QuerySnapshot, type DocumentData } from "firebase/firestore";
 import { AlertTriangle, CheckCircle2, ClipboardList, CloudUpload, Download, Eye, EyeOff, FileText, Loader2, Pencil, Printer, RefreshCw, Search, Trash2 } from "lucide-react";
 
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -24,6 +24,7 @@ import { QCMeasurementInspector, QCPointInspectors } from "@/components/qc-measu
 import { QCMeasurementTime } from "@/components/qc-measurement-time";
 import { QCRecordPhotos } from "@/components/qc-record-photos";
 import { printQCRecord } from "@/lib/quality-control-print";
+import { createReadCoalescer } from "@/lib/scoped-reader";
 
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : "Beklenmeyen bir hata oluştu.";
 
@@ -40,6 +41,7 @@ export default function QualityControlRecords() {
   const bulkLock = React.useRef(false);
   const [backupUrl, setBackupUrl] = React.useState("");
   const loadSequence = React.useRef(0);
+  const concurrentReads = React.useRef(createReadCoalescer<QuerySnapshot<DocumentData>>());
   const [templateFilter, setTemplateFilter] = React.useState("all");
   const [shiftFilter, setShiftFilter] = React.useState("all");
   const [statusFilter, setStatusFilter] = React.useState("all");
@@ -78,8 +80,8 @@ export default function QualityControlRecords() {
     setLoading(true);
     try {
       const [templateSnapshot, recordSnapshot] = await Promise.all([
-        getDocs(query(collection(db, "qualityControlTemplates"))),
-        getDocs(query(collection(db, "qualityControlRecords"), where("date", "in", [selectedDate, shiftQCDate(selectedDate, 1)]))),
+        concurrentReads.current('templates', () => getDocs(query(collection(db, "qualityControlTemplates")))),
+        concurrentReads.current(`records:${selectedDate}`, () => getDocs(query(collection(db, "qualityControlRecords"), where("date", "in", [selectedDate, shiftQCDate(selectedDate, 1)])))),
       ]);
       if (sequence !== loadSequence.current) return;
       const loadedTemplates = templateSnapshot.docs.map(item => normalizeTemplate({ id: item.id, ...item.data() } as QCTemplate)).sort(compareQCTemplates);

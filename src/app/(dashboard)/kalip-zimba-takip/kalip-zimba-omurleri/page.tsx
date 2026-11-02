@@ -255,6 +255,7 @@ export default function KalipZimbaOmurleriPage() {
         fetchFmjPresLogs,
         fetchPartMappings,
         fetchMachines,
+        historyReadErrors,
         dataLoaded
     } = useStore()
     const { toast } = useToast();
@@ -283,14 +284,21 @@ export default function KalipZimbaOmurleriPage() {
     const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
 
     React.useEffect(() => {
-        fetchMoldLogs()
-        fetchCupLogs()
-        fetchOrsLogs()
-        fetchLeadcoreLogs()
-        fetchFmjPresLogs()
         fetchPartMappings()
         fetchMachines()
-    }, [fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchPartMappings, fetchMachines])
+    }, [fetchPartMappings, fetchMachines])
+
+    React.useEffect(() => {
+        let cancelled = false;
+        const releases: Array<() => void> = [];
+        for (const fetchLogs of [fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs]) {
+            void fetchLogs(date).then(stop => {
+                if (cancelled) stop();
+                else releases.push(stop);
+            }).catch(() => toast({ title: "Analiz kayıtları yüklenemedi", variant: "destructive" }));
+        }
+        return () => { cancelled = true; releases.forEach(stop => stop()); };
+    }, [fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, date, toast])
     
     // Tüm logların birleştirilmesi (bölüm ismiyle etiketlenmiş)
     const allLogs = React.useMemo(() => {
@@ -318,6 +326,10 @@ export default function KalipZimbaOmurleriPage() {
     };
 
     const handleAnalyze = () => {
+        if (['moldLogs', 'cupLogs', 'orsLogs', 'leadcoreLogs', 'fmjPresLogs'].some(name => !dataLoaded[name as keyof typeof dataLoaded] || historyReadErrors[name as keyof typeof historyReadErrors])) {
+            toast({ title: 'Analiz verileri hazır değil', description: 'Seçili aralığın kayıtları yüklenmeden veya okuma hatası giderilmeden analiz yapılmaz.', variant: 'destructive' });
+            return;
+        }
         if (!date?.from) {
             toast({
                 title: "Eksik Bilgi",

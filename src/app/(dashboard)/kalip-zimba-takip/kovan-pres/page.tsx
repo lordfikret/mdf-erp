@@ -585,6 +585,7 @@ export default function KovanPresTakipPage() {
         fetchPartMappings,
         fetchWorkOrders,
         hasPermission,
+        historyReadErrors,
         dataLoaded 
     } = useStore()
     
@@ -620,19 +621,31 @@ export default function KovanPresTakipPage() {
     };
 
     const canManage = hasPermission('manage_mold_logs');
+    React.useEffect(() => {
+        if (historyReadErrors.moldLogs) toast({ title: "Kayıtlar güncellenemedi", description: historyReadErrors.moldLogs, variant: "destructive" });
+    }, [historyReadErrors.moldLogs, toast]);
     const { brands, addBrand } = useMoldBrands(moldLogs.map(log => log.brand), {
         migrateLegacy: canManage,
     });
 
     React.useEffect(() => {
-        fetchMoldLogs()
         fetchMachines()
         fetchCategories()
         fetchHats()
         fetchDepartments()
         fetchPartMappings()
         fetchWorkOrders()
-    }, [fetchMoldLogs, fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
+    }, [fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
+    React.useEffect(() => {
+        let cancelled = false;
+        let release: (() => void) | undefined;
+        void fetchMoldLogs(date).then(stop => {
+            if (cancelled) stop();
+            else release = stop;
+        }).catch(() => toast({ title: "Kayıtlar yüklenemedi", variant: "destructive" }));
+        return () => { cancelled = true; release?.(); };
+    }, [fetchMoldLogs, date, toast])
+
     
     const filteredLogs = React.useMemo(() => {
         let logs = moldLogs.filter(log => {

@@ -602,6 +602,7 @@ export default function OrsTakipPage() {
         fetchPartMappings,
         fetchWorkOrders,
         hasPermission,
+        historyReadErrors,
         dataLoaded 
     } = useStore()
     
@@ -634,19 +635,31 @@ export default function OrsTakipPage() {
     };
 
     const canManage = hasPermission('manage_mold_logs');
+    React.useEffect(() => {
+        if (historyReadErrors.orsLogs) toast({ title: "Kayıtlar güncellenemedi", description: historyReadErrors.orsLogs, variant: "destructive" });
+    }, [historyReadErrors.orsLogs, toast]);
     const { brands, addBrand } = useMoldBrands(orsLogs.map(log => log.brand), {
         migrateLegacy: canManage,
     });
 
     React.useEffect(() => {
-        fetchOrsLogs()
         fetchMachines()
         fetchCategories()
         fetchHats()
         fetchDepartments()
         fetchPartMappings()
         fetchWorkOrders()
-    }, [fetchOrsLogs, fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
+    }, [fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
+    React.useEffect(() => {
+        let cancelled = false;
+        let release: (() => void) | undefined;
+        void fetchOrsLogs(date).then(stop => {
+            if (cancelled) stop();
+            else release = stop;
+        }).catch(() => toast({ title: "Kayıtlar yüklenemedi", variant: "destructive" }));
+        return () => { cancelled = true; release?.(); };
+    }, [fetchOrsLogs, date, toast])
+
     
     const filteredLogs = React.useMemo(() => {
         let logs = orsLogs.filter(log => {

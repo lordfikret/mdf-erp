@@ -603,6 +603,7 @@ export default function CupTakipPage() {
         fetchPartMappings,
         fetchWorkOrders,
         hasPermission,
+        historyReadErrors,
         dataLoaded 
     } = useStore()
     
@@ -635,19 +636,31 @@ export default function CupTakipPage() {
     };
 
     const canManage = hasPermission('manage_mold_logs');
+    React.useEffect(() => {
+        if (historyReadErrors.cupLogs) toast({ title: "Kayıtlar güncellenemedi", description: historyReadErrors.cupLogs, variant: "destructive" });
+    }, [historyReadErrors.cupLogs, toast]);
     const { brands, addBrand } = useMoldBrands(cupLogs.map(log => log.brand), {
         migrateLegacy: canManage,
     });
 
     React.useEffect(() => {
-        fetchCupLogs()
         fetchMachines()
         fetchCategories()
         fetchHats()
         fetchDepartments()
         fetchPartMappings()
         fetchWorkOrders()
-    }, [fetchCupLogs, fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
+    }, [fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
+    React.useEffect(() => {
+        let cancelled = false;
+        let release: (() => void) | undefined;
+        void fetchCupLogs(date).then(stop => {
+            if (cancelled) stop();
+            else release = stop;
+        }).catch(() => toast({ title: "Kayıtlar yüklenemedi", variant: "destructive" }));
+        return () => { cancelled = true; release?.(); };
+    }, [fetchCupLogs, date, toast])
+
     
     const filteredLogs = React.useMemo(() => {
         let logs = cupLogs.filter(log => {

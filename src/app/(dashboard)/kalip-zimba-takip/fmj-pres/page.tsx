@@ -602,6 +602,7 @@ export default function FmjPresTakipPage() {
         fetchPartMappings,
         fetchWorkOrders,
         hasPermission,
+        historyReadErrors,
         dataLoaded 
     } = useStore()
     
@@ -634,19 +635,31 @@ export default function FmjPresTakipPage() {
     };
 
     const canManage = hasPermission('manage_mold_logs');
+    React.useEffect(() => {
+        if (historyReadErrors.fmjPresLogs) toast({ title: "Kayıtlar güncellenemedi", description: historyReadErrors.fmjPresLogs, variant: "destructive" });
+    }, [historyReadErrors.fmjPresLogs, toast]);
     const { brands, addBrand } = useMoldBrands(fmjPresLogs.map(log => log.brand), {
         migrateLegacy: canManage,
     });
 
     React.useEffect(() => {
-        fetchFmjPresLogs()
         fetchMachines()
         fetchCategories()
         fetchHats()
         fetchDepartments()
         fetchPartMappings()
         fetchWorkOrders()
-    }, [fetchFmjPresLogs, fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
+    }, [fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
+    React.useEffect(() => {
+        let cancelled = false;
+        let release: (() => void) | undefined;
+        void fetchFmjPresLogs(date).then(stop => {
+            if (cancelled) stop();
+            else release = stop;
+        }).catch(() => toast({ title: "Kayıtlar yüklenemedi", variant: "destructive" }));
+        return () => { cancelled = true; release?.(); };
+    }, [fetchFmjPresLogs, date, toast])
+
     
     const filteredLogs = React.useMemo(() => {
         let logs = fmjPresLogs.filter(log => {

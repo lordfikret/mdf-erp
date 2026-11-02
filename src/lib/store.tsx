@@ -72,7 +72,7 @@ import {
   setupInitialDataIfNeeded,
 } from '@/lib/firebase/firestore';
 import { auth, db, storage } from './firebase/config';
-import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, limit, getDoc, QueryConstraint, runTransaction, Timestamp, increment, startAt, endAt, arrayUnion, setDoc } from 'firebase/firestore';
+import { collection, doc, writeBatch, query, orderBy, onSnapshot, updateDoc, getDocs, where, or, limit, getDoc, QueryConstraint, runTransaction, Timestamp, increment, startAt, endAt, arrayUnion, setDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { parseTurkishDate, removeUndefinedFields } from '@/lib/utils';
 import { type Permission } from './permissions';
@@ -89,11 +89,14 @@ import { normalizePackagingQualityMetrics } from '@/lib/filling-line-metric-bind
 import { withMetricIds, synchronizeMetricFields, metricSchemaSignature } from '@/lib/metric-synchronization';
 import { defaultFillingLineConfiguration, fillingLineProcessConfigs, type FillingLineConfiguration } from '@/lib/filling-line';
 type FillingLineWrite = { id: string; data: Record<string, unknown> };
+type HistoryCollection = 'moldLogs' | 'cupLogs' | 'orsLogs' | 'leadcoreLogs' | 'fmjPresLogs' | 'tirnakAcmaLogs';
+type HistoryRow = { id: string; [key: string]: any };
 import { planPalletBoxesChange, type PalletBoxesInput } from '@/lib/shipment-pallet-boxes';
 import { changeTaskChecklist, type TaskChecklistChange } from '@/lib/task-checklist';
 import { taskNotification, taskNotificationRecipients } from '@/lib/task-notifications';
 import { enqueueTaskPush, taskPushCapability } from '@/lib/push-client';
 import { createCupShipmentBadgeReader, cupShipmentDateBounds } from '@/lib/cup-shipment-reads';
+import { createScopedReader, createReadCoalescer, dateReadBounds } from '@/lib/scoped-reader';
 
 const createCupShipmentQrToken = () => Array.from(
   crypto.getRandomValues(new Uint8Array(8)),
@@ -216,6 +219,7 @@ type StoreState = {
   isFetchingShipments: boolean;
   isFetchingCupShipments: boolean;
   cupShipmentLoadError: string | null;
+  historyReadErrors: Partial<Record<HistoryCollection, string>>;
   unreadAnnouncementsCount: number;
   pendingQcApprovalCount: number;
   pendingKfApprovalCount: number;
@@ -286,12 +290,12 @@ type StoreActions = {
   fetchCategories: () => Promise<void>;
   fetchAnnouncements: () => Promise<void>;
 
-  fetchMoldLogs: () => Promise<void>;
-  fetchCupLogs: () => Promise<void>;
-  fetchOrsLogs: () => Promise<void>;
-  fetchLeadcoreLogs: () => Promise<void>;
-  fetchFmjPresLogs: () => Promise<void>;
-  fetchTirnakAcmaLogs: () => Promise<void>;
+  fetchMoldLogs: (date?: DateRange) => Promise<() => void>;
+  fetchCupLogs: (date?: DateRange) => Promise<() => void>;
+  fetchOrsLogs: (date?: DateRange) => Promise<() => void>;
+  fetchLeadcoreLogs: (date?: DateRange) => Promise<() => void>;
+  fetchFmjPresLogs: (date?: DateRange) => Promise<() => void>;
+  fetchTirnakAcmaLogs: (date?: DateRange) => Promise<() => void>;
   fetchPartMappings: () => Promise<void>;
   fetchQuarantineItems: () => Promise<void>;
   fetchChemicalLogs: () => Promise<void>;
@@ -574,6 +578,10 @@ const calculateEstimatedRemainingTime = (workOrder: WorkOrder, machines: Machine
 };
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const historyReadersRef = React.useRef(new Map<HistoryCollection, ReturnType<typeof createScopedReader<ReturnType<typeof dateReadBounds>, HistoryRow[]>>>());
+  const workOrderReaderRef = React.useRef<ReturnType<typeof createScopedReader<QueryConstraint[], WorkOrder[]>> | null>(null);
+  const productionReadsRef = React.useRef(createReadCoalescer<ProductionEntry[]>());
+  const productionReadVersionRef = React.useRef(0);
   const cupBadgeReaderRef = React.useRef<ReturnType<typeof createCupShipmentBadgeReader> | null>(null);
   const cupListRequestRef = React.useRef<{ version: number; unsubscribe?: () => void }>({ version: 0 });
   const lastFiltersRef = React.useRef<{ category?: string; hat?: string; department?: string; machine?: string; limit?: number; days?: number }>({});
@@ -625,6 +633,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     isFetchingShipments: false,
     isFetchingCupShipments: false,
     cupShipmentLoadError: null,
+    historyReadErrors: {},
     unreadAnnouncementsCount: 0,
     pendingQcApprovalCount: 0,
     pendingKfApprovalCount: 0,
@@ -1169,10 +1178,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         constraints.push(limit(300)); // Default limit to prevent loading all historical work orders
     }
 
-    const q = query(collection(db, 'workOrders'), ...constraints);
-    const unsubscribe = onSnapshot(q, 
-      (snapshot) => {
-        const loadedWorkOrders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as WorkOrder));
+    if (!workOrderReaderRef.current) {
+      workOrderReaderRef.current = createScopedReader(
+        (scope: QueryConstraint[], receive: (rows: WorkOrder[]) => void, fail) => onSnapshot(query(collection(db, 'workOrders'), ...scope), snapshot => receive(snapshot.docs.map(item => ({ id: item.id, ...item.data() } as WorkOrder))), fail),
+        loadedWorkOrders => {
         setState(prev => ({
             ...prev,
             workOrders: loadedWorkOrders.sort((a, b) => {
@@ -1182,17 +1191,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }),
             dataLoaded: { ...prev.dataLoaded, workOrders: true },
         }));
-    },
-      (error) => {
+        },
+        error => {
           console.error("Firestore Error (workOrders):", error);
           errorEmitter.emit('permission-error', new FirestorePermissionError({
               path: 'workOrders',
               operation: 'list',
           }));
           setState(prev => ({ ...prev, dataLoaded: { ...prev.dataLoaded, workOrders: true } }));
-      }
-    );
-    
+        },
+      );
+    }
+    // Same request reuses the existing live scope. Switching filters replaces
+    // the old listener; no production history or recalculation is involved.
+    workOrderReaderRef.current.ensure(JSON.stringify({ from: dateRange?.from?.toISOString(), to: dateRange?.to?.toISOString(), limit: recordLimit || (dateRange ? null : 300) }), constraints);
   }, []);
 
   const fetchShipments = React.useCallback(async () => {
@@ -1338,6 +1350,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     cupBadgeReaderRef.current?.dispose();
     cupListRequestRef.current.version++;
     cupListRequestRef.current.unsubscribe?.();
+    historyReadersRef.current.forEach(reader => reader.dispose());
+    workOrderReaderRef.current?.dispose();
+    productionReadVersionRef.current++;
   }, []);
 
   const fetchUsers = React.useCallback(async () => {
@@ -1471,137 +1486,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [state.dataLoaded.announcements, calculateUnreadAnnouncements]);
 
 
-  const fetchMoldLogs = React.useCallback(async () => {
-    if (state.dataLoaded.moldLogs) return;
-    const q = query(collection(db, 'moldLogs'), orderBy('createdAt', 'desc'));
-    const unsubscribe = onSnapshot(q, 
-      (snapshot) => {
-      const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as MoldLog));
-      setState(prev => ({
-          ...prev,
-          moldLogs: loadedLogs,
-          dataLoaded: { ...prev.dataLoaded, moldLogs: true },
-      }));
-    },
-      (error) => {
-          errorEmitter.emit('permission-error', new FirestorePermissionError({
-              path: 'moldLogs',
-              operation: 'list',
-          }));
-      }
-    );
-    
-  }, [state.dataLoaded.moldLogs]);
+  const fetchHistoryLogs = React.useCallback(async (name: HistoryCollection, date?: DateRange) => {
+    let reader = historyReadersRef.current.get(name);
+    if (!reader) {
+      reader = createScopedReader(
+        (bounds: ReturnType<typeof dateReadBounds>, receive: (rows: HistoryRow[]) => void, fail) => {
+          setState(prev => ({ ...prev, dataLoaded: { ...prev.dataLoaded, [name]: false }, historyReadErrors: { ...prev.historyReadErrors, [name]: undefined } }));
+          if (!bounds) { receive([]); return () => {}; }
+          const scopedQuery = query(collection(db, name), where('createdAt', '>=', bounds.from), where('createdAt', '<=', bounds.to), orderBy('createdAt', 'desc'));
+          return onSnapshot(scopedQuery, snapshot => receive(snapshot.docs.map(item => ({ id: item.id, ...item.data() }))), fail);
+        },
+        rows => setState(prev => ({ ...prev, [name]: rows, dataLoaded: { ...prev.dataLoaded, [name]: true }, historyReadErrors: { ...prev.historyReadErrors, [name]: undefined } })),
+        error => {
+          console.error('Kalıp/zımba geçmişi yüklenemedi:', name, error);
+          // Preserve previous rows on failure; never turn an error into an empty history.
+          setState(prev => ({ ...prev, dataLoaded: { ...prev.dataLoaded, [name]: true }, historyReadErrors: { ...prev.historyReadErrors, [name]: 'Kayıtlar güncellenemedi. Tarihi yeniden seçerek tekrar deneyin.' } }));
+        },
+      );
+      historyReadersRef.current.set(name, reader);
+    }
+    const bounds = dateReadBounds(date);
+    return reader.acquire(JSON.stringify(bounds), bounds);
+  }, []);
 
-  const fetchCupLogs = React.useCallback(async () => {
-    if (state.dataLoaded.cupLogs) return;
-    const q = query(collection(db, 'cupLogs'), orderBy('createdAt', 'desc'));
-    const unsubscribe = onSnapshot(q, 
-      (snapshot) => {
-      const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupLog));
-      setState(prev => ({
-          ...prev,
-          cupLogs: loadedLogs,
-          dataLoaded: { ...prev.dataLoaded, cupLogs: true },
-      }));
-    },
-      (error) => {
-          errorEmitter.emit('permission-error', new FirestorePermissionError({
-              path: 'cupLogs',
-              operation: 'list',
-          }));
-      }
-    );
-    
-  }, [state.dataLoaded.cupLogs]);
-
-  const fetchOrsLogs = React.useCallback(async () => {
-    if (state.dataLoaded.orsLogs) return;
-    const q = query(collection(db, 'orsLogs'), orderBy('createdAt', 'desc'));
-    const unsubscribe = onSnapshot(q, 
-      (snapshot) => {
-      const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as OrsLog));
-      setState(prev => ({
-          ...prev,
-          orsLogs: loadedLogs,
-          dataLoaded: { ...prev.dataLoaded, orsLogs: true },
-      }));
-    },
-      (error) => {
-          errorEmitter.emit('permission-error', new FirestorePermissionError({
-              path: 'orsLogs',
-              operation: 'list',
-          }));
-      }
-    );
-    
-  }, [state.dataLoaded.orsLogs]);
-
-  const fetchLeadcoreLogs = React.useCallback(async () => {
-    if (state.dataLoaded.leadcoreLogs) return;
-    const q = query(collection(db, 'leadcoreLogs'), orderBy('createdAt', 'desc'));
-    const unsubscribe = onSnapshot(q, 
-      (snapshot) => {
-      const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as LeadcoreLog));
-      setState(prev => ({
-          ...prev,
-          leadcoreLogs: loadedLogs,
-          dataLoaded: { ...prev.dataLoaded, leadcoreLogs: true },
-      }));
-    },
-      (error) => {
-          errorEmitter.emit('permission-error', new FirestorePermissionError({
-              path: 'leadcoreLogs',
-              operation: 'list',
-          }));
-      }
-    );
-    
-  }, [state.dataLoaded.leadcoreLogs]);
-
-  const fetchFmjPresLogs = React.useCallback(async () => {
-    if (state.dataLoaded.fmjPresLogs) return;
-    const q = query(collection(db, 'fmjPresLogs'), orderBy('createdAt', 'desc'));
-    const unsubscribe = onSnapshot(q, 
-      (snapshot) => {
-      const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as FmjPresLog));
-      setState(prev => ({
-          ...prev,
-          fmjPresLogs: loadedLogs,
-          dataLoaded: { ...prev.dataLoaded, fmjPresLogs: true },
-      }));
-    },
-      (error) => {
-          errorEmitter.emit('permission-error', new FirestorePermissionError({
-              path: 'fmjPresLogs',
-              operation: 'list',
-          }));
-      }
-    );
-    
-  }, [state.dataLoaded.fmjPresLogs]);
-
-  const fetchTirnakAcmaLogs = React.useCallback(async () => {
-    if (state.dataLoaded.tirnakAcmaLogs) return;
-    const q = query(collection(db, 'tirnakAcmaLogs'), orderBy('createdAt', 'desc'));
-    const unsubscribe = onSnapshot(q, 
-      (snapshot) => {
-      const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as TirnakAcmaLog));
-      setState(prev => ({
-          ...prev,
-          tirnakAcmaLogs: loadedLogs,
-          dataLoaded: { ...prev.dataLoaded, tirnakAcmaLogs: true },
-      }));
-    },
-      (error) => {
-          errorEmitter.emit('permission-error', new FirestorePermissionError({
-              path: 'tirnakAcmaLogs',
-              operation: 'list',
-          }));
-      }
-    );
-    
-  }, [state.dataLoaded.tirnakAcmaLogs]);
+  const fetchMoldLogs = React.useCallback((date?: DateRange) => fetchHistoryLogs('moldLogs', date), [fetchHistoryLogs]);
+  const fetchCupLogs = React.useCallback((date?: DateRange) => fetchHistoryLogs('cupLogs', date), [fetchHistoryLogs]);
+  const fetchOrsLogs = React.useCallback((date?: DateRange) => fetchHistoryLogs('orsLogs', date), [fetchHistoryLogs]);
+  const fetchLeadcoreLogs = React.useCallback((date?: DateRange) => fetchHistoryLogs('leadcoreLogs', date), [fetchHistoryLogs]);
+  const fetchFmjPresLogs = React.useCallback((date?: DateRange) => fetchHistoryLogs('fmjPresLogs', date), [fetchHistoryLogs]);
+  const fetchTirnakAcmaLogs = React.useCallback((date?: DateRange) => fetchHistoryLogs('tirnakAcmaLogs', date), [fetchHistoryLogs]);
   
   const fetchPartMappings = React.useCallback(async () => {
     if (state.dataLoaded.partMappings) return;
@@ -1915,54 +1828,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     selectedMachine: string;
     selectedWorkOrder: string;
   }) => {
+      const version = ++productionReadVersionRef.current;
+      const current = () => productionReadVersionRef.current === version;
       setState(prev => ({ ...prev, isFetchingProductionEntries: true }));
       try {
           const { date, selectedCategory, selectedHat, selectedDepartment, selectedMachine, selectedWorkOrder } = filters;
           
-          let constraints: QueryConstraint[] = [];
-
-          // A work-order filter must be applied before any result limit. The
-          // previous global limit could omit older records from a selected order.
-          if (selectedWorkOrder !== 'all') {
-              constraints.push(where('workOrderId', '==', selectedWorkOrder));
-          } else if (date?.from) {
-              const from = startOfDay(date.from).toISOString();
-              const to = date.to ? endOfDay(date.to).toISOString() : endOfDay(date.from).toISOString();
-              constraints.push(where('queryTimestamp', '>=', from));
-              constraints.push(where('queryTimestamp', '<=', to));
+          const bounds = dateReadBounds(date);
+          // No scope means no query, never a full-collection download.
+          if (selectedWorkOrder === 'all' && !bounds) {
+            setState(prev => current() ? { ...prev, productionEntries: [], isFetchingProductionEntries: false } : prev);
+            return [];
           }
-
-          // Use the queryTimestamp for sorting ONLY if it's being used for filtering
-          // Otherwise, orderBy(queryTimestamp) will EXCLUDE documents that don't have it yet.
-          if (date?.from && selectedWorkOrder === 'all') {
-              constraints.push(orderBy('queryTimestamp', 'desc'));
-          }
-
-          let entries: ProductionEntry[];
-          if (selectedWorkOrder !== 'all') {
-              const selectedWorkOrderDoc = await getDoc(doc(db, 'workOrders', selectedWorkOrder));
-              const selectedWorkOrderData = selectedWorkOrderDoc.exists()
-                  ? selectedWorkOrderDoc.data() as WorkOrder
-                  : undefined;
-              const workOrderKeys = Array.from(new Set([
-                  selectedWorkOrder,
-                  selectedWorkOrderData?.id_custom,
-              ].filter(Boolean))) as string[];
-              const workOrderQueries = workOrderKeys.flatMap(key => [
-                  query(collection(db, 'productionEntries'), where('workOrderId', '==', key)),
-                  query(collection(db, 'productionEntries'), where('workOrderCustomId', '==', key)),
-              ]);
-              const snapshots = await Promise.all(workOrderQueries.map(workOrderQuery => getDocs(workOrderQuery)));
-              const uniqueEntries = new Map<string, ProductionEntry>();
-              snapshots.forEach(snapshot => snapshot.docs.forEach(entryDoc => {
-                  uniqueEntries.set(entryDoc.id, { id: entryDoc.id, ...entryDoc.data() } as ProductionEntry);
-              }));
-              entries = Array.from(uniqueEntries.values());
-          } else {
-              const q = query(collection(db, 'productionEntries'), ...constraints);
-              const querySnapshot = await getDocs(q);
-              entries = querySnapshot.docs.map(entryDoc => ({ id: entryDoc.id, ...entryDoc.data() } as ProductionEntry));
-          }
+          const key = JSON.stringify(selectedWorkOrder !== 'all' ? { order: selectedWorkOrder } : { bounds });
+          let entries = [...await productionReadsRef.current(key, async () => {
+            if (selectedWorkOrder !== 'all') {
+              const order = await getDoc(doc(db, 'workOrders', selectedWorkOrder));
+              const keys = Array.from(new Set([selectedWorkOrder, order.exists() ? order.data().id_custom : undefined].filter(Boolean))) as string[];
+              // OR preserves all old/new identity aliases, but Firestore returns
+              // an overlapping document once instead of reading it in four queries.
+              const aliases = keys.flatMap(value => [where('workOrderId', '==', value), where('workOrderCustomId', '==', value)]);
+              const snapshot = await getDocs(query(collection(db, 'productionEntries'), or(...aliases)));
+              return snapshot.docs.map(item => ({ id: item.id, ...item.data() } as ProductionEntry));
+            }
+            const snapshot = await getDocs(query(collection(db, 'productionEntries'), where('queryTimestamp', '>=', bounds!.from), where('queryTimestamp', '<=', bounds!.to), orderBy('queryTimestamp', 'desc')));
+            return snapshot.docs.map(item => ({ id: item.id, ...item.data() } as ProductionEntry));
+          })];
 
           // When an order is selected, the query intentionally skips the date
           // constraint so the caller can request the complete order history.
@@ -1996,12 +1887,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               return dateB.localeCompare(dateA);
           });
           
-          setState(prev => ({...prev, productionEntries: entries, isFetchingProductionEntries: false}));
+          setState(prev => current() ? { ...prev, productionEntries: entries, isFetchingProductionEntries: false } : prev);
           return entries;
 
       } catch (error: any) {
           console.error("Error fetching production entries:", error);
-          setState(prev => ({ ...prev, productionEntries: [], isFetchingProductionEntries: false }));
+          setState(prev => current() ? { ...prev, isFetchingProductionEntries: false } : prev);
       }
   }, []);
   

@@ -603,6 +603,7 @@ export default function TirnakAcmaTakipPage() {
         fetchPartMappings,
         fetchWorkOrders,
         hasPermission,
+        historyReadErrors,
         dataLoaded 
     } = useStore()
     
@@ -635,19 +636,31 @@ export default function TirnakAcmaTakipPage() {
     };
 
     const canManage = hasPermission('manage_mold_logs');
+    React.useEffect(() => {
+        if (historyReadErrors.tirnakAcmaLogs) toast({ title: "Kayıtlar güncellenemedi", description: historyReadErrors.tirnakAcmaLogs, variant: "destructive" });
+    }, [historyReadErrors.tirnakAcmaLogs, toast]);
     const { brands, addBrand } = useMoldBrands(tirnakAcmaLogs.map(log => log.brand), {
         migrateLegacy: canManage,
     });
 
     React.useEffect(() => {
-        fetchTirnakAcmaLogs()
         fetchMachines()
         fetchCategories()
         fetchHats()
         fetchDepartments()
         fetchPartMappings()
         fetchWorkOrders()
-    }, [fetchTirnakAcmaLogs, fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
+    }, [fetchMachines, fetchCategories, fetchHats, fetchDepartments, fetchPartMappings, fetchWorkOrders])
+    React.useEffect(() => {
+        let cancelled = false;
+        let release: (() => void) | undefined;
+        void fetchTirnakAcmaLogs(date).then(stop => {
+            if (cancelled) stop();
+            else release = stop;
+        }).catch(() => toast({ title: "Kayıtlar yüklenemedi", variant: "destructive" }));
+        return () => { cancelled = true; release?.(); };
+    }, [fetchTirnakAcmaLogs, date, toast])
+
     
     const filteredLogs = React.useMemo(() => {
         let logs = tirnakAcmaLogs.filter(log => {
