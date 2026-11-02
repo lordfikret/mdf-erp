@@ -93,6 +93,7 @@ import { planPalletBoxesChange, type PalletBoxesInput } from '@/lib/shipment-pal
 import { changeTaskChecklist, type TaskChecklistChange } from '@/lib/task-checklist';
 import { taskNotification, taskNotificationRecipients } from '@/lib/task-notifications';
 import { enqueueTaskPush, taskPushCapability } from '@/lib/push-client';
+import { createCupShipmentBadgeReader, cupShipmentDateBounds } from '@/lib/cup-shipment-reads';
 
 const createCupShipmentQrToken = () => Array.from(
   crypto.getRandomValues(new Uint8Array(8)),
@@ -214,6 +215,7 @@ type StoreState = {
   isFetchingProductionEntries: boolean;
   isFetchingShipments: boolean;
   isFetchingCupShipments: boolean;
+  cupShipmentLoadError: string | null;
   unreadAnnouncementsCount: number;
   pendingQcApprovalCount: number;
   pendingKfApprovalCount: number;
@@ -272,7 +274,7 @@ type StoreActions = {
   fetchDowntimes: () => Promise<any>;
   fetchWorkOrders: (dateRange?: DateRange, recordLimit?: number) => Promise<void>;
   fetchShipments: () => Promise<any>;
-  fetchCupShipments: () => Promise<void>;
+  fetchCupShipments: () => Promise<() => void>;
   fetchAndSetMalfunctions: (dateRange: DateRange | undefined, machineName?: string) => Promise<any>;
   fetchAndSetDowntimes: (dateRange: DateRange | undefined, machineName?: string) => Promise<any>;
   fetchAndSetShipments: (dateRange?: DateRange, recordLimit?: number, scope?: 'all' | 'active' | 'completed') => Promise<any>;
@@ -572,6 +574,8 @@ const calculateEstimatedRemainingTime = (workOrder: WorkOrder, machines: Machine
 };
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const cupBadgeReaderRef = React.useRef<ReturnType<typeof createCupShipmentBadgeReader> | null>(null);
+  const cupListRequestRef = React.useRef<{ version: number; unsubscribe?: () => void }>({ version: 0 });
   const lastFiltersRef = React.useRef<{ category?: string; hat?: string; department?: string; machine?: string; limit?: number; days?: number }>({});
   const [state, setState] = React.useState<StoreState>({
     malfunctions: [],
@@ -620,6 +624,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     isFetchingProductionEntries: false,
     isFetchingShipments: false,
     isFetchingCupShipments: false,
+    cupShipmentLoadError: null,
     unreadAnnouncementsCount: 0,
     pendingQcApprovalCount: 0,
     pendingKfApprovalCount: 0,
@@ -1277,135 +1282,62 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const fetchCupShipments = React.useCallback(async () => {
-    if (state.dataLoaded.cupShipments) return;
-    // For global badges, we only really need "Active" shipments.
-    // However, to keep it simple and compatible with existing logic, 
-    // we'll fetch everything that isn't Onaylandı/Reddedildi or just the last 30 days.
-    // Let's go with all pending ones for the badges.
-    const q = query(
-        collection(db, 'cupShipments'), 
-        where('status', 'not-in', ['Onaylandı', 'Reddedildi'])
-    );
-    
-    const unsubscribe = onSnapshot(q, 
-      (snapshot) => {
-      let loadedShipments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
-      
-      // Client-side filter: Only count pending items from the last 45 days
-      const fortyFiveDaysAgo = new Date();
-      fortyFiveDaysAgo.setDate(fortyFiveDaysAgo.getDate() - 45);
-      loadedShipments = loadedShipments.filter(item => {
-        const date = new Date(item.submissionTimestamp);
-        return !isNaN(date.getTime()) && date >= fortyFiveDaysAgo;
-      });
-
-      const { qcCount, kkConditionalCount, kfCount, kfConditionalCount } = calculatePendingCupShipments(loadedShipments);
-      setState(prev => ({
-          ...prev,
-          pendingQcApprovalCount: qcCount,
-          pendingKkConditionalApprovalCount: kkConditionalCount,
-          pendingKfApprovalCount: kfCount,
-          pendingKfConditionalApprovalCount: kfConditionalCount,
-          dataLoaded: { ...prev.dataLoaded, cupShipments: true },
-      }));
-    },
-      (error) => {
-          console.error("Firestore Error (cupShipments):", error);
-          errorEmitter.emit('permission-error', new FirestorePermissionError({
-              path: 'cupShipments',
-              operation: 'list',
-          }));
-          setState(prev => ({ ...prev, dataLoaded: { ...prev.dataLoaded, cupShipments: true } }));
-      }
-    );
-    
-  }, [state.dataLoaded.cupShipments, calculatePendingCupShipments]);
+    if (!cupBadgeReaderRef.current) {
+      cupBadgeReaderRef.current = createCupShipmentBadgeReader(
+        (from, receive, fail) => onSnapshot(query(collection(db, 'cupShipments'), where('submissionTimestamp', '>=', from)), snapshot => {
+          receive(snapshot.docs.map(item => ({ id: item.id, ...item.data() } as CupShipment)));
+        }, fail),
+        ({ qcCount, kkConditionalCount, kfCount, kfConditionalCount }) => setState(prev => {
+          if (prev.pendingQcApprovalCount === qcCount && prev.pendingKkConditionalApprovalCount === kkConditionalCount && prev.pendingKfApprovalCount === kfCount && prev.pendingKfConditionalApprovalCount === kfConditionalCount) return prev;
+          return { ...prev, pendingQcApprovalCount: qcCount, pendingKkConditionalApprovalCount: kkConditionalCount, pendingKfApprovalCount: kfCount, pendingKfConditionalApprovalCount: kfConditionalCount };
+        }),
+        error => console.error('Cup/Örs rozetleri yüklenemedi:', error),
+      );
+    }
+    return cupBadgeReaderRef.current.acquire();
+  }, []);
 
   const fetchAndSetCupShipments = React.useCallback(async (dateRange: DateRange | undefined) => {
-      setState(prev => ({ ...prev, isFetchingCupShipments: true }));
+      // One list scope at a time. Older date requests must not overwrite the
+      // newest date, including callbacks already queued before unsubscribe.
+      const version = ++cupListRequestRef.current.version;
+      cupListRequestRef.current.unsubscribe?.();
+      cupListRequestRef.current.unsubscribe = undefined;
+      const current = () => cupListRequestRef.current.version === version;
+      setState(prev => ({ ...prev, isFetchingCupShipments: true, cupShipmentLoadError: null }));
       try {
-          // Query 1: All pending items (regardless of date)
-          const pendingQ = query(
-              collection(db, 'cupShipments'), 
-              where('status', 'not-in', ['Onaylandı', 'Reddedildi'])
-          );
-
-          // Query 2: Date-ranged historical items
-          let constraints: QueryConstraint[] = [];
-          if (dateRange?.from) {
-              const from = startOfDay(dateRange.from).toISOString();
-              const to = dateRange.to ? endOfDay(dateRange.to).toISOString() : endOfDay(dateRange.from).toISOString();
-              constraints.push(where('queryTimestamp', '>=', from));
-              constraints.push(where('queryTimestamp', '<=', to));
-          } else {
-              const defaultFrom = new Date();
-              defaultFrom.setDate(defaultFrom.getDate() - 3);
-              constraints.push(where('queryTimestamp', '>=', defaultFrom.toISOString()));
+          const bounds = cupShipmentDateBounds(dateRange);
+          if (!bounds) {
+            setState(prev => ({ ...prev, cupShipments: [], isFetchingCupShipments: false, dataLoaded: { ...prev.dataLoaded, cupShipments: true } }));
+            return () => {};
           }
-          constraints.push(orderBy('queryTimestamp', 'desc'));
-          constraints.push(limit(1000));
-
-          const historicalQ = query(collection(db, 'cupShipments'), ...constraints);
-          
-          let pendingItems: CupShipment[] = [];
-          let historicalItems: CupShipment[] = [];
-
-          const updateState = () => {
-              const combinedMap = new Map<string, CupShipment>();
-              pendingItems.forEach(item => combinedMap.set(item.id, item));
-              historicalItems.forEach(item => combinedMap.set(item.id, item));
-              
-              const finalItems = Array.from(combinedMap.values()).sort((a, b) => 
-                  new Date(b.submissionTimestamp).getTime() - new Date(a.submissionTimestamp).getTime()
-              );
-
-              setState(prev => ({
-                  ...prev,
-                  cupShipments: finalItems,
-                  isFetchingCupShipments: false,
-                  dataLoaded: { ...prev.dataLoaded, cupShipments: true }
-              }));
-          };
-
-          const unsub1 = onSnapshot(pendingQ, 
-            (snapshot) => {
-              let loaded = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
-              
-              // Client-side filter: Only include pending items from the last 45 days
-              const fortyFiveDaysAgo = new Date();
-              fortyFiveDaysAgo.setDate(fortyFiveDaysAgo.getDate() - 45);
-              pendingItems = loaded.filter(item => {
-                const date = new Date(item.submissionTimestamp);
-                return !isNaN(date.getTime()) && date >= fortyFiveDaysAgo;
-              });
-
-              updateState();
-            },
-            (error) => {
-                console.error("Firestore Error (cupShipments pending):", error);
-                setState(prev => ({ ...prev, isFetchingCupShipments: false, dataLoaded: { ...prev.dataLoaded, cupShipments: true } }));
-            }
-          );
-
-          const unsub2 = onSnapshot(historicalQ, 
-            (snapshot) => {
-              historicalItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as CupShipment));
-              updateState();
-            },
-            (error) => {
-                console.error("Firestore Error (cupShipments historical):", error);
-                setState(prev => ({ ...prev, isFetchingCupShipments: false, dataLoaded: { ...prev.dataLoaded, cupShipments: true } }));
-            }
-          );
-
+          // Use the same timestamp as the visible date filter. Old documents
+          // without queryTimestamp remain visible. No hidden 1,000-row cutoff.
+          const scopedQuery = query(collection(db, 'cupShipments'), where('submissionTimestamp', '>=', bounds.from), where('submissionTimestamp', '<=', bounds.to), orderBy('submissionTimestamp', 'desc'));
+          const unsubscribe = onSnapshot(scopedQuery, snapshot => {
+            if (!current()) return;
+            const loaded = snapshot.docs.map(item => ({ id: item.id, ...item.data() } as CupShipment));
+            setState(prev => current() ? { ...prev, cupShipments: loaded, isFetchingCupShipments: false, cupShipmentLoadError: null, dataLoaded: { ...prev.dataLoaded, cupShipments: true } } : prev);
+          }, error => {
+            if (!current()) return;
+            console.error('Cup/Örs tarih aralığı yüklenemedi:', error);
+            setState(prev => current() ? { ...prev, isFetchingCupShipments: false, cupShipmentLoadError: 'Sevkiyat kayıtları güncellenemedi. Tarihi yeniden seçerek tekrar deneyin.', dataLoaded: { ...prev.dataLoaded, cupShipments: true } } : prev);
+          });
+          cupListRequestRef.current.unsubscribe = unsubscribe;
           return () => {
-              unsub1();
-              unsub2();
+            unsubscribe();
+            if (current()) { cupListRequestRef.current.version++; cupListRequestRef.current.unsubscribe = undefined; }
           };
       } catch (error) {
           console.error("Error setting up cup shipments snapshot:", error);
-          setState(prev => ({ ...prev, isFetchingCupShipments: false, dataLoaded: { ...prev.dataLoaded, cupShipments: true } }));
+          setState(prev => current() ? { ...prev, isFetchingCupShipments: false, cupShipmentLoadError: 'Sevkiyat tarih aralığı yüklenemedi. Tarihleri kontrol edip tekrar deneyin.', dataLoaded: { ...prev.dataLoaded, cupShipments: true } } : prev);
       }
+  }, []);
+
+  React.useEffect(() => () => {
+    cupBadgeReaderRef.current?.dispose();
+    cupListRequestRef.current.version++;
+    cupListRequestRef.current.unsubscribe?.();
   }, []);
 
   const fetchUsers = React.useCallback(async () => {

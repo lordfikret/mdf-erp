@@ -15,12 +15,26 @@ export function GlobalDataLoader() {
   const pathname = usePathname()
   const {
     fetchAnnouncements,
-    fetchCupShipments
+    fetchCupShipments,
+    currentUser,
   } = useStore()
 
   const isQrFlow = pathname === '/cup-ors-sevkiyat/qr-tara'
     || pathname.startsWith('/cup-ors-sevkiyat/qr/')
     || pathname.startsWith('/shipments/pallet/')
+
+  React.useEffect(() => {
+    if (isQrFlow || !currentUser?.id) return
+    let cancelled = false
+    let release: (() => void) | undefined
+    const timer = setTimeout(() => {
+      void fetchCupShipments().then(unsubscribe => {
+        if (cancelled) unsubscribe()
+        else release = unsubscribe
+      })
+    }, 900)
+    return () => { cancelled = true; clearTimeout(timer); release?.() }
+  }, [fetchCupShipments, currentUser?.id, isQrFlow])
 
   React.useEffect(() => {
     // QR and camera screens only need their token/document. They must not
@@ -50,14 +64,8 @@ export function GlobalDataLoader() {
           }
         })
 
-        const shipmentSnapshot = await getDocs(query(collection(db, 'cupShipments'), limit(500)))
-        shipmentSnapshot.docs.forEach(fireDoc => {
-          const data = fireDoc.data()
-          if (!data.queryTimestamp && data.submissionTimestamp) {
-            batch.update(fireDoc.ref, { queryTimestamp: data.submissionTimestamp })
-            count++
-          }
-        })
+        // Cup/Örs queries now use submissionTimestamp directly, including old
+        // records. No per-browser Cup history scan/migration is necessary.
 
         if (count > 0) {
           await batch.commit()
@@ -73,7 +81,6 @@ export function GlobalDataLoader() {
     const loadBadges = () => {
       if (cancelled) return
       void fetchAnnouncements()
-      void fetchCupShipments()
       setTimeout(() => void runLegacyMigration(), 4000)
     }
 
@@ -94,7 +101,6 @@ export function GlobalDataLoader() {
     }
   }, [
     fetchAnnouncements,
-    fetchCupShipments,
     isQrFlow,
   ])
 

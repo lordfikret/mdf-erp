@@ -506,9 +506,9 @@ export default function SevkiyatPage() {
     const labelRef = React.useRef<HTMLDivElement>(null);
     const { 
         cupShipments, addCupShipment, reviewCupShipment, ensureCupShipmentQr, revertCupShipmentStatus,
-        deleteCupShipment, updateCupShipment, hasPermission, dataLoaded, fetchCupShipments, 
+        deleteCupShipment, updateCupShipment, hasPermission, dataLoaded,
         pendingQcApprovalCount, pendingKfApprovalCount, pendingKkConditionalApprovalCount, pendingKfConditionalApprovalCount,
-        currentUser, fetchAndSetCupShipments, isFetchingCupShipments
+        currentUser, fetchAndSetCupShipments, isFetchingCupShipments, cupShipmentLoadError
     } = useStore()
     const { toast } = useToast()
     
@@ -737,10 +737,6 @@ export default function SevkiyatPage() {
         }, 700);
     };
 
-    React.useEffect(() => {
-        fetchCupShipments(); // For badges
-    }, [fetchCupShipments]);
-
 
     // Operator form state
     const [productName, setProductName] = React.useState("")
@@ -816,15 +812,18 @@ export default function SevkiyatPage() {
     };
 
     React.useEffect(() => {
+        let cancelled = false;
         let unsubscribe: (() => void) | undefined;
         const setup = async () => {
             const unsub = await fetchAndSetCupShipments(date);
             if (typeof unsub === 'function') {
-                unsubscribe = unsub;
+                if (cancelled) unsub();
+                else unsubscribe = unsub;
             }
         };
         setup();
         return () => {
+            cancelled = true;
             if (unsubscribe) unsubscribe();
         };
     }, [fetchAndSetCupShipments, date]);
@@ -1104,6 +1103,7 @@ export default function SevkiyatPage() {
 
     return (
         <div>
+            {cupShipmentLoadError && <div role="alert" className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{cupShipmentLoadError}</div>}
             <div className="flex flex-col gap-8">
                 <div className="flex items-center justify-between">
                     <div>
