@@ -9,3 +9,21 @@ runConfig:
   # Increase this value if you'd like to automatically spin up
   # more instances in response to increased traffic.
   maxInstances: 1
+
+env:
+  - variable: GOOGLE_SERVICE_ACCOUNT_JSON
+    secret: GOOGLE_SERVICE_ACCOUNT_JSON@1
+    availability:
+      - RUNTIME
+  - variable: WEB_PUSH_PUBLIC_KEY
+    secret: WEB_PUSH_PUBLIC_KEY@1
+    availability:
+      - RUNTIME
+  - variable: WEB_PUSH_PRIVATE_KEY
+    secret: WEB_PUSH_PRIVATE_KEY@1
+    availability:
+      - RUNTIME
+  - variable: WEB_PUSH_SUBJECT
+    secret: WEB_PUSH_SUBJECT@1
+    availability:
+      - RUNTIME
