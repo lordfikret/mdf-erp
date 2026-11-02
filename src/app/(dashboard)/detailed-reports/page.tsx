@@ -324,6 +324,8 @@ export default function DetailedReportsPage() {
   const [isAlertOpen, setIsAlertOpen] = React.useState(false);
   const [entryToDelete, setEntryToDelete] = React.useState<string | null>(null);
   const [selectedEntryIds, setSelectedEntryIds] = React.useState<Set<string>>(new Set());
+  const [isDeleting, setIsDeleting] = React.useState(false);
+  const deleteLock = React.useRef(false);
   
   const canManageEntries = hasPermission('manage_production_entries');
   const canExportReports = hasPermission('export_reports');
@@ -339,31 +341,47 @@ export default function DetailedReportsPage() {
 
 
   const handleDeleteClick = (entryId: string) => {
+    if (deleteLock.current) return;
     setSelectedEntryIds(new Set());
     setEntryToDelete(entryId);
     setIsAlertOpen(true);
   };
   
   const handleConfirmDelete = async () => {
+    if (deleteLock.current) return;
     const idsToDelete = entryToDelete ? [entryToDelete] : Array.from(selectedEntryIds);
     if (idsToDelete.length === 0) return;
+    deleteLock.current = true;
+    setIsDeleting(true);
+    const deletedIds = new Set<string>();
     try {
-      await Promise.all(idsToDelete.map(id => deleteProductionEntry(id)));
+      // Each deletion also updates/recalculates its work order. Parallel calls
+      // on the same order race against each other's version preconditions.
+      for (const id of idsToDelete) {
+        await deleteProductionEntry(id);
+        deletedIds.add(id);
+      }
       toast({
         title: "Başarılı",
         description: `${idsToDelete.length} üretim girdisi başarıyla silindi.`,
       });
-      // Optionally, refetch data to ensure UI is up-to-date immediately
-      handleFetchData();
-      setSelectedEntryIds(new Set());
     } catch (error) {
       console.error("Failed to delete production entry:", error);
       toast({
         title: "Hata",
-        description: error instanceof Error ? error.message : "Üretim girdisi silinirken bir hata oluştu.",
+        description: `${deletedIds.size ? `${deletedIds.size} kayıt silindi; ${idsToDelete.length - deletedIds.size} kayıt silinmedi. ` : ''}${error instanceof Error ? error.message : "Üretim girdisi silinirken bir hata oluştu."}`,
         variant: "destructive",
       });
     } finally {
+      // Retain unsuccessful/unattempted selections, never report the entire
+      // batch as deleted after a partial failure. Refresh even on partial success.
+      setSelectedEntryIds(previous => new Set(Array.from(previous).filter(id => !deletedIds.has(id))));
+      if (deletedIds.size) {
+        try { await handleFetchData(); }
+        catch { toast({ title: 'Liste yenilenemedi', description: 'Silinen kayıtlar için işlemi tekrarlamayın; raporu yenileyin.', variant: 'destructive' }); }
+      }
+      deleteLock.current = false;
+      setIsDeleting(false);
       setIsAlertOpen(false);
       setEntryToDelete(null);
     }
@@ -1050,7 +1068,7 @@ export default function DetailedReportsPage() {
                   />
                   <div className="ml-auto flex flex-wrap items-center gap-2">
                       {canManageEntries && selectedEntryIds.size > 0 && (
-                          <Button onClick={() => { setEntryToDelete(null); setIsAlertOpen(true); }} variant="destructive" size="sm">
+                          <Button disabled={isDeleting} onClick={() => { setEntryToDelete(null); setIsAlertOpen(true); }} variant="destructive" size="sm">
                               <Trash2 className="mr-2 h-4 w-4" /> Seçilenleri Sil ({selectedEntryIds.size})
                           </Button>
                       )}
@@ -1181,7 +1199,7 @@ export default function DetailedReportsPage() {
                                         {canManageEntries && (
                                             <DropdownMenu>
                                               <DropdownMenuTrigger asChild>
-                                                <Button aria-haspopup="true" size="icon" variant="ghost">
+                                                <Button disabled={isDeleting} aria-haspopup="true" size="icon" variant="ghost">
                                                   <MoreHorizontal className="h-4 w-4" />
                                                   <span className="sr-only">Menüyü aç</span>
                                                 </Button>
@@ -1358,7 +1376,7 @@ export default function DetailedReportsPage() {
               </DialogFooter>
           </DialogContent>
       </Dialog>
-      <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+      <AlertDialog open={isAlertOpen} onOpenChange={open => { if (!deleteLock.current) setIsAlertOpen(open); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
@@ -1369,8 +1387,10 @@ export default function DetailedReportsPage() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>İptal</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
+            <AlertDialogCancel disabled={isDeleting}>İptal</AlertDialogCancel>
+            <AlertDialogAction disabled={isDeleting} onClick={event => { event.preventDefault(); void handleConfirmDelete(); }}>
+              {isDeleting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Siliniyor…</> : 'Sil'}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

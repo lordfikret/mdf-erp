@@ -213,8 +213,8 @@ test('bağlı dolum silinemiyorsa transaction üretimi ve toplamları da değiş
 test('iki sayfa ortak silmeyi kullanır ve gerçek hata mesajını gösterir', () => {
   const reports = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/detailed-reports/page.tsx'), 'utf8');
   const filling = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/dolum-hatti-verileri/page.tsx'), 'utf8');
-  assert.match(reports, /idsToDelete.map\(id => deleteProductionEntry\(id\)\)/);
-  assert.match(reports, /description: error instanceof Error \? error.message : "Üretim girdisi silinirken/);
+  assert.match(reports, /for \(const id of idsToDelete\)\s*\{\s*await deleteProductionEntry\(id\)/);
+  assert.match(reports, /error instanceof Error \? error.message : "Üretim girdisi silinirken/);
   assert.match(filling, /await deleteProductionEntry\(record.productionEntryId\)/);
   assert.match(filling, /title: "Satır silinemedi", description: errorMessage\(error\)/);
 });
@@ -238,6 +238,7 @@ for (const page of ['reports', 'filling']) test(`${page} ekranının gerçek sil
   if (page === 'reports') {
     const confirm = pageCallback('detailed-reports/page.tsx', 'handleConfirmDelete', {
       entryToDelete: 'filling-line-r', selectedEntryIds: new Set(), deleteProductionEntry,
+      deleteLock: { current: false }, setIsDeleting: () => {},
       toast: value => messages.push(value), handleFetchData: () => {}, setSelectedEntryIds: () => {}, setIsAlertOpen: () => {}, setEntryToDelete: () => {},
     });
     await confirm();
@@ -256,6 +257,52 @@ for (const page of ['reports', 'filling']) test(`${page} ekranının gerçek sil
 test('yalnız dolum silme yetkisi normal üretim kayıtlarını silemez', async () => {
   const fixture = storeFixture({ permission: key => key === 'delete_filling_line_records' });
   await assert.rejects(callback('deleteProductionEntry', fixture.deps)('normal-entry'), /yetkiniz/);
+});
+
+function bulkDeleteFixture(deleteEntry, refresh = async () => {}) {
+  const selection = new Set(['a', 'b', 'c']), messages = [], busy = [], lock = { current: false };
+  let selected = selection, closed = false;
+  const confirm = pageCallback('detailed-reports/page.tsx', 'handleConfirmDelete', {
+    entryToDelete: null, selectedEntryIds: selection, deleteProductionEntry: deleteEntry,
+    deleteLock: lock, setIsDeleting: value => busy.push(value), toast: value => messages.push(value), handleFetchData: refresh,
+    setSelectedEntryIds: change => { selected = typeof change === 'function' ? change(selected) : change; },
+    setIsAlertOpen: open => { closed = !open; }, setEntryToDelete: () => {},
+  });
+  return { confirm, messages, busy, lock, selected: () => [...selected], closed: () => closed };
+}
+test('çoklu silmede aynı iş emri sürümüyle çakışan işlemler paralel başlamaz, çift tıklama yeni kuyruk açmaz', async () => {
+  let version = 0, active = 0, peak = 0, refreshes = 0; const calls = [];
+  const f = bulkDeleteFixture(async id => {
+    const base = version; calls.push(id); active++; peak = Math.max(peak, active);
+    await new Promise(setImmediate);
+    if (base !== version) throw new Error('the stored version does not match the required base version');
+    version++; active--;
+  }, async () => { refreshes++; });
+  await Promise.all([f.confirm(), f.confirm()]);
+  assert.deepEqual(calls, ['a', 'b', 'c']); assert.equal(peak, 1); assert.equal(version, 3);
+  assert.equal(refreshes, 1); assert.deepEqual(f.selected(), []); assert.deepEqual(f.busy, [true, false]); assert.equal(f.lock.current, false);
+  assert.equal(f.messages.length, 1); assert.match(f.messages[0].description, /3 üretim/);
+});
+test('çoklu silmede değişen satırda durulur, kalan seçimler korunur ve kısmi başarı açıkça bildirilir', async () => {
+  const calls = []; let refreshes = 0;
+  const f = bulkDeleteFixture(async id => { calls.push(id); if (id === 'b') throw new Error('Kayıt değişti. Yenileyip tekrar deneyin.'); }, async () => { refreshes++; });
+  const log = console.error; console.error = () => {}; try { await f.confirm(); } finally { console.error = log; }
+  assert.deepEqual(calls, ['a', 'b']); assert.deepEqual(f.selected(), ['b', 'c']); assert.equal(refreshes, 1);
+  assert.equal(f.messages[0].variant, 'destructive'); assert.match(f.messages[0].description, /1 kayıt silindi; 2 kayıt silinmedi/);
+  assert.match(f.messages[0].description, /Kayıt değişti/); assert.equal(f.lock.current, false); assert.equal(f.closed(), true);
+});
+test('ilk satır silinemezse kalanlara dokunulmaz ve seçimler temizlenmez', async () => {
+  let calls = 0, refreshes = 0;
+  const f = bulkDeleteFixture(async () => { calls++; throw new Error('permission-denied'); }, async () => { refreshes++; });
+  const log = console.error; console.error = () => {}; try { await f.confirm(); } finally { console.error = log; }
+  assert.equal(calls, 1); assert.equal(refreshes, 0); assert.deepEqual(f.selected(), ['a', 'b', 'c']);
+  assert.equal(f.messages[0].variant, 'destructive'); assert.equal(f.lock.current, false);
+});
+test('silme başarılı ama liste yenileme başarısızsa silmeler tekrarlanmaz ve kilit açılır', async () => {
+  const calls = [];
+  const f = bulkDeleteFixture(async id => { calls.push(id); }, async () => { throw new Error('offline'); });
+  await f.confirm(); assert.deepEqual(calls, ['a', 'b', 'c']); assert.deepEqual(f.selected(), []);
+  assert.equal(f.messages[0].title, 'Başarılı'); assert.equal(f.messages[1].title, 'Liste yenilenemedi'); assert.equal(f.lock.current, false);
 });
 test('aynı kimlikle farklı adet gönderilirse başarılıymış gibi kabul edilmez', async () => {
   const fixture = storeFixture(); const add = callback('addProductionEntry', fixture.deps);
