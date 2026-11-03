@@ -77,6 +77,7 @@ import { cn } from "@/lib/utils"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
 import { CupShipmentQrLabel } from "@/components/cup-ors/cup-shipment-qr-label"
+import mobile from './mobile.module.css'
 
 const isSameDay = (dateString: string | null, otherDate: Date) => {
     if (!dateString) return false;
@@ -1104,8 +1105,8 @@ export default function SevkiyatPage() {
     return (
         <div>
             {cupShipmentLoadError && <div role="alert" className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{cupShipmentLoadError}</div>}
-            <div className="flex flex-col gap-8">
-                <div className="flex items-center justify-between">
+            <div className={cn("flex flex-col gap-8", mobile.page)}>
+                <div className={cn("flex items-center justify-between", mobile.heading)}>
                     <div>
                         <h1 className="text-3xl font-bold">Cup-Örs Sevkiyat</h1>
                         <p className="text-muted-foreground">
@@ -1125,7 +1126,7 @@ export default function SevkiyatPage() {
                         </Button>
                     </div>
                 </div>
-                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                 <div className={cn("grid gap-4 md:grid-cols-2 lg:grid-cols-4", mobile.counters)}>
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                         <CardTitle className="text-sm font-medium">Kalite Kontrol Onayı Bekleyenler</CardTitle>
@@ -1170,7 +1171,7 @@ export default function SevkiyatPage() {
 
 
                 {canCreate && (
-                    <Card>
+                    <Card className={mobile.entry}>
                         <form onSubmit={handleSubmit}>
                             <CardHeader>
                                 <CardTitle>Yeni Sevkiyat Kaydı</CardTitle>
@@ -1234,7 +1235,7 @@ export default function SevkiyatPage() {
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                      <div className="space-y-2">
                                         <Label>Şerit Kalınlığı</Label>
-                                        <div className="flex items-center gap-2">
+                                        <div className={cn("flex items-center gap-2", mobile.thickness)}>
                                             {[0.42, 0.52, 0.61, 0.67, 0.98].map((thickness) => (
                                                 <Button
                                                     key={thickness}
@@ -1273,16 +1274,16 @@ export default function SevkiyatPage() {
                     </Card>
                 )}
 
-                <Card>
+                <Card className={mobile.history}>
                     <CardHeader>
-                         <div className="flex items-center justify-between">
+                         <div className={cn("flex items-center justify-between", mobile.historyHeading)}>
                             <div>
                                 <CardTitle>Sevkiyat Geçmişi</CardTitle>
                                 <CardDescription>
                                     Tüm sevkiyat kayıtları ve onay durumları.
                                 </CardDescription>
                             </div>
-                            <div className="flex items-center justify-end gap-2">
+                            <div className={cn("flex items-center justify-end gap-2", mobile.filters)}>
                                  <Input
                                     placeholder="Ara (Lot, Ürün, Operatör...)"
                                     value={searchFilter}
@@ -1328,7 +1329,7 @@ export default function SevkiyatPage() {
                                             {date?.from ? (date.to ? (<>{format(date.from, "d MMM, yyyy", { locale: tr })} - {format(date.to, "d MMM, yyyy", { locale: tr })}</>) : (format(date.from, "d MMM, yyyy", { locale: tr }))) : (<span>Tarih aralığı seçin</span>)}
                                         </Button>
                                     </PopoverTrigger>
-                                    <PopoverContent className="w-auto p-0" align="end">
+                                    <PopoverContent className={cn("w-auto p-0", mobile.calendar)} align="end">
                                         <Calendar initialFocus mode="range" defaultMonth={date?.from} selected={date} onSelect={handleDateChange} numberOfMonths={2} locale={tr} />
                                     </PopoverContent>
                                 </Popover>
@@ -1351,7 +1352,7 @@ export default function SevkiyatPage() {
                                 </div>
                             </div>
                         )}
-                        <Table>
+                        <Table className={mobile.records}>
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>Ürün Bilgisi</TableHead>
@@ -1385,16 +1386,16 @@ export default function SevkiyatPage() {
 
                                     return (
                                     <TableRow key={shipment.id} className={cn(getRowColorClass(shipment.productName))}>
-                                        <TableCell>
+                                        <TableCell data-label="Ürün / Lot">
                                             <div className="font-medium">{shipment.productName}</div>
                                             <div className="text-base text-muted-foreground font-bold">Lot: {shipment.lotNumber}</div>
                                         </TableCell>
-                                        <TableCell>
+                                        <TableCell data-label="Şerit / Kalınlık">
                                             <div className="font-medium">{shipment.stripLotNumber || '—'}</div>
                                             <div className="text-xs text-muted-foreground">{shipment.stripThickness ? `${String(shipment.stripThickness).replace('.', ',')}mm` : '—'}</div>
                                         </TableCell>
-                                        <TableCell className="font-medium">{shipment.quantity.toLocaleString('tr-TR')} kg</TableCell>
-                                        <TableCell>
+                                        <TableCell data-label="Miktar" className="font-medium">{shipment.quantity.toLocaleString('tr-TR')} kg</TableCell>
+                                        <TableCell data-label="Durum">
                                             <Badge variant={
                                                 shipment.status.startsWith("Onaylandı") ? "default" :
                                                 shipment.status.startsWith("Reddedildi") ? "destructive" :
@@ -1409,8 +1410,8 @@ export default function SevkiyatPage() {
                                                 {shipment.status}
                                             </Badge>
                                         </TableCell>
-                                        <TableCell className="max-w-[150px] whitespace-pre-wrap break-words text-xs">{combinedNotes || '—'}</TableCell>
-                                        <TableCell>
+                                        <TableCell data-label="Notlar" className="max-w-[150px] whitespace-pre-wrap break-words text-xs">{combinedNotes || '—'}</TableCell>
+                                        <TableCell data-label="Operatör / Kayıt Tarihi">
                                             <div className="flex items-center justify-between">
                                                 <div>
                                                     <div>{shipment.operatorName}</div>
@@ -1422,7 +1423,7 @@ export default function SevkiyatPage() {
                                                 </Button>
                                             </div>
                                         </TableCell>
-                                        <TableCell>
+                                        <TableCell data-label="Kalite Kontrol">
                                         {shipment.qcTechnicianName ? (
                                             <div className="flex items-center justify-between">
                                                 <div>
@@ -1437,7 +1438,7 @@ export default function SevkiyatPage() {
                                             </div>
                                         ) : '—'}
                                         </TableCell>
-                                        <TableCell>
+                                        <TableCell data-label="KK Şartlı Kabul">
                                             {shipment.kkConditionalApproverName ? (
                                                  <div className="flex items-center justify-between">
                                                     <div>
@@ -1452,7 +1453,7 @@ export default function SevkiyatPage() {
                                                 </div>
                                             ) : '—'}
                                         </TableCell>
-                                        <TableCell>
+                                        <TableCell data-label="Kapsül Fabrikası">
                                             {shipment.capsuleFactoryApproverName ? (
                                                 <div className="flex items-center justify-between">
                                                     <div>
@@ -1467,7 +1468,7 @@ export default function SevkiyatPage() {
                                                 </div>
                                             ) : '—'}
                                         </TableCell>
-                                        <TableCell>
+                                        <TableCell data-label="KF Şartlı Kabul">
                                             {shipment.kfConditionalApproverName ? (
                                                  <div className="flex items-center justify-between">
                                                     <div>
@@ -1483,7 +1484,7 @@ export default function SevkiyatPage() {
                                             ) : '—'}
                                         </TableCell>
 
-                                        <TableCell className="text-right">
+                                        <TableCell data-label="İşlemler" className="text-right">
                                         <div className="flex items-center justify-end gap-2">
                                             {canPerformAction && (
                                                 <DropdownMenu>
@@ -1493,7 +1494,7 @@ export default function SevkiyatPage() {
                                                             <span className="sr-only">Menüyü aç</span>
                                                         </Button>
                                                     </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end">
+                                                    <DropdownMenuContent align="end" className={mobile.actions}>
                                                         <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
                                                         {canUseQr && (
                                                             <>
@@ -1552,7 +1553,7 @@ export default function SevkiyatPage() {
                                 )})}
                             </TableBody>
                         </Table>
-                        <div className="flex items-center justify-end space-x-2 py-4">
+                        <div className={cn("flex items-center justify-end space-x-2 py-4", mobile.pagination)}>
                             <div className="flex-1 text-sm text-muted-foreground">
                                 Toplam {filteredShipments.length} kayıttan {Math.min((currentPage - 1) * itemsPerPage + 1, filteredShipments.length)}-{Math.min(currentPage * itemsPerPage, filteredShipments.length)} arası gösteriliyor.
                             </div>
@@ -1587,7 +1588,7 @@ export default function SevkiyatPage() {
             </PrintDialog>
 
             <Dialog open={isQrPrintDialogOpen} onOpenChange={setIsQrPrintDialogOpen}>
-                <DialogContent className="max-w-lg">
+                <DialogContent className={cn("max-w-lg", mobile.dialog)}>
                     <DialogHeader>
                         <DialogTitle>QR Sevkiyat Etiketi</DialogTitle>
                         <DialogDescription>Bu QR kodu kalite kontrol, şartlı kabul ve kapsül fabrikası aşamalarının tamamında geçerlidir.</DialogDescription>
@@ -1614,7 +1615,7 @@ export default function SevkiyatPage() {
             </TablePrintDialog>
 
             <Dialog open={isReviewDialogOpen} onOpenChange={setReviewDialogOpen}>
-                <DialogContent>
+                <DialogContent className={mobile.dialog}>
                     <DialogHeader>
                         <DialogTitle>{getDialogTitle()}</DialogTitle>
                         <DialogDescription>
@@ -1668,7 +1669,7 @@ export default function SevkiyatPage() {
               </AlertDialog>
 
             <Dialog open={isProductLabelDialogOpen} onOpenChange={setIsProductLabelDialogOpen}>
-                <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+                <DialogContent className={cn("max-w-4xl max-h-[90vh] overflow-y-auto", mobile.dialog)}>
                     <DialogHeader>
                         <DialogTitle>Ürün Etiket Oluştur</DialogTitle>
                         <DialogDescription>
@@ -2026,7 +2027,7 @@ function EditShipmentDialog({
 
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent className={cn("sm:max-w-lg", mobile.dialog)}>
                 <DialogHeader>
                     <DialogTitle>Sevkiyat Kaydını Düzenle</DialogTitle>
                     <DialogDescription>

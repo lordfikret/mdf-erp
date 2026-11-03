@@ -1,0 +1,55 @@
+/* Screen-only, phone-only. Desktop/tablet and printed labels stay unchanged. */
+@media screen and (max-width: 639px) {
+  .page { min-width: 0; gap: 16px; }
+  .page input, .page textarea, .dialog input, .dialog textarea { font-size: 16px; }
+  .heading { align-items: stretch; flex-direction: column; gap: 12px; }
+  .heading h1 { font-size: 24px; line-height: 32px; }
+  .heading p { font-size: 13px; line-height: 20px; }
+  .heading > div:last-child { display: grid; grid-template-columns: 1fr 1fr; }
+  .heading > div:last-child > * { min-width: 0; height: auto; min-height: 44px; padding: 8px; font-size: 12px; white-space: normal; }
+  .heading svg { flex-shrink: 0; width: 16px; height: 16px; }
+  .counters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .counters > div > div:first-child { padding: 12px 12px 6px; align-items: flex-start; gap: 6px; }
+  .counters > div > div:first-child > div { font-size: 12px; line-height: 17px; }
+  .counters svg { flex-shrink: 0; }
+  .counters > div > div:last-child { padding: 0 12px 12px; }
+  .counters p { display: none; }
+  .entry > form > div, .history > div { padding: 16px; }
+  .entry h3 { font-size: 18px; }
+  .entry button[type='submit'] { width: 100%; min-height: 44px; }
+  .entry input, .entry button[role='combobox'] { min-height: 44px; }
+  .thickness { flex-wrap: wrap; }
+  .thickness button { flex: 1 0 48px; min-height: 44px; padding: 8px; }
+  .thickness input { flex: 1 1 100%; width: 100%; }
+  .history { min-width: 0; }
+  .historyHeading { flex-direction: column; align-items: stretch; gap: 12px; }
+  .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-content: stretch; }
+  .filters > * { width: 100%; max-width: none; min-width: 0; height: auto; min-height: 44px; white-space: normal; font-size: 12px; }
+  .filters > button, .filters > input { width: 100%; max-width: none; }
+  .filters > input, .filters > button[id='date'] { grid-column: 1 / -1; }
+  .filters > input { font-size: 16px; }
+  .filters svg { flex-shrink: 0; }
+  .calendar { max-width: calc(100vw - 24px); max-height: 80dvh; overflow-y: auto; overscroll-behavior: contain; }
+  .records, .records tbody { display: block; width: 100%; }
+  .records thead { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .records tbody { display: grid; gap: 12px; }
+  .records tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid hsl(var(--border)); border-radius: 12px; padding: 12px; gap: 12px; }
+  .records tbody tr:last-child { border: 1px solid hsl(var(--border)); }
+  .records td { display: block; min-width: 0; max-width: none; padding: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 20px; }
+  .records td::before { content: attr(data-label); display: block; color: hsl(var(--muted-foreground)); font-size: 11px; font-weight: 500; margin-bottom: 4px; text-align: left; }
+  .records td:nth-child(1), .records td:nth-child(4), .records td:nth-child(5), .records td:nth-child(6), .records td:last-child { grid-column: 1 / -1; }
+  .records td:nth-child(1) { font-size: 15px; }
+  .records td:nth-child(4) > div, .records td:nth-child(n+7) > div > div > div { white-space: normal; }
+  .records td:last-child { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid hsl(var(--border)); padding-top: 8px; }
+  .records button { width: 44px; height: 44px; flex-shrink: 0; }
+  .records td > div { gap: 8px; }
+  .actions { max-width: calc(100vw - 24px); }
+  .actions [role='menuitem'] { min-height: 44px; padding: 10px 12px; }
+  .pagination { flex-wrap: wrap; gap: 12px; }
+  .pagination > div:first-child { flex-basis: 100%; font-size: 12px; }
+  .pagination > div:last-child { display: flex; width: 100%; gap: 8px; }
+  .pagination button { flex: 1; min-height: 44px; margin: 0; }
+  .dialog { width: calc(100vw - 24px); max-width: calc(100vw - 24px); max-height: 90dvh; overflow-y: auto; padding: 20px 16px; border-radius: 12px; }
+  .dialog button { min-height: 44px; }
+  .dialog input, .dialog button[role='combobox'] { min-height: 44px; }
+}
