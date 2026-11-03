@@ -5,9 +5,10 @@ Sayfa `/production-assistant`, menüde Doküman Asistanı'nın hemen altındadı
 ## Doğrudan soru-cevap
 
 - Kullanıcı soruyu yazar; `askAssistant` kapsamı modelle çözer, kayıtları sunucuda getirir, ortak ERP fonksiyonlarıyla hesaplar ve hesaplanmış sonuçları modele verip yazılı cevap üretir. Kullanıcıya Rapor Kapsamı/filtre ekranı veya ikinci bir onay sunulmaz.
-- Model `gemini-2.5-flash-lite`, düşünme bütçesi 0. Kapsam çıktısı 1.500 token, metin yanıtı 1.000 token ile sınırlı. Sadece soru ve ID/ad/bölüm içeren makine kataloğu ilk model çağrısına gider. Model serbest sorgu/SQL/araç çalıştıramaz, kayıt yazamaz/silemez. Makine IDleri katalogdan doğrulanır.
+- Model `gemini-2.5-flash-lite`, düşünme bütçesi 0. Kapsam çıktısı 3.000 token, serbest metin yanıtı 2.500 token ile sınırlı. Soru, sınırlı sohbet bağlamı, aynı kullanıcıya ait sunucu rapor kapsamı ve ID/ad/bölüm içeren makine kataloğu ilk model çağrısına gider. Model serbest sorgu/SQL/araç çalıştıramaz, kayıt yazamaz/silemez. Makine IDleri katalogdan doğrulanır.
 - Bir aylık soru son 30 gün; geçen ay önceki takvim ayı olarak yorumlanır. Tarih ve makineler netse kayıtlar otomatik okunur. Gerçek belirsizlikte sohbet içinde tek soru sorulur; üretim okunmaz. Son altı mesajdan en fazla 800'er karakter takip sorularına bağlam olur. Sohbet yalnız tarayıcı belleğindedir, kalıcı kaydı yoktur.
 - Doğal dil yanıtı yalnız sunucuda hesaplanmış sonuçları, oranları ve dönem bilgisini kullanır. Üretim, sağlam, hurda, B kalite ve optik ikincil üretim ayrıdır. Model yanıtı başarısız olursa hesaplanan adetler yazılı olarak sunulur; sonucun kaybolmasına yol açılmaz.
+- Doğal dil cevabında JSON zorunluluğu yoktur; doğrudan modelin metni kullanılır. Kapsam için iç yapılandırılmış çıktı korunur; yalnız format hatasında, üretim verisi okunmadan önce bir kez tekrar denenir. Kota/erişim hatası otomatik tekrarlanmaz. Tüm makineler isteğinde model uzun ID listesi yerine boolean döndürür; sunucu katalogdan 500'e kadar doğrulanmış makineyi açar. Önceki rapor kapsamı sahiplik kontrolüyle taşınır; bilinmeyen iş emri numarası uydurulmaz.
 - Her cevabın altında isteğe bağlı kapalı **Tablo ve grafikler** alanı vardır. Excel; kapsam/toplam/makine/bölüm/günlük sayfalarını içerir. Makine grafiği ilk 15'i gösterirse belirtilir; tablo/Excel tümünü içerir. Kullanıcı raporu **Yenile** ile güncelleyebilir.
 
 ## Doğruluk ve okuma sınırları
@@ -23,3 +24,5 @@ Sayfa `/production-assistant`, menüde Doküman Asistanı'nın hemen altındadı
 ## Yerel doğrulama
 
 Saat dilimi, B kalite/optik ayrımı, toplam tekilleştirme, eski/yeni iş emri kimlikleri, yetki, sorgu sınırı, önbellek/yenileme, yazılı sohbet ve belirsizlikte soru sorma testleri bulunur. `scripts/test-production-assistant-model.cjs` gerçek Flash-Lite çağrısını yalnız sentetik katalog/kayıtlarla sınar; canlı üretim veritabanına erişmez. Localhost HTTP kontrolü yapılır; gerçek kullanıcıyla UI/Excel denemesi ayrıca gereklidir. Deploy yapılmadı.
+
+Son kontrol: 386 test ve TypeScript geçti. Gerçek Flash-Lite ile sentetik iş emri sorusundan sonra tam “BU İŞ EMRİNDEKİ TÜM MAKİNELER” devam sorusu denendi; iş emri korunarak yazılı cevap geldi. 130 makinenin tümünü açma, biçim hatasını bir kez tekrarlama ve kotayı tekrarlamama regresyonları eklendi. İlk kullanıcı hatasının ham kaydı olmadığı için tam sağlayıcı nedeni kesinleştirilmedi; kırılgan biçim sınırları ve bağlam aktarımı iyileştirildi.

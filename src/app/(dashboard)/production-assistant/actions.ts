@@ -8,4 +8,4 @@ async function safe<T>(work: () => Promise<T>): Promise<{ data: T | null; error:
 export async function prepareAssistant(token: string, question: string) { return safe(() => planAssistant(token, question)); }
 export async function fetchAssistant(token: string, scope: AssistantScope, refresh = false) { return safe(() => queryAssistant(token, scope, refresh)); }
 export async function explainAssistant(token: string, reportId: string, question = '') { return safe(() => commentAssistant(token, reportId, question)); }
-export async function askProductionAssistant(token: string, question: string, history: AssistantMessage[]) { return safe(() => askAssistant(token, question, history)); }
+export async function askProductionAssistant(token: string, question: string, history: AssistantMessage[], previousReportId?: string) { return safe(() => askAssistant(token, question, history, previousReportId)); }

@@ -54,7 +54,7 @@ function fixture(options = {}) {
       doc: () => ({ get: async () => ({ data: () => ({ permissions: options.permissions || {} }) }) }),
       get: async () => {
         calls.push(['get', name]);
-        if (name === 'machines') return snapshot([doc('m1', machine)]);
+        if (name === 'machines') return snapshot((options.catalog || [machine]).map(item => doc(item.id, item)));
         if (name === 'workOrders') return snapshot([doc('order-1', { id_custom: '260150' })]);
         if (name === 'productionEntries') return { ...snapshot((options.entries || [entry]).map(item => doc(item.id, item))), ...(options.overLimit ? { size: 10001 } : {}) };
         throw new Error('Unexpected collection');
@@ -65,7 +65,7 @@ function fixture(options = {}) {
   let generated = 0, request;
   const server = load('lib/production-assistant-server.ts', {
     './push-server': { pushActor: async request => { if (!request.headers.get('authorization').endsWith('valid')) throw new Error('Invalid token'); return { id: options.owner || 'u', data: { role: options.role || 'Admin' } }; }, pushDatabase: () => db },
-    '@/ai/genkit': { ai: { generate: async value => { generated++; request = value; return { output: options.generate ? options.generate(value) : options.output || { ...scope, explanation: 'Kovan Pres', clarification: '' } }; } } },
+    '@/ai/genkit': { ai: { generate: async value => { generated++; request = value; const output = options.generate ? options.generate(value) : options.output || { ...scope, explanation: 'Kovan Pres', clarification: '' }; return value.output ? { output } : { text: output.comment }; } } },
   });
   return { server, calls, writes, generated: () => generated, request: () => request };
 }
@@ -162,4 +162,38 @@ test('aynı raporda farklı soruların cevapları birbirine karışmaz', async (
   assert.equal(await f.server.commentAssistant('valid', report.id, 'Üretim kaç?'), 'Üretim kaç?');
   assert.equal(await f.server.commentAssistant('valid', report.id, 'Hurda kaç?'), 'Hurda kaç?');
   assert.equal(f.generated(), 2);
+});
+
+test('tüm makineler uzun model kimlik listesi olmadan açılır; 100 üstü makine desteklenir', async () => {
+  const catalog = Array.from({ length: 130 }, (_, index) => ({ ...machine, id: `m${index}`, name: `Makine ${index}` }));
+  const f = fixture({ catalog, output: { ...scope, machineIds: [], allMachines: true, explanation: 'Tümü', clarification: '' } });
+  const plan = await f.server.planAssistant('valid', 'Geçen ay tüm makineler');
+  assert.equal(plan.machineIds.length, 130);
+  const report = await f.server.queryAssistant('valid', plan);
+  assert.equal(report.machines.length, 130);
+});
+
+test('devam sorusunda önceki iş emri ve tarih sahipliği doğrulanmış kapsamdan gelir', async () => {
+  const f = fixture({ output: { ...scope, workOrder: '260150', machineIds: [], allMachines: true, explanation: '', clarification: '' } });
+  const report = await f.server.queryAssistant('valid', { ...scope, workOrder: '260150' });
+  const plan = await f.server.planAssistant('valid', 'Bu iş emrindeki tüm makineler', [], report.id);
+  assert.equal(JSON.parse(f.request().prompt).previousScope.workOrder, '260150');
+  assert.equal(plan.workOrder, '260150');
+  await f.server.planAssistant('valid', 'Bu iş emri', [], 'başkasının-kapsamı');
+  assert.equal(JSON.parse(f.request().prompt).previousScope, undefined);
+});
+
+test('normal cevap düz metindir; yalnız kapsam formatı bir kez tekrar denenir, kota tekrarlanmaz', async () => {
+  let attempts = 0;
+  const f = fixture({ generate: () => { if (++attempts === 1) throw new Error('JSON validation failed'); return { ...scope, explanation: '', clarification: '' }; } });
+  await f.server.planAssistant('valid', 'Pres geçen ay');
+  assert.equal(attempts, 2);
+  assert.ok(!f.calls.some(call => call[1] === 'productionEntries'));
+  const rate = fixture({ generate: () => { throw Object.assign(new Error('quota'), { status: 429 }); } });
+  await assert.rejects(rate.server.planAssistant('valid', 'Pres'), /kota/);
+  assert.equal(rate.generated(), 1);
+  const text = fixture({ output: { comment: 'Düz yazılı cevap' } });
+  const report = await text.server.queryAssistant('valid', scope);
+  assert.equal(await text.server.commentAssistant('valid', report.id), 'Düz yazılı cevap');
+  assert.equal(text.request().output, undefined);
 });

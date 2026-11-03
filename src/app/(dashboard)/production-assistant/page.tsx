@@ -67,7 +67,8 @@ export default function ProductionAssistantPage() {
     const history: AssistantMessage[] = messages.filter(message => !message.failed).slice(-6).map(message => ({ role: message.role, text: message.text.slice(0,800) }));
     setMessages(current => [...current, { id: crypto.randomUUID(), role: 'user', text: text.trim() }]); setQuestion('');
     try {
-      const result = await askProductionAssistant(await token(), text.trim(), history);
+      const previousReportId = [...messages].reverse().find(message => message.report)?.report?.id;
+      const result = await askProductionAssistant(await token(), text.trim(), history, previousReportId);
       if (result.error || !result.data) throw new Error(result.error || 'Yanıt alınamadı.');
       setMessages(current => [...current, { id: crypto.randomUUID(), role: 'assistant', text: result.data!.reply, report: result.data!.report || undefined, question: text.trim() }]);
     } catch (cause) {
