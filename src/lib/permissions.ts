@@ -108,6 +108,9 @@ export type Permission =
   | 'create_issue_ticket'
   | 'manage_issue_tickets'
   | 'view_document_assistant'
+  | 'view_production_assistant'
+  | 'ask_production_assistant'
+  | 'export_production_assistant'
   | 'ask_document_assistant'
   | 'upload_document_assistant'
   | 'delete_document_assistant'
@@ -287,6 +290,14 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'manage_report_ai_prompt', label: 'Detaylı Raporlar Yapay Zekâ Promptunu Düzenle' },
             { id: 'export_reports', label: 'Raporları Dışa Aktar' },
         ]
+    },
+    productionAssistant: {
+        label: 'Üretim Asistanı',
+        permissions: [
+            { id: 'view_production_assistant', label: 'Üretim Asistanını Görüntüle' },
+            { id: 'ask_production_assistant', label: 'Üretim Asistanına Soru Sor ve Rapor Oluştur' },
+            { id: 'export_production_assistant', label: 'Üretim Asistanı Raporunu Excel Olarak İndir' },
+        ],
     },
     communication: {
         label: "İletişim",

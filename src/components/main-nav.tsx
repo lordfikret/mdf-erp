@@ -251,6 +251,12 @@ const mainFactoryLinks: NavLink[] = [
     icon: Bot,
     permission: 'view_document_assistant',
   },
+  {
+    name: "Üretim Asistanı",
+    href: "/production-assistant",
+    icon: Bot,
+    permission: 'view_production_assistant',
+  },
 ];
 
 const capsuleFactoryLinks: NavLink[] = [
