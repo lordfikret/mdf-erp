@@ -608,6 +608,7 @@ export type GkkProduct = {
     id: string;
     code: string;
     name: string;
+    groupId?: string; // Optional catalogue grouping; never changes historical GKK records.
     template?: any; // Stores the quality report criteria configuration
 };
 

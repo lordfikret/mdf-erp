@@ -2,6 +2,9 @@
 "use client"
 
 import * as React from "react"
+import { useGkkProductGroups } from '@/hooks/use-gkk-product-groups'
+import { GkkProductCatalog } from '@/components/gkk-product-catalog'
+import type { GkkProductGroup } from '@/lib/gkk-product-groups'
 import { useStore, type GkkSupplier, type GkkProduct, type GkkType } from "@/lib/store"
 import { Button } from "@/components/ui/button"
 import {
@@ -52,15 +55,18 @@ const DefinitionDialog = ({
   onSave,
   item,
   itemType,
+  groups,
 }: {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
-  onSave: (data: { name: string; code?: string }) => void;
-  item: { id: string; name: string; code?: string } | null;
+  onSave: (data: { name: string; code?: string; groupId?: string }) => void;
+  item: { id: string; name: string; code?: string; groupId?: string } | null;
   itemType: ItemType;
+  groups: GkkProductGroup[];
 }) => {
   const [name, setName] = React.useState("");
   const [code, setCode] = React.useState("");
+  const [groupId, setGroupId] = React.useState('');
   const needsCode = itemType === 'supplier' || itemType === 'product';
   const { toast } = useToast();
 
@@ -68,9 +74,11 @@ const DefinitionDialog = ({
     if (item) {
       setName(item.name);
       setCode(item.code || "");
+      setGroupId(item.groupId || '');
     } else {
       setName("");
       setCode("");
+      setGroupId('');
     }
   }, [item, isOpen]);
 
@@ -85,7 +93,8 @@ const DefinitionDialog = ({
         toast({ title: "Eksik Bilgi", description: `Lütfen ${typeLabels[itemType].title} için tüm alanları doldurun.`, variant: "destructive" });
         return;
     }
-    const dataToSave: { name: string; code?: string } = { name: name.trim() };
+    const dataToSave: { name: string; code?: string; groupId?: string } = { name: name.trim() };
+    if (itemType === 'product') dataToSave.groupId = groupId;
     if (needsCode) {
       dataToSave.code = code.trim();
     }
@@ -112,6 +121,7 @@ const DefinitionDialog = ({
                 <Label htmlFor="name">Ad</Label>
                 <Input id="name" value={name} onChange={(e) => setName(e.target.value)} />
             </div>
+            {itemType === 'product' && <div className="space-y-2"><Label htmlFor="product-group">Grup</Label><select id="product-group" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={groupId} onChange={event => setGroupId(event.target.value)}><option value="">Gruplanmamış</option>{groupId && !groups.some(group => group.id === groupId) && <option value={groupId}>Mevcut grup</option>}{groups.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}</select></div>}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)}>İptal</Button>
@@ -133,6 +143,8 @@ export default function GkkTanimlamalariPage() {
     dataLoaded
   } = useStore();
   const { toast } = useToast();
+
+  const productGroups = useGkkProductGroups();
 
   const [isDialogOpen, setDialogOpen] = React.useState(false);
   const [dialogItem, setDialogItem] = React.useState<any>(null);
@@ -157,7 +169,7 @@ export default function GkkTanimlamalariPage() {
     setAlertOpen(true);
   };
 
-  const handleSave = async (data: { name: string; code?: string }) => {
+  const handleSave = async (data: { name: string; code?: string; groupId?: string }) => {
     try {
         const isEditing = !!dialogItem;
 
@@ -166,7 +178,7 @@ export default function GkkTanimlamalariPage() {
             if (isEditing) await updateGkkSupplier(dialogItem.id, payload);
             else await addGkkSupplier(payload);
         } else if (dialogType === 'product') {
-            const payload = { name: data.name, code: data.code || '' };
+            const payload = { name: data.name, code: data.code || '', groupId: data.groupId || '' };
             if (isEditing) await updateGkkProduct(dialogItem.id, payload);
             else await addGkkProduct(payload);
         } else if (dialogType === 'type') {
@@ -283,7 +295,7 @@ export default function GkkTanimlamalariPage() {
                 {renderTable('Tedarikçi Firmalar', gkkSuppliers, 'supplier')}
               </TabsContent>
               <TabsContent value="products" className="mt-4">
-                {renderTable('Gelen Ürünler', gkkProducts, 'product')}
+                <GkkProductCatalog {...productGroups} onNew={() => handleOpenDialog('product')} onEdit={item => handleOpenDialog('product', item)} onDelete={id => handleDeleteClick(id, 'product')} />
               </TabsContent>
               <TabsContent value="types" className="mt-4">
                 {renderTable('Ürün Türleri', gkkTypes, 'type')}
@@ -297,6 +309,7 @@ export default function GkkTanimlamalariPage() {
         onSave={handleSave}
         item={dialogItem}
         itemType={dialogType}
+        groups={productGroups.groups}
       />
       <AlertDialog open={isAlertOpen} onOpenChange={setAlertOpen}>
         <AlertDialogContent>

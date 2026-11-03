@@ -2,6 +2,7 @@
 "use client";
 
 import * as React from "react";
+import { GkkProductPicker } from '@/components/gkk-product-picker';
 import { GkkSampleLabel } from "@/components/gkk-sample-label";
 import { GkkMobileRecord } from "@/components/gkk-mobile-record";
 import { useMobile } from "@/hooks/use-mobile";
@@ -218,12 +219,7 @@ const GkkDialog = ({
                 </div>
                 <div className="space-y-2">
                     <Label>Gelen Ürün</Label>
-                    <Select value={product} onValueChange={setProduct}>
-                        <SelectTrigger><SelectValue placeholder="Ürün Seçin" /></SelectTrigger>
-                        <SelectContent>
-                            {gkkProducts.map(p => <SelectItem key={p.id} value={p.name}>{p.code} - {p.name}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
+                    <GkkProductPicker products={gkkProducts} value={product} onChange={setProduct} />
                 </div>
                 <div className="space-y-2">
                     <Label>Türü</Label>
