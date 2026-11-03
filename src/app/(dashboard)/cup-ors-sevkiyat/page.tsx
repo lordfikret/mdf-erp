@@ -504,6 +504,7 @@ const TablePrintDialog = ({
 
 
 export default function SevkiyatPage() {
+    const [expandedMobileCards, setExpandedMobileCards] = React.useState<Set<string>>(() => new Set());
     const labelRef = React.useRef<HTMLDivElement>(null);
     const { 
         cupShipments, addCupShipment, reviewCupShipment, ensureCupShipmentQr, revertCupShipmentStatus,
@@ -1385,7 +1386,7 @@ export default function SevkiyatPage() {
                                       .join(' / ');
 
                                     return (
-                                    <TableRow key={shipment.id} className={cn(getRowColorClass(shipment.productName))}>
+                                    <TableRow key={shipment.id} data-expanded={expandedMobileCards.has(shipment.id)} className={cn(getRowColorClass(shipment.productName))}>
                                         <TableCell data-label="Ürün / Lot">
                                             <div className="font-medium">{shipment.productName}</div>
                                             <div className="text-base text-muted-foreground font-bold">Lot: {shipment.lotNumber}</div>
@@ -1486,6 +1487,20 @@ export default function SevkiyatPage() {
 
                                         <TableCell data-label="İşlemler" className="text-right">
                                         <div className="flex items-center justify-end gap-2">
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                className={cn("hidden", mobile.toggle)}
+                                                aria-expanded={expandedMobileCards.has(shipment.id)}
+                                                aria-label={`${shipment.lotNumber} detaylarını ${expandedMobileCards.has(shipment.id) ? 'gizle' : 'göster'}`}
+                                                onClick={() => setExpandedMobileCards(current => {
+                                                    const next = new Set(current);
+                                                    next.has(shipment.id) ? next.delete(shipment.id) : next.add(shipment.id);
+                                                    return next;
+                                                })}
+                                            >
+                                                {expandedMobileCards.has(shipment.id) ? 'Detayları Gizle' : 'Detaylar'}
+                                            </Button>
                                             {canPerformAction && (
                                                 <DropdownMenu>
                                                     <DropdownMenuTrigger asChild>
