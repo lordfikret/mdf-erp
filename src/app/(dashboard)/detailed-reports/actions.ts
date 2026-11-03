@@ -1,6 +1,7 @@
 'use server';
 import { analyzeProduction, ProductionAnalysisInputSchema, type ProductionAnalysisInput, type ProductionAnalysisOutput } from '@/ai/flows/analyze-production-flow';
 import { ReportAnalysisError, reportAnalysisActor, readAnalysisSettings, writeAnalysisSettings } from '@/lib/production-analysis-server';
+import { productionAnalysisFailure } from '@/lib/production-analysis-errors';
 async function safe<T>(work: () => Promise<T>): Promise<{ data: T | null; error: string | null }> {
   try { return { data: await work(), error: null }; }
   catch (error) { return { data: null, error: error instanceof ReportAnalysisError ? error.message : 'Analiz ayarlarına ulaşılamadı. Lütfen tekrar deneyin.' }; }
@@ -25,6 +26,10 @@ export async function runProductionAnalysis(input: ProductionAnalysisInput, toke
   const settings = await readAnalysisSettings();
   if (!settings.configured) throw new ReportAnalysisError('Yapay zekâ API anahtarı sunucuda tanımlı değil. Yönetici kurulumu gerekli.');
   try { return await analyzeProduction(valid.data, settings.prompt); }
-  catch { throw new ReportAnalysisError('Yapay zekâ servisi yanıt vermedi. Model erişimini, kotayı ve API anahtarını kontrol edin.'); }
+  catch (error) {
+    const failure = productionAnalysisFailure(error);
+    console.warn('Üretim raporu analiz hatası', { code: failure.code, status: failure.status, rows: valid.data.reportData.length });
+    throw new ReportAnalysisError(failure.message);
+  }
   });
 }

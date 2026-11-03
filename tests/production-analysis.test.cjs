@@ -12,6 +12,25 @@ function load(name, overrides = {}) {
   return m.exports;
 }
 const config = load('lib/production-analysis-config.ts');
+const { productionAnalysisFailure } = load('lib/production-analysis-errors.ts');
+
+test('sağlayıcı hata türleri ayrılır; hassas mesajlar kullanıcıya ve tanılamaya taşınmaz', () => {
+  for (const [error, code] of [
+    [{ status: 429, message: 'PRIVATE_QUOTA_DETAIL' }, 'QUOTA'],
+    [{ message: '[429 Too Many Requests] secret-url' }, 'QUOTA'],
+    [{ code: 'PERMISSION_DENIED' }, 'ACCESS'],
+    [{ status: 404 }, 'MODEL'],
+    [{ message: 'MAX_TOKENS' }, 'SIZE'],
+    [{ message: 'JSON parse failed PRIVATE_REPORT' }, 'FORMAT'],
+    [{ cause: { status: 503, message: 'PRIVATE_SERVICE' } }, 'TEMPORARY'],
+    [new Error('PRIVATE_UNKNOWN'), 'UNKNOWN'],
+  ]) {
+    const result = productionAnalysisFailure(error);
+    assert.equal(result.code, code);
+    assert.ok(!JSON.stringify(result).includes('PRIVATE'));
+    assert.ok(!JSON.stringify(result).includes('secret-url'));
+  }
+});
 const row = { machine: 'Paketleme', department: '9mm', operator: 'Test', netProduction: 1000, goodProduction: 970, bQuality: 20, scrap: 10, secondaryProduction: 0, efficiency: '97.00%', metrics: { 'B Kalite': 20 } };
 const input = { reportData: [row], dateRange: { from: '1 Kasım 2026', to: '3 Kasım 2026' } };
 const output = { summary: 'Özet', positiveObservations: [], areasForImprovement: [] };
