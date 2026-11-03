@@ -53,7 +53,7 @@ export async function enableDevicePush(owner: { id: string; email: string }, pub
     const user = auth.currentUser;
     if (!user?.email || user.email.toLowerCase() !== owner.email.toLowerCase()) throw new Error('Telefon bildirimleri için mevcut e-posta hesabınızla oturum açık olmalı.');
     const saved = device(); if (saved && saved.ownerId !== owner.id) await disable();
-    const reg = await navigator.serviceWorker.register('/notifications-sw.js', { scope: '/' });
+    const reg = await navigator.serviceWorker.register('/api/notifications/worker', { scope: '/' });
     await navigator.serviceWorker.ready;
     const previous = await reg.pushManager.getSubscription(); if (previous) await previous.unsubscribe();
     const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0));

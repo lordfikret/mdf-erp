@@ -44,6 +44,8 @@ Firestore ve Storage kuralları kullanıcı talimatıyla değiştirilmedi. Depod
 
 ## Doğrulama
 
+3 Kasım 2026 son canlı kontrolü: push yapılandırması aktif olsa da `/notifications-sw.js` ve `/erp-icon-192.png` 404 dönüyor; manifest 200 dönüyor. Bu nedenle önceki deploy başarısı telefon aboneliğinin kurulabileceğini kanıtlamıyor. Worker ve ikonlar dosya izlemeli Node.js route'larıyla `/api/notifications/worker` ve `/api/notifications/icon` üzerinden sunulacak şekilde düzeltildi. Worker kök kapsamına izin verir ve önbelleğe alınmaz; yalnız bildirim işler, fetch/cache handler eklenmedi. 363 test ve TypeScript kontrolü geçti. Yerel port 3000 kapalı olduğu için bu tur HTTP doğrulaması yapılamadı. Bu ek düzeltme henüz yayınlanmadı; yeni deploy onayı ve sonrasında canlı HTTP/gerçek cihaz denemesi gerekiyor. Giriş yöntemleri ve güvenlik kuralları değişmedi.
+
 TypeScript, regresyon testleri ve local HTTP/chunk kontrolleri çalıştırılır. Gerçek iPhone/Android izin, kilit ekranı bildirimi, çıkış/hesap değişimi ve zilden görev açılması cihazlarda ayrıca denenmelidir. Kullanıcı onayı olmadan canlı görev oluşturulmaz veya personele deneme bildirimi gönderilmez.
 
 İlk yerel doğrulama: 323 test, TypeScript, ana sayfa ve Görevlerim sayfasının JavaScript dosyaları, manifest/worker HTTP kontrolü geçti. Yerel VAPID yapılandırması hazırdır. Oturumsuz cihaz kaydı 401, bozuk gönderim isteği 400 döndü. Gerçek hesaba push aboneliği açılmadı, personele test bildirimi gönderilmedi. Giriş yöntemleri ve güvenlik kuralları değişmedi; deploy yapılmadı.

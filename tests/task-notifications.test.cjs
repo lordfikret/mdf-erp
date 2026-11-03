@@ -18,6 +18,24 @@ const helpers = load('lib/task-notifications.ts');
 const server = load('lib/push-server.ts');
 const task = () => ({ id: 't1', title: 'Kontrol', creatorId: 'creator', creatorName: 'Fikret', assigneeIds: ['creator', 'u', 'u', 'v'], createdAt: new Date().toISOString() });
 
+test('bildirim worker ve ikonları runtime uçlarından doğru MIME ve kök kapsamıyla sunulur', async () => {
+  const route = load('app/api/notifications/worker/route.ts');
+  const response = await route.GET();
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /application\/javascript/);
+  assert.equal(response.headers.get('service-worker-allowed'), '/');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(await response.text(), read('../public/notifications-sw.js'));
+  assert.match(read('lib/push-client.ts'), /register\('\/api\/notifications\/worker'/);
+  const icon = load('app/api/notifications/icon/route.ts');
+  for (const size of ['180', '192', '512', '../../secret']) {
+    const image = await icon.GET(new Request('https://erp.example/api/notifications/icon?size=' + encodeURIComponent(size)));
+    assert.equal(image.headers.get('content-type'), 'image/png');
+    const data = Buffer.from(await image.arrayBuffer());
+    assert.ok(data.equals(fs.readFileSync(path.join(root, '../public', `erp-icon-${['180','512'].includes(size) ? size : '192'}.png`))));
+  }
+});
+
 test('görev bildirimi tekilleşir, kendine atama hariçtir, bağlantı güvenli göreve gider', () => {
   assert.deepEqual(helpers.taskNotificationRecipients(task()), ['u', 'v']);
   const result = helpers.taskNotification(task(), 'u');

@@ -29,7 +29,7 @@ self.addEventListener('push', event => event.waitUntil((async () => {
   if (!message?.ownerId || await binding(false) !== message.ownerId) return;
   const url = new URL(message.url || '/tasks', self.location.origin);
   if (url.origin !== self.location.origin || url.pathname !== '/tasks') return;
-  await self.registration.showNotification(String(message.title || 'Yeni görev').slice(0, 80), { body: String(message.body || '').slice(0, 240), icon: '/erp-icon-192.png', tag: String(message.tag || 'task'), renotify: false, data: { url: url.href, ownerId: message.ownerId } });
+  await self.registration.showNotification(String(message.title || 'Yeni görev').slice(0, 80), { body: String(message.body || '').slice(0, 240), icon: '/api/notifications/icon?size=192', tag: String(message.tag || 'task'), renotify: false, data: { url: url.href, ownerId: message.ownerId } });
 })()));
 self.addEventListener('notificationclick', event => {
   event.notification.close();

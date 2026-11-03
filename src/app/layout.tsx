@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: 'MEDEF ERP', statusBarStyle: 'default' },
   icons: {
     icon: 'https://i.hizliresim.com/14wt7gf.png',
-    apple: '/erp-icon-180.png',
+    apple: '/api/notifications/icon?size=180',
   },
 };
 
