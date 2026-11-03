@@ -99,6 +99,7 @@ export type Permission =
   | 'manage_automation_faults'
   // Reports
   | 'view_detailed_reports'
+  | 'manage_report_ai_prompt'
   | 'export_reports'
   // Communication
   | 'view_announcements'
@@ -283,6 +284,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         label: "Raporlama ve Analiz",
         permissions: [
             { id: 'view_detailed_reports', label: 'Detaylı Raporları Görüntüle' },
+            { id: 'manage_report_ai_prompt', label: 'Detaylı Raporlar Yapay Zekâ Promptunu Düzenle' },
             { id: 'export_reports', label: 'Raporları Dışa Aktar' },
         ]
     },

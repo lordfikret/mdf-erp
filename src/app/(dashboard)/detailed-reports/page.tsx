@@ -8,7 +8,9 @@ import { tr } from "date-fns/locale"
 import { DateRange } from "react-day-picker"
 import { Bar, BarChart, PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend, XAxis, YAxis, CartesianGrid } from 'recharts';
 import { useToast } from "@/hooks/use-toast"
-import { runProductionAnalysis } from "./actions"
+import { runProductionAnalysis, getProductionAnalysisSettings, saveProductionAnalysisSettings } from "./actions"
+import { auth } from '@/lib/firebase/config'
+import { DEFAULT_PRODUCTION_ANALYSIS_PROMPT, PRODUCTION_ANALYSIS_PROMPT_LIMIT, type ProductionAnalysisSettings } from '@/lib/production-analysis-config'
 import { type ProductionAnalysisOutput } from "@/ai/flows/analyze-production-flow"
 import * as XLSX from "xlsx"
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -312,6 +314,39 @@ export default function DetailedReportsPage() {
   const [isAnalysisDialogOpen, setAnalysisDialogOpen] = React.useState(false);
   const [analysisResult, setAnalysisResult] = React.useState<ProductionAnalysisOutput | null>(null);
   const [isAnalyzing, setIsAnalyzing] = React.useState(false);
+  const analysisLock = React.useRef(false);
+  const [promptOpen, setPromptOpen] = React.useState(false);
+  const [promptSettings, setPromptSettings] = React.useState<ProductionAnalysisSettings | null>(null);
+  const [promptText, setPromptText] = React.useState('');
+  const [promptBusy, setPromptBusy] = React.useState(false);
+  const promptLock = React.useRef(false);
+  const canEditAnalysisPrompt = hasPermission('manage_report_ai_prompt');
+  const analysisToken = async () => {
+    if (!auth.currentUser?.email) throw new Error('Bu işlem için mevcut e-posta hesabınızla oturum açık olmalı.');
+    return auth.currentUser.getIdToken();
+  };
+  const openAnalysisPrompt = async () => {
+    if (promptLock.current) return;
+    promptLock.current = true; setPromptOpen(true); setPromptBusy(true); setPromptSettings(null);
+    try {
+      const result = await getProductionAnalysisSettings(await analysisToken());
+      if (result.error || !result.data) throw new Error(result.error || 'Ayarlar alınamadı.');
+      setPromptSettings(result.data); setPromptText(result.data.prompt);
+    } catch (error) {
+      toast({ title: 'Prompt yüklenemedi', description: error instanceof Error ? error.message : 'Tekrar deneyin.', variant: 'destructive' });
+    } finally { setPromptBusy(false); promptLock.current = false; }
+  };
+  const saveAnalysisPrompt = async () => {
+    if (!promptSettings || promptLock.current) return;
+    promptLock.current = true; setPromptBusy(true);
+    try {
+      const result = await saveProductionAnalysisSettings(await analysisToken(), promptText, promptSettings.revision);
+      if (result.error || !result.data) throw new Error(result.error || 'Ayarlar kaydedilemedi.');
+      setPromptSettings(result.data); setPromptText(result.data.prompt); setPromptOpen(false);
+      toast({ title: 'Analiz promptu kaydedildi' });
+    } catch (error) { toast({ title: 'Prompt kaydedilemedi', description: error instanceof Error ? error.message : 'Tekrar deneyin.', variant: 'destructive' }); }
+    finally { setPromptBusy(false); promptLock.current = false; }
+  };
   
   // State for editing
   const [isEditDialogOpen, setEditDialogOpen] = React.useState(false);
@@ -742,7 +777,8 @@ export default function DetailedReportsPage() {
   const visibleColumnCount = columns.filter(column => columnVisibility[column.id] !== false).length;
 
   const handleAnalyzeProduction = async () => {
-    if (data.length === 0) {
+    if (analysisLock.current) return;
+    if (sortedData.length === 0) {
         toast({
             title: "Analiz için veri yok",
             description: "Lütfen geçerli verilerin olduğu bir tarih aralığı seçin.",
@@ -750,36 +786,44 @@ export default function DetailedReportsPage() {
         });
         return;
     }
+    analysisLock.current = true;
     setIsAnalyzing(true);
     setAnalysisResult(null);
     setAnalysisDialogOpen(true);
 
     try {
+        const times = sortedData.map(row => new Date(row.timestamp).getTime()).filter(Number.isFinite).sort((a, b) => a - b);
         const result = await runProductionAnalysis({
-            reportData: data.map(row => ({
+            reportData: sortedData.map(row => ({
                 machine: row.machine,
                 department: row.department,
                 operator: row.operator,
+                timestamp: row.timestamp,
                 workOrderCustomId: row.workOrderCustomId,
                 netProduction: row.netProduction,
-                efficiency: `${row.efficiency.toFixed(1)}%`,
+                goodProduction: row.goodProduction,
+                secondaryProduction: row.secondaryProduction,
+                bQuality: row.bQuality,
+                scrap: row.scrap,
+                efficiency: `${row.efficiency.toFixed(2)}%`,
                 metrics: row.metrics,
             })),
             dateRange: {
-                from: date?.from ? format(date.from, "d MMM, yyyy", { locale: tr }) : "Bilinmiyor",
-                to: date?.to ? format(date.to, "d MMM, yyyy", { locale: tr }) : "Bilinmiyor",
+                from: times.length ? format(new Date(times[0]), "d MMM, yyyy", { locale: tr }) : "Bilinmiyor",
+                to: times.length ? format(new Date(times[times.length - 1]), "d MMM, yyyy", { locale: tr }) : "Bilinmiyor",
             },
-        });
-        setAnalysisResult(result);
+        }, await analysisToken());
+        if (result.error || !result.data) throw new Error(result.error || 'Analiz alınamadı.');
+        setAnalysisResult(result.data);
     } catch (error) {
-        console.error("AI analysis failed:", error);
         toast({
             title: "Analiz Başarısız",
-            description: "Yapay zeka analizi sırasında bir hata oluştu.",
+            description: error instanceof Error ? error.message : "Yapay zeka analizi sırasında bir hata oluştu.",
             variant: "destructive",
         });
         setAnalysisDialogOpen(false);
     } finally {
+        analysisLock.current = false;
         setIsAnalyzing(false);
     }
   };
@@ -961,7 +1005,7 @@ export default function DetailedReportsPage() {
                     )}
                     Verileri Getir
                     </Button>
-                    <Button onClick={handleAnalyzeProduction} disabled={isAnalyzing || isFetchingProductionEntries || data.length === 0}>
+                    <Button onClick={handleAnalyzeProduction} disabled={isAnalyzing || isFetchingProductionEntries || sortedData.length === 0}>
                         {isAnalyzing ? (
                             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         ) : (
@@ -969,6 +1013,7 @@ export default function DetailedReportsPage() {
                         )}
                         Yapay Zeka ile Analiz Et
                     </Button>
+                    {canEditAnalysisPrompt && <Button variant="outline" onClick={openAnalysisPrompt} disabled={promptBusy}>Analiz Promptu</Button>}
                  </div>
             </div>
         </div>
@@ -1278,6 +1323,25 @@ export default function DetailedReportsPage() {
       >
         <PrintableTable columns={columns} data={sortedData} columnVisibility={columnVisibility} machinesByName={machinesByName} />
       </PrintDialog>
+
+      <Dialog open={promptOpen} onOpenChange={value => { if (!promptBusy) setPromptOpen(value); }}>
+        <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Analiz Promptu</DialogTitle>
+            <DialogDescription>Kaydedilen talimatlar sonraki rapor analizlerinde ortak kullanılır. Rapor verileri otomatik eklenir.</DialogDescription>
+          </DialogHeader>
+          {promptSettings ? <div className="space-y-2">
+            {!promptSettings.configured && <p role="alert" className="text-sm text-destructive">Yapay zekâ API anahtarı sunucuda tanımlı değil.</p>}
+            <Label htmlFor="analysis-prompt">Analiz talimatları</Label>
+            <Textarea id="analysis-prompt" rows={14} value={promptText} onChange={event => setPromptText(event.target.value)} maxLength={PRODUCTION_ANALYSIS_PROMPT_LIMIT} disabled={promptBusy} className="text-base sm:text-sm" />
+            <p className="text-xs text-muted-foreground">{promptText.length.toLocaleString('tr-TR')} / 12.000{promptSettings.updatedBy ? ` · Son düzenleyen: ${promptSettings.updatedBy}` : ''}</p>
+          </div> : <p className="text-sm">{promptBusy ? 'Yükleniyor…' : 'Ayarlar yüklenemedi. Pencereyi kapatıp tekrar açın.'}</p>}
+          <DialogFooter className="gap-2">
+            <Button variant="outline" disabled={promptBusy || !promptSettings} onClick={() => setPromptText(DEFAULT_PRODUCTION_ANALYSIS_PROMPT)}>Varsayılanı Getir</Button>
+            <Button onClick={saveAnalysisPrompt} disabled={promptBusy || !promptSettings || !promptText.trim()}>{promptBusy ? 'Bekleyin…' : 'Kaydet'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={isAnalysisDialogOpen} onOpenChange={setAnalysisDialogOpen}>
         <DialogContent className="sm:max-w-2xl">

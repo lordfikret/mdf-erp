@@ -1,0 +1,11 @@
+# Detaylı Raporlar analizi
+
+- Model yalnız bu rapor için `googleai/gemini-2.5-flash` olarak seçilir. Diğer analizlerin ortak model ayarı değiştirilmez. Yerel API anahtarıyla model listesinde erişim ve uydurma 1.000 adetlik tek satırla gerçek üretim çağrısı doğrulandı; canlı üretim verisi bu testte gönderilmedi.
+- Sayfadaki **Analiz Promptu** penceresi `appSettings/productionReportAI` belgesini okur/kaydeder. Belge yoksa varsayılan talimat kullanılır; kendiliğinden belge oluşturulmaz. Prompt düzenlemesi için yeniden build/deploy gerekmez.
+- `manage_report_ai_prompt` ayrı yetkidir; yönetici veya bu yetkiye ve rapor görüntüleme yetkisine sahip kullanıcı düzenleyebilir. İşlemler mevcut Firebase e-posta oturum tokenını ve sunucudaki rol/kişisel yetkileri doğrular. Giriş yöntemleri değişmez. Sunucu kontrolü mevcut Firestore kurallarının yerine geçmez; güvenlik kuralları değiştirilmedi.
+- Son düzenleyen, zaman ve sürüm tutulur. Eşzamanlı eski sürüm kaydı transaction içinde reddedilir. Varsayılanı Getir yalnız taslağı değiştirir; Kaydet ile ortak ayara işlenir. Boş veya 12.000 karakteri aşan metin kabul edilmez.
+- Analiz, tabloya uygulanan filtrelerden sonraki **bütün** satırları kullanır; yalnız görünen 100 satırı değil. Dönem, bu satırların tarihlerinden alınır; iş emri tüm tarihleri kapsıyorsa eski tarih filtresi yanlış dönem olarak gönderilmez.
+- Brüt, sağlam, hurda, B kalite ve ikincil üretim ayrı sayısal alanlarla gönderilir. Varsayılan talimat farklı makinelerden geçen aynı ürünün işlem adetlerini nihai toplam gibi toplamamasını ister. Yapay zekâ üretim kayıtlarına yazmaz.
+- En fazla 2.000 kayıt / 400.000 JSON karakteri kabul edilir. Büyük rapor sessizce kesilmez; filtre daraltılması istenir. Analiz yalnız düğmeye basınca çalışır; sayfa açılışına otomatik model çağrısı veya ayar dinleyicisi eklenmedi.
+- Sunucu anahtarı mevcut `GEMINI_API_KEY` veya `GOOGLE_API_KEY` ortam değişkeninden alınır; tarayıcıya verilmez. Sağlayıcı hatasının ham içeriği kullanıcıya aktarılmaz.
+- Doğrulama: 371 test, TypeScript, localhost `/detailed-reports` HTTP 200, sentetik veriyle geçerli model çıktısı. Prompt kalıcılığı ve çakışma testleri sahte veritabanında yapıldı. Gerçek kullanıcıyla UI kaydetme testi yapılmadı. Bu değişiklik deploy edilmedi.
