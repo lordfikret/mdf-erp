@@ -31,9 +31,8 @@ test('mobil kayıtlar aynı sayfalanmış tabloda kalır ve tüm hücreler etike
   assert.match(table, /handleOpenReviewDialog\(shipment, 'Onaylandı'\)/);
   assert.match(table, /handleDeleteClick\(shipment.id\)/);
   assert.match(table, /handleOpenQrPrint\(shipment\)/);
-  assert.match(table, /data-expanded=\{expandedMobileCards.has\(shipment.id\)\}/);
-  assert.match(table, /aria-expanded=\{expandedMobileCards.has\(shipment.id\)\}/);
-  assert.match(css, /tr:not\(\[data-expanded='true'\]\) td:nth-child\(n\+5\):not\(:last-child\) \{ display: none; \}/);
+  assert.ok(!source.includes('expandedMobileCards'));
+  assert.ok(!css.includes('data-expanded'));
 });
 
 test('Chrome yerleşim kontrolü: 320–639px kartlar taşmaz, 640px ve üstü tablo kalır', { skip: !fs.existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') }, () => {

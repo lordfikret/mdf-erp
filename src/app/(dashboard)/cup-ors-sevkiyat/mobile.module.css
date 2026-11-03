@@ -32,24 +32,33 @@
   .calendar { max-width: calc(100vw - 24px); max-height: 80dvh; overflow-y: auto; overscroll-behavior: contain; }
   .records, .records tbody { display: block; width: 100%; }
   .records thead { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .records tbody { display: grid; gap: 12px; }
-  .records tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid hsl(var(--border)); border-radius: 12px; padding: 12px; gap: 8px 12px; }
+  .records tbody { display: grid; gap: 8px; }
+  .records tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid hsl(var(--border)); border-radius: 10px; padding: 10px; gap: 5px 10px; }
   .records tbody tr:last-child { border: 1px solid hsl(var(--border)); }
-  .records td { display: block; min-width: 0; max-width: none; padding: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 20px; }
-  .records td::before { content: attr(data-label); display: block; color: hsl(var(--muted-foreground)); font-size: 11px; font-weight: 500; margin-bottom: 4px; text-align: left; }
-  .records td:nth-child(1), .records td:nth-child(4), .records td:nth-child(5), .records td:nth-child(6), .records td:last-child { grid-column: 1 / -1; }
-  .records td:nth-child(1) { font-size: 15px; }
+  .records td { display: block; min-width: 0; max-width: none; padding: 0; overflow-wrap: anywhere; font-size: 12px; line-height: 16px; }
+  .records td::before { content: attr(data-label); display: block; color: hsl(var(--muted-foreground)); font-size: 10px; font-weight: 500; margin-bottom: 1px; text-align: left; }
+  .records td:nth-child(4), .records td:nth-child(5), .records td:nth-child(6) { grid-column: 1 / -1; }
+  .records td:nth-child(1) { grid-column: 1 / -1; grid-row: 1; padding-right: 44px; font-size: 14px; }
+  .records td:nth-child(1) > div:last-child { font-size: 13px; line-height: 18px; }
   .records td:nth-child(1)::before { display: none; }
-  .records td:nth-child(4) { grid-column: auto; }
-  .records tr:not([data-expanded='true']) td:nth-child(2),
-  .records tr:not([data-expanded='true']) td:nth-child(n+5):not(:last-child) { display: none; }
+  .records td:nth-child(4), .records td:nth-child(5) { display: flex; align-items: baseline; gap: 6px; }
+  .records td:nth-child(4)::before, .records td:nth-child(5)::before { flex-shrink: 0; }
+  .records td:nth-child(6) { display: flex; align-items: center; gap: 6px; }
+  .records td:nth-child(6)::before { content: 'Operatör'; flex-shrink: 0; }
+  .records td:nth-child(6) > div { flex: 1; min-width: 0; }
+  .records td:nth-child(6) > div > div { display: flex; flex-wrap: wrap; gap: 2px 6px; }
+  .records td:nth-child(n+7):not(:last-child) { border-top: 1px solid hsl(var(--border)); padding-top: 4px; }
+  .records td:nth-child(7)::before { content: 'KK'; }
+  .records td:nth-child(8)::before { content: 'KK Şartlı'; }
+  .records td:nth-child(9)::before { content: 'Kapsül Fab.'; }
+  .records td:nth-child(10)::before { content: 'KF Şartlı'; }
+  .records td:nth-child(n+6) [class~='text-xs'] { font-size: 10px; line-height: 14px; }
   .records td:nth-child(4) > div, .records td:nth-child(n+7) > div > div > div { white-space: normal; }
-  .records td:last-child { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid hsl(var(--border)); padding-top: 8px; }
+  .records td:last-child { display: flex; grid-column: 2; grid-row: 1; align-self: start; justify-self: end; align-items: center; justify-content: flex-end; z-index: 1; }
   .records button { width: 44px; height: 44px; flex-shrink: 0; }
-  .records td > div { gap: 8px; }
+  .records td > div { gap: 2px; }
   .records td:last-child::before { display: none; }
-  .records td:last-child > div { width: 100%; justify-content: space-between; }
-  .records .toggle { display: inline-flex; width: auto; padding: 6px 10px; font-size: 12px; }
+  .records td:last-child > div { justify-content: flex-end; }
   .actions { max-width: calc(100vw - 24px); }
   .actions [role='menuitem'] { min-height: 44px; padding: 10px 12px; }
   .pagination { flex-wrap: wrap; gap: 12px; }
