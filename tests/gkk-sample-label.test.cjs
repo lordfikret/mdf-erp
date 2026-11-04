@@ -23,6 +23,7 @@ test('numune etiketi sandık palet eki olmadan sade lot ve numune adedi kullanı
     assert.match(html, /260010138/);
     assert.match(html, /13.10.2026/);
     assert.match(html, /Numune Adedi/);
+    assert.match(html, /lucide-triangle-alert/);
     assert.doesNotMatch(html, /260010138-|Sandık|Palet/);
     for (const field of ['Sevk Tarihi', 'Kontrol Tarihi', 'Gelen Miktar', 'Onay Durumu', 'Şartlı Kabul', '5.000 adet', '25 kg', 'Kontrol için ayrıldı.']) assert.ok(html.includes(field), field);
     assert.match(html, new RegExp('width:' + width + 'mm'));
@@ -43,14 +44,18 @@ test('malzeme etiketi iki boyutta da kaydedilen onay durumunu gösterir', () => 
   const declaration = ast.statements.flatMap(statement => ts.isVariableStatement(statement) ? [...statement.declarationList.declarations] : []).find(node => node.name.getText(ast) === 'LabelToPrint');
   assert.ok(declaration?.initializer);
   const code = ts.transpileModule(`return ${declaration.initializer.getText(ast)};`, { fileName: 'label.tsx', compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const Label = Function('React', 'format', code)(React, require('date-fns').format);
+  const Label = Function('React', 'format', 'GkkLabelStatus', code)(React, require('date-fns').format, helper.exports.GkkLabelStatus);
   for (const [width, height] of [[70, 100], [100, 70]]) {
     for (const status of ['Onaylandı', 'Şartlı Kabul', 'Reddedildi', undefined]) {
       const html = renderToStaticMarkup(React.createElement(Label, {
         item: { product: 'Ürün', shipmentDate: '2026-11-03', acceptanceDate: '2026-11-04', rawMaterialLot: '12345', status },
         width, height, labelIndex: 1, totalLabels: 2, showDescription: false, descriptionOverride: '',
       }));
-      assert.ok(html.includes(`ONAY DURUMU:</strong>${status || '—'}`));
+      assert.ok(html.includes('ONAY DURUMU:</strong>'));
+      assert.ok(html.includes(`>${status || '—'}</span>`));
+      const icons = { Onaylandı: /lucide-circle-check/, Reddedildi: /lucide-circle-x/, 'Şartlı Kabul': /lucide-triangle-alert/ };
+      if (status) assert.match(html, icons[status]);
+      else assert.doesNotMatch(html, /<svg/);
       assert.ok(html.includes('12345-01/02'));
       assert.ok(html.includes(`width:${width}mm;height:${height}mm`));
     }

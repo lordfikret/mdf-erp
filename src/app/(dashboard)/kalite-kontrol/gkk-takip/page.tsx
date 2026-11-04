@@ -3,7 +3,7 @@
 
 import * as React from "react";
 import { GkkProductPicker } from '@/components/gkk-product-picker';
-import { GkkSampleLabel } from "@/components/gkk-sample-label";
+import { GkkLabelStatus, GkkSampleLabel } from "@/components/gkk-sample-label";
 import { GkkMobileRecord } from "@/components/gkk-mobile-record";
 import { useMobile } from "@/hooks/use-mobile";
 import { normalizeQCDecimalText } from "@/lib/quality-control";
@@ -320,7 +320,7 @@ const LabelToPrint = ({ item, width, height, labelIndex, totalLabels, showDescri
                  <div className="space-y-1">
                     <p><strong className="font-semibold w-[90px] inline-block">MİKTAR:</strong>{formatMiktar()}</p>
                     <p><strong className="font-semibold w-[90px] inline-block">KONTROL TARİHİ:</strong>{format(new Date(item.acceptanceDate), 'dd.MM.yyyy')}</p>
-                    <p><strong className="font-semibold w-[90px] inline-block">ONAY DURUMU:</strong>{item.status || '—'}</p>
+                    <p><strong className="font-semibold w-[90px] inline-block">ONAY DURUMU:</strong><GkkLabelStatus status={item.status} /></p>
                  </div>
              </div>
             <div className="mt-2 text-center">
