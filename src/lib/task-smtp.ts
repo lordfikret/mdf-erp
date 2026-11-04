@@ -1,0 +1,46 @@
+import 'server-only';
+import { readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import nodemailer from 'nodemailer';
+import { PushError } from './push-server';
+
+export const TASK_SMTP_SENDER = 'info@medeferp.net';
+const LOCAL_TEST_RECIPIENT = 'fikret.imurge@medefence.net';
+
+export function taskSmtpPassword(): string {
+  if (process.env.TASK_EMAIL_SMTP_PASSWORD) return process.env.TASK_EMAIL_SMTP_PASSWORD;
+  if (process.env.NODE_ENV === 'development') {
+    try {
+      const path = join(homedir(), '.medef-erp', 'task-smtp.json');
+      if ((statSync(path).mode & 0o077) !== 0) throw new Error();
+      const config = JSON.parse(readFileSync(path, 'utf8'));
+      if (config.sender === TASK_SMTP_SENDER && typeof config.password === 'string' && config.password) return config.password;
+    } catch { /* No local credentials. Never log the file contents. */ }
+  }
+  throw new PushError('Hostinger posta kutusu henüz ERP’ye bağlanmadı.', 503);
+}
+
+export function taskSmtpRecipients(addresses: string[], local = process.env.NODE_ENV === 'development') {
+  return local ? addresses.filter(address => address === LOCAL_TEST_RECIPIENT) : addresses;
+}
+
+export async function sendTaskSmtp(password: string, addresses: string[], content: { subject: string; text: string }) {
+  const transport = nodemailer.createTransport({
+    host: 'smtp.hostinger.com', port: 465, secure: true,
+    auth: { user: TASK_SMTP_SENDER, pass: password },
+    connectionTimeout: 7000, greetingTimeout: 7000, socketTimeout: 10000,
+    disableFileAccess: true, disableUrlAccess: true,
+  });
+  try {
+    const targets = addresses.map(address => ({ name: '', address }));
+    const info = await transport.sendMail({
+      from: { name: 'MEDEF ERP', address: TASK_SMTP_SENDER },
+      ...(targets.length === 1 ? { to: targets } : { bcc: targets }),
+      ...content,
+    });
+    if (info.accepted.length !== targets.length || info.rejected.length) throw new Error();
+  } catch {
+    throw new PushError('Hostinger gönderimin tamamını doğrulamadı. Görev kaydı korunuyor.', 503);
+  } finally { transport.close(); }
+}

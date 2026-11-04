@@ -24,11 +24,10 @@ test('görev e-postası yalnız yeni atananları seçer; kendi kendine atama ve 
   assert.doesNotMatch(mail.taskAssignmentMailText('Başlık\r\nBcc:', 'Atayan', '', 'https://example.test').subject, /[\r\n]/);
 });
 
-test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydını doğrular', async t => {
+test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydını doğrular', async () => {
   const mail = load('lib/task-assignment-email.ts');
-  const gmail = load('lib/task-gmail.ts', { 'server-only': {} });
   const calls = [];
-  t.mock.method(globalThis, 'fetch', async (url, options) => { calls.push([url, options]); return Response.json({ id: 'gmail-id' }); });
+  const smtp = load('lib/task-smtp.ts', { 'server-only': {}, nodemailer: { createTransport: options => ({ sendMail: async message => { calls.push([options, message]); return { accepted: message.to || message.bcc, rejected: [] }; }, close() {} }) } });
   const docs = {
     'tasks/t1': { title: 'Kontrol', assigneeIds: ['u', 'v'], dueDate: '2026-11-05' },
     'tasks/t1/emailAssignments/event': { actorId: 'actor', recipientIds: ['u', 'u', 'v', 'removed'], assignedAt: Date.now() },
@@ -44,25 +43,25 @@ test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydın�
   const route = load('app/api/tasks/assignment-email/route.ts', {
     '@/lib/push-server': { ...server, pushActor: async () => actor, pushDatabase: () => ({ collection: ref, getAll, runTransaction: work => work({ getAll, update: (ref, patch) => Object.assign(docs[ref.path], patch) }) }) },
     '@/lib/task-assignment-email': mail, '@/lib/task-notifications': helpers,
-    '@/lib/task-gmail': { ...gmail, taskGmailCredentials: () => ({}), taskGmailAccessToken: async () => 'mock-token', taskGmailRecipients: addresses => gmail.taskGmailRecipients(addresses, false) },
+    '@/lib/task-smtp': { ...smtp, taskSmtpPassword: () => 'mock-password', taskSmtpRecipients: addresses => smtp.taskSmtpRecipients(addresses, false) },
   });
   const request = () => new Request('https://erp.example/api', { method: 'POST', body: JSON.stringify({ taskId: 't1', assignmentId: 'event', to: 'ignored@example.test' }) });
   const result = await route.POST(request());
   assert.equal(result.status, 200); assert.deepEqual(await result.json(), { sent: 1, skipped: 1 });
-  assert.match(calls[0][0], /gmail.googleapis.com\/gmail\/v1\/users\/me\/messages\/send$/);
-  const raw = Buffer.from(JSON.parse(calls[0][1].body).raw, 'base64url').toString();
-  assert.match(raw, /From: MEDEF ERP <fikret.imurge@medefence.net>/);
-  assert.match(raw, /To: u@example.test/);
-  assert.doesNotMatch(raw, /ignored@example.test|v@example.test/);
-  assert.match(Buffer.from(raw.split('\r\n\r\n')[1], 'base64').toString(), /tasks\?task=t1/);
+  assert.equal(calls[0][0].host, 'smtp.hostinger.com'); assert.equal(calls[0][0].port, 465); assert.equal(calls[0][0].secure, true);
+  assert.equal(calls[0][1].from.address, 'info@medeferp.net');
+  assert.deepEqual(calls[0][1].to.map(item => item.address), ['u@example.test']);
+  assert.match(calls[0][1].text, /tasks\?task=t1/);
   assert.equal((await (await route.POST(request())).json()).alreadySent, true);
-  assert.deepEqual(gmail.taskGmailRecipients(['u@example.test', gmail.TASK_GMAIL_SENDER], true), [gmail.TASK_GMAIL_SENDER]);
-  assert.match(Buffer.from(gmail.taskGmailRaw(['a@example.test', 'b@example.test'], { subject: 'Test', text: 'Test' }), 'base64url').toString(), /Bcc: a@example.test,\r\n b@example.test/);
+  assert.deepEqual(smtp.taskSmtpRecipients(['u@example.test', 'fikret.imurge@medefence.net'], true), ['fikret.imurge@medefence.net']);
   actor = { id: 'actor', data: { role: 'Other' } };
   assert.equal((await route.POST(request())).status, 403);
   actor = { id: 'another', data: { role: 'Admin' } };
   assert.equal((await route.POST(request())).status, 403);
   assert.equal(calls.length, 1);
+  await smtp.sendTaskSmtp('mock-password', ['a@example.test', 'b@example.test'], { subject: 'Test', text: 'Test' });
+  assert.equal(calls[1][1].to, undefined);
+  assert.deepEqual(calls[1][1].bcc.map(item => item.address), ['a@example.test', 'b@example.test']);
 });
 
 test('bildirim worker ve ikonları runtime uçlarından doğru MIME ve kök kapsamıyla sunulur', async () => {

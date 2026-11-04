@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { PushError, pushActor, pushDatabase, readPushBody } from '@/lib/push-server';
 import { taskAssignmentMailText } from '@/lib/task-assignment-email';
 import { taskNotificationUrl } from '@/lib/task-notifications';
-import { sendTaskGmail, taskGmailAccessToken, taskGmailCredentials, taskGmailRaw, taskGmailRecipients } from '@/lib/task-gmail';
+import { sendTaskSmtp, taskSmtpPassword, taskSmtpRecipients } from '@/lib/task-smtp';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -10,7 +10,7 @@ const validId = (value: unknown): value is string => typeof value === 'string' &
 
 export async function POST(request: Request) {
   try {
-    const credentials = taskGmailCredentials();
+    const password = taskSmtpPassword();
     const actor = await pushActor(request);
     const { taskId, assignmentId } = await readPushBody(request);
     if (!validId(taskId) || !validId(assignmentId)) throw new PushError('Atama bilgisi geçersiz.');
@@ -29,8 +29,8 @@ export async function POST(request: Request) {
     const task = taskSnapshot.data(), assignment = assignmentSnapshot.data();
     const age = Date.now() - Number(assignment?.assignedAt);
     if (!task || !assignment || assignment.actorId !== actor.id || !Number.isFinite(age) || age < -60000 || age > 30 * 60000) throw new PushError('Görev ataması doğrulanamadı veya süresi doldu.', 403);
-    if (assignment.gmailDelivery === 'sent') return NextResponse.json({ sent: 0, skipped: 0, alreadySent: true });
-    if (assignment.gmailDelivery) throw new PushError('Bu atamanın e-postası tekrar gönderilmeyecek. Gmail Gönderilmiş klasörünü kontrol edin.', 409);
+    if (assignment.smtpDelivery === 'sent' || assignment.gmailDelivery === 'sent') return NextResponse.json({ sent: 0, skipped: 0, alreadySent: true });
+    if (assignment.smtpDelivery || assignment.gmailDelivery) throw new PushError('Bu atamanın e-postası zaten işleme alınmış; çift maili önlemek için tekrar gönderilmeyecek.', 409);
     if (!Array.isArray(assignment.recipientIds) || assignment.recipientIds.length > 100 || !Array.isArray(task.assigneeIds)) throw new PushError('Görev alıcıları geçersiz.');
     const ids = [...new Set<unknown>(assignment.recipientIds)].filter(validId).filter(id => id !== actor.id && task.assigneeIds.includes(id)).sort();
     if (!ids.length) return NextResponse.json({ sent: 0, skipped: 0 });
@@ -42,26 +42,24 @@ export async function POST(request: Request) {
       const allowed = await permissions(profile);
       return allowed.view_tasks === true || allowed.manage_tasks === true ? email : null;
     }));
-    const unique = taskGmailRecipients([...new Set(addresses.filter((email): email is string => !!email))]);
+    const unique = taskSmtpRecipients([...new Set(addresses.filter((email): email is string => !!email))]);
     if (!unique.length) return NextResponse.json({ sent: 0, skipped: ids.length });
     const url = `https://studio--retim-takip.us-central1.hosted.app${taskNotificationUrl(taskId)}`;
     const content = taskAssignmentMailText(task.title, actor.data.name, task.dueDate, url);
-    const raw = taskGmailRaw(unique, content);
-    const token = await taskGmailAccessToken(credentials);
-    // Gmail has no idempotency key. Claim once before contacting Gmail and
+    // SMTP has no idempotency key. Claim once before contacting the server and
     // never replay an ambiguous delivery (for example, after a network timeout).
     const claimed = await db.runTransaction(async tx => {
       const [currentTask, currentAssignment] = await tx.getAll(taskRef, assignmentRef);
       const saved = currentAssignment.data();
       const currentIds = currentTask.data()?.assigneeIds;
-      if (saved?.actorId !== actor.id || saved.gmailDelivery || saved.assignedAt !== assignment.assignedAt || !Array.isArray(currentIds) || ids.some(id => !currentIds.includes(id))) return false;
-      tx.update(assignmentRef, { gmailDelivery: 'sending' });
+      if (saved?.actorId !== actor.id || saved.smtpDelivery || saved.gmailDelivery || saved.assignedAt !== assignment.assignedAt || !Array.isArray(currentIds) || ids.some(id => !currentIds.includes(id))) return false;
+      tx.update(assignmentRef, { smtpDelivery: 'sending' });
       return true;
     });
     if (!claimed) throw new PushError('Atama değişti veya e-posta zaten işleme alındı.', 409);
-    try { await sendTaskGmail(token, raw); }
-    catch (error) { await assignmentRef.update({ gmailDelivery: 'unconfirmed' }).catch(() => {}); throw error; }
-    await assignmentRef.update({ gmailDelivery: 'sent' });
+    try { await sendTaskSmtp(password, unique, content); }
+    catch (error) { await assignmentRef.update({ smtpDelivery: 'unconfirmed' }).catch(() => {}); throw error; }
+    await assignmentRef.update({ smtpDelivery: 'sent' });
     return NextResponse.json({ sent: unique.length, skipped: ids.length - unique.length });
   } catch (error) {
     return NextResponse.json({ error: error instanceof PushError ? error.message : 'Görev e-postası gönderilemedi.' }, { status: error instanceof PushError ? error.status : 503 });
