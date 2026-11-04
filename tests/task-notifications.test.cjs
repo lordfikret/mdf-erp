@@ -26,12 +26,9 @@ test('görev e-postası yalnız yeni atananları seçer; kendi kendine atama ve 
 
 test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydını doğrular', async t => {
   const mail = load('lib/task-assignment-email.ts');
-  const key = 'TASK_EMAIL_RESEND_API_KEY', from = 'TASK_EMAIL_FROM';
-  const before = [process.env[key], process.env[from]];
-  process.env[key] = 'test-not-a-real-key'; process.env[from] = 'ERP <erp@example.test>';
-  t.after(() => { for (const [name, value] of [[key, before[0]], [from, before[1]]]) { if (value === undefined) delete process.env[name]; else process.env[name] = value; } });
+  const gmail = load('lib/task-gmail.ts', { 'server-only': {} });
   const calls = [];
-  t.mock.method(globalThis, 'fetch', async (url, options) => { calls.push([url, options]); return new Response('{}'); });
+  t.mock.method(globalThis, 'fetch', async (url, options) => { calls.push([url, options]); return Response.json({ id: 'gmail-id' }); });
   const docs = {
     'tasks/t1': { title: 'Kontrol', assigneeIds: ['u', 'v'], dueDate: '2026-11-05' },
     'tasks/t1/emailAssignments/event': { actorId: 'actor', recipientIds: ['u', 'u', 'v', 'removed'], assignedAt: Date.now() },
@@ -41,19 +38,26 @@ test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydın�
     'roles/Other': { permissions: {} },
   };
   const snapshot = path => ({ data: () => docs[path] });
-  const ref = path => ({ path, collection: name => ref(path + '/' + name), doc: id => ref(path + '/' + id), get: async () => snapshot(path) });
+  const ref = path => ({ path, collection: name => ref(path + '/' + name), doc: id => ref(path + '/' + id), get: async () => snapshot(path), update: async patch => Object.assign(docs[path], patch) });
+  const getAll = async (...refs) => refs.map(item => snapshot(item.path));
   let actor = { id: 'actor', data: { role: 'Admin', name: 'Atayan' } };
   const route = load('app/api/tasks/assignment-email/route.ts', {
-    '@/lib/push-server': { ...server, pushActor: async () => actor, pushDatabase: () => ({ collection: ref, getAll: async (...refs) => refs.map(item => snapshot(item.path)) }) },
+    '@/lib/push-server': { ...server, pushActor: async () => actor, pushDatabase: () => ({ collection: ref, getAll, runTransaction: work => work({ getAll, update: (ref, patch) => Object.assign(docs[ref.path], patch) }) }) },
     '@/lib/task-assignment-email': mail, '@/lib/task-notifications': helpers,
+    '@/lib/task-gmail': { ...gmail, taskGmailCredentials: () => ({}), taskGmailAccessToken: async () => 'mock-token', taskGmailRecipients: addresses => gmail.taskGmailRecipients(addresses, false) },
   });
   const request = () => new Request('https://erp.example/api', { method: 'POST', body: JSON.stringify({ taskId: 't1', assignmentId: 'event', to: 'ignored@example.test' }) });
   const result = await route.POST(request());
   assert.equal(result.status, 200); assert.deepEqual(await result.json(), { sent: 1, skipped: 1 });
-  assert.equal(calls[0][1].headers['Idempotency-Key'], 'task-assignment/event');
-  const payload = JSON.parse(calls[0][1].body);
-  assert.deepEqual(payload.map(item => item.to), [['u@example.test']]);
-  assert.match(payload[0].text, /tasks\?task=t1/);
+  assert.match(calls[0][0], /gmail.googleapis.com\/gmail\/v1\/users\/me\/messages\/send$/);
+  const raw = Buffer.from(JSON.parse(calls[0][1].body).raw, 'base64url').toString();
+  assert.match(raw, /From: MEDEF ERP <fikret.imurge@medefence.net>/);
+  assert.match(raw, /To: u@example.test/);
+  assert.doesNotMatch(raw, /ignored@example.test|v@example.test/);
+  assert.match(Buffer.from(raw.split('\r\n\r\n')[1], 'base64').toString(), /tasks\?task=t1/);
+  assert.equal((await (await route.POST(request())).json()).alreadySent, true);
+  assert.deepEqual(gmail.taskGmailRecipients(['u@example.test', gmail.TASK_GMAIL_SENDER], true), [gmail.TASK_GMAIL_SENDER]);
+  assert.match(Buffer.from(gmail.taskGmailRaw(['a@example.test', 'b@example.test'], { subject: 'Test', text: 'Test' }), 'base64url').toString(), /Bcc: a@example.test,\r\n b@example.test/);
   actor = { id: 'actor', data: { role: 'Other' } };
   assert.equal((await route.POST(request())).status, 403);
   actor = { id: 'another', data: { role: 'Admin' } };
