@@ -49,7 +49,7 @@ test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydın�
   const result = await route.POST(request());
   assert.equal(result.status, 200); assert.deepEqual(await result.json(), { sent: 1, skipped: 1 });
   assert.equal(calls[0][0].host, 'smtp.hostinger.com'); assert.equal(calls[0][0].port, 465); assert.equal(calls[0][0].secure, true);
-  assert.equal(calls[0][1].from.address, 'info@medeferp.net');
+  assert.equal(calls[0][1].from.address, 'info@medeferp.com');
   assert.deepEqual(calls[0][1].to.map(item => item.address), ['u@example.test']);
   assert.match(calls[0][1].text, /tasks\?task=t1/);
   assert.equal((await (await route.POST(request())).json()).alreadySent, true);

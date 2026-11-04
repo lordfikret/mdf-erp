@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import nodemailer from 'nodemailer';
 import { PushError } from './push-server';
 
-export const TASK_SMTP_SENDER = 'info@medeferp.net';
+export const TASK_SMTP_SENDER = 'info@medeferp.com';
 const LOCAL_TEST_RECIPIENT = 'fikret.imurge@medefence.net';
 
 export function taskSmtpPassword(): string {

@@ -6,7 +6,7 @@ const readline = require('node:readline/promises');
 const { Writable } = require('node:stream');
 const nodemailer = require('nodemailer');
 
-const sender = 'info@medeferp.net';
+const sender = 'info@medeferp.com';
 const recipient = 'fikret.imurge@medefence.net';
 const dir = path.join(os.homedir(), '.medef-erp');
 const file = path.join(dir, 'task-smtp.json');
