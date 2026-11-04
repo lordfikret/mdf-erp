@@ -27,3 +27,7 @@ env:
     secret: WEB_PUSH_SUBJECT@1
     availability:
       - RUNTIME
+  - variable: TASK_EMAIL_SMTP_PASSWORD
+    secret: TASK_EMAIL_SMTP_PASSWORD@1
+    availability:
+      - RUNTIME
