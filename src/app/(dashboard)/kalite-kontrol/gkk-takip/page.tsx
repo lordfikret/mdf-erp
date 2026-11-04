@@ -320,6 +320,7 @@ const LabelToPrint = ({ item, width, height, labelIndex, totalLabels, showDescri
                  <div className="space-y-1">
                     <p><strong className="font-semibold w-[90px] inline-block">MİKTAR:</strong>{formatMiktar()}</p>
                     <p><strong className="font-semibold w-[90px] inline-block">KONTROL TARİHİ:</strong>{format(new Date(item.acceptanceDate), 'dd.MM.yyyy')}</p>
+                    <p><strong className="font-semibold w-[90px] inline-block">ONAY DURUMU:</strong>{item.status || '—'}</p>
                  </div>
              </div>
             <div className="mt-2 text-center">
