@@ -10,8 +10,8 @@ const validId = (value: unknown): value is string => typeof value === 'string' &
 export async function POST(request: Request) {
   try {
     const key = process.env.TASK_EMAIL_RESEND_API_KEY;
-    const from = process.env.TASK_EMAIL_FROM;
-    if (!key || !from) throw new PushError('Görev e-postası için doğrulanmış gönderen ve servis anahtarı tanımlanmalı.', 503);
+    const from = process.env.TASK_EMAIL_FROM?.trim() || 'MEDEF ERP <info@medefence.net>';
+    if (!key) throw new PushError('Görev e-postası için servis anahtarı henüz tanımlanmadı.', 503);
     const actor = await pushActor(request);
     const { taskId, assignmentId } = await readPushBody(request);
     if (!validId(taskId) || !validId(assignmentId)) throw new PushError('Atama bilgisi geçersiz.');
