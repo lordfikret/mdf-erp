@@ -12,13 +12,20 @@ function load(name) {
   compiled._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2017 } }).outputText, filename);
   return compiled.exports;
 }
-const { expandQCChanges, qcStateAfterChanges, undoQCAutofill } = load('quality-control-autosave');
+const { expandQCChanges, mergeQCTemplateSnapshot, qcStateAfterChanges, undoQCAutofill } = load('quality-control-autosave');
 const { groupQCTemplates, baseControlHours, shiftHours, recordStats, isValueWithinTolerance, mergeMeasurements, normalizeQCRecord } = load('quality-control');
 const template = { id: 't', name: '9 mm', process: '', controlHours: ['09:30'], parameters: [{ id: 'p', name: 'Ölçü', tolerance: '10 - 12', equipment: '', machineNo: '' }] };
 
 test('first save expands leaf paths without treating dots as literal field names', () => {
   const changes = { 'measurements.09:30.p.min': '10', 'measurements.09:30.p.max': '11', 'inspectors.09:30': 'Personel' };
   assert.deepEqual(expandQCChanges(changes), { measurements: { '09:30': { p: { min: '10', max: '11' } } }, inspectors: { '09:30': 'Personel' } });
+});
+test('single update preserves existing template metadata and still replaces arrays and empty maps', () => {
+  const saved = { old: true, nested: { old: true, value: 1 }, list: [1, 2], cleared: { old: true } };
+  assert.deepEqual(mergeQCTemplateSnapshot(saved, { nested: { value: 2 }, list: [3], cleared: {} }), { old: true, nested: { old: true, value: 2 }, list: [3], cleared: {} });
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/kalite-kontrol-formlari/giris/page.tsx'), 'utf8');
+  assert.match(source, /if \(existing.exists\(\)\) transaction.update\(target, \{ \.\.\.metadata, templateSnapshot: mergeQCTemplateSnapshot\([^\n]+\.\.\.changes \}\);/);
+  assert.match(source, /else transaction.set\(target, \{ \.\.\.metadata, \.\.\.expandQCChanges\(changes\) \}/);
 });
 test('concurrent server measurements remain included in the calculated result', () => {
   const saved = { '09:30': { p: { min: '10', max: '15' } } };

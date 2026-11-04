@@ -17,14 +17,16 @@ export function GlobalDataLoader() {
     fetchAnnouncements,
     fetchCupShipments,
     currentUser,
+    hasPermission,
   } = useStore()
 
   const isQrFlow = pathname === '/cup-ors-sevkiyat/qr-tara'
     || pathname.startsWith('/cup-ors-sevkiyat/qr/')
     || pathname.startsWith('/shipments/pallet/')
+  const canSeeCupBadge = hasPermission('view_shipments')
 
   React.useEffect(() => {
-    if (isQrFlow || !currentUser?.id) return
+    if (isQrFlow || !currentUser?.id || !canSeeCupBadge) return
     let cancelled = false
     let release: (() => void) | undefined
     const timer = setTimeout(() => {
@@ -34,7 +36,7 @@ export function GlobalDataLoader() {
       })
     }, 900)
     return () => { cancelled = true; clearTimeout(timer); release?.() }
-  }, [fetchCupShipments, currentUser?.id, isQrFlow])
+  }, [fetchCupShipments, currentUser?.id, isQrFlow, canSeeCupBadge])
 
   React.useEffect(() => {
     // QR and camera screens only need their token/document. They must not

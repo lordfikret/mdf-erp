@@ -18,7 +18,7 @@ import { db, storage } from '@/lib/firebase/config';
 import { type QCAttachment, type QCMeasurements, type QCRecord, type QCTemplate, QC_SHIFTS, QC_TIME_ZONE, compareQCTemplates, qcProductionContext, normalizeQCRecord, shiftQCDate, mergeMeasurements, normalizeMeasurementValue, normalizeTemplate, qcRecordId, recordStats, shiftHours } from '@/lib/quality-control';
 import { autofillQCMeasurements } from '@/lib/quality-control-entry';
 import { timedQCMeasurement } from '@/lib/quality-control-measurement-time';
-import { expandQCChanges, qcStateAfterChanges, undoQCAutofill } from '@/lib/quality-control-autosave';
+import { expandQCChanges, mergeQCTemplateSnapshot, qcStateAfterChanges, undoQCAutofill } from '@/lib/quality-control-autosave';
 import { useStore } from '@/lib/store';
 
 const message = (error: unknown) => error instanceof Error ? error.message : 'Kayıt tamamlanamadı.';
@@ -104,7 +104,8 @@ export default function QualityControlDataEntry() {
           const now = new Date().toISOString();
           const state = qcStateAfterChanges(active, hours, existing.data()?.measurements, changes);
           const metadata = { templateId: active.id, templateName: active.name, sheetName: active.process || active.name, templateSnapshot, date, dateBasis: 'production-day', shift, ...state, createdAt: existing.data()?.createdAt || now, createdBy: existing.data()?.createdBy || currentUser?.email || '', updatedAt: now, updatedBy: currentUser?.email || '', updatedByName: userName };
-          if (existing.exists()) { transaction.set(target, metadata, { merge: true }); transaction.update(target, changes); }
+          // update keeps the queued dotted paths and field transforms intact.
+          if (existing.exists()) transaction.update(target, { ...metadata, templateSnapshot: mergeQCTemplateSnapshot(existing.data()?.templateSnapshot, templateSnapshot), ...changes });
           else transaction.set(target, { ...metadata, ...expandQCChanges(changes) }, { merge: true });
         });
         setLastSaved(new Date().toISOString());

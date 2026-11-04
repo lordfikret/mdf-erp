@@ -342,15 +342,43 @@ test('iş emri silme kontrolü sırasında yeni giriş yapılırsa silme durduru
 test('iş emri yeniden hesaplanırken Firestore kimliği hesaba katılır', async () => {
   const fixture = storeFixture();
   fixture.records.set('productionEntries/a', { machine: 'Paketleme 1', department: 'Paketleme', workOrderId: 'w', metrics: { Üretim: 1000, Hurda: 5 } });
-  Object.assign(fixture.deps, { query: () => 'query', where: () => 'filter', getDocs: async () => ({ docs: [{ id: 'a', data: () => fixture.records.get('productionEntries/a') }] }), calculateDepartmentCapacities: () => ({}), calculateEstimatedRemainingTime: () => ({}), setState: () => {} });
+  const queries = [];
+  Object.assign(fixture.deps, { query: (...parts) => parts, where: (...parts) => parts, or: (...parts) => parts, getDocs: async q => { queries.push(q); return { docs: [{ id: 'a', data: () => fixture.records.get('productionEntries/a') }] }; }, calculateDepartmentCapacities: () => ({}), calculateEstimatedRemainingTime: () => ({}), setState: () => {} });
   await callback('_recalculateAndSaveWorkOrder', fixture.deps)('w', fixture.deps.state.machines, [], [], []);
   assert.equal(fixture.records.get('workOrders/w').produced, 1000);
+  assert.deepEqual(queries, [['productionEntries', [['workOrderId', '==', 'w'], ['workOrderCustomId', '==', 'w'], ['workOrderId', '==', '260150'], ['workOrderCustomId', '==', '260150']]]]);
 });
 test('eşzamanlı giriş sırasında eski yeniden-hesaplama yeni toplamları ezmez', async () => {
   const fixture = storeFixture();
-  Object.assign(fixture.deps, { query: () => 'query', where: () => 'filter', getDocs: async () => { fixture.records.set('workOrders/w', { id_custom: '260150', produced: 1234, productionRevision: 1 }); return { docs: [] }; }, calculateDepartmentCapacities: () => ({}), calculateEstimatedRemainingTime: () => ({}), setState: () => {} });
+  Object.assign(fixture.deps, { query: () => 'query', where: () => 'filter', or: () => 'or', getDocs: async () => { fixture.records.set('workOrders/w', { id_custom: '260150', produced: 1234, productionRevision: 1 }); return { docs: [] }; }, calculateDepartmentCapacities: () => ({}), calculateEstimatedRemainingTime: () => ({}), setState: () => {} });
   await callback('_recalculateAndSaveWorkOrder', fixture.deps)('w', [], [], [], []);
   assert.equal(fixture.records.get('workOrders/w').produced, 1234);
+});
+test('manuel hesaplama geçmişi korur ve değişmeyen toplamı veya liste kapsamını yeniden yazmaz', async () => {
+  const fixture = storeFixture();
+  const entry = { id: 'old', machine: 'Paketleme 1', department: 'Paketleme', workOrderCustomId: '260150', metrics: { Üretim: 1000, Hurda: 5 } };
+  const reads = [];
+  let writes = 0;
+  const originalTransaction = fixture.deps.runTransaction;
+  Object.assign(fixture.deps, {
+    getItems: async name => { reads.push(name); return name === 'workOrders' ? [{ id: 'w', ...fixture.records.get('workOrders/w') }] : name === 'productionEntries' ? [entry] : fixture.deps.state.machines; },
+    runTransaction: (db, fn) => originalTransaction(db, tx => fn({ ...tx, update: (...args) => { writes++; tx.update(...args); } })),
+    fetchWorkOrders: () => assert.fail('Mevcut liste kapsamı değiştirilmemeli'),
+    fetchRecentProductionEntries: () => assert.fail('Üretim listesi bu sayfada okunmamalı'),
+  });
+  const recalculate = callback('recalculateAllWorkOrderTotals', fixture.deps);
+  await recalculate(); await recalculate();
+  assert.equal(writes, 1);
+  assert.equal(fixture.records.get('workOrders/w').produced, 1000);
+  assert.equal(reads.filter(name => name === 'productionEntries').length, 2);
+});
+test('son üretim listesi filtre yoksa 15, filtre varsa önceki 50 kayıt kapsamını okur', async () => {
+  const fixture = storeFixture();
+  const limits = [];
+  Object.assign(fixture.deps, { lastFiltersRef: { current: {} }, orderBy: () => null, limit: n => n, query: (...args) => args, getDocs: async args => { limits.push(args.at(-1)); return { docs: [] }; }, setState: () => {} });
+  const fetch = callback('fetchRecentProductionEntries', fixture.deps);
+  await fetch({ machine: 'all' }); await fetch({ machine: 'Paketleme 1' }); await fetch({ limit: 500 });
+  assert.deepEqual(limits, [15, 50, 50]);
 });
 test('adetlerin binlik ayracı her dolum toplamında aynı okunur', () => {
   const { parseFillingLineNumber, fillingLineValuesTotal } = load('filling-line');

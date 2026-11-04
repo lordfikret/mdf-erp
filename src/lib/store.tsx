@@ -1903,12 +1903,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       lastFiltersRef.current = activeFilters;
       
       const { category, hat, department, machine, limit: recordLimit = 15 } = activeFilters;
+      const hasFilter = [category, hat, department, machine].some(value => value && value !== 'all');
+      const readLimit = !hasFilter && Number.isInteger(recordLimit) && recordLimit > 0 ? Math.min(50, recordLimit) : 50;
       
       // Query globally using only queryTimestamp orderBy to avoid requiring composite indexes
       const q = query(
           collection(db, 'productionEntries'),
           orderBy('queryTimestamp', 'desc'),
-          limit(50)
+          limit(readLimit)
       );
       
       try {
@@ -2053,23 +2055,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             orderId,
             currentOrder.id_custom,
         ].filter(Boolean))) as string[];
-        const productionEntryQueries = workOrderKeys.flatMap(key => [
-            query(collection(db, 'productionEntries'), where('workOrderId', '==', key)),
-            query(collection(db, 'productionEntries'), where('workOrderCustomId', '==', key)),
-        ]);
-        const productionEntrySnapshots = await Promise.all(
-            productionEntryQueries.map(productionEntryQuery => getDocs(productionEntryQuery)),
-        );
-        const uniqueProductionEntries = new Map<string, ProductionEntry>();
-        productionEntrySnapshots.forEach(snapshot => snapshot.docs.forEach(entryDoc => {
-            uniqueProductionEntries.set(entryDoc.id, {
-                id: entryDoc.id,
-                ...entryDoc.data(),
-            } as ProductionEntry);
-        }));
+        const aliases = workOrderKeys.flatMap(key => [where('workOrderId', '==', key), where('workOrderCustomId', '==', key)]);
+        const snapshot = await getDocs(query(collection(db, 'productionEntries'), or(...aliases)));
         const productionTotals = calculateWorkOrderProductionTotals(
             currentOrder,
-            Array.from(uniqueProductionEntries.values()),
+            snapshot.docs.map(entryDoc => ({ id: entryDoc.id, ...entryDoc.data() } as ProductionEntry)),
             machines,
         );
         
@@ -2096,10 +2086,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const applied = await runTransaction(db, async transaction => {
             const latest = await transaction.get(workOrderDocRef);
             if (!latest.exists() || (latest.data().productionRevision || 0) !== ((currentOrder as WorkOrder & { productionRevision?: number }).productionRevision || 0)) return false;
-            transaction.update(workOrderDocRef, removeUndefinedFields(updates));
+            const patch = removeUndefinedFields(updates);
+            if (Object.entries(patch).every(([field, value]) => _.isEqual(latest.data()[field], value))) return false;
+            transaction.update(workOrderDocRef, patch);
             return true;
         });
-        if (!applied) return; // A concurrent writer recalculates its newer revision.
+        if (!applied) return; // Unchanged totals, or a concurrent writer owns the newer revision.
         
         setState(prev => ({
             ...prev,
@@ -2570,13 +2562,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const latest = await transaction.get(orderRef);
             if (!latest.exists()) return;
             if ((latest.data().productionRevision || 0) !== ((order as WorkOrder & { productionRevision?: number }).productionRevision || 0)) throw new Error('Üretim kayıtları hesaplama sırasında değişti. Yeniden hesaplamayı tekrar başlatın.');
+            if (Object.entries(newTotals).every(([field, value]) => _.isEqual(latest.data()[field], value))) return;
             transaction.update(orderRef, newTotals);
         });
     }
     
-    await fetchWorkOrders(); // Refetch all to update the UI
-    await fetchRecentProductionEntries({});
-  }, [hasPermission, fetchWorkOrders, fetchRecentProductionEntries]);
+    // The existing work-order listener receives changes without resetting its date filter.
+  }, [hasPermission]);
 
 
   const addMachine = React.useCallback(async (data: Omit<Machine, 'id' | 'status'>) => {

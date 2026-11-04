@@ -1,5 +1,12 @@
 import { mergeMeasurements, recordStats, type QCMeasurements, type QCRecord, type QCTemplate } from './quality-control';
 
+/** Match set(..., { merge: true }) for the template snapshot in a single update. */
+export function mergeQCTemplateSnapshot(saved: unknown, next: unknown): unknown {
+  const isMap = (value: unknown): value is Record<string, unknown> => !!value && Object.getPrototypeOf(value) === Object.prototype;
+  if (!isMap(next) || !Object.keys(next).length || !isMap(saved)) return next;
+  return { ...saved, ...Object.fromEntries(Object.entries(next).map(([key, value]) => [key, mergeQCTemplateSnapshot(saved[key], value)])) };
+}
+
 /** Expand queued leaf fields for the first set; update() cannot target a missing document. */
 export function expandQCChanges(changes: Record<string, unknown>) {
   const result: Record<string, any> = {};
