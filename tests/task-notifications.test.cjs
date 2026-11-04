@@ -18,6 +18,49 @@ const helpers = load('lib/task-notifications.ts');
 const server = load('lib/push-server.ts');
 const task = () => ({ id: 't1', title: 'Kontrol', creatorId: 'creator', creatorName: 'Fikret', assigneeIds: ['creator', 'u', 'u', 'v'], createdAt: new Date().toISOString() });
 
+test('görev e-postası yalnız yeni atananları seçer; kendi kendine atama ve tekrarlar gönderilmez', () => {
+  const mail = load('lib/task-assignment-email.ts');
+  assert.deepEqual(mail.newTaskEmailRecipients(['old'], ['old', 'new', 'new', 'actor', 'bad/id'], 'actor'), ['new']);
+  assert.doesNotMatch(mail.taskAssignmentMailText('Başlık\r\nBcc:', 'Atayan', '', 'https://example.test').subject, /[\r\n]/);
+});
+
+test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydını doğrular', async t => {
+  const mail = load('lib/task-assignment-email.ts');
+  const key = 'TASK_EMAIL_RESEND_API_KEY', from = 'TASK_EMAIL_FROM';
+  const before = [process.env[key], process.env[from]];
+  process.env[key] = 'test-not-a-real-key'; process.env[from] = 'ERP <erp@example.test>';
+  t.after(() => { for (const [name, value] of [[key, before[0]], [from, before[1]]]) { if (value === undefined) delete process.env[name]; else process.env[name] = value; } });
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => { calls.push([url, options]); return new Response('{}'); });
+  const docs = {
+    'tasks/t1': { title: 'Kontrol', assigneeIds: ['u', 'v'], dueDate: '2026-11-05' },
+    'tasks/t1/emailAssignments/event': { actorId: 'actor', recipientIds: ['u', 'u', 'v', 'removed'], assignedAt: Date.now() },
+    'users/u': { email: 'u@example.test', role: 'Kalite Personeli' },
+    'users/v': { email: 'v@example.test', role: 'Other' },
+    'roles/Kalite Personeli': { permissions: { view_tasks: true } },
+    'roles/Other': { permissions: {} },
+  };
+  const snapshot = path => ({ data: () => docs[path] });
+  const ref = path => ({ path, collection: name => ref(path + '/' + name), doc: id => ref(path + '/' + id), get: async () => snapshot(path) });
+  let actor = { id: 'actor', data: { role: 'Admin', name: 'Atayan' } };
+  const route = load('app/api/tasks/assignment-email/route.ts', {
+    '@/lib/push-server': { ...server, pushActor: async () => actor, pushDatabase: () => ({ collection: ref, getAll: async (...refs) => refs.map(item => snapshot(item.path)) }) },
+    '@/lib/task-assignment-email': mail, '@/lib/task-notifications': helpers,
+  });
+  const request = () => new Request('https://erp.example/api', { method: 'POST', body: JSON.stringify({ taskId: 't1', assignmentId: 'event', to: 'ignored@example.test' }) });
+  const result = await route.POST(request());
+  assert.equal(result.status, 200); assert.deepEqual(await result.json(), { sent: 1, skipped: 1 });
+  assert.equal(calls[0][1].headers['Idempotency-Key'], 'task-assignment/event');
+  const payload = JSON.parse(calls[0][1].body);
+  assert.deepEqual(payload.map(item => item.to), [['u@example.test']]);
+  assert.match(payload[0].text, /tasks\?task=t1/);
+  actor = { id: 'actor', data: { role: 'Other' } };
+  assert.equal((await route.POST(request())).status, 403);
+  actor = { id: 'another', data: { role: 'Admin' } };
+  assert.equal((await route.POST(request())).status, 403);
+  assert.equal(calls.length, 1);
+});
+
 test('bildirim worker ve ikonları runtime uçlarından doğru MIME ve kök kapsamıyla sunulur', async () => {
   const route = load('app/api/notifications/worker/route.ts');
   const response = await route.GET();
@@ -86,10 +129,11 @@ test('görev ve alıcı bildirimleri tek batch ile yazılır; başarısızlıkta
   for (const fail of [false, true]) {
     const writes = [], applied = [], queued = [];
     const deps = { ...helpers, React: { useCallback: fn => fn }, state: { currentUser: { id: 'creator', name: 'Fikret' }, users: [{ id: 'creator' }, { id: 'u', name: 'U' }, { id: 'v', name: 'V' }] }, hasPermission: () => true, db: {}, collection: (_, name) => name, doc: (...parts) => parts.length === 1 ? { id: 't1', path: 'tasks/t1' } : parts.slice(1).join('/'), removeUndefinedFields: value => JSON.parse(JSON.stringify(value)), taskPushCapability: async () => ({ secret: 'a'.repeat(64), hash: 'HASH' }), enqueueTaskPush: async value => queued.push(value), writeBatch: () => ({ set: (ref, value) => writes.push([ref.path || ref, value]), commit: async () => { if (fail) throw new Error('Denied'); applied.push(...writes); } }) };
+    Object.assign(deps, { hasTaskEmailSession: () => true, sendTaskAssignmentEmail: async (...args) => queued.push(args) });
     const add = Function(...Object.keys(deps), code)(...Object.values(deps));
     const input = { title: '  Kontrol  ', assigneeIds: ['creator', 'u', 'u', 'v'], status: 'To-do', priority: 'Orta' };
     if (fail) { await assert.rejects(add(input), /Denied/); assert.equal(applied.length, 0); assert.equal(queued.length, 0); }
-    else { await add(input); assert.equal(applied.length, 3); assert.equal(applied[0][1].title, 'Kontrol'); assert.equal(applied[0][1].pushDispatchHash, 'HASH'); assert.ok(!JSON.stringify(applied).includes('a'.repeat(64))); assert.equal(queued.length, 1); assert.equal(applied[1][0], 'users/u/taskNotifications/t1'); }
+    else { await add(input); assert.equal(applied.length, 4); assert.equal(applied[0][1].title, 'Kontrol'); assert.equal(applied[0][1].pushDispatchHash, 'HASH'); assert.ok(!JSON.stringify(applied).includes('a'.repeat(64))); assert.equal(queued.length, 2); assert.equal(applied[1][0], 'users/u/taskNotifications/t1'); assert.deepEqual(applied[3][1].recipientIds, ['u', 'v']); }
   }
 });
 

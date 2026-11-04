@@ -95,6 +95,8 @@ import { planPalletBoxesChange, type PalletBoxesInput } from '@/lib/shipment-pal
 import { changeTaskChecklist, type TaskChecklistChange } from '@/lib/task-checklist';
 import { taskNotification, taskNotificationRecipients } from '@/lib/task-notifications';
 import { enqueueTaskPush, taskPushCapability } from '@/lib/push-client';
+import { newTaskEmailRecipients } from '@/lib/task-assignment-email';
+import { hasTaskEmailSession, sendTaskAssignmentEmail } from '@/lib/task-assignment-email-client';
 import { createCupShipmentBadgeReader, cupShipmentDateBounds } from '@/lib/cup-shipment-reads';
 import { createScopedReader, createReadCoalescer, dateReadBounds } from '@/lib/scoped-reader';
 
@@ -4420,8 +4422,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const batch = writeBatch(db);
     batch.set(ref, removeUndefinedFields({ ...newTaskData, ...(capability ? { pushDispatchHash: capability.hash } : {}) }));
     recipients.forEach(id => batch.set(doc(db, 'users', id, 'taskNotifications', ref.id), taskNotification(task, id)));
+    const emailAssignment = recipients.length && hasTaskEmailSession(currentUser) ? doc(collection(ref, 'emailAssignments')) : null;
+    if (emailAssignment) batch.set(emailAssignment, { actorId: currentUser.id, recipientIds: recipients, assignedAt: Date.now() });
     await batch.commit();
     if (capability && recipients.length) void enqueueTaskPush({ ownerId: currentUser.id, taskId: ref.id, secret: capability.secret });
+    if (emailAssignment) void sendTaskAssignmentEmail(currentUser, ref.id, emailAssignment.id);
   }, [hasPermission, state.currentUser, state.users]);
 
   const updateTaskStatus = React.useCallback(async (taskId: string, newStatus: Task['status']) => {
@@ -4430,16 +4435,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission]);
 
   const updateTask = React.useCallback(async (taskId: string, data: Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'assigneeIds'>) => {
-    if (!state.currentUser || !hasPermission('manage_tasks')) throw new Error('Görev düzenleme yetkiniz yok.');
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_tasks')) throw new Error('Görev düzenleme yetkiniz yok.');
     if (!data.title.trim()) throw new Error('Görev başlığı gerekli.');
     const assignees = state.users.filter(user => data.assigneeIds.includes(user.id));
-    await updateItem('tasks', taskId, {
+    const patch = {
       title: data.title.trim(), description: data.description?.trim() || '',
       status: data.status, priority: data.priority, dueDate: data.dueDate || null,
       assigneeIds: data.assigneeIds, assigneeNames: assignees.map(user => user.name),
       assigneeAvatars: assignees.map(user => user.avatar || ''),
       ...(data.status !== 'Done' ? { completedAt: null } : state.tasks.find(task => task.id === taskId)?.status !== 'Done' ? { completedAt: new Date().toISOString() } : {}),
+    };
+    if (!hasTaskEmailSession(currentUser)) { await updateItem('tasks', taskId, patch); return; }
+    const ref = doc(db, 'tasks', taskId);
+    const emailAssignment = doc(collection(ref, 'emailAssignments'));
+    const hasNewRecipients = await runTransaction(db, async transaction => {
+      const existing = await transaction.get(ref);
+      if (!existing.exists()) throw new Error('Görev bulunamadı.');
+      const previousIds = existing.data().assigneeIds;
+      const recipientIds = newTaskEmailRecipients(Array.isArray(previousIds) ? previousIds : [], assignees.map(user => user.id), currentUser.id);
+      if (recipientIds.length > 100) throw new Error('Bir görev en fazla 100 kişiye atanabilir.');
+      transaction.update(ref, removeUndefinedFields(patch));
+      if (recipientIds.length) transaction.set(emailAssignment, { actorId: currentUser.id, recipientIds, assignedAt: Date.now() });
+      return recipientIds.length > 0;
     });
+    if (hasNewRecipients) void sendTaskAssignmentEmail(currentUser, taskId, emailAssignment.id);
   }, [hasPermission, state.currentUser, state.users, state.tasks]);
 
   const saveTaskAssigneeGroups = React.useCallback(async (groups: NonNullable<User['taskAssigneeGroups']>) => {
