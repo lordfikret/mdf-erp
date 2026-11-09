@@ -3,12 +3,21 @@ export function newTaskEmailRecipients(before: string[], after: string[], actorI
   return [...new Set(after)].filter(id => /^[\w-]{1,128}$/.test(id) && id !== actorId && !existing.has(id));
 }
 
-export function taskAssignmentMailText(title: unknown, actor: unknown, due: unknown, url: string) {
+export function taskAssignmentMailText(title: unknown, actor: unknown, due: unknown, url: string, description?: unknown) {
   const line = (value: unknown, max: number) => typeof value === 'string' ? value.replace(/[\r\n\u0000-\u001f]/g, ' ').trim().slice(0, max) : '';
   const task = line(title, 160) || 'Yeni görev';
   const date = line(due, 40);
+  const details = typeof description === 'string' ? description.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim() : '';
   return {
     subject: `MEDEF ERP · Görev ataması: ${task}`,
-    text: ['MEDEF ERP’de size bir görev atandı.', '', `Görev: ${task}`, `Atayan: ${line(actor, 120) || 'ERP kullanıcısı'}`, ...(date ? [`Son tarih: ${date}`] : []), '', `Görevi aç: ${url}`].join('\n'),
+    text: ['MEDEF ERP’de size bir görev atandı.', '', `Görev: ${task}`, `Atayan: ${line(actor, 120) || 'ERP kullanıcısı'}`, ...(date ? [`Son tarih: ${date}`] : []), ...(details ? ['', 'Görev açıklaması:', details] : []), '', `Görevi aç: ${url}`].join('\n'),
   };
+}
+
+export function taskEmailPublicOrigin(configured?: string) {
+  const fallback = 'https://studio--retim-takip.us-central1.hosted.app';
+  if (!configured) return fallback;
+  const url = new URL(configured);
+  if (url.protocol !== 'https:' || url.username || url.password || url.port || url.pathname !== '/' || url.search || url.hash || !['medeferp.net', 'www.medeferp.net', 'medeferp.com', 'www.medeferp.com', 'studio--retim-takip.us-central1.hosted.app'].includes(url.hostname)) throw new Error('Görev e-posta adresi yapılandırması geçersiz.');
+  return url.origin;
 }

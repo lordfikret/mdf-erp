@@ -22,6 +22,12 @@ test('görev e-postası yalnız yeni atananları seçer; kendi kendine atama ve 
   const mail = load('lib/task-assignment-email.ts');
   assert.deepEqual(mail.newTaskEmailRecipients(['old'], ['old', 'new', 'new', 'actor', 'bad/id'], 'actor'), ['new']);
   assert.doesNotMatch(mail.taskAssignmentMailText('Başlık\r\nBcc:', 'Atayan', '', 'https://example.test').subject, /[\r\n]/);
+  const details = mail.taskAssignmentMailText('Başlık', 'Kişi', '', 'https://medeferp.net/tasks?task=t1', '  İlk satır\r\nİkinci satır\u0000  ');
+  assert.match(details.text, /Görev açıklaması:\nİlk satır\nİkinci satır\n\nGörevi aç: https:\/\/medeferp.net/);
+  assert.doesNotMatch(mail.taskAssignmentMailText('Başlık', 'Kişi', '', 'https://example.test', '').text, /Görev açıklaması/);
+  assert.equal(mail.taskEmailPublicOrigin('https://medeferp.net/'), 'https://medeferp.net');
+  assert.throws(() => mail.taskEmailPublicOrigin('http://medeferp.net'));
+  assert.throws(() => mail.taskEmailPublicOrigin('https://untrusted.example'));
 });
 
 test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydını doğrular', async () => {
@@ -29,7 +35,7 @@ test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydın�
   const calls = [];
   const smtp = load('lib/task-smtp.ts', { 'server-only': {}, nodemailer: { createTransport: options => ({ sendMail: async message => { calls.push([options, message]); return { accepted: message.to || message.bcc, rejected: [] }; }, close() {} }) } });
   const docs = {
-    'tasks/t1': { title: 'Kontrol', assigneeIds: ['u', 'v'], dueDate: '2026-11-05' },
+    'tasks/t1': { title: 'Kontrol', description: 'Kalite raporunu hazırlayın.\nGörselleri kontrol edin.', assigneeIds: ['u', 'v'], dueDate: '2026-11-05' },
     'tasks/t1/emailAssignments/event': { actorId: 'actor', recipientIds: ['u', 'u', 'v', 'removed'], assignedAt: Date.now() },
     'users/u': { email: 'u@example.test', role: 'Kalite Personeli' },
     'users/v': { email: 'v@example.test', role: 'Other' },
@@ -52,6 +58,7 @@ test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydın�
   assert.equal(calls[0][1].from.address, 'info@medeferp.com');
   assert.deepEqual(calls[0][1].to.map(item => item.address), ['u@example.test']);
   assert.match(calls[0][1].text, /tasks\?task=t1/);
+  assert.match(calls[0][1].text, /Görev açıklaması:\nKalite raporunu hazırlayın.\nGörselleri kontrol edin./);
   assert.equal((await (await route.POST(request())).json()).alreadySent, true);
   assert.deepEqual(smtp.taskSmtpRecipients(['u@example.test', 'fikret.imurge@medefence.net'], true), ['fikret.imurge@medefence.net']);
   actor = { id: 'actor', data: { role: 'Other' } };

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { PushError, pushActor, pushDatabase, readPushBody } from '@/lib/push-server';
-import { taskAssignmentMailText } from '@/lib/task-assignment-email';
+import { taskAssignmentMailText, taskEmailPublicOrigin } from '@/lib/task-assignment-email';
 import { taskNotificationUrl } from '@/lib/task-notifications';
 import { sendTaskSmtp, taskSmtpPassword, taskSmtpRecipients } from '@/lib/task-smtp';
 
@@ -44,8 +44,8 @@ export async function POST(request: Request) {
     }));
     const unique = taskSmtpRecipients([...new Set(addresses.filter((email): email is string => !!email))]);
     if (!unique.length) return NextResponse.json({ sent: 0, skipped: ids.length });
-    const url = `https://studio--retim-takip.us-central1.hosted.app${taskNotificationUrl(taskId)}`;
-    const content = taskAssignmentMailText(task.title, actor.data.name, task.dueDate, url);
+    const url = `${taskEmailPublicOrigin(process.env.TASK_EMAIL_PUBLIC_URL)}${taskNotificationUrl(taskId)}`;
+    const content = taskAssignmentMailText(task.title, actor.data.name, task.dueDate, url, task.description);
     // SMTP has no idempotency key. Claim once before contacting the server and
     // never replay an ambiguous delivery (for example, after a network timeout).
     const claimed = await db.runTransaction(async tx => {
