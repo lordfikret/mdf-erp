@@ -28,6 +28,7 @@ import {
 import { useStore, type QuarantineItem } from "@/lib/store"
 import type { QuarantineHistoryAction, QuarantineHistoryEntry } from "@/lib/data"
 import { quarantineHistory, type QuarantineHistoryChange } from "@/lib/quarantine-history"
+import { changeQuarantineEntryDay, quarantineEntryDay } from '@/lib/quarantine-entry-date'
 import { QuarantineAttachments } from "@/components/quarantine-attachments"
 import { QuarantineInventoryReport, fitQuarantineInventory } from "@/components/quarantine-inventory-report"
 import { fitQuarantineLabel, quarantineLabelPageStyle } from "@/lib/quarantine-label"
@@ -45,6 +46,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea"
 
 type ItemFormData = {
+  entryDay: string
   quarantineCode: string
   workOrderNumber: string
   caliber: string
@@ -69,6 +71,7 @@ type ActivityRow = QuarantineHistoryEntry & {
 }
 
 const emptyForm: ItemFormData = {
+  entryDay: '',
   quarantineCode: "",
   workOrderNumber: "",
   caliber: "9mm",
@@ -187,6 +190,7 @@ function ItemDialog({ open, onOpenChange, item, defaultPerson, onSave }: { open:
   React.useEffect(() => {
     if (!open) return
     setValues(item ? {
+      entryDay: quarantineEntryDay(item.entryDate),
       quarantineCode: item.quarantineCode, workOrderNumber: item.workOrderNumber, caliber: item.caliber, lotNumber: item.lotNumber,
       productType: item.productType, marking: item.marking, grain: item.grain, approxQuantity: String(item.approxQuantity), weightKg: String(item.weightKg),
       reason: item.reason, quarantineTakenBy: item.quarantineTakenBy || item.enteredBy, qualityControllerName: item.qualityControllerName || "",
@@ -199,6 +203,7 @@ function ItemDialog({ open, onOpenChange, item, defaultPerson, onSave }: { open:
 
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto"><DialogHeader><DialogTitle>{item ? "Karantina Kaydını Düzenle" : "Karantinaya Ürün Ekle"}</DialogTitle></DialogHeader><div className="grid gap-5 py-2 md:grid-cols-2 lg:grid-cols-3">
     <Field label="Karantina Kodu"><Input className="font-mono font-semibold" maxLength={80} value={values.quarantineCode} onChange={e => field("quarantineCode", e.target.value)} placeholder="Boşsa QA formatında otomatik verilir" /></Field>
+    {item && <Field label="Kayıt Tarihi"><Input aria-label="Kayıt tarihi" type="date" value={values.entryDay} onChange={e => field('entryDay', e.target.value)} disabled={saving} /></Field>}
     <Field label="İş Emri"><Input value={values.workOrderNumber} onChange={e => field("workOrderNumber", e.target.value)} /></Field>
     <Field label="Lot Numarası *"><Input value={values.lotNumber} onChange={e => field("lotNumber", e.target.value)} /></Field>
     <Field label="Ürün Türü *"><Input value={values.productType} onChange={e => field("productType", e.target.value)} /></Field>
@@ -330,7 +335,11 @@ export default function KarantinaPage() {
       approxQuantity: Math.round(quantity), weightKg: weight, reason: values.reason.trim(), quarantineTakenBy: values.quarantineTakenBy.trim(), qualityControllerName: values.qualityControllerName.trim(), qualityControllerRole: values.qualityControllerRole.trim(), qualityControlExplanation: values.qualityControlExplanation.trim(),
     }
     try {
-      if (itemId) await updateQuarantineItem(itemId, payload)
+      if (itemId) {
+        if (!editingItem || editingItem.id !== itemId) throw new Error('Düzenlenen kayıt bulunamadı.')
+        const entryDate = changeQuarantineEntryDay(values.entryDay, editingItem.entryDate)
+        await updateQuarantineItem(itemId, { ...payload, ...(entryDate !== editingItem.entryDate ? { entryDate } : {}) })
+      }
       else await addQuarantineItem(payload)
       toast({ title: itemId ? "Kayıt güncellendi" : "Ürün karantinaya alındı", description: "İşlem hareket geçmişine kaydedildi." })
       setEditorOpen(false); setEditingItem(null)

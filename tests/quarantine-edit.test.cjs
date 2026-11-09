@@ -72,3 +72,30 @@ test('kod değiştiğinde işlem içindeki rezervasyon kontrolü de korunur', as
   await assert.rejects(update('item-1', { quarantineCode: 'NEW' }), /daha önce kullanılmış/);
   assert.equal(writes.length, 0);
 });
+
+test('kayıt tarihi düzenlenir; geçmişin işlem zamanı ve ürünün diğer alanları korunur', async () => {
+  const item = { quarantineCode: 'QA6102701', status: 'active', entryDate: '2026-10-01T10:15:20.123Z' };
+  const { update, writes } = setup([], item);
+  const entryDate = '2026-11-01T11:15:20.123Z';
+  await update('item-1', { entryDate });
+  assert.equal(writes[0].data.entryDate, entryDate);
+  assert.match(writes[0].data.history[0].note, /2026-10-01.*→.*2026-11-01/);
+  assert.notEqual(writes[0].data.history[0].timestamp, entryDate);
+  assert.equal(writes[0].data.status, undefined);
+  const bad = setup([]);
+  await assert.rejects(bad.update('item-1', { entryDate: 'invalid-date' }), /Geçerli/);
+  assert.equal(bad.writes.length, 0);
+});
+
+test('takvim günü Kıbrıs saatine göre değişir; saat, milisaniye ve değiştirilmemiş değer korunur', () => {
+  const Module = require('node:module');
+  const filename = path.resolve(__dirname, '../src/lib/quarantine-entry-date.ts');
+  const compiled = new Module(filename, module);
+  compiled._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, filename);
+  const { quarantineEntryDay, changeQuarantineEntryDay } = compiled.exports;
+  assert.equal(quarantineEntryDay('2026-10-01T22:30:00Z'), '2026-10-02');
+  assert.equal(changeQuarantineEntryDay('2026-11-01', '2026-10-01T10:15:20.123Z'), '2026-11-01T11:15:20.123Z');
+  assert.equal(changeQuarantineEntryDay('2026-10-01', '2026-10-01T10:15:20.123Z'), '2026-10-01T10:15:20.123Z');
+  assert.throws(() => changeQuarantineEntryDay('2026-02-30', '2026-10-01T10:15:20Z'));
+  assert.throws(() => changeQuarantineEntryDay('', '2026-10-01T10:15:20Z'));
+});

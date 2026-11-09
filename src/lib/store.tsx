@@ -4078,6 +4078,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateQuarantineItem = React.useCallback(async (itemId: string, updates: Partial<Omit<QuarantineItem, 'id' | 'status' | 'enteredBy'>>) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('manage_quarantine')) throw new Error('Karantina kaydını düzenleme yetkiniz bulunmuyor.');
+    if (updates.entryDate !== undefined && (typeof updates.entryDate !== 'string' || !Number.isFinite(Date.parse(updates.entryDate)))) throw new Error('Geçerli bir kayıt tarihi seçin.');
     const requestedCode = typeof updates.quarantineCode === 'string'
       ? updates.quarantineCode.trim().toLocaleUpperCase('tr-TR')
       : undefined;
@@ -4123,7 +4124,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         timestamp: new Date().toISOString(),
         userId: currentUser.id,
         userName: currentUser.name,
-        note: 'Karantina kaydı güncellendi.',
+        note: updates.entryDate && updates.entryDate !== item.entryDate
+          ? `Kayıt tarihi değiştirildi: ${item.entryDate} → ${updates.entryDate}`
+          : 'Karantina kaydı güncellendi.',
       };
       transaction.update(itemRef, {
         ...removeUndefinedFields(updates),
