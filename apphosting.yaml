@@ -31,3 +31,7 @@ env:
     secret: TASK_EMAIL_SMTP_PASSWORD@1
     availability:
       - RUNTIME
+  - variable: TASK_EMAIL_PUBLIC_URL
+    value: https://medeferp.com
+    availability:
+      - RUNTIME

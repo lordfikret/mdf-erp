@@ -26,6 +26,7 @@ test('görev e-postası yalnız yeni atananları seçer; kendi kendine atama ve 
   assert.match(details.text, /Görev açıklaması:\nİlk satır\nİkinci satır\n\nGörevi aç: https:\/\/medeferp.net/);
   assert.doesNotMatch(mail.taskAssignmentMailText('Başlık', 'Kişi', '', 'https://example.test', '').text, /Görev açıklaması/);
   assert.equal(mail.taskEmailPublicOrigin('https://medeferp.net/'), 'https://medeferp.net');
+  assert.equal(mail.taskEmailPublicOrigin('https://medeferp.com'), 'https://medeferp.com');
   assert.throws(() => mail.taskEmailPublicOrigin('http://medeferp.net'));
   assert.throws(() => mail.taskEmailPublicOrigin('https://untrusted.example'));
 });
