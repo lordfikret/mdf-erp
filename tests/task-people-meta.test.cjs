@@ -10,6 +10,11 @@ const file = path.resolve(__dirname, '../src/components/task-people-meta.tsx');
 const compiled = new Module(file, module); compiled.paths = module.paths;
 const original = compiled.require.bind(compiled);
 compiled.require = id => {
+  if (id === '@/lib/task-comments-data') {
+    const source = path.resolve(__dirname, '../src/lib/task-comments-data.ts'), helper = new Module(source, module);
+    helper._compile(ts.transpileModule(fs.readFileSync(source, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, source);
+    return helper.exports;
+  }
   if (id === '@/lib/utils') return { cn: (...values) => values.filter(Boolean).join(' ') };
   if (id === '@/components/ui/avatar') return { Avatar: props => React.createElement('span', props), AvatarFallback: props => React.createElement('span', props), AvatarImage: props => props.src ? React.createElement('img', props) : null };
   return original(id);
@@ -33,6 +38,12 @@ test('en fazla üç avatar, kişi adları ve fotoğrafsız kişilerde baş harfl
   assert.match(html, />AŞ</); assert.match(html, />ID</); assert.match(html, />Fİ</);
   assert.match(html, /aria-label="2 kişi daha"/);
   assert.match(html, /Atananlar: Ahmet Şahin, Işıl Demir, Fikret İmurge, Nabeel Nasim, Ali/);
+});
+
+test('comments dizi değilse sayaç çökmez; map yorumlar ve içindeki dosyalar sayılır', () => {
+  for (const value of [null, undefined, {}, 3, true, 'geçersiz']) assert.match(render({ comments: value }), /aria-label="0 yorum"/);
+  const html = render({ comments: { c1: { text: 'Eski yorum', attachments: { f1: { name: 'Rapor.pdf' } } }, c2: { text: 'İkinci yorum' } }, commentCount: 1 });
+  assert.match(html, /aria-label="3 yorum"/); assert.match(html, /aria-label="1 dosya"/);
 });
 
 test('pano ve liste ortak metaveriyi kullanır; ek sorgu veya kayıt işlemi yoktur', () => {

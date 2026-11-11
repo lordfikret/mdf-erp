@@ -25,7 +25,7 @@ function fixture(actor = 'owner') {
   const record = { id: 't', creatorId: 'owner', assigneeIds: ['person'], title: 'Görev', status: 'To-do', priority: 'Orta', comments: [{ id: 'old' }], attachments: [{ id: 'file' }] };
   const writes = [], queued = [];
   const deps = {
-    ...access, ...activity, ...recipients, ...load('lib/task-comment-files'), React: { useCallback: fn => fn }, _: require('lodash'), db: {},
+    ...access, ...activity, ...recipients, ...load('lib/task-comment-files'), ...load('lib/task-comments-data'), React: { useCallback: fn => fn }, _: require('lodash'), db: {},
     state: { currentUser: { id: actor, name: actor }, tasks: [record], users: [{ id: 'person', name: 'Personel' }] },
     hasPermission: () => true, hasTaskEmailSession: () => false, sendTaskAssignmentEmail: async () => {},
     taskPushCapability: async () => ({ hash: 'hash', secret: 'a'.repeat(64) }), enqueueTaskPush: async job => queued.push(job),

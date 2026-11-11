@@ -103,6 +103,7 @@ import { hasTaskEmailSession, sendTaskAssignmentEmail } from '@/lib/task-assignm
 import { canEditTask, canParticipateInTask } from '@/lib/task-access';
 import { taskActivity } from '@/lib/task-activity';
 import { validateTaskCommentFiles, type TaskCommentSubmission } from '@/lib/task-comment-files';
+import { readTaskComments } from '@/lib/task-comments-data';
 import { createCupShipmentBadgeReader, cupShipmentDateBounds } from '@/lib/cup-shipment-reads';
 import { createScopedReader, createReadCoalescer, dateReadBounds } from '@/lib/scoped-reader';
 
@@ -4576,7 +4577,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const task = { ...snapshot.data(), id: taskId } as Task;
       if (!canParticipateInTask(task, currentUser.id)) throw new Error('Yalnız görevi açan ve atanan kişiler yorum yazabilir.');
       const existing = await transaction.get(commentRef);
-      const existingComment = existing.exists() ? existing.data() : task.comments?.find(comment => comment.id === commentId);
+      const existingComment = existing.exists() ? existing.data() : readTaskComments(task.comments).find(comment => comment.id === commentId);
       if (existingComment) {
         if (existingComment.authorId === currentUser.id && existingComment.text === newComment.text && _.isEqual(existingComment.attachments || [], files)) return { created: false, sendEmail: false };
         throw new Error('Bu yorum daha önce kaydedildi. Görevi yenileyip kontrol edin; aynı kimlikle farklı içerik gönderilemez.');

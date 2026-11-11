@@ -1,12 +1,14 @@
 import { MessageSquare, Paperclip } from 'lucide-react'
 import type { Task } from '@/lib/data'
+import { readTaskComments } from '@/lib/task-comments-data'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { cn } from '@/lib/utils'
 
 export function TaskPeopleMeta({ task, className }: { task: Task; className?: string }) {
   const names = task.assigneeNames || []
-  const comments = (task.comments?.length || 0) + (Number(task.commentCount) || 0)
-  const attachments = (task.attachments?.length || 0) + (Number(task.commentAttachmentCount) || 0) + (task.comments || []).reduce((sum, comment) => sum + (comment.attachments?.length || 0), 0)
+  const legacyComments = readTaskComments(task.comments)
+  const comments = legacyComments.length + (Number(task.commentCount) || 0)
+  const attachments = (task.attachments?.length || 0) + (Number(task.commentAttachmentCount) || 0) + legacyComments.reduce((sum, comment) => sum + (comment.attachments?.length || 0), 0)
   return <span className={cn('inline-flex min-w-0 items-center gap-3 align-middle', className)}>
     <span className="inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted-foreground" aria-label={`${comments} yorum`} title={`${comments} yorum`}><MessageSquare className="h-3.5 w-3.5" aria-hidden="true" /><span>{comments}</span></span>
     {!!attachments && <span className="inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted-foreground" aria-label={`${attachments} dosya`} title={`${attachments} dosya`}><Paperclip className="h-3.5 w-3.5" aria-hidden="true" /><span>{attachments}</span></span>}

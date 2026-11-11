@@ -20,7 +20,7 @@ function fixture() {
   const records = new Map([['tasks/t', structuredClone(original)]]), queue = [];
   let sequence = 0, fail = false;
   const deps = {
-    ...validation, ...access, React: { useCallback: fn => fn }, _: require('lodash'), db: {},
+    ...validation, ...access, ...load('lib/task-comments-data'), React: { useCallback: fn => fn }, _: require('lodash'), db: {},
     state: { currentUser: { id: 'person', name: 'Personel' } }, hasPermission: () => true,
     doc: (ref, ...parts) => parts.length ? { path: parts.join('/'), id: parts.at(-1) } : { path: `${ref.path}/auto${++sequence}`, id: `auto${sequence}` },
     collection: (ref, ...parts) => ({ path: [ref.path, ...parts].filter(Boolean).join('/') }),
@@ -92,6 +92,6 @@ test('oluşturma ekleri kalır; sonradan yükleme yalnız yorumdadır, yorumlar 
   assert.match(read('app/(dashboard)/tasks/page.tsx'), /id="task-files"/);
   for (const page of ['app/(dashboard)/tasks/page.tsx', 'app/(dashboard)/tasks/calendar/page.tsx']) assert.match(read(page), /<TaskComments key=\{task.id\} task=\{task\} active=\{isOpen\}/);
   assert.match(comments, /limit\(20\)/); assert.match(comments, /startAfter\(cursor.current\)/);
-  assert.match(comments, /task.comments \|\| \[\]/); assert.match(comments, /loading="lazy"/);
+  assert.match(comments, /readTaskComments\(task.comments\)/); assert.match(comments, /loading="lazy"/);
   assert.match(archive, /current \* 25/); assert.doesNotMatch(archive, /deleteTask|deleteDoc|firebase/);
 });

@@ -10,7 +10,7 @@ const root = path.resolve(__dirname, '../src');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 function load(name, overrides = {}) {
   const file = path.join(root, name), m = new Module(file, module); m.paths = module.paths;
-  m.require = request => Object.hasOwn(overrides, request) ? overrides[request] : request.startsWith('./') ? load(path.join(path.dirname(name), request) + '.ts', overrides) : require(request);
+  m.require = request => Object.hasOwn(overrides, request) ? overrides[request] : request.startsWith('./') ? load(path.join(path.dirname(name), request) + '.ts', overrides) : request.startsWith('@/') ? load(request.slice(2) + '.ts', overrides) : require(request);
   m._compile(ts.transpileModule(read(name), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText, file);
   return m.exports;
 }
@@ -74,7 +74,7 @@ test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydın�
   assert.deepEqual(calls[1][1].bcc.map(item => item.address), ['a@example.test', 'b@example.test']);
 
   docs['users/actor'] = { email: 'owner@example.test', role: 'Kalite Personeli', notificationPreferences: { comment: { email: false } } };
-  docs['tasks/t1'].comments = [{ id: 'c1', authorId: 'u', text: 'Yeni yorum metni' }];
+  docs['tasks/t1'].comments = { c1: { id: 'c1', authorId: 'u', text: 'Yeni yorum metni' } };
   docs['tasks/t1/emailAssignments/event'] = { actorId: 'u', recipientIds: ['actor', 'removed'], assignedAt: Date.now(), kind: 'comment', commentId: 'c1' };
   actor = { id: 'u', data: { role: 'Kalite Personeli', name: 'Yorumcu' } };
   assert.deepEqual(await (await route.POST(request())).json(), { sent: 0, skipped: 1 });
@@ -265,7 +265,7 @@ test('sunucu gönderimi doğrulanır, tekrarında cihazlar yeniden gönderilmez 
   assert.equal(calls[0].ownerId, 'u'); assert.equal(calls[0].url, '/tasks?task=t1');
   assert.equal((await route.POST(request(secret))).status, 200); assert.equal(calls.length, 1);
   const commentSecret = 'e'.repeat(64);
-  database.get('tasks/t1').comments = [{ id: 'comment1', authorId: 'creator', authorName: 'Yorumcu', timestamp: new Date().toISOString(), pushDispatchHash: server.pushHash(commentSecret) }];
+  database.get('tasks/t1').comments = { comment1: { id: 'comment1', authorId: 'creator', authorName: 'Yorumcu', timestamp: new Date().toISOString(), pushDispatchHash: server.pushHash(commentSecret) } };
   database.set('users/u/taskNotifications/t1--comment1', { taskId: 't1', recipientId: 'u' });
   const commentRequest = () => new Request('https://erp.example/api', { method: 'POST', body: JSON.stringify({ taskId: 't1', commentId: 'comment1', secret: commentSecret }) });
   assert.equal((await route.POST(commentRequest())).status, 200); assert.equal(calls.length, 2);

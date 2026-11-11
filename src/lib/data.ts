@@ -526,6 +526,7 @@ export type TaskComment = {
   authorAvatar?: string;
   timestamp: string; // ISO string
   attachments?: TaskAttachment[];
+  pushDispatchHash?: string;
 };
 
 export type TaskChecklistItem = {

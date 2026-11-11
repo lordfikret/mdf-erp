@@ -3,6 +3,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { PushError, equalPushSecret, mayReceiveTasks, openSubscription, pushDatabase, pushSettings, readPushBody, sendDevicePush } from '@/lib/push-server';
 import { taskNotificationRecipients, taskNotificationUrl } from '@/lib/task-notifications';
 import type { Task } from '@/lib/data';
+import { readTaskComments } from '@/lib/task-comments-data';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,10 +16,10 @@ export async function POST(request: Request) {
     const db = pushDatabase(), task = await db.collection('tasks').doc(body.taskId).get();
     const data = task.data();
     const storedComment = body.commentId && data ? (await db.collection('tasks').doc(body.taskId).collection('comments').doc(body.commentId).get()).data() : null;
-    const comment = body.commentId ? storedComment || data?.comments?.find((item: { id: string }) => item.id === body.commentId) : null;
+    const comment = body.commentId ? storedComment || readTaskComments(data?.comments).find(item => item.id === body.commentId) : null;
     const createdAt = Date.parse(body.commentId ? comment?.timestamp : data?.createdAt);
     if (!data || !Number.isFinite(createdAt) || !equalPushSecret(body.secret, body.commentId ? comment?.pushDispatchHash : data.pushDispatchHash) || Date.now() - createdAt > 30 * 60 * 1000 || createdAt > Date.now() + 60000) throw new PushError('Gönderim doğrulanamadı veya süresi doldu.', 403);
-    const recipients = body.commentId ? [...new Set<string>([data.creatorId, ...data.assigneeIds])].filter(id => id && id !== comment.authorId) : taskNotificationRecipients(data as Task);
+    const recipients = body.commentId ? [...new Set<string>([data.creatorId, ...data.assigneeIds])].filter(id => id && id !== comment?.authorId) : taskNotificationRecipients(data as Task);
     const notificationId = body.commentId ? `${body.taskId}--${body.commentId}` : body.taskId;
     if (recipients.length > 100) throw new PushError('Çok fazla alıcı.');
     let pending = false;
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
             if (Date.now() - Date.parse(saved.updatedAt) > 90 * 86400000) { await device.ref.delete(); continue; }
             const subscription = openSubscription(saved.encrypted, device.id);
             if (subscription.ownerId !== recipientId) throw new Error('Owner mismatch');
-            await sendDevicePush(subscription, { title: body.commentId ? 'Göreve yorum eklendi' : 'Yeni görev', body: `${body.commentId ? comment.authorName : data.creatorName}: ${data.title}`.slice(0, 240), url: taskNotificationUrl(task.id), tag: `task-${notificationId}`, ownerId: recipientId });
+            await sendDevicePush(subscription, { title: body.commentId ? 'Göreve yorum eklendi' : 'Yeni görev', body: `${body.commentId ? comment?.authorName : data.creatorName}: ${data.title}`.slice(0, 240), url: taskNotificationUrl(task.id), tag: `task-${notificationId}`, ownerId: recipientId });
             await ref.update({ pushDeliveredDevices: FieldValue.arrayUnion(device.id) });
           } catch (error) {
             const status = (error as { statusCode?: number }).statusCode;

@@ -6,6 +6,7 @@ import { FileText, Loader2, Paperclip, Send, X } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { db } from '@/lib/firebase/config';
 import type { Task, TaskAttachment, TaskComment } from '@/lib/data';
+import { readTaskComments } from '@/lib/task-comments-data';
 import { canParticipateInTask } from '@/lib/task-access';
 import { taskFileType, TASK_FILE_ACCEPT } from '@/lib/task-files';
 import { uploadTaskFile } from '@/lib/task-file-upload';
@@ -92,7 +93,7 @@ export function TaskComments({ task, active = true }: { task: Task; active?: boo
     setBusy(false);
     const unsubscribe = onSnapshot(query(collection(db, 'tasks', task.id, 'comments'), orderBy('timestamp', 'desc'), limit(20)), snapshot => {
       if (run !== version.current) return;
-      merge(snapshot.docs.map(item => ({ ...item.data(), id: item.id } as TaskComment)));
+      merge(readTaskComments(snapshot.docs.map(item => ({ ...item.data(), id: item.id } as TaskComment))));
       if (!initialized.current && !snapshot.metadata.fromCache) { cursor.current = snapshot.docs.at(-1); setMore(snapshot.size === 20); initialized.current = true; }
       setError('');
     }, () => { if (run === version.current) setError('Yorumlar yüklenemedi. Görevi yeniden açıp deneyin.'); });
@@ -109,10 +110,10 @@ export function TaskComments({ task, active = true }: { task: Task; active?: boo
     finally { if (run === version.current) { lock.current = false; setBusy(false); } }
   };
   if (!allowed) return null;
-  const comments = [...new Map([...(task.comments || []), ...loaded].map(item => [item.id, item])).values()].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+  const comments = [...new Map([...readTaskComments(task.comments), ...loaded].map(item => [item.id, item])).values()].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
   return <section className="space-y-3"><h3 className="text-sm font-semibold">Yorumlar</h3>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    <div className="max-h-[60dvh] space-y-3 overflow-y-auto rounded-xl border p-3">{comments.map(comment => <article key={comment.id} className="flex min-w-0 items-start gap-2 border-b pb-3 last:border-0 last:pb-0"><Avatar className="h-8 w-8 shrink-0"><AvatarImage src={comment.authorAvatar} /><AvatarFallback>{comment.authorName?.charAt(0) || '?'}</AvatarFallback></Avatar><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-1"><span className="text-sm font-semibold">{comment.authorName}</span><time className="text-[11px] text-muted-foreground">{new Date(comment.timestamp).toLocaleString('tr-TR', { timeZone: 'Asia/Famagusta' })}</time></div>{comment.text && <p className="mt-1 whitespace-pre-wrap break-words text-sm">{comment.text}</p>}{!!comment.attachments?.length && <CommentFiles files={comment.attachments} />}</div></article>)}{!comments.length && <p className="text-center text-sm text-muted-foreground">Henüz yorum yok.</p>}{more && <Button className="w-full" variant="outline" disabled={busy} onClick={() => void older()}>Önceki yorumları göster</Button>}</div>
+    <div className="max-h-[60dvh] space-y-3 overflow-y-auto rounded-xl border p-3">{comments.map(comment => <article key={comment.id} className="flex min-w-0 items-start gap-2 border-b pb-3 last:border-0 last:pb-0"><Avatar className="h-8 w-8 shrink-0"><AvatarImage src={comment.authorAvatar} /><AvatarFallback>{comment.authorName?.charAt(0) || '?'}</AvatarFallback></Avatar><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-1"><span className="text-sm font-semibold">{comment.authorName}</span><time className="text-[11px] text-muted-foreground">{comment.timestamp ? new Date(comment.timestamp).toLocaleString('tr-TR', { timeZone: 'Asia/Famagusta' }) : 'Tarih bilgisi yok'}</time></div>{comment.text && <p className="mt-1 whitespace-pre-wrap break-words text-sm">{comment.text}</p>}{!!comment.attachments?.length && <CommentFiles files={comment.attachments} />}</div></article>)}{!comments.length && <p className="text-center text-sm text-muted-foreground">Henüz yorum yok.</p>}{more && <Button className="w-full" variant="outline" disabled={busy} onClick={() => void older()}>Önceki yorumları göster</Button>}</div>
     <TaskCommentComposer key={task.id} task={task} />
   </section>;
 }

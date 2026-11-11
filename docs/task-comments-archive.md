@@ -15,3 +15,5 @@ Görevlerim → Arşiv. Oluşturulan veya kişiye atanan tamamlanmış görevler
 Tamamlamak veya üç günlük pano filtresinin dışına çıkmak kaydı silmez. Arşiv ayrıca bir kopya/yedek oluşturmaz ve mevcut görev sorgularını değiştirmez; 25 kayıt sınırı arayüz sayfalamasıdır, Firestore okuma sınırı değildir. Manuel silme yetkisi ve onayı ayrı kalır. Önemli kayıtlar için bağımsız periyodik yedekleme ayrıca yapılandırılmalıdır.
 
 Canlı kayıt veya dosya değiştirilmeden mock testlerle kontrol edilir. Deploy yapılmaz; giriş yöntemleri ve güvenlik kuralları değişmez. Mevcut açık Firestore kurallarına karşı uygulama kontrolleri tek başına tam güvenlik garantisi değildir.
+
+Eski `comments` alanı dizi olmayabilir. Sayaç, yorum listesi, aynı yorumun tekrar kontrolü ve bildirimlerin eski kayıt okuması ortak `readTaskComments` dönüşümünü kullanır. Dizi/map/tek yorum nesnesi desteklenir; geçersiz değerler ekranı çökertmez. Bu yalnız okuma dönüşümüdür, ham yorum/dosya kayıtlarına toplu yazma veya silme yapmaz.
