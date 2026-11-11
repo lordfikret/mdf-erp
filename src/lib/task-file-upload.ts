@@ -3,6 +3,7 @@ import { storage } from './firebase/config';
 import type { Task } from './data';
 import { compressQCUploadImage } from './quality-control-image-upload';
 import { taskFileType } from './task-files';
+import { normalizeTaskAttachmentDescription } from './task-attachment-description';
 type Attachment = NonNullable<Task['attachments']>[number];
 
 async function taskImage(file: File): Promise<Blob> {
@@ -45,7 +46,8 @@ async function taskImage(file: File): Promise<Blob> {
   return compressQCUploadImage(file);
 }
 
-export async function uploadTaskFile(file: File, folder: string, uploadedBy: string): Promise<Attachment> {
+export async function uploadTaskFile(file: File, folder: string, uploadedBy: string, description = ''): Promise<Attachment> {
+  const caption = normalizeTaskAttachmentDescription(description);
   const kind = taskFileType(file);
   if (kind === 'pdf' && !(await file.slice(0, 1024).text()).includes('%PDF-')) throw new Error('PDF dosyası geçersiz.');
   const blob = kind === 'pdf' ? file : await taskImage(file);
@@ -57,7 +59,7 @@ export async function uploadTaskFile(file: File, folder: string, uploadedBy: str
   try {
     await uploadBytes(target, blob, { contentType: kind === 'pdf' ? 'application/pdf' : blob.type, cacheControl: 'private,max-age=86400' });
     const url = await getDownloadURL(target);
-    return { id, name: file.name, url, storagePath, size: blob.size, contentType: kind === 'pdf' ? 'application/pdf' : blob.type, uploadedAt: new Date().toISOString(), uploadedBy };
+    return { id, name: file.name, url, storagePath, size: blob.size, contentType: kind === 'pdf' ? 'application/pdf' : blob.type, uploadedAt: new Date().toISOString(), uploadedBy, ...(caption ? { description: caption } : {}) };
   } catch (error) { await deleteObject(target).catch(() => {}); throw error; }
 }
 

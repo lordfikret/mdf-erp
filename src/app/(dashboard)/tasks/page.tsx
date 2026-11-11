@@ -9,6 +9,7 @@ import { taskCompletionVisible } from '@/lib/task-presentation';
 import { canEditTask, canParticipateInTask } from '@/lib/task-access';
 import { TASK_FILE_ACCEPT, taskFileType } from '@/lib/task-files';
 import { discardTaskFiles, uploadTaskFile } from '@/lib/task-file-upload';
+import { normalizeTaskAttachmentDescription, TASK_ATTACHMENT_DESCRIPTION_LIMIT } from '@/lib/task-attachment-description';
 import { TaskChecklist } from "@/components/task-checklist";
 import { TaskStatusSelect } from "@/components/task-status-select";
 import { TaskListRow } from "@/components/task-list-row";
@@ -381,7 +382,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
     const groups = currentUser?.taskAssigneeGroups || [];
     const [userSearch, setUserSearch] = React.useState("");
     const [saving, setSaving] = React.useState(false);
-    const [files, setFiles] = React.useState<File[]>([]);
+    const [files, setFiles] = React.useState<{ file: File; description: string }[]>([]);
     const saveLock = React.useRef(false);
     const { toast } = useToast();
     React.useEffect(() => {
@@ -401,7 +402,8 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
         let taskWriteStarted = false;
         try {
             const folder = `draft-${crypto.randomUUID()}`;
-            if (!task) for (const file of files) attachments.push(await uploadTaskFile(file, folder, currentUser.name));
+            files.forEach(pending => normalizeTaskAttachmentDescription(pending.description));
+            if (!task) for (const pending of files) attachments.push(await uploadTaskFile(pending.file, folder, currentUser.name, pending.description));
             taskWriteStarted = true;
             await onSave({ title: title.trim(), description, status, priority, ...(dueDate ? { dueDate: dueDate.toISOString() } : {}), assigneeIds, ...(!task && attachments.length ? { attachments } : {}) });
         } catch (error) {
@@ -565,7 +567,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                             </Select>
                         </div>
                     </div>
-                    {!task && hasPermission('manage_task_attachments') && <section className="space-y-2 rounded-xl border p-3"><Label htmlFor="task-files">PDF ve Görseller</Label><Input id="task-files" type="file" multiple accept={TASK_FILE_ACCEPT} disabled={saving} onChange={event => { try { const selected = Array.from(event.target.files || []); selected.forEach(taskFileType); if (files.length + selected.length > 10) throw Error('En fazla 10 dosya eklenebilir.'); setFiles(previous => [...previous, ...selected]); } catch (error) { toast({ title: 'Dosya eklenemedi', description: error instanceof Error ? error.message : '', variant: 'destructive' }); } event.target.value = ''; }} /><p className="text-xs text-muted-foreground">Dosya başına en fazla 20 MB. Görseller küçültülerek saklanır.</p>{files.map((file, index) => <div key={`${file.name}-${index}`} className="flex min-w-0 items-center gap-2 text-sm"><span className="min-w-0 flex-1 truncate">{file.name}</span><Button size="sm" variant="ghost" disabled={saving} onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}>Kaldır</Button></div>)}</section>}
+                    {!task && hasPermission('manage_task_attachments') && <section className="space-y-2 rounded-xl border p-3"><Label htmlFor="task-files">PDF ve Görseller</Label><Input id="task-files" type="file" multiple accept={TASK_FILE_ACCEPT} disabled={saving} onChange={event => { try { const selected = Array.from(event.target.files || []); selected.forEach(taskFileType); if (files.length + selected.length > 10) throw Error('En fazla 10 dosya eklenebilir.'); setFiles(previous => [...previous, ...selected.map(file => ({ file, description: '' }))]); } catch (error) { toast({ title: 'Dosya eklenemedi', description: error instanceof Error ? error.message : '', variant: 'destructive' }); } event.target.value = ''; }} /><p className="text-xs text-muted-foreground">Dosya başına en fazla 20 MB. Görseller küçültülerek saklanır.</p>{files.map(({ file, description }, index) => <div key={`${file.name}-${index}`} className="min-w-0 space-y-2 rounded-lg border p-2"><div className="flex min-w-0 items-center gap-2 text-sm"><span className="min-w-0 flex-1 truncate">{file.name}</span><Button size="sm" variant="ghost" disabled={saving} onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}>Kaldır</Button></div><Textarea rows={2} maxLength={TASK_ATTACHMENT_DESCRIPTION_LIMIT} value={description} disabled={saving} aria-label={`${file.name} açıklaması`} placeholder="Dosya / görsel açıklaması" onChange={event => setFiles(previous => previous.map((item, i) => i === index ? { ...item, description: event.target.value } : item))} /></div>)}</section>}
                 </div>
                 <DialogFooter className="shrink-0 border-t bg-background px-4 py-3 sm:px-6">
                      <Button variant="outline" disabled={saving || groupSaving} onClick={() => setOpen(false)}>İptal</Button>

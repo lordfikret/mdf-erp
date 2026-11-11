@@ -9,6 +9,12 @@
 - Bildirim zilinde tek bildirim silinebilir veya listelenen okunanlar temizlenebilir. Sorgu son 20 bildirimle sınırlı kalır; geçmişin tamamı temizleme için indirilmez.
 - Canlı görev/dosya/bildirim yazılmadı, kimseye test bildirimi gönderilmedi. Local port 3000 açıldı. Deploy yapılmadı.
 
+## Dosya açıklamaları
+
+Yeni görev oluştururken her dosyanın altında isteğe bağlı açıklama girilir. Mevcut görevde PDF/görsellerin altında açıklama ekleme, düzenleme ve boşaltma yapılabilir (en fazla 2000 karakter). Yalnız görev sahibi ve dosya yönetme yetkili kişi değiştirebilir; görüntüleme yetkilileri açıklamayı okuyabilir. Açıklama değişikliği işlem geçmişine yazılır. Transaction güncel ek listesini kullanır; başka bir işlemde değişen açıklamayı veya silinmiş eki ezmez.
+
+Görsel yükleme politikası korunur: uzun kenar en fazla 1600 px, depoya yüklenen görsel en fazla 900 KB. Küçük görseller gereksiz yere büyütülmez; PDF ve cihazdaki orijinal dosya değiştirilmez. Eski dosyalara toplu dönüştürme yapılmaz. Otomatik testlerde yüklemeye giden blob, boyut sınırı, açıklama metadata'sı ve sahiplik/eşzamanlılık kontrolleri doğrulanır. Deploy yapılmaz.
+
 ## Güvenlik sınırı
 
 Mevcut Firestore kuralları tüm belge yollarında `allow read, write: if true` içeriyor. Bu çalışma bu kuralları değiştirmez. Uygulama kontrolleri normal ERP işlemlerini korur; doğrudan SDK/REST yazmalarına karşı sahiplik veya audit değişmezliği garantisi değildir. Bu garanti için ayrıca kullanıcı onaylı Firestore/Storage kuralı veya sunucu-yazma mimarisi gerekir.

@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { doc, runTransaction } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
+import { ref, deleteObject } from 'firebase/storage';
 import { db, storage } from '@/lib/firebase/config';
 import { useStore } from '@/lib/store';
 import type { Task } from '@/lib/data';
@@ -14,7 +14,24 @@ import { collection } from 'firebase/firestore';
 import { FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { changeTaskAttachmentDescription, TASK_ATTACHMENT_DESCRIPTION_LIMIT } from '@/lib/task-attachment-description';
 import { useToast } from '@/hooks/use-toast';
+
+type Attachment = NonNullable<Task['attachments']>[number];
+function AttachmentDescription({ attachment, canManage, busy, onSave }: { attachment: Attachment; canManage: boolean; busy: boolean; onSave: (description: string, expected: string) => Promise<boolean> }) {
+  const [editing, setEditing] = React.useState(false);
+  const [text, setText] = React.useState('');
+  const [expected, setExpected] = React.useState('');
+  if (editing && canManage) return <div className="mt-2 space-y-2">
+    <Textarea aria-label={`${attachment.name} açıklaması`} rows={3} maxLength={TASK_ATTACHMENT_DESCRIPTION_LIMIT} value={text} disabled={busy} onChange={event => setText(event.target.value)} placeholder="Dosya / görsel açıklaması" />
+    <div className="flex flex-wrap gap-1"><Button size="sm" disabled={busy} onClick={async () => { if (await onSave(text, expected)) setEditing(false); }}>Kaydet</Button><Button size="sm" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>İptal</Button></div>
+  </div>;
+  return <div className="mt-2 space-y-1">
+    {attachment.description && <p className="whitespace-pre-wrap break-words text-sm">{attachment.description}</p>}
+    {canManage && <Button size="sm" variant="ghost" className="h-auto px-0 py-1 text-xs" disabled={busy} onClick={() => { setText(attachment.description || ''); setExpected(attachment.description || ''); setEditing(true); }}>{attachment.description ? 'Açıklamayı düzenle' : 'Açıklama ekle'}</Button>}
+  </div>;
+}
 
 export function TaskAttachments({ task }: { task: Task }) {
   const { currentUser, hasPermission } = useStore();
@@ -22,6 +39,25 @@ export function TaskAttachments({ task }: { task: Task }) {
   const lock = React.useRef(false);
   const { toast } = useToast();
   const canManage = canEditTask(task, currentUser?.id, hasPermission('manage_task_attachments'));
+  const saveDescription = async (attachment: Attachment, description: string, expected: string) => {
+    if (!currentUser || !canManage || lock.current) return false;
+    lock.current = true; setBusy(true);
+    try {
+      await runTransaction(db, async transaction => {
+        const target = doc(db, 'tasks', task.id), snapshot = await transaction.get(target);
+        if (!snapshot.exists()) throw new Error('Görev bulunamadı.');
+        if (!canEditTask(snapshot.data() as Task, currentUser.id, hasPermission('manage_task_attachments'))) throw new Error('Dosya açıklamasını yalnız görevi açan yetkili kişi düzenleyebilir.');
+        const attachments = snapshot.data().attachments || [];
+        const next = changeTaskAttachmentDescription(attachments, attachment.id, description, expected);
+        if (next === attachments) return;
+        transaction.update(target, { attachments: next });
+        transaction.set(doc(collection(target, 'activity')), taskActivity(currentUser, 'Dosya açıklaması düzenlendi', `${attachment.name}\n${expected || '—'} → ${description.trim() || '—'}`));
+      });
+      toast({ title: 'Dosya açıklaması kaydedildi' }); return true;
+    } catch (error) {
+      toast({ title: 'Açıklama kaydedilemedi', description: error instanceof Error ? error.message : 'Tekrar deneyin.', variant: 'destructive' }); return false;
+    } finally { lock.current = false; setBusy(false); }
+  };
   const upload = async (files: File[]) => {
     if (!currentUser || !canManage || lock.current || !files.length) return;
     if ((task.attachments?.length || 0) + files.length > 10) {
@@ -83,6 +119,7 @@ export function TaskAttachments({ task }: { task: Task }) {
         <a href={attachment.url} target="_blank" rel="noopener noreferrer">{attachment.contentType === 'application/pdf' || /\.pdf$/i.test(attachment.storagePath) ? <div className="flex h-28 flex-col items-center justify-center rounded bg-muted text-sm"><FileText className="mb-2 h-8 w-8" />PDF Aç</div> : <img loading="lazy" src={attachment.url} alt={attachment.name} className="h-28 w-full rounded object-contain" />}</a>
         <p className="mt-1 truncate text-xs" title={attachment.name}>{attachment.name}</p>
         <p className="text-xs text-muted-foreground">{attachment.uploadedBy} · {Math.ceil(attachment.size / 1024)} KB</p>
+        <AttachmentDescription attachment={attachment} canManage={canManage} busy={busy} onSave={(description, expected) => saveDescription(attachment, description, expected)} />
         {canManage && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void remove(attachment)}>Kaldır</Button>}
       </div>)}</div>
   </section>;
