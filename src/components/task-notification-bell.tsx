@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
+import { normalizeNotificationPreferences, notificationAllowed, notificationKind } from "@/lib/notification-preferences";
 import { useRouter } from "next/navigation";
 import { Bell, BellOff, CheckCheck, Loader2, Trash2 } from "lucide-react";
 import {
@@ -29,6 +31,7 @@ import {
   enableDevicePush,
   flushTaskPushOutbox,
   synchronizePushAccount,
+  testDevicePush,
 } from "@/lib/push-client";
 import {
   notificationDeviceSupport,
@@ -59,7 +62,7 @@ export function PushAccountGuard() {
   return null;
 }
 
-export function TaskNotificationBell() {
+export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: boolean } = {}) {
   const { currentUser, hasPermission } = useStore();
   const nextRouter = useRouter(),
     { toast } = useToast();
@@ -75,22 +78,26 @@ export function TaskNotificationBell() {
     },
   };
   const [open, setOpen] = React.useState(false);
-  const [items, setItems] = React.useState<TaskNotification[]>([]);
+  const [storedItems, setItems] = React.useState<TaskNotification[]>([]);
   const [error, setError] = React.useState("");
   const [config, setConfig] = React.useState<{
     enabled: boolean;
     publicKey: string | null;
   } | null>(null);
   const [active, setActive] = React.useState(false);
+  const [browserPermission, setBrowserPermission] = React.useState('default');
   const [busy, setBusy] = React.useState(false);
   const [support, setSupport] =
     React.useState<ReturnType<typeof notificationDeviceSupport>>("unsupported");
   const lock = React.useRef(false);
   const canView = hasPermission("view_tasks");
+  const preferences = normalizeNotificationPreferences(currentUser?.notificationPreferences);
+  const listen = canView && !settingsMode && (preferences.assignment.site || preferences.comment.site);
+  const items = storedItems.filter(item => notificationAllowed(preferences, notificationKind(item), "site"));
   React.useEffect(() => {
     setItems([]);
     setError("");
-    if (!currentUser?.id || !canView) return;
+    if (!currentUser?.id || !listen) return;
     return onSnapshot(
       query(
         collection(db, "users", currentUser.id, "taskNotifications"),
@@ -107,9 +114,10 @@ export function TaskNotificationBell() {
       },
       () => setError("Görev bildirimleri yüklenemedi."),
     );
-  }, [currentUser?.id, canView]);
+  }, [currentUser?.id, listen]);
   React.useEffect(() => {
-    if (!open || !currentUser) return;
+    if ((!open && !settingsMode) || !currentUser) return;
+    setBrowserPermission('Notification' in window ? Notification.permission : 'unavailable');
     let cancelled = false;
     setConfig(null);
     const standalone =
@@ -147,7 +155,7 @@ export function TaskNotificationBell() {
     return () => {
       cancelled = true;
     };
-  }, [open, currentUser?.id]);
+  }, [open, settingsMode, currentUser?.id]);
   if (!currentUser || !canView) return null;
   const unread = items.filter((item) => !item.read).length;
   const readAll = async () => {
@@ -229,82 +237,12 @@ export function TaskNotificationBell() {
     } finally {
       lock.current = false;
       setBusy(false);
+      setBrowserPermission('Notification' in window ? Notification.permission : 'unavailable');
     }
   };
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="relative"
-          aria-label={`Görev bildirimleri${unread ? `, ${unread} okunmamış` : ""}`}
-        >
-          <Bell className="h-5 w-5" />
-          {unread > 0 && (
-            <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-red-600 px-1 text-[10px] font-bold leading-5 text-white">
-              {unread > 19 ? "20+" : unread}
-            </span>
-          )}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="w-[min(380px,calc(100vw-24px))] p-0"
-      >
-        <div className="flex items-center justify-between border-b px-3 py-2">
-          <strong className="text-sm">Görev Bildirimleri</strong>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={!unread}
-            onClick={readAll}
-            title="Tümünü okundu işaretle"
-          >
-            <CheckCheck className="mr-1 h-4 w-4" />
-            Okundu
-          </Button>
-        </div>
-        <div className="border-b px-3 py-1"><Button size="sm" variant="ghost" disabled={busy || !items.some(item => item.read)} onClick={removeRead}>Okunanları temizle</Button></div>
-        <div className="max-h-[45vh] overflow-y-auto">
-          {error ? (
-            <p className="p-4 text-sm text-destructive">{error}</p>
-          ) : !items.length ? (
-            <p className="p-4 text-sm text-muted-foreground">
-              Henüz görev bildirimi yok.
-            </p>
-          ) : (
-            items.map((item) => (
-              <div key={item.id} className={`flex items-start border-b ${item.read ? '' : 'bg-primary/5'}`}><button
-                className="min-w-0 flex-1 px-3 py-3 text-left hover:bg-muted"
-                onClick={() => {
-                  void updateDoc(
-                    doc(
-                      db,
-                      "users",
-                      currentUser.id,
-                      "taskNotifications",
-                      item.id,
-                    ),
-                    { read: true },
-                  ).catch(() => {});
-                  setOpen(false);
-                  router.push(taskNotificationUrl(item.taskId));
-                }}
-              >
-                <div className="text-xs font-semibold">{item.title}</div>
-                <div className="mt-1 break-words text-sm">{item.body}</div>
-                <time className="mt-1 block text-[11px] text-muted-foreground">
-                  {new Date(item.createdAt).toLocaleString("tr-TR", {
-                    timeZone: "Asia/Famagusta",
-                  })}
-                </time>
-              </button><Button size="icon" variant="ghost" className="mr-1 mt-2 shrink-0" aria-label={`${item.title} bildirimini sil`} onClick={() => void remove(item.id)}><Trash2 className="h-4 w-4" /></Button></div>
-            ))
-          )}
-        </div>
-        <div className="space-y-2 bg-muted/30 p-3">
-          <strong className="block text-xs">Telefon bildirimleri</strong>
+  const pushPanel = (<div className="space-y-2 bg-muted/30 p-3">
+          <strong className="block text-sm">Bu cihazda telefon bildirimleri</strong>
+          <p className="text-xs text-muted-foreground">{active ? 'Cihaz aboneliği açık' : 'Cihaz aboneliği kapalı'} · {browserPermission === 'granted' ? 'Tarayıcı izni verildi' : browserPermission === 'denied' ? 'Tarayıcı izni engelli' : browserPermission === 'unavailable' ? 'Tarayıcı desteklemiyor' : 'Tarayıcı izni bekleniyor'}</p>
           {support === "install" ? (
             <p className="text-xs text-muted-foreground">
               iPhone’da Safari → Paylaş → Ana Ekrana Ekle. Sonra ERP’yi ana
@@ -344,7 +282,82 @@ export function TaskNotificationBell() {
             )}
             {active ? "Bu cihazda bildirimleri kapat" : "Bildirimleri aç"}
           </Button>
+          <Button className="w-full" variant="outline" disabled={!active || busy} onClick={async () => { if (lock.current) return; lock.current = true; setBusy(true); try { await testDevicePush(currentUser.id); toast({ title: "Test bildirimi gönderim servisine iletildi" }); } catch (error) { toast({ title: "Test gönderilemedi", description: error instanceof Error ? error.message : "Tekrar deneyin.", variant: "destructive" }); } finally { lock.current = false; setBusy(false); } }}>Test bildirimi gönder</Button>
+        </div>);
+  if (settingsMode) return pushPanel;
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative"
+          aria-label={`Görev bildirimleri${unread ? `, ${unread} okunmamış` : ""}`}
+        >
+          <Bell className="h-5 w-5" />
+          {unread > 0 && (
+            <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-red-600 px-1 text-[10px] font-bold leading-5 text-white">
+              {unread > 19 ? "20+" : unread}
+            </span>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        className="w-[min(380px,calc(100vw-24px))] p-0"
+      >
+        <div className="flex items-center justify-between border-b px-3 py-2">
+          <strong className="text-sm">Görev Bildirimleri</strong>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!unread}
+            onClick={readAll}
+            title="Tümünü okundu işaretle"
+          >
+            <CheckCheck className="mr-1 h-4 w-4" />
+            Okundu
+          </Button>
         </div>
+        <div className="flex flex-wrap items-center justify-between border-b px-3 py-1"><Button size="sm" variant="ghost" disabled={busy || !items.some(item => item.read)} onClick={removeRead}>Okunanları temizle</Button><Button asChild size="sm" variant="ghost"><Link href="/notification-settings" onClick={() => setOpen(false)}>Bildirim Ayarları</Link></Button></div>
+        <div className="max-h-[45vh] overflow-y-auto">
+          {error ? (
+            <p className="p-4 text-sm text-destructive">{error}</p>
+          ) : !items.length ? (
+            <p className="p-4 text-sm text-muted-foreground">
+              Henüz görev bildirimi yok.
+            </p>
+          ) : (
+            items.map((item) => (
+              <div key={item.id} className={`flex items-start border-b ${item.read ? '' : 'bg-primary/5'}`}><button
+                className="min-w-0 flex-1 px-3 py-3 text-left hover:bg-muted"
+                onClick={() => {
+                  void updateDoc(
+                    doc(
+                      db,
+                      "users",
+                      currentUser.id,
+                      "taskNotifications",
+                      item.id,
+                    ),
+                    { read: true },
+                  ).catch(() => {});
+                  setOpen(false);
+                  router.push(taskNotificationUrl(item.taskId));
+                }}
+              >
+                <div className="text-xs font-semibold">{item.title}</div>
+                <div className="mt-1 break-words text-sm">{item.body}</div>
+                <time className="mt-1 block text-[11px] text-muted-foreground">
+                  {new Date(item.createdAt).toLocaleString("tr-TR", {
+                    timeZone: "Asia/Famagusta",
+                  })}
+                </time>
+              </button><Button size="icon" variant="ghost" className="mr-1 mt-2 shrink-0" aria-label={`${item.title} bildirimini sil`} onClick={() => void remove(item.id)}><Trash2 className="h-4 w-4" /></Button></div>
+            ))
+          )}
+        </div>
+        {pushPanel}
       </PopoverContent>
     </Popover>
   );

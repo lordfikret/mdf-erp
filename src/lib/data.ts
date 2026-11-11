@@ -17,6 +17,7 @@ export type User = {
   lastLogin: string;
   assignedMachines: string[];
   taskAssigneeGroups?: { id: string; name: string; memberIds: string[] }[];
+  notificationPreferences?: import('./notification-preferences').NotificationPreferences;
   lastReadAnnouncementsTimestamp?: string;
   reportConfigs?: {
     [reportId: string]: {

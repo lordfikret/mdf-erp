@@ -1,6 +1,6 @@
 import type { Task } from './data';
 
-export type TaskNotification = { id: string; taskId: string; recipientId: string; title: string; body: string; url: string; createdAt: string; read: boolean };
+export type TaskNotification = { id: string; taskId: string; recipientId: string; title: string; body: string; url: string; createdAt: string; read: boolean; kind?: 'assignment' | 'comment' };
 export const taskNotificationUrl = (taskId: string) => `/tasks?task=${encodeURIComponent(taskId)}`;
 export function taskNotificationRecipients(task: Pick<Task, 'assigneeIds' | 'creatorId'>) {
   return [...new Set(task.assigneeIds)].filter(id => id && id !== task.creatorId);

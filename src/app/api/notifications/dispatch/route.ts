@@ -32,7 +32,7 @@ export async function POST(request: Request) {
       });
       if (!claimed) continue;
       try {
-        if (!await mayReceiveTasks(recipientId)) { await ref.update({ pushComplete: true, pushLeaseUntil: 0 }); continue; }
+        if (!await mayReceiveTasks(recipientId, body.commentId ? 'comment' : 'assignment')) { await ref.update({ pushComplete: true, pushLeaseUntil: 0 }); continue; }
         const devices = await db.collection('privatePushDevices').where('ownerId', '==', recipientId).limit(10).get();
         let failed = false;
         for (const device of devices.docs) {

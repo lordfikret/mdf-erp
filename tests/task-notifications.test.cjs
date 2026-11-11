@@ -50,6 +50,7 @@ test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydın�
   const route = load('app/api/tasks/assignment-email/route.ts', {
     '@/lib/push-server': { ...server, pushActor: async () => actor, pushDatabase: () => ({ collection: ref, getAll, runTransaction: work => work({ getAll, update: (ref, patch) => Object.assign(docs[ref.path], patch) }) }) },
     '@/lib/task-permissions': load('lib/task-permissions.ts'),
+    '@/lib/notification-preferences': load('lib/notification-preferences.ts'),
     '@/lib/task-assignment-email': mail, '@/lib/task-notifications': helpers,
     '@/lib/task-smtp': { ...smtp, taskSmtpPassword: () => 'mock-password', taskSmtpRecipients: addresses => smtp.taskSmtpRecipients(addresses, false) },
   });
@@ -71,6 +72,24 @@ test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydın�
   await smtp.sendTaskSmtp('mock-password', ['a@example.test', 'b@example.test'], { subject: 'Test', text: 'Test' });
   assert.equal(calls[1][1].to, undefined);
   assert.deepEqual(calls[1][1].bcc.map(item => item.address), ['a@example.test', 'b@example.test']);
+
+  docs['users/actor'] = { email: 'owner@example.test', role: 'Kalite Personeli', notificationPreferences: { comment: { email: false } } };
+  docs['tasks/t1'].comments = [{ id: 'c1', authorId: 'u', text: 'Yeni yorum metni' }];
+  docs['tasks/t1/emailAssignments/event'] = { actorId: 'u', recipientIds: ['actor', 'removed'], assignedAt: Date.now(), kind: 'comment', commentId: 'c1' };
+  actor = { id: 'u', data: { role: 'Kalite Personeli', name: 'Yorumcu' } };
+  assert.deepEqual(await (await route.POST(request())).json(), { sent: 0, skipped: 1 });
+  assert.equal(calls.length, 2);
+  docs['users/actor'].notificationPreferences.comment.email = true;
+  assert.equal((await route.POST(request())).status, 200);
+  assert.equal(calls.length, 3); assert.match(calls[2][1].subject, /yorum eklendi/); assert.match(calls[2][1].text, /Yeni yorum metni/);
+  assert.deepEqual(calls[2][1].to.map(item => item.address), ['owner@example.test']);
+  assert.equal((await (await route.POST(request())).json()).alreadySent, true);
+  assert.equal(calls.length, 3);
+  docs['tasks/t1/emailAssignments/event'] = { actorId: 'actor', recipientIds: ['u'], assignedAt: Date.now() };
+  docs['users/u'].notificationPreferences = { assignment: { email: false } };
+  actor = { id: 'actor', data: { role: 'Admin', name: 'Atayan' } };
+  assert.deepEqual(await (await route.POST(request())).json(), { sent: 0, skipped: 1 });
+  assert.equal(calls.length, 3);
 });
 
 test('bildirim worker ve ikonları runtime uçlarından doğru MIME ve kök kapsamıyla sunulur', async () => {

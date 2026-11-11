@@ -1,4 +1,5 @@
 import { normalizeTaskPermissions } from '@/lib/task-permissions';
+import { notificationAllowed } from '@/lib/notification-preferences';
 import { NextResponse } from 'next/server';
 import { PushError, pushActor, pushDatabase, readPushBody } from '@/lib/push-server';
 import { taskAssignmentMailText, taskEmailPublicOrigin } from '@/lib/task-assignment-email';
@@ -18,23 +19,27 @@ export async function POST(request: Request) {
     const db = pushDatabase();
     const roles = new Map<string, Promise<Record<string, boolean>>>();
     const permissions = async (profile: FirebaseFirestore.DocumentData) => {
-      if (profile.role === 'Admin') return { manage_tasks: true, view_tasks: true, create_tasks: true, edit_own_tasks: true };
+      if (profile.role === 'Admin') return { manage_tasks: true, view_tasks: true, create_tasks: true, edit_own_tasks: true, comment_tasks: true };
       if (typeof profile.role !== 'string' || !profile.role || profile.role.length > 128 || profile.role.includes('/')) return profile.customPermissions || {};
       if (!roles.has(profile.role)) roles.set(profile.role, db.collection('roles').doc(profile.role).get().then(snapshot => snapshot.data()?.permissions || {}));
       return normalizeTaskPermissions({ ...await roles.get(profile.role), ...profile.customPermissions });
     };
     const actorPermissions = await permissions(actor.data);
-    if (actorPermissions.view_tasks !== true || (actorPermissions.create_tasks !== true && actorPermissions.edit_own_tasks !== true)) throw new PushError('Görev atama yetkiniz yok.', 403);
+    if (actorPermissions.view_tasks !== true) throw new PushError('Görev görüntüleme yetkiniz yok.', 403);
     const taskRef = db.collection('tasks').doc(taskId);
     const assignmentRef = taskRef.collection('emailAssignments').doc(assignmentId);
     const [taskSnapshot, assignmentSnapshot] = await db.getAll(taskRef, assignmentRef);
     const task = taskSnapshot.data(), assignment = assignmentSnapshot.data();
+    const isComment = assignment?.kind === 'comment';
+    const comment = isComment && Array.isArray(task?.comments) ? task.comments.find((item: { id: string }) => item.id === assignment.commentId) : null;
+    const isParticipant = (data: FirebaseFirestore.DocumentData | undefined) => !!data && (data.creatorId === actor.id || data.assigneeIds?.includes(actor.id));
+    if (isComment ? actorPermissions.comment_tasks !== true || comment?.authorId !== actor.id || !isParticipant(task) : task?.creatorId !== actor.id || (actorPermissions.create_tasks !== true && actorPermissions.edit_own_tasks !== true)) throw new PushError('Görev bildirimini gönderme yetkiniz yok.', 403);
     const age = Date.now() - Number(assignment?.assignedAt);
-    if (!task || task.creatorId !== actor.id || !assignment || assignment.actorId !== actor.id || !Number.isFinite(age) || age < -60000 || age > 30 * 60000) throw new PushError('Görev ataması doğrulanamadı veya süresi doldu.', 403);
+    if (!task || !assignment || assignment.actorId !== actor.id || !Number.isFinite(age) || age < -60000 || age > 30 * 60000) throw new PushError('Görev ataması doğrulanamadı veya süresi doldu.', 403);
     if (assignment.smtpDelivery === 'sent' || assignment.gmailDelivery === 'sent') return NextResponse.json({ sent: 0, skipped: 0, alreadySent: true });
     if (assignment.smtpDelivery || assignment.gmailDelivery) throw new PushError('Bu atamanın e-postası zaten işleme alınmış; çift maili önlemek için tekrar gönderilmeyecek.', 409);
     if (!Array.isArray(assignment.recipientIds) || assignment.recipientIds.length > 100 || !Array.isArray(task.assigneeIds)) throw new PushError('Görev alıcıları geçersiz.');
-    const ids = [...new Set<unknown>(assignment.recipientIds)].filter(validId).filter(id => id !== actor.id && task.assigneeIds.includes(id)).sort();
+    const ids = [...new Set<unknown>(assignment.recipientIds)].filter(validId).filter(id => id !== actor.id && (task.assigneeIds.includes(id) || (isComment && task.creatorId === id))).sort();
     if (!ids.length) return NextResponse.json({ sent: 0, skipped: 0 });
     const profiles = await db.getAll(...ids.map(id => db.collection('users').doc(id)));
     const addresses = await Promise.all(profiles.map(async snapshot => {
@@ -42,19 +47,25 @@ export async function POST(request: Request) {
       const email = typeof profile?.email === 'string' ? profile.email.trim().toLowerCase() : '';
       if (!profile || email.length > 254 || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email)) return null;
       const allowed = await permissions(profile);
-      return allowed.view_tasks === true ? email : null;
+      return allowed.view_tasks === true && notificationAllowed(profile.notificationPreferences, isComment ? 'comment' : 'assignment', 'email') ? email : null;
     }));
     const unique = taskSmtpRecipients([...new Set(addresses.filter((email): email is string => !!email))]);
     if (!unique.length) return NextResponse.json({ sent: 0, skipped: ids.length });
     const url = `${taskEmailPublicOrigin(process.env.TASK_EMAIL_PUBLIC_URL)}${taskNotificationUrl(taskId)}`;
     const content = taskAssignmentMailText(task.title, actor.data.name, task.dueDate, url, task.description);
+    if (isComment) {
+      content.subject = content.subject.replace('Görev ataması:', 'Göreve yorum eklendi:');
+      content.text = `${actor.data.name || 'Personel'} göreve yorum ekledi.\n\nGörev: ${task.title}\n\n${String(comment.text || '').slice(0, 5000)}\n\nGörevi aç: ${url}`;
+    }
     // SMTP has no idempotency key. Claim once before contacting the server and
     // never replay an ambiguous delivery (for example, after a network timeout).
     const claimed = await db.runTransaction(async tx => {
       const [currentTask, currentAssignment] = await tx.getAll(taskRef, assignmentRef);
       const saved = currentAssignment.data();
       const currentIds = currentTask.data()?.assigneeIds;
-      if (currentTask.data()?.creatorId !== actor.id || saved?.actorId !== actor.id || saved.smtpDelivery || saved.gmailDelivery || saved.assignedAt !== assignment.assignedAt || !Array.isArray(currentIds) || ids.some(id => !currentIds.includes(id))) return false;
+      const current = currentTask.data();
+      const currentComment = isComment ? current?.comments?.find((item: { id: string }) => item.id === assignment.commentId) : null;
+      if ((isComment ? !isParticipant(current) || currentComment?.authorId !== actor.id : current?.creatorId !== actor.id) || saved?.actorId !== actor.id || saved.smtpDelivery || saved.gmailDelivery || saved.assignedAt !== assignment.assignedAt || !Array.isArray(currentIds) || ids.some(id => !currentIds.includes(id) && !(isComment && current?.creatorId === id))) return false;
       tx.update(assignmentRef, { smtpDelivery: 'sending' });
       return true;
     });

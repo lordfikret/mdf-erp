@@ -35,6 +35,13 @@ async function disable() {
   }
 }
 export const disableDevicePush = () => serial(disable);
+export async function testDevicePush(ownerId: string) {
+  const saved = device(), user = auth.currentUser;
+  if (!saved || saved.ownerId !== ownerId || !user?.email) throw new Error('Önce bu cihazda bildirimleri açın.');
+  const response = await fetch('/api/notifications/test', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` }, body: JSON.stringify({ deviceId: saved.deviceId }), signal: AbortSignal.timeout(20000) });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Test bildirimi gönderilemedi.');
+}
 export function synchronizePushAccount(ownerId: string | null) {
   desiredOwner = ownerId;
   if (device()?.ownerId !== ownerId && 'serviceWorker' in navigator) void registration().then(reg => reg && bindWorker(reg, null)).catch(() => {});

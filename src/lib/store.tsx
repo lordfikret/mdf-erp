@@ -1,6 +1,7 @@
 
 "use client";
 import { normalizeTaskPermissions, taskPermissionDefaults } from '@/lib/task-permissions';
+import { normalizeNotificationPreferences, type NotificationPreferences } from '@/lib/notification-preferences';
 
 import * as React from 'react';
 import { changeQuarantineHistory, quarantineHistory, type QuarantineHistoryChange } from './quarantine-history';
@@ -432,6 +433,7 @@ type StoreActions = {
   addTask: (newTaskData: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars' | 'comments'>) => Promise<void>;
   updateTaskStatus: (taskId: string, newStatus: Task['status']) => Promise<void>;
   saveTaskAssigneeGroups: (groups: NonNullable<User['taskAssigneeGroups']>) => Promise<void>;
+  saveNotificationPreferences: (preferences: NotificationPreferences) => Promise<void>;
   updateTask: (taskId: string, data: Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'assigneeIds'>) => Promise<void>;
   addComment: (taskId: string, commentText: string) => Promise<void>;
   updateTaskChecklist: (taskId: string, change: TaskChecklistChange) => Promise<void>;
@@ -4504,6 +4506,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (hasNewRecipients) void sendTaskAssignmentEmail(currentUser, taskId, emailAssignment.id);
   }, [hasPermission, state.currentUser, state.users, state.tasks]);
 
+  const saveNotificationPreferences = React.useCallback(async (preferences: NotificationPreferences) => {
+    const user = state.currentUser;
+    if (!user || !hasPermission('view_tasks')) throw new Error('Bildirim ayarlarını değiştirme yetkiniz yok.');
+    const normalized = normalizeNotificationPreferences(preferences);
+    await updateItem('users', user.id, { notificationPreferences: normalized });
+    setState(previous => ({ ...previous,
+      currentUser: previous.currentUser?.id === user.id ? { ...previous.currentUser, notificationPreferences: normalized } : previous.currentUser,
+      users: previous.users.map(item => item.id === user.id ? { ...item, notificationPreferences: normalized } : item),
+    }));
+  }, [state.currentUser, hasPermission]);
+
   const saveTaskAssigneeGroups = React.useCallback(async (groups: NonNullable<User['taskAssigneeGroups']>) => {
     const user = state.currentUser;
     if (!user || !hasPermission('manage_task_groups')) throw new Error('Grup yönetme yetkiniz yok.');
@@ -4531,7 +4544,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       timestamp: new Date().toISOString(),
       ...(capability ? { pushDispatchHash: capability.hash } : {}),
     };
-    await runTransaction(db, async transaction => {
+    const emailAssignment = doc(collection(db, 'tasks', taskId, 'emailAssignments'));
+    const sendEmail = await runTransaction(db, async transaction => {
       const target = doc(db, 'tasks', taskId), snapshot = await transaction.get(target);
       if (!snapshot.exists()) throw new Error('Görev bulunamadı.');
       const task = { ...snapshot.data(), id: taskId } as Task;
@@ -4540,9 +4554,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       transaction.set(doc(collection(target, 'activity')), taskActivity(currentUser, 'Yorum eklendi', commentText.trim()));
       const recipients = [...new Set([task.creatorId, ...task.assigneeIds])].filter(id => id && id !== currentUser.id);
       if (recipients.length > 100) throw new Error('Çok fazla bildirim alıcısı.');
+      if (recipients.length && hasTaskEmailSession(currentUser)) transaction.set(emailAssignment, { actorId: currentUser.id, recipientIds: recipients, assignedAt: Date.now(), kind: 'comment', commentId: newComment.id });
       recipients.forEach(id => transaction.set(doc(db, 'users', id, 'taskNotifications', `${taskId}--${newComment.id}`), { ...taskNotification(task, id), id: `${taskId}--${newComment.id}`, title: 'Göreve yorum eklendi', body: `${currentUser.name}: ${task.title}`.slice(0, 240), createdAt: newComment.timestamp }));
+      return recipients.length > 0 && hasTaskEmailSession(currentUser);
     });
     if (capability) void enqueueTaskPush({ ownerId: currentUser.id, taskId, secret: capability.secret, commentId: newComment.id });
+    if (sendEmail) void sendTaskAssignmentEmail(currentUser, taskId, emailAssignment.id);
   }, [state.currentUser, hasPermission]);
 
   const updateTaskChecklist = React.useCallback(async (taskId: string, change: TaskChecklistChange) => {
@@ -4918,6 +4935,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateTaskStatus,
     updateTask,
     saveTaskAssigneeGroups,
+    saveNotificationPreferences,
     addComment,
     updateTaskChecklist,
     deleteTask,
@@ -4954,7 +4972,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchCapsuleInventoryLogs,
     updateCapsuleInventory,
     withdrawFromCapsuleInventory,
-  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetMalfunctions, fetchAndSetDowntimes, fetchAndSetShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, updateRoleColor, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, initializeShipmentPalletPlan, addShipmentLot, updateShipmentLot, deleteShipmentLot, addShipmentPallet, deleteShipmentPallet, updateShipmentPallet, updateShipmentPalletStatus, revertShipmentPalletStatus, allocateShipmentBoxes, saveShipmentPalletBoxes, removeShipmentBoxes, addCupShipment, reviewCupShipment, ensureCupShipmentQr, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, requestQuarantineRelease, reviewQuarantineRelease, completeQuarantineRelease, deleteQuarantineItem, manageQuarantineHistory, addQuarantineAttachment, removeQuarantineAttachment, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, updateTask, saveTaskAssigneeGroups, addComment, updateTaskChecklist, deleteTask, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
+  }), [state, login, loginWithId, logout, hasPermission, fetchMachines, fetchMachineLayouts, fetchFloorElements, fetchMalfunctions, fetchDowntimes, fetchWorkOrders, fetchShipments, fetchCupShipments, fetchAndSetMalfunctions, fetchAndSetDowntimes, fetchAndSetShipments, fetchAndSetCupShipments, fetchUsers, fetchRoles, fetchDepartments, fetchHats, fetchCategories, fetchAnnouncements, fetchMoldLogs, fetchCupLogs, fetchOrsLogs, fetchLeadcoreLogs, fetchFmjPresLogs, fetchTirnakAcmaLogs, fetchPartMappings, fetchQuarantineItems, fetchChemicalLogs, fetchTasks, fetchGeneratedLots, fetchSubscriptions, fetchMailingLists, fetchAndSetProductionEntries, fetchRecentProductionEntries, fetchProductionEntriesForMachine, recalculateAllWorkOrderTotals, updateMachineLayout, addFloorElement, updateFloorElement, deleteFloorElement, addMalfunction, updateMalfunction, updateMalfunctionStatus, deleteMalfunction, addDowntime, updateDowntime, updateDowntimeStatus, deleteDowntime, addWorkOrder, updateWorkOrder, updateWorkOrderStatus, deleteWorkOrder, addProductionEntry, updateProductionEntry, deleteProductionEntry, addMachine, updateMachine, updateMachineOrder, deleteMachine, copyMachine, addUser, updateUser, updateUserReportConfig, deleteUser, updatePassword, updateUserMachineAuth, addRole, deleteRole, updateRolePermissions, updateRoleOrder, updateRoleColor, addCategory, updateCategory, updateCategoryOrder, deleteCategory, addHat, updateHat, updateHatOrder, deleteHat, addDepartment, updateDepartment, updateDepartmentOrder, deleteDepartment, addAnnouncement, deleteAnnouncement, markAnnouncementsAsRead, addShipment, reviewShipment, updateShipment, deleteShipment, initializeShipmentPalletPlan, addShipmentLot, updateShipmentLot, deleteShipmentLot, addShipmentPallet, deleteShipmentPallet, updateShipmentPallet, updateShipmentPalletStatus, revertShipmentPalletStatus, allocateShipmentBoxes, saveShipmentPalletBoxes, removeShipmentBoxes, addCupShipment, reviewCupShipment, ensureCupShipmentQr, updateCupShipment, deleteCupShipment, revertCupShipmentStatus, addMoldLog, updateMoldLog, deleteMoldLog, addCupLog, updateCupLog, deleteCupLog, addOrsLog, updateOrsLog, deleteOrsLog, addLeadcoreLog, updateLeadcoreLog, deleteLeadcoreLog, addFmjPresLog, updateFmjPresLog, deleteFmjPresLog, addTirnakAcmaLog, updateTirnakAcmaLog, deleteTirnakAcmaLog, addPartMapping, updatePartMapping, deletePartMapping, addQuarantineItem, updateQuarantineItem, requestQuarantineRelease, reviewQuarantineRelease, completeQuarantineRelease, deleteQuarantineItem, manageQuarantineHistory, addQuarantineAttachment, removeQuarantineAttachment, addChemicalLog, updateChemicalLog, deleteChemicalLog, addTask, updateTaskStatus, updateTask, saveTaskAssigneeGroups, addComment, updateTaskChecklist, deleteTask, saveNotificationPreferences, addGeneratedLot, deleteGeneratedLot, addSubscription, updateSubscription, deleteSubscription, addMailingList, updateMailingList, deleteMailingList, fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes, addGkkItem, updateGkkItem, deleteGkkItem, addGkkSupplier, updateGkkSupplier, deleteGkkSupplier, addGkkProduct, updateGkkProduct, deleteGkkProduct, addGkkType, updateGkkType, deleteGkkType, getNextGkkLotSequence, fetchReferenceSamples, addReferenceSample, updateReferenceSample, deleteReferenceSample, fetchCapsuleInventory, fetchCapsuleInventoryLogs, updateCapsuleInventory, withdrawFromCapsuleInventory]);
 
   return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 }

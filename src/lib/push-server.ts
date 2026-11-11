@@ -6,6 +6,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import webpush from 'web-push';
 import { validPushEndpoint } from './task-notifications';
+import { notificationAllowed } from './notification-preferences';
 
 export class PushError extends Error { constructor(message: string, public status = 400) { super(message); } }
 export function pushAuthFailure(error: unknown) {
@@ -66,10 +67,11 @@ export async function pushActor(request: Request) {
   if (!profile) throw new PushError('ERP hesabı bulunamadı.', 403);
   return { id: profile.id, uid: token.uid, data: profile.data()! };
 }
-export async function mayReceiveTasks(id: string) {
+export async function mayReceiveTasks(id: string, kind?: import('./notification-preferences').NotificationKind) {
   const db = pushDatabase(), user = await db.collection('users').doc(id).get();
   if (!user.exists) return false;
   const data = user.data()!;
+  if (kind && !notificationAllowed(data.notificationPreferences, kind, 'push')) return false;
   if (data.role === 'Admin') return true;
   const role = await db.collection('roles').doc(data.role).get();
   const permissions = { ...role.data()?.permissions, ...data.customPermissions };
