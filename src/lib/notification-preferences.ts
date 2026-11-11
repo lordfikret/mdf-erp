@@ -1,4 +1,10 @@
-export const notificationKinds = ['assignment', 'comment'] as const;
+export const notificationKinds = ['assignment', 'comment', 'cup_pending', 'cup_conditional', 'cup_result', 'gkk_created', 'gkk_result', 'quarantine_created', 'quarantine_request', 'quarantine_result', 'quarantine_released'] as const;
+export const notificationGroups = [
+  { label: 'Görevlerim', rows: [{ kind: 'assignment', label: 'Bana görev atandı' }, { kind: 'comment', label: 'Görevime yorum eklendi' }] },
+  { label: 'Cup Örs Sevkiyat', rows: [{ kind: 'cup_pending', label: 'Onay bekleyen sevkiyat' }, { kind: 'cup_conditional', label: 'Şartlı kabul talebi' }, { kind: 'cup_result', label: 'Kabul / red sonucu' }] },
+  { label: 'GKK Takip', rows: [{ kind: 'gkk_created', label: 'Yeni GKK kaydı' }, { kind: 'gkk_result', label: 'Kabul / red / şartlı kabul sonucu' }] },
+  { label: 'Karantina', rows: [{ kind: 'quarantine_created', label: 'Yeni karantina kaydı' }, { kind: 'quarantine_request', label: 'Çıkış onayı bekleyen talep' }, { kind: 'quarantine_result', label: 'Çıkış talebinin onay / red sonucu' }, { kind: 'quarantine_released', label: 'Karantinadan çıkış tamamlandı' }] },
+] as const;
 export type NotificationKind = typeof notificationKinds[number];
 export type NotificationChannel = 'site' | 'push' | 'email';
 export type NotificationPreferences = Record<NotificationKind, Record<NotificationChannel, boolean>>;
@@ -16,4 +22,8 @@ export function normalizeNotificationPreferences(value: unknown): NotificationPr
   return output;
 }
 export const notificationAllowed = (value: unknown, kind: NotificationKind, channel: NotificationChannel) => normalizeNotificationPreferences(value)[kind][channel];
-export const notificationKind = (item: { id: string; kind?: string }): NotificationKind => item.kind === 'comment' || (!item.kind && item.id.includes('--')) ? 'comment' : 'assignment';
+export const notificationKind = (item: { id: string; kind?: string }): NotificationKind => notificationKinds.includes(item.kind as NotificationKind) ? item.kind as NotificationKind : !item.kind && item.id.includes('--') ? 'comment' : 'assignment';
+export function notificationVisible(kind: NotificationKind, has: (permission: import('./permissions').Permission) => boolean) {
+  return has(kind.startsWith('cup_') ? 'view_shipments' : kind.startsWith('gkk_') ? 'view_gkk_tracking' : kind.startsWith('quarantine_') ? 'view_quarantine' : 'view_tasks');
+}
+export const canUseNotifications = (has: (permission: import('./permissions').Permission) => boolean) => notificationKinds.some(kind => notificationVisible(kind, has));

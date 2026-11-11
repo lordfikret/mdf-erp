@@ -1,7 +1,11 @@
 import type { Task } from './data';
 
-export type TaskNotification = { id: string; taskId: string; recipientId: string; title: string; body: string; url: string; createdAt: string; read: boolean; kind?: 'assignment' | 'comment' };
+export type TaskNotification = { id: string; taskId?: string; recipientId: string; title: string; body: string; url: string; createdAt: string; read: boolean; kind?: import('./notification-preferences').NotificationKind };
 export const taskNotificationUrl = (taskId: string) => `/tasks?task=${encodeURIComponent(taskId)}`;
+export function notificationDestination(item: TaskNotification) {
+  if (typeof item.url === 'string' && /^\/(tasks\?task=|cup-ors-sevkiyat\?notificationRecord=|kalite-kontrol\/gkk-takip\?notificationRecord=|karantina\?notificationRecord=)/.test(item.url)) return item.url;
+  return item.taskId ? taskNotificationUrl(item.taskId) : '/notification-settings';
+}
 export function taskNotificationRecipients(task: Pick<Task, 'assigneeIds' | 'creatorId'>) {
   return [...new Set(task.assigneeIds)].filter(id => id && id !== task.creatorId);
 }

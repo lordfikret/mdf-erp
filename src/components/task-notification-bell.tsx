@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { normalizeNotificationPreferences, notificationAllowed, notificationKind } from "@/lib/notification-preferences";
+import { normalizeNotificationPreferences, notificationAllowed, notificationKind, notificationKinds, notificationVisible, canUseNotifications } from "@/lib/notification-preferences";
 import { useRouter } from "next/navigation";
 import { Bell, BellOff, CheckCheck, Loader2, Trash2 } from "lucide-react";
 import {
@@ -35,7 +35,7 @@ import {
 } from "@/lib/push-client";
 import {
   notificationDeviceSupport,
-  taskNotificationUrl,
+  notificationDestination,
   type TaskNotification,
 } from "@/lib/task-notifications";
 
@@ -44,6 +44,7 @@ export function PushAccountGuard() {
   const { currentUser, isLoading } = useStore();
   React.useEffect(() => {
     if (isLoading) return;
+    if ('serviceWorker' in navigator) void navigator.serviceWorker.getRegistration('/').then(registration => registration?.update()).catch(() => {});
     const owner = currentUser?.id || null;
     const sync = () => {
       void synchronizePushAccount(owner).catch(() => {});
@@ -90,10 +91,10 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
   const [support, setSupport] =
     React.useState<ReturnType<typeof notificationDeviceSupport>>("unsupported");
   const lock = React.useRef(false);
-  const canView = hasPermission("view_tasks");
+  const canView = canUseNotifications(hasPermission);
   const preferences = normalizeNotificationPreferences(currentUser?.notificationPreferences);
-  const listen = canView && !settingsMode && (preferences.assignment.site || preferences.comment.site);
-  const items = storedItems.filter(item => notificationAllowed(preferences, notificationKind(item), "site"));
+  const listen = canView && !settingsMode && notificationKinds.some(kind => notificationVisible(kind, hasPermission) && preferences[kind].site);
+  const items = storedItems.filter(item => notificationVisible(notificationKind(item), hasPermission) && notificationAllowed(preferences, notificationKind(item), "site"));
   React.useEffect(() => {
     setItems([]);
     setError("");
@@ -112,7 +113,7 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
         );
         setError("");
       },
-      () => setError("Görev bildirimleri yüklenemedi."),
+      () => setError("Bildirimler yüklenemedi."),
     );
   }, [currentUser?.id, listen]);
   React.useEffect(() => {
@@ -292,7 +293,7 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
           variant="ghost"
           size="icon"
           className="relative"
-          aria-label={`Görev bildirimleri${unread ? `, ${unread} okunmamış` : ""}`}
+          aria-label={`Bildirimler${unread ? `, ${unread} okunmamış` : ""}`}
         >
           <Bell className="h-5 w-5" />
           {unread > 0 && (
@@ -307,7 +308,7 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
         className="w-[min(380px,calc(100vw-24px))] p-0"
       >
         <div className="flex items-center justify-between border-b px-3 py-2">
-          <strong className="text-sm">Görev Bildirimleri</strong>
+          <strong className="text-sm">Bildirimler</strong>
           <Button
             variant="ghost"
             size="sm"
@@ -325,7 +326,7 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
             <p className="p-4 text-sm text-destructive">{error}</p>
           ) : !items.length ? (
             <p className="p-4 text-sm text-muted-foreground">
-              Henüz görev bildirimi yok.
+              Henüz bildirim yok.
             </p>
           ) : (
             items.map((item) => (
@@ -343,7 +344,7 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
                     { read: true },
                   ).catch(() => {});
                   setOpen(false);
-                  router.push(taskNotificationUrl(item.taskId));
+                  router.push(notificationDestination(item));
                 }}
               >
                 <div className="text-xs font-semibold">{item.title}</div>

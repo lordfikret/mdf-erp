@@ -18,7 +18,7 @@ test('bildirim tercihleri eski işleyişi korur, kanallar bağımsızdır ve boz
   assert.deepEqual(defaults.assignment, { site: true, push: true, email: true });
   assert.deepEqual(defaults.comment, { site: true, push: true, email: false });
   const saved = prefs.normalizeNotificationPreferences({ assignment: { site: false, email: false, ownerId: 'other' }, comment: { push: false, email: true }, admin: true });
-  assert.deepEqual(Object.keys(saved), ['assignment', 'comment']);
+  assert.deepEqual(Object.keys(saved), [...prefs.notificationKinds]);
   assert.deepEqual(saved.assignment, { site: false, push: true, email: false });
   assert.deepEqual(saved.comment, { site: true, push: false, email: true });
   assert.equal(prefs.notificationAllowed(saved, 'assignment', 'push'), true);
@@ -65,7 +65,7 @@ test('ayar ekranı ve zil sınırlı okur; tercihler kapalıyken site dinleyicis
   const page = read('app/(dashboard)/notification-settings/page.tsx'), bell = read('components/task-notification-bell.tsx');
   assert.match(page, /limit\(30\)/); assert.doesNotMatch(page, /onSnapshot/);
   assert.match(page, /if \(!allowed\) return/); assert.match(page, /!siteEnabled\) return/);
-  assert.match(bell, /!settingsMode && \(preferences.assignment.site \|\| preferences.comment.site\)/);
+  assert.match(bell, /!settingsMode && notificationKinds.some/);
   assert.match(bell, /notificationAllowed\(preferences, notificationKind\(item\), "site"\)/);
   assert.match(bell, /href="\/notification-settings"/);
 });

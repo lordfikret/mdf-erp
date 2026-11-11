@@ -177,8 +177,11 @@ test('worker yalnız doğru hesap ve aynı kaynak görev bağlantısını göste
   await push('other'); assert.equal(shown.length, 0);
   await push('u', 'https://evil.example/tasks'); assert.equal(shown.length, 0);
   await push('u'); assert.equal(shown.length, 1); assert.equal(shown[0][1].renotify, false); assert.equal(shown[0][1].tag, 'task-t1');
+  for (const url of ['/cup-ors-sevkiyat?notificationRecord=s1', '/kalite-kontrol/gkk-takip?notificationRecord=g1', '/karantina?notificationRecord=q1', '/notification-settings']) await push('u', url);
+  assert.equal(shown.length, 5);
+  await push('u', '/permissions'); assert.equal(shown.length, 5);
   let pending; handlers.message({ data: { type: 'PUSH_ACCOUNT', ownerId: null }, ports: [], waitUntil: value => { pending = value; } }); await pending;
-  await push('u'); assert.equal(shown.length, 1);
+  await push('u'); assert.equal(shown.length, 5);
   assert.ok(!/addEventListener\(['"]fetch/.test(read('../public/notifications-sw.js')));
 });
 

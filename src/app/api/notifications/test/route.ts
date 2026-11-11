@@ -7,7 +7,7 @@ export async function POST(request: Request) {
   try {
     if (!pushSettings().enabled) throw new PushError('Telefon bildirimi sunucusu hazır değil.', 503);
     const actor = await pushActor(request);
-    if (!await mayReceiveTasks(actor.id)) throw new PushError('Görev görüntüleme yetkisi gerekli.', 403);
+    if (!await mayReceiveTasks(actor.id)) throw new PushError('Bildirimlere erişim yetkisi gerekli.', 403);
     const body = await readPushBody(request);
     if (typeof body.deviceId !== 'string' || !/^[a-f0-9]{64}$/.test(body.deviceId)) throw new PushError('Cihaz geçersiz.');
     const db = pushDatabase(), ref = db.collection('privatePushDevices').doc(body.deviceId);

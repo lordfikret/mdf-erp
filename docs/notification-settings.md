@@ -1,6 +1,6 @@
 # Bildirim Ayarları
 
-Adres: `/notification-settings`. Görevlerim menüsünde ve bildirim zilinde bağlantısı bulunur. Görev görüntüleme yetkisi gerekir. Her kullanıcı yalnız kendi tercihlerini değiştirir.
+Adres: `/notification-settings`. Görevlerim menüsünde ve bildirim zilinde bağlantısı bulunur. Görevlerim, Cup Örs, GKK Takip veya Karantina sayfalarından en az birini görüntüleme yetkisi gerekir; yalnız yetkili modül grupları görünür. Her kullanıcı yalnız kendi tercihlerini değiştirir.
 
 Görev ataması ve yorum için site içi, telefon ve e-posta ayrı ayrı seçilir. Tercihler `users/{currentUser.id}.notificationPreferences` alanına Kaydet ile yazılır; rol/giriş bilgileri değişmez. Eski profillerde site/telefon açık, atama e-postası açık ve yorum e-postası kapalı varsayılır. Eksik/bozuk alanlar güvenli varsayılanlarla normalize edilir; başka alanlar yazılmaz.
 

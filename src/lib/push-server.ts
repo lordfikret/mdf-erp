@@ -7,6 +7,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import webpush from 'web-push';
 import { validPushEndpoint } from './task-notifications';
 import { notificationAllowed } from './notification-preferences';
+import { hasNotificationAccess } from './workflow-notifications';
 
 export class PushError extends Error { constructor(message: string, public status = 400) { super(message); } }
 export function pushAuthFailure(error: unknown) {
@@ -75,7 +76,7 @@ export async function mayReceiveTasks(id: string, kind?: import('./notification-
   if (data.role === 'Admin') return true;
   const role = await db.collection('roles').doc(data.role).get();
   const permissions = { ...role.data()?.permissions, ...data.customPermissions };
-  return permissions.view_tasks === true;
+  return kind ? permissions.view_tasks === true : hasNotificationAccess(data.role, permissions);
 }
 export async function readPushBody(request: Request) {
   if (Number(request.headers.get('content-length')) > 12000) throw new PushError('İstek çok büyük.', 413);

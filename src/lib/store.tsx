@@ -1,7 +1,8 @@
 
 "use client";
 import { normalizeTaskPermissions, taskPermissionDefaults } from '@/lib/task-permissions';
-import { normalizeNotificationPreferences, type NotificationPreferences } from '@/lib/notification-preferences';
+import { prepareWorkflowNotification, updateWorkflowRecord } from '@/lib/workflow-notification-client';
+import { canUseNotifications, normalizeNotificationPreferences, type NotificationPreferences } from '@/lib/notification-preferences';
 
 import * as React from 'react';
 import { changeQuarantineHistory, quarantineHistory, type QuarantineHistoryChange } from './quarantine-history';
@@ -3597,7 +3598,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     
     const cleanData = removeUndefinedFields(newShipmentData);
-    await addItem<CupShipment>('cupShipments', cleanData as Omit<CupShipment, 'id'>);
+    const newRef = doc(collection(db, 'cupShipments'));
+    const notification = await prepareWorkflowNotification(currentUser, 'cup', newRef.id);
+    const batch = writeBatch(db);
+    batch.set(newRef, cleanData); notification.write(batch, null, cleanData);
+    await batch.commit(); notification.dispatch();
 
     // Send notification to Google Chat
     const webhookUrl = "https://chat.googleapis.com/v1/spaces/AAQAaxDwdQA/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=PUF3os2Hjh7Ewr80hPHB0jKZHHIVFdLLTggqh-nIEWQ";
@@ -3635,6 +3640,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const canReviewConditional = hasPermission('review_cup_shipment_conditional');
 
     const shipmentRef = doc(db, 'cupShipments', shipmentId);
+    const notification = await prepareWorkflowNotification(currentUser, 'cup', shipmentId);
     await runTransaction(db, async (transaction) => {
       const shipmentSnapshot = await transaction.get(shipmentRef);
       if (!shipmentSnapshot.exists()) throw new Error('Sevkiyat kaydı bulunamadı.');
@@ -3709,6 +3715,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       const nextStatus = updates.status as CupShipment['status'];
+      notification.write(transaction, shipment, { ...shipment, ...updates });
       transaction.update(shipmentRef, {
         ...updates,
         approvalHistory: arrayUnion({
@@ -3725,6 +3732,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         }),
       });
     });
+    notification.dispatch();
   }, [state.currentUser, hasPermission]);
 
   const ensureCupShipmentQr = React.useCallback(async (shipmentId: string) => {
@@ -3760,8 +3768,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const updateCupShipment = React.useCallback(async (shipmentId: string, updates: Partial<CupShipment>) => {
     if (!hasPermission('edit_cup_shipment')) return;
-    await updateItem('cupShipments', shipmentId, updates);
-  }, [hasPermission]);
+    if ('status' in updates) await updateWorkflowRecord(state.currentUser!, 'cup', shipmentId, updates);
+    else await updateItem('cupShipments', shipmentId, updates);
+  }, [hasPermission, state.currentUser]);
 
   const deleteCupShipment = React.useCallback(async (shipmentId: string) => {
       if (!hasPermission('delete_cup_shipment')) return;
@@ -3872,9 +3881,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (Object.keys(updates).length > 0) {
-        await updateItem('cupShipments', shipmentId, updates);
+        await updateWorkflowRecord(state.currentUser!, 'cup', shipmentId, updates);
     }
-  }, [hasPermission, state.cupShipments]);
+  }, [hasPermission, state.cupShipments, state.currentUser]);
 
   // Mold Logs
   const addMoldLog = React.useCallback(async (data: Partial<Omit<MoldLog, 'id' | 'creatorId' | 'creatorName' | 'createdAt'>>) => {
@@ -4052,6 +4061,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const { quarantineCode: _ignoredCode, ...safeData } = data;
     void _ignoredCode;
     const newItemRef = doc(collection(db, 'quarantineItems'));
+    const notification = await prepareWorkflowNotification(currentUser, 'quarantine', newItemRef.id);
     await runTransaction(db, async (transaction) => {
       // Sayaç aynı koleksiyonda tutulur; entryDate alanı olmadığı için ürün sorgularına dahil olmaz.
       const counterRef = doc(db, 'quarantineItems', `_counter_${datePart}`);
@@ -4085,7 +4095,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         reservedAt: now,
         reservedBy: currentUser.name,
       });
-      transaction.set(newItemRef, {
+      const newItem = {
         ...safeData,
         quarantineCode,
         quarantineTakenBy: data.quarantineTakenBy?.trim() || currentUser.name,
@@ -4094,8 +4104,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         status: 'active' as const,
         releaseRequest: null,
         history: [historyEntry],
-      });
+      };
+      transaction.set(newItemRef, newItem);
+      notification.write(transaction, null, newItem);
     });
+    notification.dispatch();
   }, [state.currentUser, state.quarantineItems, hasPermission]);
   
   const updateQuarantineItem = React.useCallback(async (itemId: string, updates: Partial<Omit<QuarantineItem, 'id' | 'status' | 'enteredBy'>>) => {
@@ -4231,6 +4244,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!request.reason.trim()) throw new Error('Çıkış sebebi zorunludur.');
     if (!request.qualityControlExplanation.trim()) throw new Error('Kalite kontrol açıklaması zorunludur.');
 
+    const notification = await prepareWorkflowNotification(currentUser, 'quarantine', itemId);
     await runTransaction(db, async (transaction) => {
       const itemRef = doc(db, 'quarantineItems', itemId);
       const itemSnapshot = await transaction.get(itemRef);
@@ -4263,6 +4277,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         note: releaseRequest.reason,
         quantity: releaseRequest.quantity,
       };
+      notification.write(transaction, item, { ...item, releaseRequest });
       transaction.update(itemRef, {
         releaseRequest,
         qualityControllerName: releaseRequest.qualityControllerName || item.qualityControllerName || '',
@@ -4271,6 +4286,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         history: arrayUnion(historyEntry),
       });
     });
+    notification.dispatch();
   }, [state.currentUser, hasPermission]);
 
   const reviewQuarantineRelease = React.useCallback(async (itemId: string, decision: 'approved' | 'rejected', note?: string) => {
@@ -4282,6 +4298,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     if (decision === 'rejected' && !note?.trim()) throw new Error('Red gerekçesi zorunludur.');
 
+    const notification = await prepareWorkflowNotification(currentUser, 'quarantine', itemId);
     await runTransaction(db, async (transaction) => {
       const itemRef = doc(db, 'quarantineItems', itemId);
       const itemSnapshot = await transaction.get(itemRef);
@@ -4307,17 +4324,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         note: note?.trim() || (decision === 'approved' ? 'Üretim direktörü çıkış talebini onayladı.' : undefined),
         quantity: item.releaseRequest.quantity,
       }) as QuarantineHistoryEntry;
+      notification.write(transaction, item, { ...item, releaseRequest: reviewedRequest });
       transaction.update(itemRef, {
         releaseRequest: reviewedRequest,
         history: arrayUnion(historyEntry),
       });
     });
+    notification.dispatch();
   }, [state.currentUser, hasPermission]);
 
   const completeQuarantineRelease = React.useCallback(async (itemId: string) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('manage_quarantine')) throw new Error('Karantina çıkışını tamamlama yetkiniz bulunmuyor.');
 
+    const notification = await prepareWorkflowNotification(currentUser, 'quarantine', itemId);
     await runTransaction(db, async (transaction) => {
       const itemRef = doc(db, 'quarantineItems', itemId);
       const itemSnapshot = await transaction.get(itemRef);
@@ -4356,6 +4376,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         qualityControllerRole: releaseRequest.qualityControllerRole || item.qualityControllerRole || '',
       };
 
+      notification.write(transaction, item, { ...item, status: 'released', releaseRequest: completedRequest });
       if (releaseRequest.quantity === item.approxQuantity) {
         transaction.update(itemRef, {
           status: 'released',
@@ -4387,6 +4408,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         history: [...(item.history || []), historyEntry],
       });
     });
+    notification.dispatch();
   }, [state.currentUser, hasPermission]);
 
   const deleteQuarantineItem = React.useCallback(async (itemId: string) => {
@@ -4508,7 +4530,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const saveNotificationPreferences = React.useCallback(async (preferences: NotificationPreferences) => {
     const user = state.currentUser;
-    if (!user || !hasPermission('view_tasks')) throw new Error('Bildirim ayarlarını değiştirme yetkiniz yok.');
+    if (!user || !canUseNotifications(hasPermission)) throw new Error('Bildirim ayarlarını değiştirme yetkiniz yok.');
     const normalized = normalizeNotificationPreferences(preferences);
     await updateItem('users', user.id, { notificationPreferences: normalized });
     setState(previous => ({ ...previous,
@@ -4647,14 +4669,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addGkkItem = React.useCallback(async (data: Omit<GkkItem, 'id' | 'createdAt' | 'createdBy'>) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('create_gkk_item')) throw new Error('GKK kaydı oluşturma yetkiniz yok.');
-    await addItem<GkkItem>('gkkItems', { ...data, createdAt: new Date().toISOString(), createdBy: currentUser.name });
+    const ref = doc(collection(db, 'gkkItems'));
+    const item = { ...data, createdAt: new Date().toISOString(), createdBy: currentUser.name };
+    const notification = await prepareWorkflowNotification(currentUser, 'gkk', ref.id);
+    const batch = writeBatch(db); batch.set(ref, removeUndefinedFields(item)); notification.write(batch, null, item);
+    await batch.commit(); notification.dispatch();
   }, [state.currentUser, hasPermission]);
   
    const updateGkkItem = React.useCallback(async (id: string, data: Partial<Omit<GkkItem, 'id' | 'createdAt' | 'createdBy'>>) => {
     if ('report' in data && !hasPermission('edit_gkk_reports')) throw new Error('GKK raporu düzenleme yetkiniz yok.');
     if (Object.keys(data).some(key => key !== 'report') && !hasPermission('edit_gkk_item')) throw new Error('GKK kaydı düzenleme yetkiniz yok.');
-    await updateItem('gkkItems', id, data);
-  }, [hasPermission]);
+    if ('status' in data && state.currentUser) await updateWorkflowRecord(state.currentUser, 'gkk', id, data);
+    else await updateItem('gkkItems', id, data);
+  }, [hasPermission, state.currentUser]);
 
   const deleteGkkItem = React.useCallback(async (id: string) => {
     if (!hasPermission('delete_gkk_item')) throw new Error('GKK kaydı silme yetkiniz yok.');
