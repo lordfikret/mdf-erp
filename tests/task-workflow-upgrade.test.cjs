@@ -24,9 +24,10 @@ test('işlem geçmişindeki durumlar Türkçedir; eski kayıt ve serbest yorum m
   assert.equal(activity.taskActivityDetails({ action: 'Yorum eklendi', details: 'To-do → In Review' }), 'To-do → In Review');
   assert.equal(activity.taskActivity({ id: 'u', name: 'Personel' }, 'Durum değiştirildi', 'In Review → Done').details, 'İncelemede → Tamamlandı');
 });
-test('geçmiş ilk 50 kayıtla açılır, cursor ile ilerler ve sabit yükseklikte kalır', () => {
+test('geçmiş ilk 5 kayıtla açılır, tümünü göster 50 kayıtlık sorgularla ilerler ve sabit yükseklikte kalır', () => {
   const source = fs.readFileSync(path.join(root, 'components/task-activity.tsx'), 'utf8');
-  assert.match(source, /limit\(50\)/); assert.match(source, /startAfter\(cursor.current\)/);
+  assert.match(source, /pageSize = reset \? 5 : 50/); assert.match(source, /startAfter\(cursor.current\)/);
+  assert.match(source, /Tümünü göster/); assert.match(source, /rows.slice\(0, 5\)/);
   assert.match(source, /max-h-72/); assert.match(source, /overflow-y-auto/);
   assert.match(source, /taskActivityDetails\(row\)/);
   assert.doesNotMatch(source, /onSnapshot|deleteDoc|setInterval/);
@@ -141,7 +142,7 @@ test('tamamlananlar son üç Kıbrıs takvim gününü kapsar; eski kayıtlar te
 
 test('işlem geçmişi yalnız okunur ve 50 kayıtla sayfalanır; bildirim temizliği kullanıcı kapsamındadır', () => {
   const history = fs.readFileSync(path.join(root, 'components/task-activity.tsx'), 'utf8');
-  assert.match(history, /limit\(50\)/); assert.match(history, /startAfter/);
+  assert.match(history, /limit\(pageSize\)/); assert.match(history, /startAfter/);
   assert.doesNotMatch(history, /updateDoc|deleteDoc|setDoc|runTransaction|onSnapshot/);
   const bell = fs.readFileSync(path.join(root, 'components/task-notification-bell.tsx'), 'utf8');
   assert.match(bell, /Okunanları temizle/); assert.match(bell, /deleteDoc\(doc\(db, 'users', currentUser.id/);
