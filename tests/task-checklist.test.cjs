@@ -10,7 +10,7 @@ function load(name) {
 }
 const { changeTaskChecklist, taskChecklistProgress } = load('task-checklist');
 const { taskDayKey, taskIsOverdue, taskMatchesSearch, taskRowTone } = load('task-presentation');
-const manager = { id: 'manager', name: 'Yönetici', canManage: true };
+const manager = { id: 'creator', name: 'Yönetici', canManage: true };
 const assignee = { id: 'person', name: 'Personel', canManage: false };
 const now = '2026-10-29T12:00:00Z';
 const item = { id: 'todo1', text: 'Raporu kontrol et', completed: false, createdAt: now, createdBy: 'Yönetici' };
@@ -65,7 +65,7 @@ test('işlem güncel görevden yalnız liste alanını yazar; yorum, görsel ve 
   const walk = node => { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === 'updateTaskChecklist') expression = node.initializer.getText(ast); ts.forEachChild(node, walk); }; walk(ast);
   const code = ts.transpileModule('const change = ' + expression + '; return change;', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   let record = fixture(); const writes = [];
-  const deps = { React: { useCallback: fn => fn }, state: { currentUser: assignee }, hasPermission: () => false, db: {}, doc: (_, collection, id) => id, runTransaction: async (_, fn) => fn({ get: async () => ({ exists: () => true, data: () => record }), update: (_, fields) => { writes.push(fields); record = { ...record, ...fields }; } }), changeTaskChecklist };
+  const deps = { React: { useCallback: fn => fn }, state: { currentUser: assignee }, hasPermission: () => false, db: {}, doc: (_, collection, id) => id, collection: () => 'activity', taskActivity: () => ({}), runTransaction: async (_, fn) => fn({ get: async () => ({ exists: () => true, data: () => record }), set: () => {}, update: (_, fields) => { writes.push(fields); record = { ...record, ...fields }; } }), changeTaskChecklist };
   const update = Function(...Object.keys(deps), code)(...Object.values(deps));
   await update('task1', { action: 'set', id: item.id, completed: true });
   assert.deepEqual(Object.keys(writes[0]), ['checklist']);

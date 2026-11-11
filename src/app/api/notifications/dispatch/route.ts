@@ -11,15 +11,18 @@ export async function POST(request: Request) {
     if (!pushSettings().enabled) throw new PushError('Telefon bildirimleri henüz yapılandırılmadı.', 503);
     const body = await readPushBody(request);
     if (typeof body.taskId !== 'string' || !/^[\w-]{1,128}$/.test(body.taskId)) throw new PushError('Görev geçersiz.');
+    if (body.commentId !== undefined && (typeof body.commentId !== 'string' || !/^[\w-]{1,128}$/.test(body.commentId))) throw new PushError('Yorum geçersiz.');
     const db = pushDatabase(), task = await db.collection('tasks').doc(body.taskId).get();
     const data = task.data();
-    const createdAt = Date.parse(data?.createdAt);
-    if (!data || !Number.isFinite(createdAt) || !equalPushSecret(body.secret, data.pushDispatchHash) || Date.now() - createdAt > 30 * 60 * 1000 || createdAt > Date.now() + 60000) throw new PushError('Gönderim doğrulanamadı veya süresi doldu.', 403);
-    const recipients = taskNotificationRecipients(data as Task);
+    const comment = body.commentId ? data?.comments?.find((item: { id: string }) => item.id === body.commentId) : null;
+    const createdAt = Date.parse(body.commentId ? comment?.timestamp : data?.createdAt);
+    if (!data || !Number.isFinite(createdAt) || !equalPushSecret(body.secret, body.commentId ? comment?.pushDispatchHash : data.pushDispatchHash) || Date.now() - createdAt > 30 * 60 * 1000 || createdAt > Date.now() + 60000) throw new PushError('Gönderim doğrulanamadı veya süresi doldu.', 403);
+    const recipients = body.commentId ? [...new Set<string>([data.creatorId, ...data.assigneeIds])].filter(id => id && id !== comment.authorId) : taskNotificationRecipients(data as Task);
+    const notificationId = body.commentId ? `${body.taskId}--${body.commentId}` : body.taskId;
     if (recipients.length > 100) throw new PushError('Çok fazla alıcı.');
     let pending = false;
     for (const recipientId of recipients) {
-      const ref = db.collection('users').doc(recipientId).collection('taskNotifications').doc(body.taskId);
+      const ref = db.collection('users').doc(recipientId).collection('taskNotifications').doc(notificationId);
       const claimed = await db.runTransaction(async transaction => {
         const notification = await transaction.get(ref), info = notification.data();
         if (!notification.exists || info?.taskId !== task.id || info.recipientId !== recipientId || info.pushComplete) return null;
@@ -40,7 +43,7 @@ export async function POST(request: Request) {
             if (Date.now() - Date.parse(saved.updatedAt) > 90 * 86400000) { await device.ref.delete(); continue; }
             const subscription = openSubscription(saved.encrypted, device.id);
             if (subscription.ownerId !== recipientId) throw new Error('Owner mismatch');
-            await sendDevicePush(subscription, { title: 'Yeni görev', body: `${data.creatorName}: ${data.title}`.slice(0, 240), url: taskNotificationUrl(task.id), tag: `task-${task.id}`, ownerId: recipientId });
+            await sendDevicePush(subscription, { title: body.commentId ? 'Göreve yorum eklendi' : 'Yeni görev', body: `${body.commentId ? comment.authorName : data.creatorName}: ${data.title}`.slice(0, 240), url: taskNotificationUrl(task.id), tag: `task-${notificationId}`, ownerId: recipientId });
             await ref.update({ pushDeliveredDevices: FieldValue.arrayUnion(device.id) });
           } catch (error) {
             const status = (error as { statusCode?: number }).statusCode;

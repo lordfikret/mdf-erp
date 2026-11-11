@@ -72,12 +72,12 @@ export async function enableDevicePush(owner: { id: string; email: string }, pub
     } catch (error) { await subscription.unsubscribe(); await bindWorker(reg, null).catch(() => {}); throw error; }
   });
 }
-type DispatchJob = { ownerId: string; taskId: string; secret: string; createdAt: number };
+type DispatchJob = { ownerId: string; taskId: string; secret: string; createdAt: number; commentId?: string };
 let sending = false;
 export async function enqueueTaskPush(job: Omit<DispatchJob, 'createdAt'>) {
   try {
     const jobs: DispatchJob[] = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
-    localStorage.setItem(OUTBOX_KEY, JSON.stringify([...jobs.filter(item => item.taskId !== job.taskId && Date.now() - item.createdAt < 30 * 60000), { ...job, createdAt: Date.now() }].slice(-50)));
+    localStorage.setItem(OUTBOX_KEY, JSON.stringify([...jobs.filter(item => (item.taskId !== job.taskId || item.commentId !== job.commentId) && Date.now() - item.createdAt < 30 * 60000), { ...job, createdAt: Date.now() }].slice(-50)));
     await flushTaskPushOutbox(job.ownerId);
   } catch { /* A task is already saved; push retries must never make users create it again. */ }
 }
@@ -86,10 +86,10 @@ export async function flushTaskPushOutbox(ownerId: string) {
   try {
     const jobs: DispatchJob[] = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
     for (const job of jobs.filter(item => item.ownerId === ownerId && Date.now() - item.createdAt < 30 * 60000)) {
-      const response = await fetch('/api/notifications/dispatch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId: job.taskId, secret: job.secret }), keepalive: true, signal: AbortSignal.timeout(60000) });
+      const response = await fetch('/api/notifications/dispatch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId: job.taskId, secret: job.secret, ...(job.commentId ? { commentId: job.commentId } : {}) }), keepalive: true, signal: AbortSignal.timeout(60000) });
       if (response.status === 200 || response.status === 403 || response.status === 404) {
         const latest: DispatchJob[] = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
-        localStorage.setItem(OUTBOX_KEY, JSON.stringify(latest.filter(item => item.taskId !== job.taskId && Date.now() - item.createdAt < 30 * 60000)));
+        localStorage.setItem(OUTBOX_KEY, JSON.stringify(latest.filter(item => (item.taskId !== job.taskId || item.commentId !== job.commentId) && Date.now() - item.createdAt < 30 * 60000)));
       }
     }
   } catch { /* Retained for the next online/focus event. */ }

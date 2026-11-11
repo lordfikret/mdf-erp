@@ -97,6 +97,8 @@ import { taskNotification, taskNotificationRecipients } from '@/lib/task-notific
 import { enqueueTaskPush, taskPushCapability } from '@/lib/push-client';
 import { newTaskEmailRecipients } from '@/lib/task-assignment-email';
 import { hasTaskEmailSession, sendTaskAssignmentEmail } from '@/lib/task-assignment-email-client';
+import { canEditTask, canParticipateInTask } from '@/lib/task-access';
+import { taskActivity } from '@/lib/task-activity';
 import { createCupShipmentBadgeReader, cupShipmentDateBounds } from '@/lib/cup-shipment-reads';
 import { createScopedReader, createReadCoalescer, dateReadBounds } from '@/lib/scoped-reader';
 
@@ -4404,7 +4406,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addTask = React.useCallback(async (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars' | 'comments'>) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_tasks')) return;
+    if (!currentUser || !hasPermission('manage_tasks')) throw new Error('Görev oluşturma yetkiniz yok.');
+    if (!data.title.trim()) throw new Error('Görev başlığı gerekli.');
     const assignees = state.users.filter(u => data.assigneeIds.includes(u.id));
     const newTaskData = {
       ...data,
@@ -4424,6 +4427,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (recipients.length > 100) throw new Error('Bir görev en fazla 100 kişiye atanabilir.');
     const batch = writeBatch(db);
     batch.set(ref, removeUndefinedFields({ ...newTaskData, ...(capability ? { pushDispatchHash: capability.hash } : {}) }));
+    batch.set(doc(collection(ref, 'activity')), taskActivity(currentUser, 'Görev oluşturuldu', `${newTaskData.title}${data.attachments?.length ? ` · ${data.attachments.length} dosya` : ''}`));
     recipients.forEach(id => batch.set(doc(db, 'users', id, 'taskNotifications', ref.id), taskNotification(task, id)));
     const emailAssignment = recipients.length && hasTaskEmailSession(currentUser) ? doc(collection(ref, 'emailAssignments')) : null;
     if (emailAssignment) batch.set(emailAssignment, { actorId: currentUser.id, recipientIds: recipients, assignedAt: Date.now() });
@@ -4433,9 +4437,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, [hasPermission, state.currentUser, state.users]);
 
   const updateTaskStatus = React.useCallback(async (taskId: string, newStatus: Task['status']) => {
-    if (!hasPermission('manage_tasks')) return;
-    await updateItem('tasks', taskId, { status: newStatus, completedAt: newStatus === 'Done' ? new Date().toISOString() : null });
-  }, [hasPermission]);
+    const actor = state.currentUser;
+    if (!actor) throw new Error('Oturum gerekli.');
+    if (!['To-do', 'In Progress', 'In Review', 'Done'].includes(newStatus)) throw new Error('Görev durumu geçersiz.');
+    await runTransaction(db, async transaction => {
+      const target = doc(db, 'tasks', taskId), snapshot = await transaction.get(target);
+      if (!snapshot.exists()) throw new Error('Görev bulunamadı.');
+      const task = snapshot.data() as Task;
+      if (!canParticipateInTask(task, actor.id)) throw new Error('Bu görevin durumunu değiştiremezsiniz.');
+      if (task.status === newStatus) return;
+      transaction.update(target, { status: newStatus, completedAt: newStatus === 'Done' ? new Date().toISOString() : null });
+      transaction.set(doc(collection(target, 'activity')), taskActivity(actor, 'Durum değiştirildi', `${task.status} → ${newStatus}`));
+    });
+  }, [state.currentUser]);
 
   const updateTask = React.useCallback(async (taskId: string, data: Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'assigneeIds'>) => {
     const currentUser = state.currentUser;
@@ -4449,18 +4463,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       assigneeAvatars: assignees.map(user => user.avatar || ''),
       ...(data.status !== 'Done' ? { completedAt: null } : state.tasks.find(task => task.id === taskId)?.status !== 'Done' ? { completedAt: new Date().toISOString() } : {}),
     };
-    if (!hasTaskEmailSession(currentUser)) { await updateItem('tasks', taskId, patch); return; }
     const ref = doc(db, 'tasks', taskId);
     const emailAssignment = doc(collection(ref, 'emailAssignments'));
     const hasNewRecipients = await runTransaction(db, async transaction => {
       const existing = await transaction.get(ref);
       if (!existing.exists()) throw new Error('Görev bulunamadı.');
+      if (!canEditTask(existing.data() as Task, currentUser.id, true)) throw new Error('Görevi yalnız oluşturan kişi düzenleyebilir.');
       const previousIds = existing.data().assigneeIds;
       const recipientIds = newTaskEmailRecipients(Array.isArray(previousIds) ? previousIds : [], assignees.map(user => user.id), currentUser.id);
       if (recipientIds.length > 100) throw new Error('Bir görev en fazla 100 kişiye atanabilir.');
       transaction.update(ref, removeUndefinedFields(patch));
-      if (recipientIds.length) transaction.set(emailAssignment, { actorId: currentUser.id, recipientIds, assignedAt: Date.now() });
-      return recipientIds.length > 0;
+      const labels: Record<string, string> = { title: 'Başlık', description: 'Açıklama', status: 'Durum', priority: 'Öncelik', dueDate: 'Son tarih', assigneeIds: 'Atanan kişiler' };
+      const describe = (key: string, value: unknown) => (Array.isArray(value) ? value.map(id => state.users.find(user => user.id === id)?.name || id).join(', ') : String(value ?? '—')).slice(0, key === 'description' ? 300 : 150);
+      const changed = Object.entries(labels).filter(([key]) => !_.isEqual(existing.data()[key] ?? null, (patch as any)[key] ?? null)).map(([key, label]) => `${label}: ${describe(key, existing.data()[key])} → ${describe(key, (patch as any)[key])}`);
+      if (changed.length) transaction.set(doc(collection(ref, 'activity')), taskActivity(currentUser, 'Görev düzenlendi', changed.join('\n')));
+      if (recipientIds.length && hasTaskEmailSession(currentUser)) transaction.set(emailAssignment, { actorId: currentUser.id, recipientIds, assignedAt: Date.now() });
+      return recipientIds.length > 0 && hasTaskEmailSession(currentUser);
     });
     if (hasNewRecipients) void sendTaskAssignmentEmail(currentUser, taskId, emailAssignment.id);
   }, [hasPermission, state.currentUser, state.users, state.tasks]);
@@ -4479,17 +4497,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const addComment = React.useCallback(async (taskId: string, commentText: string) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_tasks') || !commentText.trim()) return;
+    if (!currentUser || !commentText.trim()) return;
+    if (commentText.length > 5000) throw new Error('Yorum en fazla 5000 karakter olabilir.');
+    const capability = await taskPushCapability().catch(() => null);
     const newComment = {
-      id: `${Date.now()}_${currentUser.id}`,
+      id: crypto.randomUUID(),
       text: commentText.trim(),
       authorId: currentUser.id,
       authorName: currentUser.name,
       authorAvatar: currentUser.avatar,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      ...(capability ? { pushDispatchHash: capability.hash } : {}),
     };
-    await updateItem('tasks', taskId, { comments: arrayUnion(newComment) });
-  }, [hasPermission, state.currentUser]);
+    await runTransaction(db, async transaction => {
+      const target = doc(db, 'tasks', taskId), snapshot = await transaction.get(target);
+      if (!snapshot.exists()) throw new Error('Görev bulunamadı.');
+      const task = { ...snapshot.data(), id: taskId } as Task;
+      if (!canParticipateInTask(task, currentUser.id)) throw new Error('Yalnız görevi açan ve atanan kişiler yorum yazabilir.');
+      transaction.update(target, { comments: arrayUnion(newComment) });
+      transaction.set(doc(collection(target, 'activity')), taskActivity(currentUser, 'Yorum eklendi', commentText.trim()));
+      const recipients = [...new Set([task.creatorId, ...task.assigneeIds])].filter(id => id && id !== currentUser.id);
+      if (recipients.length > 100) throw new Error('Çok fazla bildirim alıcısı.');
+      recipients.forEach(id => transaction.set(doc(db, 'users', id, 'taskNotifications', `${taskId}--${newComment.id}`), { ...taskNotification(task, id), id: `${taskId}--${newComment.id}`, title: 'Göreve yorum eklendi', body: `${currentUser.name}: ${task.title}`.slice(0, 240), createdAt: newComment.timestamp }));
+    });
+    if (capability) void enqueueTaskPush({ ownerId: currentUser.id, taskId, secret: capability.secret, commentId: newComment.id });
+  }, [state.currentUser]);
 
   const updateTaskChecklist = React.useCallback(async (taskId: string, change: TaskChecklistChange) => {
     const actor = state.currentUser;
@@ -4502,13 +4534,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const task = snapshot.data() as Task;
       const checklist = changeTaskChecklist(task, change, { id: actor.id, name: actor.name, canManage }, new Date().toISOString());
       if (checklist !== task.checklist) transaction.update(target, { checklist });
+      if (checklist !== task.checklist) transaction.set(doc(collection(target, 'activity')), taskActivity(actor, 'Yapılacaklar güncellendi', change.action === 'set' ? `${task.checklist?.find(item => item.id === change.id)?.text || 'Madde'} · ${change.completed ? 'Tamamlandı' : 'Bekliyor'}` : change.action === 'remove' ? 'Madde kaldırıldı.' : change.text));
     });
   }, [state.currentUser, hasPermission]);
 
   const deleteTask = React.useCallback(async (taskId: string) => {
-      if (!hasPermission('manage_tasks')) return;
-      await deleteItem('tasks', taskId);
-  }, [hasPermission]);
+      const actor = state.currentUser;
+      if (!actor || !hasPermission('manage_tasks')) throw new Error('Görev silme yetkiniz yok.');
+      await runTransaction(db, async transaction => {
+        const target = doc(db, 'tasks', taskId), snapshot = await transaction.get(target);
+        if (!snapshot.exists()) throw new Error('Görev bulunamadı.');
+        if (!canEditTask(snapshot.data() as Task, actor.id, true)) throw new Error('Görevi yalnız oluşturan kişi silebilir.');
+        transaction.set(doc(collection(target, 'activity')), taskActivity(actor, 'Görev silindi', snapshot.data().title));
+        transaction.delete(target);
+      });
+  }, [hasPermission, state.currentUser]);
   
   const addGeneratedLot = React.useCallback(async (lotNumber: string) => {
     if (!hasPermission('manage_chemical_lots') || !state.currentUser) return;

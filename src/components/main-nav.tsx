@@ -39,7 +39,7 @@ import {
   Bot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator } from "@/components/ui/sidebar";
+import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator, SidebarMenuSub, SidebarMenuSubItem, SidebarMenuSubButton } from "@/components/ui/sidebar";
 import { Badge } from "@/components/ui/badge";
 import { type Permission } from "@/lib/permissions";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -331,6 +331,9 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
                     return null;
                 }
 
+                if (link.href === '/tasks') {
+                    return <SidebarMenuItem key={link.name}><SidebarMenuButton asChild isActive={pathname === '/tasks'}><Link href="/tasks"><Icon /><span>Görevlerim</span>{taskTodoCount + taskInProgressCount + taskInReviewCount > 0 && <Badge variant="secondary" className="ml-auto">{taskTodoCount + taskInProgressCount + taskInReviewCount}</Badge>}</Link></SidebarMenuButton><SidebarMenuSub><SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === '/tasks/calendar'}><Link href="/tasks/calendar"><Calendar /><span>Takvimim</span></Link></SidebarMenuSubButton></SidebarMenuSubItem></SidebarMenuSub></SidebarMenuItem>;
+                }
                 if (link.subItems) {
                     const isActive = isSubItemActive(link.subItems);
                     return (

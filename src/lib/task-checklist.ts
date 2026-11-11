@@ -15,7 +15,7 @@ export function taskChecklistProgress(task: Pick<Task, 'checklist'>) {
 export function changeTaskChecklist(task: Task, change: TaskChecklistChange, actor: { id: string; name: string; canManage: boolean }, now: string): TaskChecklistItem[] {
   const items = task.checklist || []
   const assigned = task.creatorId === actor.id || task.assigneeIds?.includes(actor.id)
-  if (!actor.id || (!actor.canManage && !(change.action === 'set' && assigned))) throw new Error('Yapılacaklar listesi için yetkiniz bulunmuyor.')
+  if (!actor.id || (change.action === 'set' ? !assigned : !actor.canManage || task.creatorId !== actor.id)) throw new Error('Yapılacaklar listesi için yetkiniz bulunmuyor.')
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(change.id)) throw new Error('Madde kimliği geçersiz.')
   const item = items.find(entry => entry.id === change.id)
   if (change.action === 'add') {

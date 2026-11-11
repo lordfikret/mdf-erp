@@ -9,6 +9,12 @@ export function taskDayKey(value: Date | string = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Famagusta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
 }
 export const taskIsOverdue = (task: Task, today = taskDayKey()) => task.status !== 'Done' && !!task.dueDate && !!taskDayKey(task.dueDate) && taskDayKey(task.dueDate) < today
+export function taskCompletionVisible(task: Task, archived: boolean, today = taskDayKey()) {
+  if (task.status !== 'Done' || archived) return true;
+  if (!task.completedAt || !taskDayKey(task.completedAt)) return false;
+  const first = new Date(today + 'T12:00:00Z'); first.setUTCDate(first.getUTCDate() - 2);
+  return taskDayKey(task.completedAt) >= first.toISOString().slice(0, 10);
+}
 export function taskRowTone(task: Task) {
   if (task.status === 'Done') return 'border-l-emerald-500 bg-emerald-50/80 dark:bg-emerald-950/30'
   if (taskIsOverdue(task)) return 'border-l-red-500 bg-red-50/80 dark:bg-red-950/30'

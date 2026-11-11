@@ -1,0 +1,86 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
+const ts = require('typescript');
+const root = path.resolve(__dirname, '../src');
+function load(name) {
+  const file = path.join(root, name + '.ts'), compiled = new Module(file, module); compiled.paths = module.paths;
+  compiled._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, file);
+  return compiled.exports;
+}
+const access = load('lib/task-access'), files = load('lib/task-files'), activity = load('lib/task-activity'), recipients = load('lib/task-assignment-email');
+const presentation = load('lib/task-presentation');
+const source = fs.readFileSync(path.join(root, 'lib/store.tsx'), 'utf8');
+const ast = ts.createSourceFile('store.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+function action(name, deps) {
+  let expression;
+  const visit = node => { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === name) expression = node.initializer.getText(ast); ts.forEachChild(node, visit); }; visit(ast);
+  return Function(...Object.keys(deps), ts.transpileModule('return ' + expression, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText)(...Object.values(deps));
+}
+function fixture(actor = 'owner') {
+  const record = { id: 't', creatorId: 'owner', assigneeIds: ['person'], title: 'Görev', status: 'To-do', priority: 'Orta', comments: [{ id: 'old' }], attachments: [{ id: 'file' }] };
+  const writes = [], queued = [];
+  const deps = {
+    ...access, ...activity, ...recipients, React: { useCallback: fn => fn }, _: require('lodash'), db: {},
+    state: { currentUser: { id: actor, name: actor }, tasks: [record], users: [{ id: 'person', name: 'Personel' }] },
+    hasPermission: () => true, hasTaskEmailSession: () => false, sendTaskAssignmentEmail: async () => {},
+    taskPushCapability: async () => ({ hash: 'hash', secret: 'a'.repeat(64) }), enqueueTaskPush: async job => queued.push(job),
+    taskNotification: load('lib/task-notifications').taskNotification,
+    doc: (...args) => args.length === 1 ? { id: 'new', path: args[0] + '/new' } : args.slice(1).join('/'), collection: (ref, name) => `${ref}/${name}`,
+    removeUndefinedFields: data => JSON.parse(JSON.stringify(data)), arrayUnion: value => ({ union: value }),
+    runTransaction: async (_, work) => { const pending = []; const result = await work({
+      get: async () => ({ exists: () => true, data: () => structuredClone(record) }),
+      set: (ref, data) => pending.push(['set', ref, data]), update: (ref, data) => pending.push(['update', ref, data]), delete: ref => pending.push(['delete', ref]),
+    }); writes.push(...pending); return result; },
+  };
+  return { deps, writes, record, queued };
+}
+
+test('görev düzenleme ve silme başka yöneticiye de kapalıdır; görev sahibi işlem yapabilir', async () => {
+  const data = { title: 'Yeni görev', description: 'Açıklama', status: 'To-do', priority: 'Orta', assigneeIds: ['person'] };
+  for (const name of ['updateTask', 'deleteTask']) {
+    const other = fixture('other-admin');
+    await assert.rejects(action(name, other.deps)('t', data), /yalnız oluşturan/);
+    assert.equal(other.writes.length, 0);
+    const owner = fixture();
+    await action(name, owner.deps)('t', data);
+    assert.ok(owner.writes.some(([op]) => op === (name === 'deleteTask' ? 'delete' : 'update')));
+    assert.ok(owner.writes.some(([op, ref, data]) => op === 'set' && data.actorId === 'owner'));
+    assert.deepEqual(owner.record.comments, [{ id: 'old' }]);
+  }
+});
+
+test('atanan kişi yorum ve durum işlemi yapar; ilişkisiz kişi yapamaz; yorum bildirim kuyruğu kayıt sonrasında çalışır', async () => {
+  for (const [name, input] of [['addComment', 'Yorum metni'], ['updateTaskStatus', 'Done']]) {
+    const other = fixture('other-admin');
+    await assert.rejects(action(name, other.deps)('t', input)); assert.equal(other.writes.length, 0);
+    const person = fixture('person');
+    await action(name, person.deps)('t', input);
+    assert.ok(person.writes.some(([op]) => op === 'update'));
+    if (name === 'addComment') { assert.equal(person.queued.length, 1); assert.ok(person.queued[0].commentId); assert.ok(person.writes.some(([op, ref]) => op === 'set' && String(ref).includes('users/owner/taskNotifications'))); }
+  }
+});
+
+test('PDF sınırı 20 MB, HEIF/TIFF/JPG dahil; SVG ve dosya sınırı dışı reddedilir', () => {
+  for (const [name, type] of [['a.pdf', 'application/pdf'], ['a.heif', ''], ['a.HEIC', ''], ['a.tiff', 'image/tiff'], ['a.jpg', 'image/jpeg'], ['a.avif', 'image/avif']]) assert.ok(files.taskFileType({ name, type, size: files.TASK_FILE_LIMIT }));
+  assert.throws(() => files.taskFileType({ name: 'a.pdf', type: 'application/pdf', size: files.TASK_FILE_LIMIT + 1 }), /20 MB/);
+  assert.throws(() => files.taskFileType({ name: 'a.svg', type: 'image/svg+xml', size: 10 }));
+});
+
+test('tamamlananlar son üç Kıbrıs takvim gününü kapsar; eski kayıtlar tercihle açılır', () => {
+  const done = { status: 'Done', completedAt: '2026-11-08T12:00:00Z' };
+  assert.equal(presentation.taskCompletionVisible(done, false, '2026-11-11'), false);
+  assert.equal(presentation.taskCompletionVisible({ ...done, completedAt: '2026-11-09T00:00:00Z' }, false, '2026-11-11'), true);
+  assert.equal(presentation.taskCompletionVisible(done, true, '2026-11-11'), true);
+  assert.equal(presentation.taskCompletionVisible({ status: 'To-do' }, false, '2026-11-11'), true);
+});
+
+test('işlem geçmişi yalnız okunur ve 50 kayıtla sayfalanır; bildirim temizliği kullanıcı kapsamındadır', () => {
+  const history = fs.readFileSync(path.join(root, 'components/task-activity.tsx'), 'utf8');
+  assert.match(history, /limit\(50\)/); assert.match(history, /startAfter/);
+  assert.doesNotMatch(history, /updateDoc|deleteDoc|setDoc|runTransaction|onSnapshot/);
+  const bell = fs.readFileSync(path.join(root, 'components/task-notification-bell.tsx'), 'utf8');
+  assert.match(bell, /Okunanları temizle/); assert.match(bell, /deleteDoc\(doc\(db, 'users', currentUser.id/);
+});

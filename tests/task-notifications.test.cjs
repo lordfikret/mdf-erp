@@ -140,11 +140,11 @@ test('görev ve alıcı bildirimleri tek batch ile yazılır; başarısızlıkta
   for (const fail of [false, true]) {
     const writes = [], applied = [], queued = [];
     const deps = { ...helpers, React: { useCallback: fn => fn }, state: { currentUser: { id: 'creator', name: 'Fikret' }, users: [{ id: 'creator' }, { id: 'u', name: 'U' }, { id: 'v', name: 'V' }] }, hasPermission: () => true, db: {}, collection: (_, name) => name, doc: (...parts) => parts.length === 1 ? { id: 't1', path: 'tasks/t1' } : parts.slice(1).join('/'), removeUndefinedFields: value => JSON.parse(JSON.stringify(value)), taskPushCapability: async () => ({ secret: 'a'.repeat(64), hash: 'HASH' }), enqueueTaskPush: async value => queued.push(value), writeBatch: () => ({ set: (ref, value) => writes.push([ref.path || ref, value]), commit: async () => { if (fail) throw new Error('Denied'); applied.push(...writes); } }) };
-    Object.assign(deps, { hasTaskEmailSession: () => true, sendTaskAssignmentEmail: async (...args) => queued.push(args) });
+    Object.assign(deps, { taskActivity: () => ({ action: 'created' }), hasTaskEmailSession: () => true, sendTaskAssignmentEmail: async (...args) => queued.push(args) });
     const add = Function(...Object.keys(deps), code)(...Object.values(deps));
     const input = { title: '  Kontrol  ', assigneeIds: ['creator', 'u', 'u', 'v'], status: 'To-do', priority: 'Orta' };
     if (fail) { await assert.rejects(add(input), /Denied/); assert.equal(applied.length, 0); assert.equal(queued.length, 0); }
-    else { await add(input); assert.equal(applied.length, 4); assert.equal(applied[0][1].title, 'Kontrol'); assert.equal(applied[0][1].pushDispatchHash, 'HASH'); assert.ok(!JSON.stringify(applied).includes('a'.repeat(64))); assert.equal(queued.length, 2); assert.equal(applied[1][0], 'users/u/taskNotifications/t1'); assert.deepEqual(applied[3][1].recipientIds, ['u', 'v']); }
+    else { await add(input); assert.equal(applied.length, 5); assert.equal(applied[0][1].title, 'Kontrol'); assert.equal(applied[0][1].pushDispatchHash, 'HASH'); assert.ok(!JSON.stringify(applied).includes('a'.repeat(64))); assert.equal(queued.length, 2); assert.equal(applied[2][0], 'users/u/taskNotifications/t1'); assert.deepEqual(applied[4][1].recipientIds, ['u', 'v']); }
   }
 });
 
@@ -238,6 +238,13 @@ test('sunucu gönderimi doğrulanır, tekrarında cihazlar yeniden gönderilmez 
   assert.equal((await route.POST(request(secret))).status, 200); assert.equal(calls.length, 1);
   assert.equal(calls[0].ownerId, 'u'); assert.equal(calls[0].url, '/tasks?task=t1');
   assert.equal((await route.POST(request(secret))).status, 200); assert.equal(calls.length, 1);
+  const commentSecret = 'e'.repeat(64);
+  database.get('tasks/t1').comments = [{ id: 'comment1', authorId: 'creator', authorName: 'Yorumcu', timestamp: new Date().toISOString(), pushDispatchHash: server.pushHash(commentSecret) }];
+  database.set('users/u/taskNotifications/t1--comment1', { taskId: 't1', recipientId: 'u' });
+  const commentRequest = () => new Request('https://erp.example/api', { method: 'POST', body: JSON.stringify({ taskId: 't1', commentId: 'comment1', secret: commentSecret }) });
+  assert.equal((await route.POST(commentRequest())).status, 200); assert.equal(calls.length, 2);
+  assert.equal(calls[1].title, 'Göreve yorum eklendi'); assert.equal(calls[1].tag, 'task-t1--comment1');
+  assert.equal((await route.POST(commentRequest())).status, 200); assert.equal(calls.length, 2);
   database.get('tasks/t1').createdAt = 'invalid'; assert.equal((await route.POST(request(secret))).status, 403);
   function requireHelpers() { return load('lib/task-notifications.ts'); }
 });

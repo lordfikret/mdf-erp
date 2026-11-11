@@ -551,7 +551,7 @@ export type Task = {
   completedAt?: string; // ISO string
   comments: TaskComment[];
   checklist?: TaskChecklistItem[];
-  attachments?: { id: string; name: string; url: string; storagePath: string; size: number; uploadedAt: string; uploadedBy: string }[];
+  attachments?: { id: string; name: string; url: string; storagePath: string; size: number; uploadedAt: string; uploadedBy: string; contentType?: string }[];
 };
 
 export type GeneratedLot = {

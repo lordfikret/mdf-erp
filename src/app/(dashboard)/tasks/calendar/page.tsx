@@ -5,6 +5,8 @@ import * as React from "react";
 import { useStore, type Task, type User } from "@/lib/store";
 import { TaskChecklist } from "@/components/task-checklist";
 import { TaskAttachments } from "@/components/task-attachments";
+import { TaskActivityLog } from '@/components/task-activity';
+import { canEditTask, canParticipateInTask } from '@/lib/task-access';
 import { TaskStatusSelect } from "@/components/task-status-select";
 import { taskChecklistProgress } from "@/lib/task-checklist";
 import { taskDayKey, taskIsOverdue, taskMatchesSearch, TASK_STATUS_LABELS } from "@/lib/task-presentation";
@@ -95,6 +97,7 @@ export default function CalendarTasksPage() {
   return <div className="min-w-0 space-y-4 pb-8">
     <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><h1 className="flex items-center gap-2 text-2xl font-bold"><CalendarIcon className="h-6 w-6 text-primary" />Takvimim</h1><div className="flex gap-2"><Button variant="outline" asChild><Link href="/tasks"><Kanban className="mr-2 h-4 w-4" />Pano</Link></Button>{canManage && <Button asChild><Link href="/tasks?new=1"><Plus className="mr-2 h-4 w-4" />Yeni Görev</Link></Button>}</div></header>
     <div className="space-y-3 rounded-xl border bg-card p-3 sm:p-4">
+      <div className="max-w-xs space-y-1.5"><Label htmlFor="task-calendar-date">Tarih seç</Label><Input id="task-calendar-date" type="date" value={selectedDate} onChange={event => { if (event.target.value) chooseDate(new Date(event.target.value + 'T12:00:00')); }} /></div>
       <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-1"><Button size="icon" variant="outline" onClick={() => move(-1)} aria-label="Önceki dönem"><ChevronLeft className="h-4 w-4" /></Button><h2 className="min-w-36 px-2 text-center text-base font-semibold">{format(currentDate,calendarView === 'day' ? 'd MMMM yyyy' : 'MMMM yyyy',{locale:tr})}</h2><Button size="icon" variant="outline" onClick={() => move(1)} aria-label="Sonraki dönem"><ChevronRight className="h-4 w-4" /></Button><Button variant="ghost" onClick={goToday}>Bugün</Button></div><div className="flex rounded-lg bg-muted p-1">{([['month','Ay'],['week','Hafta'],['day','Gün']] as const).map(([view,label]) => <Button key={view} size="sm" variant={calendarView === view ? 'default' : 'ghost'} aria-pressed={calendarView === view} onClick={() => setCalendarView(view)}>{label}</Button>)}</div></div>
       <div className="flex flex-wrap items-center gap-3"><div className="relative min-w-40 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" aria-label="Takvim görevlerinde ara" value={searchTerm} onChange={event => setSearchTerm(event.target.value)} placeholder="Görev veya kişi ara…" /></div><label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={showDone} onChange={event => setShowDone(event.target.checked)} />Tamamlananları göster</label><Button size="sm" variant={showUndated ? 'secondary' : 'outline'} onClick={() => setShowUndated(value => !value)}>Tarihsiz Görevler · {undated.length}</Button></div>
     </div>
@@ -115,7 +118,7 @@ export default function CalendarTasksPage() {
         {agenda.length ? agenda.map(task => {const progress = taskChecklistProgress(task);return <article key={task.id} className="space-y-2 rounded-xl border p-3"><button type="button" className="w-full text-left" onClick={() => setSelectedId(task.id)}><div className="mb-2 flex flex-wrap items-center gap-2"><Badge variant="outline" className="text-[10px]">{TASK_STATUS_LABELS[task.status]}</Badge>{taskIsOverdue(task) && <span className="text-[10px] font-semibold text-red-600">Gecikti</span>}</div><h3 className="break-words text-sm font-semibold">{task.title}</h3><p className="mt-1 truncate text-xs text-muted-foreground">{task.assigneeNames?.join(', ') || 'Atama yok'}</p>{!!progress.total && <p className="mt-2 text-xs text-muted-foreground">Yapılacaklar: {progress.completed}/{progress.total}</p>}</button><TaskStatusSelect task={task} /></article>;}) : <p className="py-8 text-center text-sm text-muted-foreground">Bu seçimde görev bulunmuyor.</p>}
       </section>
     </div>
-    <TaskDetailDialog task={selectedTask} isOpen={!!selectedTask} onOpenChange={open => !open && setSelectedId(null)} onAddComment={addComment} currentUser={currentUser!} onDelete={setDeleteTarget} canDelete={canManage} />
+    <TaskDetailDialog task={selectedTask} isOpen={!!selectedTask} onOpenChange={open => !open && setSelectedId(null)} onAddComment={addComment} currentUser={currentUser!} onDelete={setDeleteTarget} canDelete={!!selectedTask && canEditTask(selectedTask, currentUser?.id, canManage)} />
     <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open && !deleting) setDeleteTarget(null); }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Görev silinsin mi?</AlertDialogTitle><AlertDialogDescription>{deleteTarget?.title} görevi kalıcı olarak silinecek.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={deleting}>Vazgeç</AlertDialogCancel><AlertDialogAction disabled={deleting} onClick={event => {event.preventDefault();void deleteConfirmed();}}>Sil</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </div>;
 }
@@ -241,7 +244,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                             </div>
                         </ScrollArea>
                     </div>
-                     {canDelete ? <div className="space-y-2">
+                     {canParticipateInTask(task, currentUser.id) ? <div className="space-y-2">
                         <Label htmlFor="new-comment">Yorum Yap</Label>
                         <div className="flex gap-2">
                             <Textarea
@@ -255,7 +258,8 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                                 {isCommenting ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Send className="h-4 w-4" />}
                             </Button>
                         </div>
-                    </div> : <p className="text-xs text-muted-foreground">Yorum eklemek için görev yönetme yetkisi gerekir.</p>}
+                    </div> : null}
+                    <TaskActivityLog taskId={task.id} />
                 </div>
                 <DialogFooter className="flex-wrap gap-2">
                     {canDelete && <Button variant="outline" size="sm" asChild><Link href={'/tasks?task=' + encodeURIComponent(task.id) + '&edit=1'}>Görevi Düzenle</Link></Button>}

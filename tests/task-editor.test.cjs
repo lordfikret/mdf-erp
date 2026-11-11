@@ -71,8 +71,10 @@ test('görev düzenlemesi yetki kontrolü yapar ve yorumlar, görseller, oluştu
 
 test('görseller sıkıştırılır, sadece URL ve metadata kaydedilir, eşzamanlı ekleme işlemle korunur', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/components/task-attachments.tsx'), 'utf8');
-  assert.ok(source.indexOf('await compressQCUploadImage(file)') < source.indexOf('await uploadBytes(target, blob'));
-  assert.match(source, /blob.size > 900 \* 1024/);
+  const upload = fs.readFileSync(path.resolve(__dirname, '../src/lib/task-file-upload.ts'), 'utf8');
+  assert.ok(upload.indexOf('await taskImage(file)') < upload.indexOf('await uploadBytes(target, blob'));
+  assert.match(upload, /blob.size > 900 \* 1024/);
+  assert.match(source, /canEditTask\(snapshot.data\(\) as Task, currentUser.id, true\)/);
   assert.match(source, /attachments.length >= 10/);
   assert.match(source, /runTransaction/);
   assert.match(source, /loading="lazy"/);

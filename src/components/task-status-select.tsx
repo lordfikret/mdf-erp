@@ -6,11 +6,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast'
 
 export function TaskStatusSelect({ task }: { task: Task }) {
-  const { hasPermission, updateTaskStatus } = useStore()
+  const { currentUser, updateTaskStatus } = useStore()
   const { toast } = useToast()
   const [busy, setBusy] = React.useState(false)
   const lock = React.useRef(false)
-  if (!hasPermission('manage_tasks')) return null
+  if (!currentUser || (task.creatorId !== currentUser.id && !task.assigneeIds.includes(currentUser.id))) return null
   return <div onClick={event => event.stopPropagation()}><Select value={task.status} disabled={busy} onValueChange={async value => {
     if (lock.current) return
     lock.current = true; setBusy(true)

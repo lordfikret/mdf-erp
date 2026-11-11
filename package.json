@@ -50,6 +50,7 @@
     "firebase-admin": "^14.5.0",
     "genkit": "^1.15.5",
     "googleapis": "^173.0.0",
+    "heic-to": "^1.6.7",
     "html-to-text": "^9.0.5",
     "html2canvas": "^1.4.1",
     "html5-qrcode": "^2.3.8",
@@ -73,6 +74,7 @@
     "sharp": "^0.34.5",
     "tailwind-merge": "^2.4.0",
     "tailwindcss-animate": "^1.0.7",
+    "utif": "^3.1.0",
     "web-push": "^3.6.7",
     "xlsx": "^0.18.5",
     "zod": "^3.23.8"
@@ -86,6 +88,7 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
+    "@types/utif": "^3.0.6",
     "@types/web-push": "^3.6.4",
     "postcss": "^8.4.39",
     "tailwindcss": "^3.4.1",
