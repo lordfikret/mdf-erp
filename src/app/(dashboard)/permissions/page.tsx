@@ -1,5 +1,5 @@
-
 "use client"
+import { normalizeTaskPermissions } from '@/lib/task-permissions';
 
 import * as React from "react"
 import { canManageLowerRole, mergeRolePermissionEdits } from '@/lib/role-hierarchy';
@@ -192,7 +192,7 @@ export default function PermissionsPage() {
       setOrderedRoles(sorted);
 
       const perms = roles.reduce((acc, role) => {
-        acc[role.id] = normalizeIncomingQualityPermissions(normalizeShipmentPermissions(role.permissions || {}));
+        acc[role.id] = normalizeTaskPermissions(normalizeIncomingQualityPermissions(normalizeShipmentPermissions(role.permissions || {})));
         return acc;
       }, {} as Record<string, Role['permissions']>);
       setInitialPermissions(_.cloneDeep(perms));
@@ -227,7 +227,7 @@ export default function PermissionsPage() {
       await updateRoleOrder(rolesToSave);
 
       const nextPermissions = rolesToSave.reduce((acc, role) => {
-        acc[role.id] = { ...(role.permissions || {}) };
+        acc[role.id] = normalizeTaskPermissions(normalizeIncomingQualityPermissions(normalizeShipmentPermissions(role.permissions || {})));
         return acc;
       }, {} as Record<string, Role['permissions']>);
       setOrderedRoles(rolesToSave);

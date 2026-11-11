@@ -21,7 +21,7 @@ export function TaskAttachments({ task }: { task: Task }) {
   const [busy, setBusy] = React.useState(false);
   const lock = React.useRef(false);
   const { toast } = useToast();
-  const canManage = canEditTask(task, currentUser?.id, hasPermission('manage_tasks'));
+  const canManage = canEditTask(task, currentUser?.id, hasPermission('manage_task_attachments'));
   const upload = async (files: File[]) => {
     if (!currentUser || !canManage || lock.current || !files.length) return;
     if ((task.attachments?.length || 0) + files.length > 10) {
@@ -72,6 +72,7 @@ export function TaskAttachments({ task }: { task: Task }) {
       toast({ title: 'Görsel kaldırılamadı', description: error instanceof Error ? error.message : 'Tekrar deneyin.', variant: 'destructive' });
     } finally { lock.current = false; setBusy(false); }
   };
+  if (!hasPermission('view_task_attachments')) return null;
   return <section className="space-y-3">
     <h3 className="text-sm font-semibold">Dosyalar · PDF ve Görseller</h3>
     {canManage && <Input aria-label="Göreve dosya ekle" type="file" multiple accept={TASK_FILE_ACCEPT} disabled={busy}

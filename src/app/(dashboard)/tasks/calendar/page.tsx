@@ -65,7 +65,7 @@ export default function CalendarTasksPage() {
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<Task | null>(null);
   const [deleting, setDeleting] = React.useState(false);
-  const canManage = hasPermission('manage_tasks');
+  const canManage = hasPermission('delete_own_tasks');
   React.useEffect(() => { void fetchUsers(); void fetchTasks(); }, [fetchTasks, fetchUsers]);
   const filtered = React.useMemo(() => tasks.filter(task => taskMatchesSearch(task,searchTerm) && (showDone || task.status !== 'Done')), [tasks,searchTerm,showDone]);
   const byDate = React.useMemo(() => {
@@ -95,7 +95,7 @@ export default function CalendarTasksPage() {
   };
   if (!dataLoaded.tasks || !dataLoaded.users) return <div className="flex min-h-[50vh] items-center justify-center"><span className="h-7 w-7 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>;
   return <div className="min-w-0 space-y-4 pb-8">
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><h1 className="flex items-center gap-2 text-2xl font-bold"><CalendarIcon className="h-6 w-6 text-primary" />Takvimim</h1><div className="flex gap-2"><Button variant="outline" asChild><Link href="/tasks"><Kanban className="mr-2 h-4 w-4" />Pano</Link></Button>{canManage && <Button asChild><Link href="/tasks?new=1"><Plus className="mr-2 h-4 w-4" />Yeni Görev</Link></Button>}</div></header>
+    <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><h1 className="flex items-center gap-2 text-2xl font-bold"><CalendarIcon className="h-6 w-6 text-primary" />Takvimim</h1><div className="flex gap-2"><Button variant="outline" asChild><Link href="/tasks"><Kanban className="mr-2 h-4 w-4" />Pano</Link></Button>{hasPermission('create_tasks') && <Button asChild><Link href="/tasks?new=1"><Plus className="mr-2 h-4 w-4" />Yeni Görev</Link></Button>}</div></header>
     <div className="space-y-3 rounded-xl border bg-card p-3 sm:p-4">
       <div className="max-w-xs space-y-1.5"><Label htmlFor="task-calendar-date">Tarih seç</Label><Input id="task-calendar-date" type="date" value={selectedDate} onChange={event => { if (event.target.value) chooseDate(new Date(event.target.value + 'T12:00:00')); }} /></div>
       <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-1"><Button size="icon" variant="outline" onClick={() => move(-1)} aria-label="Önceki dönem"><ChevronLeft className="h-4 w-4" /></Button><h2 className="min-w-36 px-2 text-center text-base font-semibold">{format(currentDate,calendarView === 'day' ? 'd MMMM yyyy' : 'MMMM yyyy',{locale:tr})}</h2><Button size="icon" variant="outline" onClick={() => move(1)} aria-label="Sonraki dönem"><ChevronRight className="h-4 w-4" /></Button><Button variant="ghost" onClick={goToday}>Bugün</Button></div><div className="flex rounded-lg bg-muted p-1">{([['month','Ay'],['week','Hafta'],['day','Gün']] as const).map(([view,label]) => <Button key={view} size="sm" variant={calendarView === view ? 'default' : 'ghost'} aria-pressed={calendarView === view} onClick={() => setCalendarView(view)}>{label}</Button>)}</div></div>
@@ -134,6 +134,7 @@ type TaskDetailDialogProps = {
 };
 
 function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddComment, onDelete, canDelete }: TaskDetailDialogProps) {
+    const { hasPermission } = useStore();
     const [newComment, setNewComment] = React.useState("");
     const [isCommenting, setIsCommenting] = React.useState(false);
     const { toast } = useToast();
@@ -244,7 +245,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                             </div>
                         </ScrollArea>
                     </div>
-                     {canParticipateInTask(task, currentUser.id) ? <div className="space-y-2">
+                     {hasPermission('comment_tasks') && canParticipateInTask(task, currentUser.id) ? <div className="space-y-2">
                         <Label htmlFor="new-comment">Yorum Yap</Label>
                         <div className="flex gap-2">
                             <Textarea
@@ -262,7 +263,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                     <TaskActivityLog taskId={task.id} />
                 </div>
                 <DialogFooter className="flex-wrap gap-2">
-                    {canDelete && <Button variant="outline" size="sm" asChild><Link href={'/tasks?task=' + encodeURIComponent(task.id) + '&edit=1'}>Görevi Düzenle</Link></Button>}
+                    {canEditTask(task, currentUser.id, hasPermission('edit_own_tasks')) && <Button variant="outline" size="sm" asChild><Link href={'/tasks?task=' + encodeURIComponent(task.id) + '&edit=1'}>Görevi Düzenle</Link></Button>}
                     {canDelete && <Button variant="destructive" size="sm" onClick={() => onDelete(task)}><Trash2 className="mr-2 h-4 w-4" /> Görevi Sil</Button>}
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Kapat</Button>
                 </DialogFooter>

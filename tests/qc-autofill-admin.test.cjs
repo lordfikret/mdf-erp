@@ -14,7 +14,7 @@ test('Admin olmayan kullanıcıya rol veya kişisel izinle otomatik doldurma ver
   const js = ts.transpileModule('const check = ' + expression + '; return check;', { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
   const check = (rolePermission, customPermission) => {
     const state = { currentUser: { role: 'Kalite', customPermissions: customPermission === undefined ? {} : { use_qc_autofill: customPermission } }, roles: [{ id: 'Kalite', permissions: { use_qc_autofill: rolePermission } }] };
-    return Function('React', 'state', 'incomingQualityLegacy', 'normalizeIncomingQualityPermissions', js)({ useCallback: fn => fn }, state, {}, permissions => permissions)('use_qc_autofill');
+    return Function('React', 'state', 'incomingQualityLegacy', 'normalizeIncomingQualityPermissions', 'taskPermissionDefaults', js)({ useCallback: fn => fn }, state, {}, permissions => permissions, {})('use_qc_autofill');
   };
   assert.equal(check(true), true);
   assert.equal(check(false, true), true);

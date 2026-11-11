@@ -36,7 +36,7 @@ test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydın�
   const calls = [];
   const smtp = load('lib/task-smtp.ts', { 'server-only': {}, nodemailer: { createTransport: options => ({ sendMail: async message => { calls.push([options, message]); return { accepted: message.to || message.bcc, rejected: [] }; }, close() {} }) } });
   const docs = {
-    'tasks/t1': { title: 'Kontrol', description: 'Kalite raporunu hazırlayın.\nGörselleri kontrol edin.', assigneeIds: ['u', 'v'], dueDate: '2026-11-05' },
+    'tasks/t1': { creatorId: 'actor', title: 'Kontrol', description: 'Kalite raporunu hazırlayın.\nGörselleri kontrol edin.', assigneeIds: ['u', 'v'], dueDate: '2026-11-05' },
     'tasks/t1/emailAssignments/event': { actorId: 'actor', recipientIds: ['u', 'u', 'v', 'removed'], assignedAt: Date.now() },
     'users/u': { email: 'u@example.test', role: 'Kalite Personeli' },
     'users/v': { email: 'v@example.test', role: 'Other' },
@@ -49,6 +49,7 @@ test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydın�
   let actor = { id: 'actor', data: { role: 'Admin', name: 'Atayan' } };
   const route = load('app/api/tasks/assignment-email/route.ts', {
     '@/lib/push-server': { ...server, pushActor: async () => actor, pushDatabase: () => ({ collection: ref, getAll, runTransaction: work => work({ getAll, update: (ref, patch) => Object.assign(docs[ref.path], patch) }) }) },
+    '@/lib/task-permissions': load('lib/task-permissions.ts'),
     '@/lib/task-assignment-email': mail, '@/lib/task-notifications': helpers,
     '@/lib/task-smtp': { ...smtp, taskSmtpPassword: () => 'mock-password', taskSmtpRecipients: addresses => smtp.taskSmtpRecipients(addresses, false) },
   });

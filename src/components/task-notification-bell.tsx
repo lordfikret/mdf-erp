@@ -86,7 +86,7 @@ export function TaskNotificationBell() {
   const [support, setSupport] =
     React.useState<ReturnType<typeof notificationDeviceSupport>>("unsupported");
   const lock = React.useRef(false);
-  const canView = hasPermission("view_tasks") || hasPermission("manage_tasks");
+  const canView = hasPermission("view_tasks");
   React.useEffect(() => {
     setItems([]);
     setError("");

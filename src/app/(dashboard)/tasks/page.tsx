@@ -89,8 +89,8 @@ type ColumnId = 'Yapılacak' | 'Devam Ediyor' | 'İncelemede' | 'Tamamlandı';
 
 const TaskCard = ({ task, onCardClick, onEdit, onDelete }: { task: Task, onCardClick: () => void, onEdit?: () => void, onDelete?: () => void }) => {
   const { hasPermission, currentUser } = useStore();
-  const canManage = hasPermission('manage_tasks') && canParticipateInTask(task, currentUser?.id);
-  const canEdit = canEditTask(task, currentUser?.id, hasPermission('manage_tasks'));
+  const canManage = hasPermission('update_task_status') && canParticipateInTask(task, currentUser?.id);
+  const canEdit = canEditTask(task, currentUser?.id, hasPermission('edit_own_tasks'));
   const [expanded, setExpanded] = React.useState(false);
   const panelId = React.useId();
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: task.id, disabled: !canManage, data: { status: task.status } });
@@ -100,7 +100,7 @@ const TaskCard = ({ task, onCardClick, onEdit, onDelete }: { task: Task, onCardC
     <div className="flex items-start gap-2"><button type="button" onClick={() => setExpanded(value => !value)} aria-expanded={expanded} aria-controls={panelId} className="flex min-w-0 flex-1 items-start gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><h3 className={cn("min-w-0 flex-1 break-words text-sm font-semibold leading-6", !expanded && 'line-clamp-2', task.status === 'Done' && "text-emerald-800 dark:text-emerald-300")}>{task.title}</h3><ChevronDown className={cn('mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')} /></button>{canManage && <button type="button" {...attributes} {...listeners} className="touch-none rounded p-1 text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary cursor-grab" aria-label={task.title + ' görevini taşı'} onClick={event => event.stopPropagation()}><GripVertical className="h-3.5 w-3.5" /></button>}</div>
     <button type="button" onClick={() => setExpanded(value => !value)} aria-expanded={expanded} aria-controls={panelId} className="mt-3 flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t pt-2 text-left text-xs" aria-label={task.title + (expanded ? ' ayrıntılarını daralt' : ' ayrıntılarını genişlet')}><span className={cn('font-medium',task.priority === 'Yüksek' ? 'text-red-600' : task.priority === 'Orta' ? 'text-amber-600' : 'text-muted-foreground')}>{task.priority}</span><span className={cn(overdue ? 'font-semibold text-red-600' : 'text-muted-foreground')}>{task.dueDate && taskDayKey(task.dueDate) ? format(new Date(taskDayKey(task.dueDate) + 'T12:00:00'), 'd MMM', { locale: tr }) : 'Tarihsiz'}{overdue && ' · Gecikti'}</span>{!!progress.total && <span className="ml-auto font-semibold text-muted-foreground">{progress.completed}/{progress.total} madde</span>}</button>
     <TaskPeopleMeta task={task} className="mt-2 flex w-full" />
-    {canEdit && <div className="mt-2 flex justify-end gap-1 border-t pt-1"><Button size="sm" variant="ghost" onClick={onEdit || onCardClick}>Düzenle</Button><Button size="sm" variant="ghost" className="text-destructive" onClick={onDelete || onCardClick}>Sil</Button></div>}
+    {<div className="mt-2 flex justify-end gap-1 border-t pt-1">{canEdit && <Button size="sm" variant="ghost" onClick={onEdit || onCardClick}>Düzenle</Button>}{canEditTask(task, currentUser?.id, hasPermission('delete_own_tasks')) && <Button size="sm" variant="ghost" className="text-destructive" onClick={onDelete || onCardClick}>Sil</Button>}</div>}
     {expanded && <div id={panelId} className="mt-3 space-y-3 border-t pt-3 animate-in fade-in slide-in-from-top-1 duration-200">
       <div className="space-y-1"><h4 className="text-xs font-semibold text-muted-foreground">Açıklama</h4><p className="whitespace-pre-wrap break-words text-sm leading-6">{task.description || 'Açıklama girilmemiş.'}</p></div>
       <TaskChecklist key={task.id} task={task} />
@@ -155,7 +155,7 @@ export default function TasksPage() {
   const [isDeleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
   const [taskToDelete, setTaskToDelete] = React.useState<Task | null>(null);
 
-  const canManageTasks = hasPermission('manage_tasks');
+  const canManageTasks = hasPermission('create_tasks');
 
   React.useEffect(() => {
     if (!selectedTask) return;
@@ -174,7 +174,7 @@ export default function TasksPage() {
   );
 
   const handleDragEnd = async (event: DragEndEvent) => {
-    if (!canManageTasks) {
+    if (!hasPermission('update_task_status')) {
       toast({ title: "Yetkiniz yok", description: "Görev durumunu değiştirmek için görev yönetme yetkisi gerekir.", variant: "destructive" });
       return;
     }
@@ -272,9 +272,9 @@ export default function TasksPage() {
     const target = tasks.find(task => task.id === requested);
     if (requested && !target) return;
     deepLinkHandled.current = key;
-    if (!notificationTaskId && canManageTasks && (params.get('new') === '1' || (target && params.get('edit') === '1' && canEditTask(target, currentUser?.id, canManageTasks)))) { setEditingTask(target || null); setNewTaskDialogOpen(true); }
+    if (!notificationTaskId && ((canManageTasks && params.get('new') === '1') || (target && params.get('edit') === '1' && canEditTask(target, currentUser?.id, hasPermission('edit_own_tasks'))))) { setEditingTask(target || null); setNewTaskDialogOpen(true); }
     else if (target) { setSelectedTask(target); setTaskDetailOpen(true); }
-  }, [tasks, dataLoaded.tasks, dataLoaded.users, canManageTasks, notificationTaskId, notificationTaskVersion]);
+  }, [tasks, dataLoaded.tasks, dataLoaded.users, canManageTasks, hasPermission, currentUser?.id, notificationTaskId, notificationTaskVersion]);
 
 
   const columns: Record<ColumnId, Task[]> = {
@@ -294,7 +294,7 @@ export default function TasksPage() {
 
   return (
     <div className="min-w-0 space-y-4 pb-8">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><h1 className="flex items-center gap-2 text-2xl font-bold"><CheckCircle2 className="h-6 w-6 text-primary" />Görevlerim</h1><div className="flex gap-2"><Button asChild variant="outline"><Link href="/tasks/calendar"><LucideCalendar className="mr-2 h-4 w-4" />Takvimim</Link></Button>{canManageTasks && <Button onClick={() => { setEditingTask(null); setNewTaskDialogOpen(true); }}><PlusCircle className="mr-2 h-4 w-4" />Yeni Görev</Button>}</div></header>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><h1 className="flex items-center gap-2 text-2xl font-bold"><CheckCircle2 className="h-6 w-6 text-primary" />Görevlerim</h1><div className="flex gap-2">{hasPermission('view_task_calendar') && <Button asChild variant="outline"><Link href="/tasks/calendar"><LucideCalendar className="mr-2 h-4 w-4" />Takvimim</Link></Button>}{canManageTasks && <Button onClick={() => { setEditingTask(null); setNewTaskDialogOpen(true); }}><PlusCircle className="mr-2 h-4 w-4" />Yeni Görev</Button>}</div></header>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[
         ['Açık Görev', tasks.filter(task => task.status !== 'Done').length, 'text-blue-600'],
         ['Bugün', tasks.filter(task => task.dueDate && taskDayKey(task.dueDate) === taskDayKey() && task.status !== 'Done').length, 'text-amber-600'],
@@ -305,7 +305,7 @@ export default function TasksPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center"><div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" aria-label="Görevlerde ara" placeholder="Görev, kişi veya yapılacak madde ara…" value={searchTerm} onChange={event => setSearchTerm(event.target.value)} /></div><div className="flex rounded-lg bg-muted p-1"><Button size="sm" variant={view === 'board' ? 'default' : 'ghost'} aria-pressed={view === 'board'} onClick={() => setView('board')}><Kanban className="mr-2 h-4 w-4" />Pano</Button><Button size="sm" variant={view === 'list' ? 'default' : 'ghost'} aria-pressed={view === 'list'} onClick={() => setView('list')}><List className="mr-2 h-4 w-4" />Liste</Button></div></div>
         <div className="flex flex-wrap items-center gap-2">{([['all','Tüm Görevler'],['today','Bugün'],['overdue','Gecikenler']] as const).map(([value,label]) => <Button key={value} size="sm" variant={focus === value ? 'secondary' : 'ghost'} aria-pressed={focus === value} onClick={() => setFocus(value)}>{label}</Button>)}<Select value={priorityFilter} onValueChange={value => setPriorityFilter(value as typeof priorityFilter)}><SelectTrigger className="h-9 w-40" aria-label="Öncelik filtresi"><SelectValue /></SelectTrigger><SelectContent>{(['Tümü','Yüksek','Orta','Düşük'] as const).map(value => <SelectItem key={value} value={value}>{value === 'Tümü' ? 'Tüm öncelikler' : value}</SelectItem>)}</SelectContent></Select><Select value={sortBy} onValueChange={value => setSortBy(value as typeof sortBy)}><SelectTrigger className="h-9 w-48" aria-label="Görev sıralaması"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="createdAt">En yeni görevler</SelectItem><SelectItem value="dueDate">Son teslim tarihi</SelectItem><SelectItem value="priority">Öncelik</SelectItem></SelectContent></Select><label className="flex cursor-pointer items-center gap-2 px-2 text-xs text-muted-foreground"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />Eski tamamlananlar</label><span className="ml-auto text-xs text-muted-foreground">{filteredTasks.length} görev</span></div>
       </div>
-      {view === 'board' ? <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}><div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">{Object.entries(columns).map(([id,tasks]) => <TaskColumn key={`${id}-${showArchived}`} id={id as ColumnId} title={id} tasks={tasks} onCardClick={handleCardClick} onEdit={task => { if (canEditTask(task, currentUser?.id, canManageTasks)) { setEditingTask(task); setNewTaskDialogOpen(true); } }} onDelete={task => { if (canEditTask(task, currentUser?.id, canManageTasks)) { setTaskToDelete(task); setDeleteDialogOpen(true); } }} />)}</div></DndContext>
+      {view === 'board' ? <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}><div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">{Object.entries(columns).map(([id,tasks]) => <TaskColumn key={`${id}-${showArchived}`} id={id as ColumnId} title={id} tasks={tasks} onCardClick={handleCardClick} onEdit={task => { if (canEditTask(task, currentUser?.id, hasPermission('edit_own_tasks'))) { setEditingTask(task); setNewTaskDialogOpen(true); } }} onDelete={task => { if (canEditTask(task, currentUser?.id, canManageTasks)) { setTaskToDelete(task); setDeleteDialogOpen(true); } }} />)}</div></DndContext>
       : <div className="max-h-[75dvh] space-y-2 overflow-y-auto pr-1" aria-label="Görev listesi">{filteredTasks.map(task => <TaskListRow key={task.id} task={task} onOpenDetails={() => handleCardClick(task)} />)}{!filteredTasks.length && <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">Filtrelere uygun görev bulunamadı.</p>}</div>}
       
       <NewTaskDialog
@@ -320,7 +320,7 @@ export default function TasksPage() {
         }}
         users={users}
         currentUser={currentUser!}
-        canAssignToAnyone={canManageTasks}
+        canAssignToAnyone={canManageTasks || hasPermission('edit_own_tasks')}
       />
       
       <TaskDetailDialog 
@@ -330,7 +330,7 @@ export default function TasksPage() {
         onAddComment={addComment}
         currentUser={currentUser!}
         onDelete={handleDeleteClick}
-        canDelete={!!selectedTask && canEditTask(selectedTask, currentUser?.id, canManageTasks)}
+        canDelete={!!selectedTask && canEditTask(selectedTask, currentUser?.id, hasPermission('delete_own_tasks'))}
         onEdit={task => { setTaskDetailOpen(false); setEditingTask(task); setNewTaskDialogOpen(true); }}
       />
 
@@ -364,6 +364,7 @@ type NewTaskDialogProps = {
 };
 
 function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canAssignToAnyone }: NewTaskDialogProps) {
+    const { hasPermission } = useStore();
     const [title, setTitle] = React.useState("");
     const [description, setDescription] = React.useState("");
     const [status, setStatus] = React.useState<Task['status']>('To-do');
@@ -420,7 +421,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
     const selectedUsers = users.filter(user => assigneeIds.includes(user.id));
     
     const persistGroup = async (removeId?: string) => {
-        if (groupLock.current || !canAssignToAnyone) return;
+        if (groupLock.current || !hasPermission('manage_task_groups')) return;
         groupLock.current = true; setGroupSaving(true);
         try {
             const next = removeId ? groups.filter(group => group.id !== removeId) : saveTaskGroup(groups, groupName, assigneeIds.filter(id => assignableUsers.some(user => user.id === id)), editingGroupId || crypto.randomUUID());
@@ -522,7 +523,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                             <Input id="dueDate" type="date" value={dueDate ? taskDayKey(dueDate) : ''} disabled={saving} onChange={event => setDueDate(event.target.value ? new Date(event.target.value + 'T12:00:00') : undefined)} />
                         </div>
                     </div>
-                    {canAssignToAnyone && <section className="space-y-3 rounded-lg border bg-muted/20 p-3">
+                    {hasPermission('manage_task_groups') && <section className="space-y-3 rounded-lg border bg-muted/20 p-3">
                         <div className="flex items-center justify-between gap-2"><Label>Atama Gruplarım</Label><Button variant="ghost" size="sm" disabled={saving || groupSaving} onClick={() => { setAssigneeIds([]); setEditingGroupId(null); setGroupName(""); }}>Seçimi Temizle</Button></div>
                         <div className="flex flex-wrap gap-2">{groups.map(group => <div key={group.id} className="flex items-center rounded-md border bg-background">
                             <Button size="sm" variant="ghost" disabled={saving || groupSaving} onClick={() => setAssigneeIds(previous => applyTaskGroup(previous, group.memberIds, assignableUsers.map(user => user.id)))}>{group.name} · {group.memberIds.filter(id => assignableUsers.some(user => user.id === id)).length}</Button>
@@ -538,7 +539,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                      <div className="grid grid-cols-2 gap-4">
                          <div className="space-y-2">
                             <Label htmlFor="status">Durum</Label>
-                            <Select value={status} onValueChange={(v) => setStatus(v as Task['status'])}>
+                            <Select disabled={!!task && !hasPermission('update_task_status')} value={status} onValueChange={(v) => setStatus(v as Task['status'])}>
                                 <SelectTrigger id="status">
                                     <SelectValue />
                                 </SelectTrigger>
@@ -564,7 +565,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                             </Select>
                         </div>
                     </div>
-                    {!task && <section className="space-y-2 rounded-xl border p-3"><Label htmlFor="task-files">PDF ve Görseller</Label><Input id="task-files" type="file" multiple accept={TASK_FILE_ACCEPT} disabled={saving} onChange={event => { try { const selected = Array.from(event.target.files || []); selected.forEach(taskFileType); if (files.length + selected.length > 10) throw Error('En fazla 10 dosya eklenebilir.'); setFiles(previous => [...previous, ...selected]); } catch (error) { toast({ title: 'Dosya eklenemedi', description: error instanceof Error ? error.message : '', variant: 'destructive' }); } event.target.value = ''; }} /><p className="text-xs text-muted-foreground">Dosya başına en fazla 20 MB. Görseller küçültülerek saklanır.</p>{files.map((file, index) => <div key={`${file.name}-${index}`} className="flex min-w-0 items-center gap-2 text-sm"><span className="min-w-0 flex-1 truncate">{file.name}</span><Button size="sm" variant="ghost" disabled={saving} onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}>Kaldır</Button></div>)}</section>}
+                    {!task && hasPermission('manage_task_attachments') && <section className="space-y-2 rounded-xl border p-3"><Label htmlFor="task-files">PDF ve Görseller</Label><Input id="task-files" type="file" multiple accept={TASK_FILE_ACCEPT} disabled={saving} onChange={event => { try { const selected = Array.from(event.target.files || []); selected.forEach(taskFileType); if (files.length + selected.length > 10) throw Error('En fazla 10 dosya eklenebilir.'); setFiles(previous => [...previous, ...selected]); } catch (error) { toast({ title: 'Dosya eklenemedi', description: error instanceof Error ? error.message : '', variant: 'destructive' }); } event.target.value = ''; }} /><p className="text-xs text-muted-foreground">Dosya başına en fazla 20 MB. Görseller küçültülerek saklanır.</p>{files.map((file, index) => <div key={`${file.name}-${index}`} className="flex min-w-0 items-center gap-2 text-sm"><span className="min-w-0 flex-1 truncate">{file.name}</span><Button size="sm" variant="ghost" disabled={saving} onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}>Kaldır</Button></div>)}</section>}
                 </div>
                 <DialogFooter className="shrink-0 border-t bg-background px-4 py-3 sm:px-6">
                      <Button variant="outline" disabled={saving || groupSaving} onClick={() => setOpen(false)}>İptal</Button>
@@ -587,6 +588,7 @@ type TaskDetailDialogProps = {
 };
 
 function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddComment, onDelete, canDelete, onEdit }: TaskDetailDialogProps) {
+    const { hasPermission } = useStore();
     const [newComment, setNewComment] = React.useState("");
     const [isCommenting, setIsCommenting] = React.useState(false);
     const { toast } = useToast();
@@ -694,7 +696,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                             </div>
                         </ScrollArea>
                     </div>
-                     {canParticipateInTask(task, currentUser.id) ? <div className="space-y-2">
+                     {hasPermission('comment_tasks') && canParticipateInTask(task, currentUser.id) ? <div className="space-y-2">
                         <Label htmlFor="new-comment">Yorum Yap</Label>
                         <div className="flex gap-2">
                             <Textarea
@@ -712,7 +714,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                     <TaskActivityLog taskId={task.id} />
                 </div>
                 <DialogFooter className="flex-wrap gap-2">
-                    {canDelete && <Button variant="outline" size="sm" onClick={() => onEdit(task)}>Görevi Düzenle</Button>}
+                    {canEditTask(task, currentUser.id, hasPermission('edit_own_tasks')) && <Button variant="outline" size="sm" onClick={() => onEdit(task)}>Görevi Düzenle</Button>}
                     {canDelete && <Button variant="destructive" size="sm" onClick={() => onDelete(task)}><Trash2 className="mr-2 h-4 w-4" /> Görevi Sil</Button>}
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Kapat</Button>
                 </DialogFooter>

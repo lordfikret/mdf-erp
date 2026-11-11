@@ -11,8 +11,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 
 export function TaskChecklist({ task }: { task: Task }) {
   const { updateTaskChecklist, currentUser, hasPermission } = useStore()
-  const canManage = hasPermission('manage_tasks') && task.creatorId === currentUser?.id
-  const canCheck = !!currentUser && (task.creatorId === currentUser.id || task.assigneeIds?.includes(currentUser.id))
+  const canManage = hasPermission('manage_task_checklist') && task.creatorId === currentUser?.id
+  const canCheck = hasPermission('check_task_checklist') && !!currentUser && (task.creatorId === currentUser.id || task.assigneeIds?.includes(currentUser.id))
   const { toast } = useToast()
   const [text, setText] = React.useState('')
   const [editingId, setEditingId] = React.useState<string | null>(null)

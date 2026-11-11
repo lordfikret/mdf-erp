@@ -1,5 +1,6 @@
 
 "use client";
+import { normalizeTaskPermissions, taskPermissionDefaults } from '@/lib/task-permissions';
 
 import * as React from 'react';
 import { changeQuarantineHistory, quarantineHistory, type QuarantineHistoryChange } from './quarantine-history';
@@ -875,6 +876,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (currentUser.role === 'Admin') {
         return true;
     }
+    if (permission in taskPermissionDefaults) {
+      const role = roles.find(item => item.id === currentUser.role);
+      return normalizeTaskPermissions({ ...role?.permissions, ...currentUser.customPermissions })[permission] === true;
+    }
     // 1. Check for personal user custom permissions override first
     if (currentUser.customPermissions && currentUser.customPermissions[permission] !== undefined) {
         return currentUser.customPermissions[permission] === true;
@@ -1588,7 +1593,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const fetchTasks = React.useCallback(async () => {
     const { currentUser, dataLoaded } = state;
-    if (!currentUser) return;
+    if (!currentUser || !hasPermission('view_tasks')) {
+      if ((window as any).tasksAssignedUnsubscribe) (window as any).tasksAssignedUnsubscribe();
+      if ((window as any).tasksCreatedUnsubscribe) (window as any).tasksCreatedUnsubscribe();
+      setState(prev => ({ ...prev, tasks: [], taskTodoCount: 0, taskInProgressCount: 0, taskInReviewCount: 0, dataLoaded: { ...prev.dataLoaded, tasks: true } }));
+      return;
+    }
 
     // Unsubscribe from existing listeners to avoid duplicates
     if ((window as any).tasksAssignedUnsubscribe) (window as any).tasksAssignedUnsubscribe();
@@ -1659,7 +1669,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     (window as any).tasksAssignedUnsubscribe = assignedUnsubscribe;
     (window as any).tasksCreatedUnsubscribe = createdUnsubscribe;
-  }, [state.currentUser, state.users]);
+  }, [state.currentUser, state.users, hasPermission]);
+
+  React.useEffect(() => {
+    if (hasPermission('view_tasks')) return;
+    if ((window as any).tasksAssignedUnsubscribe) (window as any).tasksAssignedUnsubscribe();
+    if ((window as any).tasksCreatedUnsubscribe) (window as any).tasksCreatedUnsubscribe();
+    setState(previous => previous.tasks.length || previous.taskTodoCount || previous.taskInProgressCount || previous.taskInReviewCount
+      ? { ...previous, tasks: [], taskTodoCount: 0, taskInProgressCount: 0, taskInReviewCount: 0 }
+      : previous);
+  }, [hasPermission]);
 
   const fetchGeneratedLots = React.useCallback(async () => {
     if (state.dataLoaded.generatedLots) return;
@@ -4406,7 +4425,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const addTask = React.useCallback(async (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars' | 'comments'>) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_tasks')) throw new Error('Görev oluşturma yetkiniz yok.');
+    if (!currentUser || !hasPermission('create_tasks')) throw new Error('Görev oluşturma yetkiniz yok.');
+    if (data.attachments?.length && !hasPermission('manage_task_attachments')) throw new Error('Dosya ekleme yetkiniz yok.');
     if (!data.title.trim()) throw new Error('Görev başlığı gerekli.');
     const assignees = state.users.filter(u => data.assigneeIds.includes(u.id));
     const newTaskData = {
@@ -4438,7 +4458,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const updateTaskStatus = React.useCallback(async (taskId: string, newStatus: Task['status']) => {
     const actor = state.currentUser;
-    if (!actor) throw new Error('Oturum gerekli.');
+    if (!actor || !hasPermission('update_task_status')) throw new Error('Durum değiştirme yetkiniz yok.');
     if (!['To-do', 'In Progress', 'In Review', 'Done'].includes(newStatus)) throw new Error('Görev durumu geçersiz.');
     await runTransaction(db, async transaction => {
       const target = doc(db, 'tasks', taskId), snapshot = await transaction.get(target);
@@ -4449,11 +4469,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       transaction.update(target, { status: newStatus, completedAt: newStatus === 'Done' ? new Date().toISOString() : null });
       transaction.set(doc(collection(target, 'activity')), taskActivity(actor, 'Durum değiştirildi', `${task.status} → ${newStatus}`));
     });
-  }, [state.currentUser]);
+  }, [state.currentUser, hasPermission]);
 
   const updateTask = React.useCallback(async (taskId: string, data: Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'assigneeIds'>) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('manage_tasks')) throw new Error('Görev düzenleme yetkiniz yok.');
+    if (!currentUser || !hasPermission('edit_own_tasks')) throw new Error('Görev düzenleme yetkiniz yok.');
     if (!data.title.trim()) throw new Error('Görev başlığı gerekli.');
     const assignees = state.users.filter(user => data.assigneeIds.includes(user.id));
     const patch = {
@@ -4469,6 +4489,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const existing = await transaction.get(ref);
       if (!existing.exists()) throw new Error('Görev bulunamadı.');
       if (!canEditTask(existing.data() as Task, currentUser.id, true)) throw new Error('Görevi yalnız oluşturan kişi düzenleyebilir.');
+      if (existing.data().status !== data.status && !hasPermission('update_task_status')) throw new Error('Durum değiştirme yetkiniz yok.');
       const previousIds = existing.data().assigneeIds;
       const recipientIds = newTaskEmailRecipients(Array.isArray(previousIds) ? previousIds : [], assignees.map(user => user.id), currentUser.id);
       if (recipientIds.length > 100) throw new Error('Bir görev en fazla 100 kişiye atanabilir.');
@@ -4485,7 +4506,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const saveTaskAssigneeGroups = React.useCallback(async (groups: NonNullable<User['taskAssigneeGroups']>) => {
     const user = state.currentUser;
-    if (!user || !hasPermission('manage_tasks')) throw new Error('Grup yönetme yetkiniz yok.');
+    if (!user || !hasPermission('manage_task_groups')) throw new Error('Grup yönetme yetkiniz yok.');
     if (groups.length > 30) throw new Error('En fazla 30 grup kaydedilebilir.');
     await updateItem('users', user.id, { taskAssigneeGroups: groups });
     setState(previous => ({
@@ -4497,7 +4518,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const addComment = React.useCallback(async (taskId: string, commentText: string) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !commentText.trim()) return;
+    if (!currentUser || !hasPermission('comment_tasks')) throw new Error('Yorum yazma yetkiniz yok.');
+    if (!commentText.trim()) return;
     if (commentText.length > 5000) throw new Error('Yorum en fazla 5000 karakter olabilir.');
     const capability = await taskPushCapability().catch(() => null);
     const newComment = {
@@ -4521,12 +4543,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       recipients.forEach(id => transaction.set(doc(db, 'users', id, 'taskNotifications', `${taskId}--${newComment.id}`), { ...taskNotification(task, id), id: `${taskId}--${newComment.id}`, title: 'Göreve yorum eklendi', body: `${currentUser.name}: ${task.title}`.slice(0, 240), createdAt: newComment.timestamp }));
     });
     if (capability) void enqueueTaskPush({ ownerId: currentUser.id, taskId, secret: capability.secret, commentId: newComment.id });
-  }, [state.currentUser]);
+  }, [state.currentUser, hasPermission]);
 
   const updateTaskChecklist = React.useCallback(async (taskId: string, change: TaskChecklistChange) => {
     const actor = state.currentUser;
     if (!actor) throw new Error('Oturum gerekli.');
-    const canManage = hasPermission('manage_tasks');
+    const canManage = hasPermission('manage_task_checklist');
+    if (!hasPermission(change.action === 'set' ? 'check_task_checklist' : 'manage_task_checklist')) throw new Error('Yapılacaklar yetkiniz yok.');
     await runTransaction(db, async transaction => {
       const target = doc(db, 'tasks', taskId);
       const snapshot = await transaction.get(target);
@@ -4540,7 +4563,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteTask = React.useCallback(async (taskId: string) => {
       const actor = state.currentUser;
-      if (!actor || !hasPermission('manage_tasks')) throw new Error('Görev silme yetkiniz yok.');
+      if (!actor || !hasPermission('delete_own_tasks')) throw new Error('Görev silme yetkiniz yok.');
       await runTransaction(db, async transaction => {
         const target = doc(db, 'tasks', taskId), snapshot = await transaction.get(target);
         if (!snapshot.exists()) throw new Error('Görev bulunamadı.');

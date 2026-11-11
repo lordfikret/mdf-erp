@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 export function TaskListRow({ task, onOpenDetails }: { task: Task; onOpenDetails: () => void }) {
   const [expanded, setExpanded] = React.useState(false)
   const { hasPermission } = useStore()
-  const canManage = hasPermission('manage_tasks')
+  const canManage = hasPermission('update_task_status')
   const progress = taskChecklistProgress(task)
   const panelId = React.useId()
   const day = task.dueDate ? taskDayKey(task.dueDate) : ''

@@ -73,7 +73,7 @@ export async function mayReceiveTasks(id: string) {
   if (data.role === 'Admin') return true;
   const role = await db.collection('roles').doc(data.role).get();
   const permissions = { ...role.data()?.permissions, ...data.customPermissions };
-  return permissions.view_tasks === true || permissions.manage_tasks === true;
+  return permissions.view_tasks === true;
 }
 export async function readPushBody(request: Request) {
   if (Number(request.headers.get('content-length')) > 12000) throw new PushError('İstek çok büyük.', 413);

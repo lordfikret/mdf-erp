@@ -117,7 +117,19 @@ export type Permission =
   | 'manage_document_assistant'
   // Tasks
   | 'view_tasks'
-  | 'manage_tasks' // Includes assigning to anyone and deleting
+  | 'manage_tasks' // Eski roller için uyumluluk
+  | 'create_tasks'
+  | 'edit_own_tasks'
+  | 'delete_own_tasks'
+  | 'update_task_status'
+  | 'comment_tasks'
+  | 'manage_task_checklist'
+  | 'check_task_checklist'
+  | 'manage_task_attachments'
+  | 'view_task_attachments'
+  | 'view_task_history'
+  | 'view_task_calendar'
+  | 'manage_task_groups'
   // Admin
   | 'view_permissions'
   | 'view_users'
@@ -182,10 +194,22 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         ]
     },
     tasks: {
-        label: "Görev Yönetimi",
+        label: "Görevlerim",
         permissions: [
             { id: 'view_tasks', label: 'Görevleri Görüntüle' },
-            { id: 'manage_tasks', label: 'Görevleri Yönet (Ata/Sil/Yorumla)' },
+            { id: 'manage_tasks', label: 'Eski Görev Yönetimi Yetkisi (Uyumluluk)' },
+            { id: 'create_tasks', label: 'Görev Oluştur ve Kişilere Ata' },
+            { id: 'edit_own_tasks', label: 'Kendi Oluşturduğu Görevi Düzenle' },
+            { id: 'delete_own_tasks', label: 'Kendi Oluşturduğu Görevi Sil' },
+            { id: 'update_task_status', label: 'Kendi / Atandığı Görevin Durumunu Değiştir' },
+            { id: 'comment_tasks', label: 'Kendi / Atandığı Göreve Yorum Yaz' },
+            { id: 'manage_task_checklist', label: 'Kendi Görevinin Yapılacak Maddelerini Düzenle' },
+            { id: 'check_task_checklist', label: 'Kendi / Atandığı Görevin Maddelerini İşaretle' },
+            { id: 'manage_task_attachments', label: 'Kendi Görevine Dosya Ekle / Sil' },
+            { id: 'view_task_attachments', label: 'Görev Dosyalarını Görüntüle' },
+            { id: 'view_task_history', label: 'İşlem Geçmişini Görüntüle' },
+            { id: 'view_task_calendar', label: 'Takvimim Sayfasını Görüntüle' },
+            { id: 'manage_task_groups', label: 'Kişisel Atama Gruplarını Yönet' },
         ]
     },
     kapsulFabrikasi: {

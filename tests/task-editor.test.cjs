@@ -33,7 +33,7 @@ test('cmdk false disabled niteliği tıklamayı engellemez; sadece true devre d�
 test('gruplar mevcut kullanıcı kaydında saklanır, yeni sürekli sorgu eklenmez', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/lib/store.tsx'), 'utf8');
   const save = source.slice(source.indexOf('  const saveTaskAssigneeGroups ='), source.indexOf('  const addComment ='));
-  assert.match(save, /hasPermission\('manage_tasks'\)/);
+  assert.match(save, /hasPermission\('manage_task_groups'\)/);
   assert.match(save, /updateItem\('users', user.id, \{ taskAssigneeGroups: groups \}\)/);
   assert.doesNotMatch(save, /onSnapshot|getDocs|collection\(/);
 });
@@ -63,7 +63,7 @@ test('görev formu arama sonuçlarını seçenek olarak verir, kayıt tamamlanan
 test('görev düzenlemesi yetki kontrolü yapar ve yorumlar, görseller, oluşturucu bilgilerini ezmez', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/lib/store.tsx'), 'utf8');
   const edit = source.slice(source.indexOf('  const updateTask ='), source.indexOf('  const addComment ='));
-  assert.match(edit, /hasPermission\('manage_tasks'\)/);
+  assert.match(edit, /hasPermission\('edit_own_tasks'\)/);
   assert.match(edit, /throw new Error/);
   assert.match(edit, /dueDate: data.dueDate \|\| null/);
   assert.doesNotMatch(edit, /comments:|attachments:|creatorId:|createdAt:/);

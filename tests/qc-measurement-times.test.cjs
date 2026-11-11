@@ -72,7 +72,7 @@ test('adminin verdiği rol veya kişisel izin saat görünümünü açar; kişis
   const code = ts.transpileModule('return ' + expression, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   for (const [role, assigned, personal, expected] of [['Admin', false, false, true], ['Kalite', true, undefined, true], ['Kalite', false, true, true], ['Kalite', true, false, false], ['Kalite', false, undefined, false]]) {
     const state = { currentUser: { role, customPermissions: personal === undefined ? {} : { view_qc_measurement_times: personal } }, roles: [{ id: role, permissions: { view_qc_measurement_times: assigned } }] };
-    const check = Function('React', 'state', 'incomingQualityLegacy', code)({ useCallback: fn => fn }, state, {});
+    const check = Function('React', 'state', 'incomingQualityLegacy', 'taskPermissionDefaults', code)({ useCallback: fn => fn }, state, {}, {});
     assert.equal(check('view_qc_measurement_times'), expected);
   }
 });
