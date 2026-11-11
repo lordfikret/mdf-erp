@@ -39,7 +39,7 @@ import {
   Bot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator, SidebarMenuSub, SidebarMenuSubItem, SidebarMenuSubButton } from "@/components/ui/sidebar";
+import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator, SidebarMenuSub, SidebarMenuSubItem, SidebarMenuSubButton, useSidebar } from "@/components/ui/sidebar";
 import { Badge } from "@/components/ui/badge";
 import { type Permission } from "@/lib/permissions";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -414,10 +414,21 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
 
 export function MainNav({ className }: { className?: string }) {
   const { hasPermission } = useStore();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const pathname = usePathname();
+  const previousPathname = React.useRef(pathname);
+  React.useEffect(() => {
+    const navigated = previousPathname.current !== pathname;
+    previousPathname.current = pathname;
+    if (isMobile && navigated) setOpenMobile(false);
+  }, [pathname, isMobile, setOpenMobile]);
   const canViewCapsuleFactory = hasPermission('view_kapsul_fabrikasi');
 
   return (
-    <SidebarMenu className={cn("w-full", className)}>
+    <SidebarMenu className={cn("w-full", className)} onClickCapture={event => {
+      // Close on actual page links, including the current page; group buttons stay open.
+      if (isMobile && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.target instanceof Element && event.target.closest('a[href]')) setOpenMobile(false);
+    }}>
         <NavContent links={mainFactoryLinks} />
         
         {reportingLinks.length > 0 && (

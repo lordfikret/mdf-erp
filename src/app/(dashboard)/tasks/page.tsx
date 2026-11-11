@@ -2,6 +2,7 @@
 "use client";
 
 import * as React from "react";
+import './tasks-mobile.css';
 import { filterTaskUsers, saveTaskGroup, applyTaskGroup } from "@/lib/task-editor";
 import { TaskArchive } from '@/components/task-archive';
 import { TaskComments } from '@/components/task-comments';
@@ -296,15 +297,15 @@ export default function TasksPage() {
   }
 
   return (
-    <div className="min-w-0 space-y-4 pb-8">
+    <div className="tasks-page min-w-0 space-y-4 pb-8">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><h1 className="flex items-center gap-2 text-2xl font-bold"><CheckCircle2 className="h-6 w-6 text-primary" />Görevlerim</h1><div className="flex gap-2">{hasPermission('view_task_calendar') && <Button asChild variant="outline"><Link href="/tasks/calendar"><LucideCalendar className="mr-2 h-4 w-4" />Takvimim</Link></Button>}{canManageTasks && <Button onClick={() => { setEditingTask(null); setNewTaskDialogOpen(true); }}><PlusCircle className="mr-2 h-4 w-4" />Yeni Görev</Button>}</div></header>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[
+      <div className="tasks-summary grid grid-cols-2 gap-3 lg:grid-cols-4">{[
         ['Açık Görev', tasks.filter(task => task.status !== 'Done').length, 'text-blue-600'],
         ['Bugün', tasks.filter(task => task.dueDate && taskDayKey(task.dueDate) === taskDayKey() && task.status !== 'Done').length, 'text-amber-600'],
         ['Geciken', tasks.filter(task => taskIsOverdue(task)).length, 'text-red-600'],
         ['Tamamlanan', tasks.filter(task => task.status === 'Done').length, 'text-emerald-600'],
       ].map(([label,value,color]) => <div key={label} className="rounded-xl border bg-card p-4"><div className="text-xs font-medium text-muted-foreground">{label}</div><div className={cn('mt-1 text-2xl font-bold tabular-nums',color)}>{value}</div></div>)}</div>
-      <div className="space-y-3 rounded-xl border bg-card p-3">
+      <div className="tasks-toolbar space-y-3 rounded-xl border bg-card p-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">{view !== 'archive' && <div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" aria-label="Görevlerde ara" placeholder="Görev, kişi veya yapılacak madde ara…" value={searchTerm} onChange={event => setSearchTerm(event.target.value)} /></div>}<div className="flex rounded-lg bg-muted p-1"><Button size="sm" variant={view === 'board' ? 'default' : 'ghost'} aria-pressed={view === 'board'} onClick={() => setView('board')}><Kanban className="mr-2 h-4 w-4" />Pano</Button><Button size="sm" variant={view === 'list' ? 'default' : 'ghost'} aria-pressed={view === 'list'} onClick={() => setView('list')}><List className="mr-2 h-4 w-4" />Liste</Button><Button size="sm" variant={view === 'archive' ? 'default' : 'ghost'} aria-pressed={view === 'archive'} onClick={() => setView('archive')}>Arşiv</Button></div></div>
         {view !== 'archive' && <div className="flex flex-wrap items-center gap-2">{([['all','Tüm Görevler'],['today','Bugün'],['overdue','Gecikenler']] as const).map(([value,label]) => <Button key={value} size="sm" variant={focus === value ? 'secondary' : 'ghost'} aria-pressed={focus === value} onClick={() => setFocus(value)}>{label}</Button>)}<Select value={priorityFilter} onValueChange={value => setPriorityFilter(value as typeof priorityFilter)}><SelectTrigger className="h-9 w-40" aria-label="Öncelik filtresi"><SelectValue /></SelectTrigger><SelectContent>{(['Tümü','Yüksek','Orta','Düşük'] as const).map(value => <SelectItem key={value} value={value}>{value === 'Tümü' ? 'Tüm öncelikler' : value}</SelectItem>)}</SelectContent></Select><Select value={sortBy} onValueChange={value => setSortBy(value as typeof sortBy)}><SelectTrigger className="h-9 w-48" aria-label="Görev sıralaması"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="createdAt">En yeni görevler</SelectItem><SelectItem value="dueDate">Son teslim tarihi</SelectItem><SelectItem value="priority">Öncelik</SelectItem></SelectContent></Select><label className="flex cursor-pointer items-center gap-2 px-2 text-xs text-muted-foreground"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />Eski tamamlananlar</label><span className="ml-auto text-xs text-muted-foreground">{filteredTasks.length} görev</span></div>}
       </div>

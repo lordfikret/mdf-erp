@@ -1,0 +1,32 @@
+/* Compact phone layout only. Desktop styles and task behavior stay unchanged. */
+@media screen and (max-width: 639px) {
+  .tasks-page { --task-mobile-gap: 8px; }
+  .tasks-page > :not([hidden]) ~ :not([hidden]) { margin-top: var(--task-mobile-gap); }
+  .tasks-page > header { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .tasks-page > header h1 { font-size: 20px; line-height: 28px; }
+  .tasks-page > header > div { gap: 6px; }
+  .tasks-page > header a, .tasks-page > header button { height: 36px; padding-inline: 10px; font-size: 12px; }
+
+  .tasks-page .tasks-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .tasks-page .tasks-summary > div { padding: 8px 5px; border-radius: 8px; text-align: center; }
+  .tasks-page .tasks-summary > div > :first-child { font-size: 10px; line-height: 14px; white-space: nowrap; }
+  .tasks-page .tasks-summary > div > :last-child { margin-top: 2px; font-size: 20px; line-height: 24px; }
+
+  .tasks-page .tasks-toolbar { padding: 8px; }
+  .tasks-page .tasks-toolbar > :not([hidden]) ~ :not([hidden]) { margin-top: 8px; }
+  .tasks-page .tasks-toolbar > div { gap: 6px; }
+  .tasks-page .tasks-toolbar input { height: 36px; }
+  .tasks-page .tasks-toolbar [role="combobox"] { width: calc(50% - 3px); min-width: 0; height: 36px; font-size: 12px; }
+  .tasks-page .tasks-toolbar button:not([role="combobox"]) { min-height: 36px; padding-inline: 10px; font-size: 12px; }
+
+  .tasks-page section[aria-label] { padding: 8px; border-radius: 12px; }
+  .tasks-page section[aria-label] > header { margin-bottom: 6px; padding-block: 0; }
+  .tasks-page section[aria-label] > div { min-height: 56px; }
+  .tasks-page section[aria-label] > div > :not([hidden]) ~ :not([hidden]) { margin-top: 8px; }
+  .tasks-page article.group { min-height: 0; padding: 8px; }
+  .tasks-page article.group h3 { line-height: 20px; }
+  .tasks-page article.group > button { margin-top: 6px; padding-top: 6px; gap: 4px 8px; }
+  .tasks-page article.group > div:not(:first-child) { margin-top: 6px; }
+  .tasks-page article.group > div:last-child button { min-height: 36px; }
+  .tasks-page [aria-label="Görev listesi"] > article > div:first-child { padding-block: 4px; }
+}
