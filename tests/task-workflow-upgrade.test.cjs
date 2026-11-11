@@ -14,6 +14,23 @@ function load(name) {
 const access = load('lib/task-access'), files = load('lib/task-files'), activity = load('lib/task-activity'), recipients = load('lib/task-assignment-email');
 const presentation = load('lib/task-presentation');
 const taskPermissions = load('lib/task-permissions');
+test('işlem geçmişindeki durumlar Türkçedir; eski kayıt ve serbest yorum metni değiştirilmez', () => {
+  const old = Object.freeze({ action: 'Durum değiştirildi', details: 'In Review → Done' });
+  assert.equal(activity.taskActivityDetails(old), 'İncelemede → Tamamlandı');
+  assert.equal(old.details, 'In Review → Done');
+  assert.equal(activity.taskActivityDetails({ action: 'Durum değiştirildi', details: 'To-do → In Review' }), 'Yapılacak → İncelemede');
+  assert.equal(activity.taskActivityDetails({ action: 'Durum değiştirildi', details: 'In Progress → Done' }), 'Devam Ediyor → Tamamlandı');
+  assert.equal(activity.taskActivityDetails({ action: 'Görev düzenlendi', details: 'Öncelik: Orta → Yüksek\nDurum: To-do → In Review' }), 'Öncelik: Orta → Yüksek\nDurum: Yapılacak → İncelemede');
+  assert.equal(activity.taskActivityDetails({ action: 'Yorum eklendi', details: 'To-do → In Review' }), 'To-do → In Review');
+  assert.equal(activity.taskActivity({ id: 'u', name: 'Personel' }, 'Durum değiştirildi', 'In Review → Done').details, 'İncelemede → Tamamlandı');
+});
+test('geçmiş ilk 50 kayıtla açılır, cursor ile ilerler ve sabit yükseklikte kalır', () => {
+  const source = fs.readFileSync(path.join(root, 'components/task-activity.tsx'), 'utf8');
+  assert.match(source, /limit\(50\)/); assert.match(source, /startAfter\(cursor.current\)/);
+  assert.match(source, /max-h-72/); assert.match(source, /overflow-y-auto/);
+  assert.match(source, /taskActivityDetails\(row\)/);
+  assert.doesNotMatch(source, /onSnapshot|deleteDoc|setInterval/);
+});
 const source = fs.readFileSync(path.join(root, 'lib/store.tsx'), 'utf8');
 const ast = ts.createSourceFile('store.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 function action(name, deps) {

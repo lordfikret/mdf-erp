@@ -17,3 +17,5 @@ Tamamlamak veya üç günlük pano filtresinin dışına çıkmak kaydı silmez.
 Canlı kayıt veya dosya değiştirilmeden mock testlerle kontrol edilir. Deploy yapılmaz; giriş yöntemleri ve güvenlik kuralları değişmez. Mevcut açık Firestore kurallarına karşı uygulama kontrolleri tek başına tam güvenlik garantisi değildir.
 
 Eski `comments` alanı dizi olmayabilir. Sayaç, yorum listesi, aynı yorumun tekrar kontrolü ve bildirimlerin eski kayıt okuması ortak `readTaskComments` dönüşümünü kullanır. Dizi/map/tek yorum nesnesi desteklenir; geçersiz değerler ekranı çökertmez. Bu yalnız okuma dönüşümüdür, ham yorum/dosya kayıtlarına toplu yazma veya silme yapmaz.
+
+İşlem geçmişi durum adlarını Türkçe kaydeder ve eski İngilizce durumları yalnız gösterimde Türkçeleştirir. Ana görevdeki teknik durum kodları değişmez. En yeni 50 hareketle açılır, Önceki işlemler ile 50'şer sayfalanır. Sabit yükseklikte kaydırılır; canlı dinleyici veya otomatik arka plan taraması yoktur. Hareketler otomatik silinmez; bu nedenle depolamadaki kayıt sayısı zamanla artabilir, fakat tümü her açılışta okunmaz.

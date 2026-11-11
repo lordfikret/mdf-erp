@@ -3,7 +3,7 @@ import { useStore } from '@/lib/store';
 import * as React from 'react';
 import { collection, getDocs, limit, orderBy, query, startAfter, type QueryDocumentSnapshot, type DocumentData } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
-import type { TaskActivity } from '@/lib/task-activity';
+import { taskActivityDetails, type TaskActivity } from '@/lib/task-activity';
 import { Button } from '@/components/ui/button';
 
 export function TaskActivityLog({ taskId }: { taskId: string }) {
@@ -33,7 +33,7 @@ export function TaskActivityLog({ taskId }: { taskId: string }) {
   if (!allowed) return null;
   return <section className="space-y-3 rounded-xl border bg-muted/20 p-3 sm:p-4" aria-label="Görev işlem geçmişi">
     <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">İşlem Geçmişi</h3><Button size="sm" variant="ghost" disabled={busy} onClick={() => void load(true)}>Yenile</Button></div>
-    <ol className="max-h-72 space-y-3 overflow-y-auto">{rows.map(row => <li key={row.id} className="border-l-2 pl-3 text-sm"><div className="font-medium">{row.actorName} · {row.action}</div><p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{row.details}</p><time className="text-[11px] text-muted-foreground">{new Date(row.timestamp).toLocaleString('tr-TR', { timeZone: 'Asia/Famagusta' })}</time></li>)}</ol>
+    <ol className="max-h-72 space-y-3 overflow-y-auto">{rows.map(row => <li key={row.id} className="border-l-2 pl-3 text-sm"><div className="font-medium">{row.actorName} · {row.action}</div><p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{taskActivityDetails(row)}</p><time className="text-[11px] text-muted-foreground">{new Date(row.timestamp).toLocaleString('tr-TR', { timeZone: 'Asia/Famagusta' })}</time></li>)}</ol>
     {!rows.length && !busy && !error && <p className="text-xs text-muted-foreground">Bu görev için henüz işlem geçmişi kaydı yok.</p>}
     {error && <p className="text-sm text-destructive">{error}</p>}
     {more && <Button variant="outline" size="sm" disabled={busy} onClick={() => void load()}>Önceki işlemler</Button>}
