@@ -7,6 +7,7 @@ const ts = require('typescript');
 const root = path.resolve(__dirname, '../src');
 function load(name) {
   const file = path.join(root, name + '.ts'), compiled = new Module(file, module); compiled.paths = module.paths;
+  compiled.require = key => key.startsWith('./') ? load(path.join(path.dirname(name), key)) : require(key);
   compiled._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, file);
   return compiled.exports;
 }
@@ -24,7 +25,7 @@ function fixture(actor = 'owner') {
   const record = { id: 't', creatorId: 'owner', assigneeIds: ['person'], title: 'Görev', status: 'To-do', priority: 'Orta', comments: [{ id: 'old' }], attachments: [{ id: 'file' }] };
   const writes = [], queued = [];
   const deps = {
-    ...access, ...activity, ...recipients, React: { useCallback: fn => fn }, _: require('lodash'), db: {},
+    ...access, ...activity, ...recipients, ...load('lib/task-comment-files'), React: { useCallback: fn => fn }, _: require('lodash'), db: {},
     state: { currentUser: { id: actor, name: actor }, tasks: [record], users: [{ id: 'person', name: 'Personel' }] },
     hasPermission: () => true, hasTaskEmailSession: () => false, sendTaskAssignmentEmail: async () => {},
     taskPushCapability: async () => ({ hash: 'hash', secret: 'a'.repeat(64) }), enqueueTaskPush: async job => queued.push(job),
@@ -32,7 +33,7 @@ function fixture(actor = 'owner') {
     doc: (...args) => args.length === 1 ? { id: 'new', path: args[0] + '/new' } : args.slice(1).join('/'), collection: (ref, name) => `${ref}/${name}`,
     removeUndefinedFields: data => JSON.parse(JSON.stringify(data)), arrayUnion: value => ({ union: value }),
     runTransaction: async (_, work) => { const pending = []; const result = await work({
-      get: async () => ({ exists: () => true, data: () => structuredClone(record) }),
+      get: async ref => ({ exists: () => !String(ref).includes('/comments/'), data: () => structuredClone(record) }),
       set: (ref, data) => pending.push(['set', ref, data]), update: (ref, data) => pending.push(['update', ref, data]), delete: ref => pending.push(['delete', ref]),
     }); writes.push(...pending); return result; },
   };

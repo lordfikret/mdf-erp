@@ -102,6 +102,7 @@ import { newTaskEmailRecipients } from '@/lib/task-assignment-email';
 import { hasTaskEmailSession, sendTaskAssignmentEmail } from '@/lib/task-assignment-email-client';
 import { canEditTask, canParticipateInTask } from '@/lib/task-access';
 import { taskActivity } from '@/lib/task-activity';
+import { validateTaskCommentFiles, type TaskCommentSubmission } from '@/lib/task-comment-files';
 import { createCupShipmentBadgeReader, cupShipmentDateBounds } from '@/lib/cup-shipment-reads';
 import { createScopedReader, createReadCoalescer, dateReadBounds } from '@/lib/scoped-reader';
 
@@ -436,7 +437,7 @@ type StoreActions = {
   saveTaskAssigneeGroups: (groups: NonNullable<User['taskAssigneeGroups']>) => Promise<void>;
   saveNotificationPreferences: (preferences: NotificationPreferences) => Promise<void>;
   updateTask: (taskId: string, data: Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'assigneeIds'>) => Promise<void>;
-  addComment: (taskId: string, commentText: string) => Promise<void>;
+  addComment: (taskId: string, commentText: string, submission?: TaskCommentSubmission) => Promise<void>;
   updateTaskChecklist: (taskId: string, change: TaskChecklistChange) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
   addGeneratedLot: (lotNumber: string) => Promise<void>;
@@ -4551,37 +4552,47 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [hasPermission, state.currentUser]);
   
-  const addComment = React.useCallback(async (taskId: string, commentText: string) => {
+  const addComment = React.useCallback(async (taskId: string, commentText: string, submission?: TaskCommentSubmission) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('comment_tasks')) throw new Error('Yorum yazma yetkiniz yok.');
-    if (!commentText.trim()) return;
-    if (commentText.length > 5000) throw new Error('Yorum en fazla 5000 karakter olabilir.');
+    if (typeof commentText !== 'string' || commentText.length > 5000) throw new Error('Yorum en fazla 5000 karakter olabilir.');
+    const commentId = submission?.id || crypto.randomUUID();
+    if (!/^[\w-]{1,128}$/.test(commentId)) throw new Error('Yorum kimliği geçersiz.');
+    const files = validateTaskCommentFiles(submission?.attachments || [], taskId, commentId);
+    if (files.length && (!hasPermission('attach_task_comment_files') || !hasPermission('view_task_attachments'))) throw new Error('Yoruma dosya ekleme yetkiniz yok.');
+    if (!commentText.trim() && !files.length) throw new Error('Yorum yazın veya dosya ekleyin.');
     const capability = await taskPushCapability().catch(() => null);
     const newComment = {
-      id: crypto.randomUUID(),
-      text: commentText.trim(),
-      authorId: currentUser.id,
-      authorName: currentUser.name,
-      authorAvatar: currentUser.avatar,
-      timestamp: new Date().toISOString(),
+      id: commentId, text: commentText.trim(), authorId: currentUser.id, authorName: currentUser.name,
+      authorAvatar: currentUser.avatar, timestamp: new Date().toISOString(),
+      ...(files.length ? { attachments: files } : {}),
       ...(capability ? { pushDispatchHash: capability.hash } : {}),
     };
+    const commentRef = doc(db, 'tasks', taskId, 'comments', commentId);
     const emailAssignment = doc(collection(db, 'tasks', taskId, 'emailAssignments'));
-    const sendEmail = await runTransaction(db, async transaction => {
+    const result = await runTransaction(db, async transaction => {
       const target = doc(db, 'tasks', taskId), snapshot = await transaction.get(target);
       if (!snapshot.exists()) throw new Error('Görev bulunamadı.');
       const task = { ...snapshot.data(), id: taskId } as Task;
       if (!canParticipateInTask(task, currentUser.id)) throw new Error('Yalnız görevi açan ve atanan kişiler yorum yazabilir.');
-      transaction.update(target, { comments: arrayUnion(newComment) });
-      transaction.set(doc(collection(target, 'activity')), taskActivity(currentUser, 'Yorum eklendi', commentText.trim()));
+      const existing = await transaction.get(commentRef);
+      const existingComment = existing.exists() ? existing.data() : task.comments?.find(comment => comment.id === commentId);
+      if (existingComment) {
+        if (existingComment.authorId === currentUser.id && existingComment.text === newComment.text && _.isEqual(existingComment.attachments || [], files)) return { created: false, sendEmail: false };
+        throw new Error('Bu yorum daha önce kaydedildi. Görevi yenileyip kontrol edin; aynı kimlikle farklı içerik gönderilemez.');
+      }
+      transaction.set(commentRef, removeUndefinedFields(newComment));
+      transaction.update(target, { commentCount: (Number(task.commentCount) || 0) + 1, commentAttachmentCount: (Number(task.commentAttachmentCount) || 0) + files.length });
+      transaction.set(doc(collection(target, 'activity')), taskActivity(currentUser, 'Yorum eklendi', [commentText.trim(), files.length ? files.length + ' dosya eklendi.' : ''].filter(Boolean).join(' · ')));
       const recipients = [...new Set([task.creatorId, ...task.assigneeIds])].filter(id => id && id !== currentUser.id);
       if (recipients.length > 100) throw new Error('Çok fazla bildirim alıcısı.');
-      if (recipients.length && hasTaskEmailSession(currentUser)) transaction.set(emailAssignment, { actorId: currentUser.id, recipientIds: recipients, assignedAt: Date.now(), kind: 'comment', commentId: newComment.id });
-      recipients.forEach(id => transaction.set(doc(db, 'users', id, 'taskNotifications', `${taskId}--${newComment.id}`), { ...taskNotification(task, id), id: `${taskId}--${newComment.id}`, title: 'Göreve yorum eklendi', body: `${currentUser.name}: ${task.title}`.slice(0, 240), createdAt: newComment.timestamp }));
-      return recipients.length > 0 && hasTaskEmailSession(currentUser);
+      const sendEmail = recipients.length > 0 && hasTaskEmailSession(currentUser);
+      if (sendEmail) transaction.set(emailAssignment, { actorId: currentUser.id, recipientIds: recipients, assignedAt: Date.now(), kind: 'comment', commentId });
+      recipients.forEach(id => transaction.set(doc(db, 'users', id, 'taskNotifications', taskId + '--' + commentId), { ...taskNotification(task, id), id: taskId + '--' + commentId, kind: 'comment', title: 'Göreve yorum eklendi', body: (currentUser.name + ': ' + task.title).slice(0, 240), createdAt: newComment.timestamp }));
+      return { created: true, sendEmail };
     });
-    if (capability) void enqueueTaskPush({ ownerId: currentUser.id, taskId, secret: capability.secret, commentId: newComment.id });
-    if (sendEmail) void sendTaskAssignmentEmail(currentUser, taskId, emailAssignment.id);
+    if (result.created && capability) void enqueueTaskPush({ ownerId: currentUser.id, taskId, secret: capability.secret, commentId });
+    if (result.sendEmail) void sendTaskAssignmentEmail(currentUser, taskId, emailAssignment.id);
   }, [state.currentUser, hasPermission]);
 
   const updateTaskChecklist = React.useCallback(async (taskId: string, change: TaskChecklistChange) => {

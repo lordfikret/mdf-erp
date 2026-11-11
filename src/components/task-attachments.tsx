@@ -6,14 +6,11 @@ import { ref, deleteObject } from 'firebase/storage';
 import { db, storage } from '@/lib/firebase/config';
 import { useStore } from '@/lib/store';
 import type { Task } from '@/lib/data';
-import { discardTaskFiles, uploadTaskFile } from '@/lib/task-file-upload';
-import { TASK_FILE_ACCEPT } from '@/lib/task-files';
 import { canEditTask } from '@/lib/task-access';
 import { taskActivity } from '@/lib/task-activity';
 import { collection } from 'firebase/firestore';
 import { FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { changeTaskAttachmentDescription, TASK_ATTACHMENT_DESCRIPTION_LIMIT } from '@/lib/task-attachment-description';
 import { useToast } from '@/hooks/use-toast';
@@ -58,38 +55,6 @@ export function TaskAttachments({ task }: { task: Task }) {
       toast({ title: 'Açıklama kaydedilemedi', description: error instanceof Error ? error.message : 'Tekrar deneyin.', variant: 'destructive' }); return false;
     } finally { lock.current = false; setBusy(false); }
   };
-  const upload = async (files: File[]) => {
-    if (!currentUser || !canManage || lock.current || !files.length) return;
-    if ((task.attachments?.length || 0) + files.length > 10) {
-      toast({ title: 'Bir göreve en fazla 10 dosya eklenebilir.', variant: 'destructive' }); return;
-    }
-    lock.current = true; setBusy(true);
-    let added = 0;
-    try {
-      for (const file of files) {
-        const attachment = await uploadTaskFile(file, task.id, currentUser.name);
-        try {
-          await runTransaction(db, async transaction => {
-            const targetDoc = doc(db, 'tasks', task.id);
-            const snapshot = await transaction.get(targetDoc);
-            if (!snapshot.exists()) throw new Error('Görev bulunamadı.');
-            if (!canEditTask(snapshot.data() as Task, currentUser.id, true)) throw new Error('Dosyaları yalnız görevi açan kişi düzenleyebilir.');
-            const attachments = snapshot.data().attachments || [];
-            if (attachments.length >= 10) throw new Error('Görsel sınırına ulaşıldı.');
-            transaction.update(targetDoc, { attachments: [...attachments, attachment] });
-            transaction.set(doc(collection(targetDoc, 'activity')), taskActivity(currentUser, 'Dosya eklendi', file.name));
-          });
-          added++;
-        } catch (error) {
-          await discardTaskFiles([attachment]);
-          throw error;
-        }
-      }
-      toast({ title: 'Dosyalar eklendi' });
-    } catch (error) {
-      toast({ title: 'Görsel yüklenemedi', description: `${added ? added + ' görsel kaydedildi. ' : ''}${error instanceof Error ? error.message : 'Tekrar deneyin.'}`, variant: 'destructive' });
-    } finally { lock.current = false; setBusy(false); }
-  };
   const remove = async (attachment: NonNullable<Task['attachments']>[number]) => {
     if (!currentUser || !canManage || lock.current) return;
     lock.current = true; setBusy(true);
@@ -109,10 +74,10 @@ export function TaskAttachments({ task }: { task: Task }) {
     } finally { lock.current = false; setBusy(false); }
   };
   if (!hasPermission('view_task_attachments')) return null;
+  if (!task.attachments?.length) return null;
   return <section className="space-y-3">
-    <h3 className="text-sm font-semibold">Dosyalar · PDF ve Görseller</h3>
-    {canManage && <Input aria-label="Göreve dosya ekle" type="file" multiple accept={TASK_FILE_ACCEPT} disabled={busy}
-      onChange={event => { void upload(Array.from(event.target.files || [])); event.target.value = ''; }} />}
+    <h3 className="text-sm font-semibold">Başlangıç Dosyaları</h3>
+
     {busy && <p role="status" className="text-sm text-muted-foreground">İşleniyor…</p>}
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{(task.attachments || []).map(attachment =>
       <div key={attachment.id} className="min-w-0 rounded-lg border p-2">

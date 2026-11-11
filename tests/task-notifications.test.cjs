@@ -80,8 +80,11 @@ test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydın�
   assert.deepEqual(await (await route.POST(request())).json(), { sent: 0, skipped: 1 });
   assert.equal(calls.length, 2);
   docs['users/actor'].notificationPreferences.comment.email = true;
+  docs['tasks/t1/comments/c1'] = { id: 'c1', authorId: 'u', text: 'Yeni yorum metni', attachments: [{ name: 'Rapor.pdf' }] };
   assert.equal((await route.POST(request())).status, 200);
   assert.equal(calls.length, 3); assert.match(calls[2][1].subject, /yorum eklendi/); assert.match(calls[2][1].text, /Yeni yorum metni/);
+  assert.match(calls[2][1].text, /1 dosya eklenmiştir/);
+  assert.doesNotMatch(calls[2][1].text, /Rapor.pdf/);
   assert.deepEqual(calls[2][1].to.map(item => item.address), ['owner@example.test']);
   assert.equal((await (await route.POST(request())).json()).alreadySent, true);
   assert.equal(calls.length, 3);
@@ -266,8 +269,14 @@ test('sunucu gönderimi doğrulanır, tekrarında cihazlar yeniden gönderilmez 
   database.set('users/u/taskNotifications/t1--comment1', { taskId: 't1', recipientId: 'u' });
   const commentRequest = () => new Request('https://erp.example/api', { method: 'POST', body: JSON.stringify({ taskId: 't1', commentId: 'comment1', secret: commentSecret }) });
   assert.equal((await route.POST(commentRequest())).status, 200); assert.equal(calls.length, 2);
+  const modernSecret = 'f'.repeat(64);
+  database.set('tasks/t1/comments/modern', { id: 'modern', authorId: 'creator', authorName: 'Personel', timestamp: new Date().toISOString(), pushDispatchHash: server.pushHash(modernSecret) });
+  database.set('users/u/taskNotifications/t1--modern', { taskId: 't1', recipientId: 'u' });
+  const modernRequest = () => new Request('https://erp.example/api', { method: 'POST', body: JSON.stringify({ taskId: 't1', commentId: 'modern', secret: modernSecret }) });
+  assert.equal((await route.POST(modernRequest())).status, 200); assert.equal(calls.length, 3);
+  assert.equal((await route.POST(modernRequest())).status, 200); assert.equal(calls.length, 3);
   assert.equal(calls[1].title, 'Göreve yorum eklendi'); assert.equal(calls[1].tag, 'task-t1--comment1');
-  assert.equal((await route.POST(commentRequest())).status, 200); assert.equal(calls.length, 2);
+  assert.equal((await route.POST(commentRequest())).status, 200); assert.equal(calls.length, 3);
   database.get('tasks/t1').createdAt = 'invalid'; assert.equal((await route.POST(request(secret))).status, 403);
   function requireHelpers() { return load('lib/task-notifications.ts'); }
 });

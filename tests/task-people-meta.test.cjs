@@ -19,7 +19,9 @@ const render = task => renderToStaticMarkup(React.createElement(compiled.exports
 
 test('yorum ve görsel sayıları gerçek kayıtlardan okunur', () => {
   const html = render({ comments: [{}, {}, {}], attachments: [{}, {}] });
-  assert.match(html, /aria-label="3 yorum"/); assert.match(html, /aria-label="2 görsel"/);
+  assert.match(html, /aria-label="3 yorum"/); assert.match(html, /aria-label="2 dosya"/);
+  const modern = render({ comments: [{}], commentCount: 12, attachments: [{}], commentAttachmentCount: 5 });
+  assert.match(modern, /aria-label="13 yorum"/); assert.match(modern, /aria-label="6 dosya"/);
   assert.match(render({}), /aria-label="0 yorum"/);
   assert.doesNotMatch(render({}), /Atananlar:|kişi daha/);
 });

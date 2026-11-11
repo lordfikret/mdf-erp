@@ -3,6 +3,8 @@
 
 import * as React from "react";
 import { filterTaskUsers, saveTaskGroup, applyTaskGroup } from "@/lib/task-editor";
+import { TaskArchive } from '@/components/task-archive';
+import { TaskComments } from '@/components/task-comments';
 import { TaskAttachments } from "@/components/task-attachments";
 import { TaskActivityLog } from '@/components/task-activity';
 import { taskCompletionVisible } from '@/lib/task-presentation';
@@ -126,7 +128,7 @@ const TaskColumn = ({ id, title, tasks, onCardClick, onEdit, onDelete }: { id: C
 
 
 export default function TasksPage() {
-  const { tasks, fetchTasks, fetchUsers, addTask, updateTask, updateTaskStatus, deleteTask, addComment, dataLoaded, users, currentUser, hasPermission } = useStore();
+  const { tasks, fetchTasks, fetchUsers, addTask, updateTask, updateTaskStatus, deleteTask, dataLoaded, users, currentUser, hasPermission } = useStore();
   const { toast } = useToast();
 
   React.useEffect(() => {
@@ -142,7 +144,7 @@ export default function TasksPage() {
   const [searchTerm, setSearchTerm] = React.useState("");
   const [priorityFilter, setPriorityFilter] = React.useState<Task['priority'] | "Tümü">("Tümü");
   const [sortBy, setSortBy] = React.useState<"createdAt" | "dueDate" | "priority">("createdAt");
-  const [view, setView] = React.useState<'board' | 'list'>('board');
+  const [view, setView] = React.useState<'board' | 'list' | 'archive'>('board');
   const [focus, setFocus] = React.useState<'all' | 'today' | 'overdue'>('all');
   const deepLinkHandled = React.useRef('');
   const [notificationTaskId, setNotificationTaskId] = React.useState('');
@@ -303,11 +305,11 @@ export default function TasksPage() {
         ['Tamamlanan', tasks.filter(task => task.status === 'Done').length, 'text-emerald-600'],
       ].map(([label,value,color]) => <div key={label} className="rounded-xl border bg-card p-4"><div className="text-xs font-medium text-muted-foreground">{label}</div><div className={cn('mt-1 text-2xl font-bold tabular-nums',color)}>{value}</div></div>)}</div>
       <div className="space-y-3 rounded-xl border bg-card p-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center"><div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" aria-label="Görevlerde ara" placeholder="Görev, kişi veya yapılacak madde ara…" value={searchTerm} onChange={event => setSearchTerm(event.target.value)} /></div><div className="flex rounded-lg bg-muted p-1"><Button size="sm" variant={view === 'board' ? 'default' : 'ghost'} aria-pressed={view === 'board'} onClick={() => setView('board')}><Kanban className="mr-2 h-4 w-4" />Pano</Button><Button size="sm" variant={view === 'list' ? 'default' : 'ghost'} aria-pressed={view === 'list'} onClick={() => setView('list')}><List className="mr-2 h-4 w-4" />Liste</Button></div></div>
-        <div className="flex flex-wrap items-center gap-2">{([['all','Tüm Görevler'],['today','Bugün'],['overdue','Gecikenler']] as const).map(([value,label]) => <Button key={value} size="sm" variant={focus === value ? 'secondary' : 'ghost'} aria-pressed={focus === value} onClick={() => setFocus(value)}>{label}</Button>)}<Select value={priorityFilter} onValueChange={value => setPriorityFilter(value as typeof priorityFilter)}><SelectTrigger className="h-9 w-40" aria-label="Öncelik filtresi"><SelectValue /></SelectTrigger><SelectContent>{(['Tümü','Yüksek','Orta','Düşük'] as const).map(value => <SelectItem key={value} value={value}>{value === 'Tümü' ? 'Tüm öncelikler' : value}</SelectItem>)}</SelectContent></Select><Select value={sortBy} onValueChange={value => setSortBy(value as typeof sortBy)}><SelectTrigger className="h-9 w-48" aria-label="Görev sıralaması"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="createdAt">En yeni görevler</SelectItem><SelectItem value="dueDate">Son teslim tarihi</SelectItem><SelectItem value="priority">Öncelik</SelectItem></SelectContent></Select><label className="flex cursor-pointer items-center gap-2 px-2 text-xs text-muted-foreground"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />Eski tamamlananlar</label><span className="ml-auto text-xs text-muted-foreground">{filteredTasks.length} görev</span></div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">{view !== 'archive' && <div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" aria-label="Görevlerde ara" placeholder="Görev, kişi veya yapılacak madde ara…" value={searchTerm} onChange={event => setSearchTerm(event.target.value)} /></div>}<div className="flex rounded-lg bg-muted p-1"><Button size="sm" variant={view === 'board' ? 'default' : 'ghost'} aria-pressed={view === 'board'} onClick={() => setView('board')}><Kanban className="mr-2 h-4 w-4" />Pano</Button><Button size="sm" variant={view === 'list' ? 'default' : 'ghost'} aria-pressed={view === 'list'} onClick={() => setView('list')}><List className="mr-2 h-4 w-4" />Liste</Button><Button size="sm" variant={view === 'archive' ? 'default' : 'ghost'} aria-pressed={view === 'archive'} onClick={() => setView('archive')}>Arşiv</Button></div></div>
+        {view !== 'archive' && <div className="flex flex-wrap items-center gap-2">{([['all','Tüm Görevler'],['today','Bugün'],['overdue','Gecikenler']] as const).map(([value,label]) => <Button key={value} size="sm" variant={focus === value ? 'secondary' : 'ghost'} aria-pressed={focus === value} onClick={() => setFocus(value)}>{label}</Button>)}<Select value={priorityFilter} onValueChange={value => setPriorityFilter(value as typeof priorityFilter)}><SelectTrigger className="h-9 w-40" aria-label="Öncelik filtresi"><SelectValue /></SelectTrigger><SelectContent>{(['Tümü','Yüksek','Orta','Düşük'] as const).map(value => <SelectItem key={value} value={value}>{value === 'Tümü' ? 'Tüm öncelikler' : value}</SelectItem>)}</SelectContent></Select><Select value={sortBy} onValueChange={value => setSortBy(value as typeof sortBy)}><SelectTrigger className="h-9 w-48" aria-label="Görev sıralaması"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="createdAt">En yeni görevler</SelectItem><SelectItem value="dueDate">Son teslim tarihi</SelectItem><SelectItem value="priority">Öncelik</SelectItem></SelectContent></Select><label className="flex cursor-pointer items-center gap-2 px-2 text-xs text-muted-foreground"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />Eski tamamlananlar</label><span className="ml-auto text-xs text-muted-foreground">{filteredTasks.length} görev</span></div>}
       </div>
       {view === 'board' ? <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}><div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">{Object.entries(columns).map(([id,tasks]) => <TaskColumn key={`${id}-${showArchived}`} id={id as ColumnId} title={id} tasks={tasks} onCardClick={handleCardClick} onEdit={task => { if (canEditTask(task, currentUser?.id, hasPermission('edit_own_tasks'))) { setEditingTask(task); setNewTaskDialogOpen(true); } }} onDelete={task => { if (canEditTask(task, currentUser?.id, canManageTasks)) { setTaskToDelete(task); setDeleteDialogOpen(true); } }} />)}</div></DndContext>
-      : <div className="max-h-[75dvh] space-y-2 overflow-y-auto pr-1" aria-label="Görev listesi">{filteredTasks.map(task => <TaskListRow key={task.id} task={task} onOpenDetails={() => handleCardClick(task)} />)}{!filteredTasks.length && <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">Filtrelere uygun görev bulunamadı.</p>}</div>}
+      : view === 'archive' ? <TaskArchive tasks={tasks} onOpenDetails={handleCardClick} /> : <div className="max-h-[75dvh] space-y-2 overflow-y-auto pr-1" aria-label="Görev listesi">{filteredTasks.map(task => <TaskListRow key={task.id} task={task} onOpenDetails={() => handleCardClick(task)} />)}{!filteredTasks.length && <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">Filtrelere uygun görev bulunamadı.</p>}</div>}
       
       <NewTaskDialog
         isOpen={isNewTaskDialogOpen}
@@ -328,7 +330,6 @@ export default function TasksPage() {
         task={selectedTask}
         isOpen={isTaskDetailOpen}
         onOpenChange={setTaskDetailOpen}
-        onAddComment={addComment}
         currentUser={currentUser!}
         onDelete={handleDeleteClick}
         canDelete={!!selectedTask && canEditTask(selectedTask, currentUser?.id, hasPermission('delete_own_tasks'))}
@@ -583,37 +584,13 @@ type TaskDetailDialogProps = {
     onOpenChange: (isOpen: boolean) => void;
     task: Task | null;
     currentUser: User;
-    onAddComment: (taskId: string, commentText: string) => Promise<void>;
     onDelete: (task: Task) => void;
     canDelete: boolean;
     onEdit: (task: Task) => void;
 };
 
-function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddComment, onDelete, canDelete, onEdit }: TaskDetailDialogProps) {
+function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, canDelete, onEdit }: TaskDetailDialogProps) {
     const { hasPermission } = useStore();
-    const [newComment, setNewComment] = React.useState("");
-    const [isCommenting, setIsCommenting] = React.useState(false);
-    const { toast } = useToast();
-
-    React.useEffect(() => {
-        if (!isOpen) setNewComment("");
-    }, [isOpen]);
-
-    const handleAddComment = async () => {
-        if (!task || !newComment.trim()) return;
-        setIsCommenting(true);
-        try {
-          await onAddComment(task.id, newComment.trim());
-          setNewComment("");
-          toast({ title: "Yorum eklendi", description: "Yorumunuz göreve kaydedildi." });
-        } catch (error) {
-          console.error("Yorum eklenemedi:", error);
-          toast({ title: "Yorum eklenemedi", description: "Yorum kaydedilirken bir hata oluştu.", variant: "destructive" });
-        } finally {
-          setIsCommenting(false);
-        }
-    };
-
     if (!task) return null;
 
     const statusMap: Record<string, string> = {
@@ -672,47 +649,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                         </div>
                     </div>
 
-                    <div>
-                        <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Yorumlar</Label>
-                        <ScrollArea className="h-48 mt-2 border rounded-md">
-                            <div className="p-4 space-y-4">
-                                {task.comments && task.comments.length > 0 ? (
-                                    task.comments.map(comment => (
-                                        <div key={comment.id} className="flex items-start gap-3">
-                                            <Avatar className="h-8 w-8">
-                                                <AvatarImage src={comment.authorAvatar} />
-                                                <AvatarFallback>{comment.authorName.charAt(0)}</AvatarFallback>
-                                            </Avatar>
-                                            <div className="flex-1">
-                                                <div className="flex items-center justify-between">
-                                                    <p className="font-semibold text-sm">{comment.authorName}</p>
-                                                    <p className="text-xs text-muted-foreground">{formatDistanceToNow(new Date(comment.timestamp), { addSuffix: true, locale: tr })}</p>
-                                                </div>
-                                                <p className="text-sm mt-1">{comment.text}</p>
-                                            </div>
-                                        </div>
-                                    ))
-                                ) : (
-                                    <p className="text-sm text-center text-muted-foreground py-4">Henüz yorum yok.</p>
-                                )}
-                            </div>
-                        </ScrollArea>
-                    </div>
-                     {hasPermission('comment_tasks') && canParticipateInTask(task, currentUser.id) ? <div className="space-y-2">
-                        <Label htmlFor="new-comment">Yorum Yap</Label>
-                        <div className="flex gap-2">
-                            <Textarea
-                                id="new-comment"
-                                value={newComment}
-                                onChange={(e) => setNewComment(e.target.value)}
-                                placeholder="Yorumunuzu buraya yazın..."
-                                rows={2}
-                            />
-                            <Button onClick={handleAddComment} disabled={!newComment.trim() || isCommenting}>
-                                {isCommenting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                            </Button>
-                        </div>
-                    </div> : null}
+                    <TaskComments key={task.id} task={task} active={isOpen} />
                     <TaskActivityLog taskId={task.id} />
                 </div>
                 <DialogFooter className="flex-wrap gap-2">

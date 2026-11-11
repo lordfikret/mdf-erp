@@ -517,6 +517,7 @@ export type ChemicalLog = {
   timestamp: string; // ISO string
 };
 
+export type TaskAttachment = { id: string; name: string; url: string; storagePath: string; size: number; uploadedAt: string; uploadedBy: string; contentType?: string; description?: string };
 export type TaskComment = {
   id: string;
   text: string;
@@ -524,6 +525,7 @@ export type TaskComment = {
   authorName: string;
   authorAvatar?: string;
   timestamp: string; // ISO string
+  attachments?: TaskAttachment[];
 };
 
 export type TaskChecklistItem = {
@@ -551,8 +553,10 @@ export type Task = {
   createdAt: string; // ISO string
   completedAt?: string; // ISO string
   comments: TaskComment[];
+  commentCount?: number;
+  commentAttachmentCount?: number;
   checklist?: TaskChecklistItem[];
-  attachments?: { id: string; name: string; url: string; storagePath: string; size: number; uploadedAt: string; uploadedBy: string; contentType?: string; description?: string }[];
+  attachments?: TaskAttachment[];
 };
 
 export type GeneratedLot = {

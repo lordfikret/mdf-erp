@@ -14,7 +14,8 @@ export async function POST(request: Request) {
     if (body.commentId !== undefined && (typeof body.commentId !== 'string' || !/^[\w-]{1,128}$/.test(body.commentId))) throw new PushError('Yorum geçersiz.');
     const db = pushDatabase(), task = await db.collection('tasks').doc(body.taskId).get();
     const data = task.data();
-    const comment = body.commentId ? data?.comments?.find((item: { id: string }) => item.id === body.commentId) : null;
+    const storedComment = body.commentId && data ? (await db.collection('tasks').doc(body.taskId).collection('comments').doc(body.commentId).get()).data() : null;
+    const comment = body.commentId ? storedComment || data?.comments?.find((item: { id: string }) => item.id === body.commentId) : null;
     const createdAt = Date.parse(body.commentId ? comment?.timestamp : data?.createdAt);
     if (!data || !Number.isFinite(createdAt) || !equalPushSecret(body.secret, body.commentId ? comment?.pushDispatchHash : data.pushDispatchHash) || Date.now() - createdAt > 30 * 60 * 1000 || createdAt > Date.now() + 60000) throw new PushError('Gönderim doğrulanamadı veya süresi doldu.', 403);
     const recipients = body.commentId ? [...new Set<string>([data.creatorId, ...data.assigneeIds])].filter(id => id && id !== comment.authorId) : taskNotificationRecipients(data as Task);

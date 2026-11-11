@@ -75,7 +75,11 @@ test('görseller sıkıştırılır, sadece URL ve metadata kaydedilir, eşzaman
   assert.ok(upload.indexOf('await taskImage(file)') < upload.indexOf('await uploadBytes(target, blob'));
   assert.match(upload, /blob.size > 900 \* 1024/);
   assert.match(source, /canEditTask\(snapshot.data\(\) as Task, currentUser.id, true\)/);
-  assert.match(source, /attachments.length >= 10/);
+  const comments = fs.readFileSync(path.resolve(__dirname, '../src/components/task-comments.tsx'), 'utf8');
+  const validation = fs.readFileSync(path.resolve(__dirname, '../src/lib/task-comment-files.ts'), 'utf8');
+  assert.match(validation, /files.length > 10/);
+  assert.match(comments, /uploadTaskFile/);
+  assert.doesNotMatch(source, /type="file"|uploadTaskFile/);
   assert.match(source, /runTransaction/);
   assert.match(source, /loading="lazy"/);
   assert.match(source, /!currentUser \|\| !canManage \|\| lock.current/);

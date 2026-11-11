@@ -31,7 +31,9 @@ export async function POST(request: Request) {
     const [taskSnapshot, assignmentSnapshot] = await db.getAll(taskRef, assignmentRef);
     const task = taskSnapshot.data(), assignment = assignmentSnapshot.data();
     const isComment = assignment?.kind === 'comment';
-    const comment = isComment && Array.isArray(task?.comments) ? task.comments.find((item: { id: string }) => item.id === assignment.commentId) : null;
+    if (isComment && !validId(assignment?.commentId)) throw new PushError('Yorum bilgisi geçersiz.');
+    const commentRef = isComment ? taskRef.collection('comments').doc(assignment.commentId) : null;
+    const comment = isComment ? (await commentRef!.get()).data() || task?.comments?.find((item: { id: string }) => item.id === assignment.commentId) : null;
     const isParticipant = (data: FirebaseFirestore.DocumentData | undefined) => !!data && (data.creatorId === actor.id || data.assigneeIds?.includes(actor.id));
     if (isComment ? actorPermissions.comment_tasks !== true || comment?.authorId !== actor.id || !isParticipant(task) : task?.creatorId !== actor.id || (actorPermissions.create_tasks !== true && actorPermissions.edit_own_tasks !== true)) throw new PushError('Görev bildirimini gönderme yetkiniz yok.', 403);
     const age = Date.now() - Number(assignment?.assignedAt);
@@ -56,15 +58,16 @@ export async function POST(request: Request) {
     if (isComment) {
       content.subject = content.subject.replace('Görev ataması:', 'Göreve yorum eklendi:');
       content.text = `${actor.data.name || 'Personel'} göreve yorum ekledi.\n\nGörev: ${task.title}\n\n${String(comment.text || '').slice(0, 5000)}\n\nGörevi aç: ${url}`;
+      if (comment.attachments?.length) content.text += `\n\nBu yoruma ${comment.attachments.length} dosya eklenmiştir. Dosyaları görev ekranından, yetkiniz varsa açabilirsiniz.`;
     }
     // SMTP has no idempotency key. Claim once before contacting the server and
     // never replay an ambiguous delivery (for example, after a network timeout).
     const claimed = await db.runTransaction(async tx => {
-      const [currentTask, currentAssignment] = await tx.getAll(taskRef, assignmentRef);
+      const [currentTask, currentAssignment, currentCommentSnapshot] = await tx.getAll(taskRef, assignmentRef, ...(commentRef ? [commentRef] : []));
       const saved = currentAssignment.data();
       const currentIds = currentTask.data()?.assigneeIds;
       const current = currentTask.data();
-      const currentComment = isComment ? current?.comments?.find((item: { id: string }) => item.id === assignment.commentId) : null;
+      const currentComment = isComment ? currentCommentSnapshot?.data() || current?.comments?.find((item: { id: string }) => item.id === assignment.commentId) : null;
       if ((isComment ? !isParticipant(current) || currentComment?.authorId !== actor.id : current?.creatorId !== actor.id) || saved?.actorId !== actor.id || saved.smtpDelivery || saved.gmailDelivery || saved.assignedAt !== assignment.assignedAt || !Array.isArray(currentIds) || ids.some(id => !currentIds.includes(id) && !(isComment && current?.creatorId === id))) return false;
       tx.update(assignmentRef, { smtpDelivery: 'sending' });
       return true;

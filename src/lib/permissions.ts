@@ -123,6 +123,7 @@ export type Permission =
   | 'delete_own_tasks'
   | 'update_task_status'
   | 'comment_tasks'
+  | 'attach_task_comment_files'
   | 'manage_task_checklist'
   | 'check_task_checklist'
   | 'manage_task_attachments'
@@ -203,6 +204,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'delete_own_tasks', label: 'Kendi Oluşturduğu Görevi Sil' },
             { id: 'update_task_status', label: 'Kendi / Atandığı Görevin Durumunu Değiştir' },
             { id: 'comment_tasks', label: 'Kendi / Atandığı Göreve Yorum Yaz' },
+            { id: 'attach_task_comment_files', label: 'Yorumlara PDF ve Görsel Ekle' },
             { id: 'manage_task_checklist', label: 'Kendi Görevinin Yapılacak Maddelerini Düzenle' },
             { id: 'check_task_checklist', label: 'Kendi / Atandığı Görevin Maddelerini İşaretle' },
             { id: 'manage_task_attachments', label: 'Kendi Görevine Dosya Ekle / Sil' },

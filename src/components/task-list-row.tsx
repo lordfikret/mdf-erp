@@ -12,14 +12,15 @@ import { TaskPeopleMeta } from '@/components/task-people-meta'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-export function TaskListRow({ task, onOpenDetails }: { task: Task; onOpenDetails: () => void }) {
+export function TaskListRow({ task, onOpenDetails, completedDate = false }: { task: Task; onOpenDetails: () => void; completedDate?: boolean }) {
   const [expanded, setExpanded] = React.useState(false)
   const { hasPermission } = useStore()
   const canManage = hasPermission('update_task_status')
   const progress = taskChecklistProgress(task)
   const panelId = React.useId()
-  const day = task.dueDate ? taskDayKey(task.dueDate) : ''
-  const date = day ? day.split('-').reverse().join('.') : 'Tarihsiz'
+  const sourceDate = completedDate ? task.completedAt : task.dueDate
+  const day = sourceDate ? taskDayKey(sourceDate) : ''
+  const date = day ? `${completedDate ? 'Tamamlanma: ' : ''}${day.split('-').reverse().join('.')}` : completedDate ? 'Tamamlanma tarihi yok' : 'Tarihsiz'
   return <article className={cn('overflow-hidden rounded-lg border border-l-4 transition-colors', taskRowTone(task))}>
     <div className="flex items-center gap-2 px-2 py-1.5 sm:px-3">
       <button type="button" aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded(value => !value)} className="flex min-w-0 flex-1 items-center gap-2 rounded py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">

@@ -4,6 +4,7 @@
 import * as React from "react";
 import { useStore, type Task, type User } from "@/lib/store";
 import { TaskChecklist } from "@/components/task-checklist";
+import { TaskComments } from '@/components/task-comments';
 import { TaskAttachments } from "@/components/task-attachments";
 import { TaskActivityLog } from '@/components/task-activity';
 import { canEditTask, canParticipateInTask } from '@/lib/task-access';
@@ -54,7 +55,7 @@ import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow } from "date-fns";
 
 export default function CalendarTasksPage() {
-  const { tasks, fetchTasks, fetchUsers, addComment, deleteTask, hasPermission, dataLoaded, currentUser } = useStore();
+  const { tasks, fetchTasks, fetchUsers, deleteTask, hasPermission, dataLoaded, currentUser } = useStore();
   const { toast } = useToast();
   const [currentDate, setCurrentDate] = React.useState(() => new Date(taskDayKey() + 'T12:00:00'));
   const [selectedDate, setSelectedDate] = React.useState(() => taskDayKey());
@@ -118,7 +119,7 @@ export default function CalendarTasksPage() {
         {agenda.length ? agenda.map(task => {const progress = taskChecklistProgress(task);return <article key={task.id} className="space-y-2 rounded-xl border p-3"><button type="button" className="w-full text-left" onClick={() => setSelectedId(task.id)}><div className="mb-2 flex flex-wrap items-center gap-2"><Badge variant="outline" className="text-[10px]">{TASK_STATUS_LABELS[task.status]}</Badge>{taskIsOverdue(task) && <span className="text-[10px] font-semibold text-red-600">Gecikti</span>}</div><h3 className="break-words text-sm font-semibold">{task.title}</h3><p className="mt-1 truncate text-xs text-muted-foreground">{task.assigneeNames?.join(', ') || 'Atama yok'}</p>{!!progress.total && <p className="mt-2 text-xs text-muted-foreground">Yapılacaklar: {progress.completed}/{progress.total}</p>}</button><TaskStatusSelect task={task} /></article>;}) : <p className="py-8 text-center text-sm text-muted-foreground">Bu seçimde görev bulunmuyor.</p>}
       </section>
     </div>
-    <TaskDetailDialog task={selectedTask} isOpen={!!selectedTask} onOpenChange={open => !open && setSelectedId(null)} onAddComment={addComment} currentUser={currentUser!} onDelete={setDeleteTarget} canDelete={!!selectedTask && canEditTask(selectedTask, currentUser?.id, canManage)} />
+    <TaskDetailDialog task={selectedTask} isOpen={!!selectedTask} onOpenChange={open => !open && setSelectedId(null)} currentUser={currentUser!} onDelete={setDeleteTarget} canDelete={!!selectedTask && canEditTask(selectedTask, currentUser?.id, canManage)} />
     <AlertDialog open={!!deleteTarget} onOpenChange={open => { if (!open && !deleting) setDeleteTarget(null); }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Görev silinsin mi?</AlertDialogTitle><AlertDialogDescription>{deleteTarget?.title} görevi kalıcı olarak silinecek.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={deleting}>Vazgeç</AlertDialogCancel><AlertDialogAction disabled={deleting} onClick={event => {event.preventDefault();void deleteConfirmed();}}>Sil</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
   </div>;
 }
@@ -128,36 +129,12 @@ type TaskDetailDialogProps = {
     onOpenChange: (isOpen: boolean) => void;
     task: Task | null;
     currentUser: User;
-    onAddComment: (taskId: string, commentText: string) => Promise<void>;
     onDelete: (task: Task) => void;
     canDelete: boolean;
 };
 
-function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddComment, onDelete, canDelete }: TaskDetailDialogProps) {
+function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, canDelete }: TaskDetailDialogProps) {
     const { hasPermission } = useStore();
-    const [newComment, setNewComment] = React.useState("");
-    const [isCommenting, setIsCommenting] = React.useState(false);
-    const { toast } = useToast();
-
-    React.useEffect(() => {
-        if (!isOpen) setNewComment("");
-    }, [isOpen]);
-
-    const handleAddComment = async () => {
-        if (!task || !newComment.trim()) return;
-        setIsCommenting(true);
-        try {
-          await onAddComment(task.id, newComment.trim());
-          setNewComment("");
-          toast({ title: "Yorum eklendi", description: "Yorumunuz göreve kaydedildi." });
-        } catch (error) {
-          console.error("Yorum eklenemedi:", error);
-          toast({ title: "Yorum eklenemedi", description: "Yorum kaydedilirken bir hata oluştu.", variant: "destructive" });
-        } finally {
-          setIsCommenting(false);
-        }
-    };
-
     if (!task) return null;
 
     const statusMap: Record<string, string> = {
@@ -219,47 +196,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onAddCommen
                         </div>
                     </div>
 
-                    <div>
-                        <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Yorumlar</Label>
-                        <ScrollArea className="h-48 mt-2 border rounded-md">
-                            <div className="p-4 space-y-4">
-                                {task.comments && task.comments.length > 0 ? (
-                                    task.comments.map(comment => (
-                                        <div key={comment.id} className="flex items-start gap-3">
-                                            <Avatar className="h-8 w-8">
-                                                <AvatarImage src={comment.authorAvatar} />
-                                                <AvatarFallback>{comment.authorName.charAt(0)}</AvatarFallback>
-                                            </Avatar>
-                                            <div className="flex-1">
-                                                <div className="flex items-center justify-between">
-                                                    <p className="font-semibold text-sm">{comment.authorName}</p>
-                                                    <p className="text-xs text-muted-foreground">{formatDistanceToNow(new Date(comment.timestamp), { addSuffix: true, locale: tr })}</p>
-                                                </div>
-                                                <p className="text-sm mt-1">{comment.text}</p>
-                                            </div>
-                                        </div>
-                                    ))
-                                ) : (
-                                    <p className="text-sm text-center text-muted-foreground py-4">Henüz yorum yok.</p>
-                                )}
-                            </div>
-                        </ScrollArea>
-                    </div>
-                     {hasPermission('comment_tasks') && canParticipateInTask(task, currentUser.id) ? <div className="space-y-2">
-                        <Label htmlFor="new-comment">Yorum Yap</Label>
-                        <div className="flex gap-2">
-                            <Textarea
-                                id="new-comment"
-                                value={newComment}
-                                onChange={(e) => setNewComment(e.target.value)}
-                                placeholder="Yorumunuzu buraya yazın..."
-                                rows={2}
-                            />
-                            <Button onClick={handleAddComment} disabled={!newComment.trim() || isCommenting}>
-                                {isCommenting ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Send className="h-4 w-4" />}
-                            </Button>
-                        </div>
-                    </div> : null}
+                    <TaskComments key={task.id} task={task} active={isOpen} />
                     <TaskActivityLog taskId={task.id} />
                 </div>
                 <DialogFooter className="flex-wrap gap-2">
