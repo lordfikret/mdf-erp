@@ -66,7 +66,8 @@ test('görev düzenlemesi yetki kontrolü yapar ve yorumlar, görseller, oluştu
   assert.match(edit, /hasPermission\('edit_own_tasks'\)/);
   assert.match(edit, /throw new Error/);
   assert.match(edit, /dueDate: data.dueDate \|\| null/);
-  assert.doesNotMatch(edit, /comments:|attachments:|creatorId:|createdAt:/);
+  const patch = edit.slice(edit.indexOf('const patch ='), edit.indexOf('const ref ='));
+  assert.doesNotMatch(patch, /comments:|attachments:|creatorId:|createdAt:/);
 });
 
 test('görseller sıkıştırılır, sadece URL ve metadata kaydedilir, eşzamanlı ekleme işlemle korunur', () => {
@@ -81,7 +82,8 @@ test('görseller sıkıştırılır, sadece URL ve metadata kaydedilir, eşzaman
   assert.match(comments, /uploadTaskFile/);
   assert.doesNotMatch(source, /type="file"|uploadTaskFile/);
   assert.match(source, /runTransaction/);
-  assert.match(source, /loading="lazy"/);
+  assert.match(source, /<TaskFileTile/);
+  assert.match(fs.readFileSync(path.resolve(__dirname, '../src/components/task-file-tile.tsx'), 'utf8'), /loading="lazy"/);
   assert.match(source, /!currentUser \|\| !canManage \|\| lock.current/);
   assert.doesNotMatch(source, /readAsDataURL|onSnapshot|getDocs/);
 });

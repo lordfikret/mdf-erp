@@ -95,24 +95,18 @@ test('tamamlanan satır yeşil, geciken kırmızı, incelemede sarı ve devam ed
   assert.match(taskRowTone({ ...task, status: 'To-do' }), /bg-slate-50/);
 });
 
-test('liste satırı tıklayınca genişler ve işaretlenebilir listeyi açar; pano kartı kompakt kalır', () => {
+test('liste ve pano kartı çekmece açmadan görev bilgilerini açar; checklist görev ekranındadır', () => {
   const row = fs.readFileSync(path.resolve(__dirname, '../src/components/task-list-row.tsx'), 'utf8');
   const board = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/tasks/page.tsx'), 'utf8');
-  assert.match(row, /aria-expanded=\{expanded\}/);
-  assert.match(row, /setExpanded\(value => !value\)/);
-  assert.match(row, /expanded && <div/);
-  assert.match(row, /<TaskChecklist key=\{task.id\} task=\{task\}/);
+  assert.match(row, /onClick=\{onOpenDetails\}/);
+  assert.doesNotMatch(row, /setExpanded|expanded &&/);
   assert.match(row, /taskRowTone\(task\)/);
   assert.match(board, /<TaskListRow key=\{task.id\}/);
   const card = board.slice(board.indexOf('const TaskCard ='), board.indexOf('const TaskColumn ='));
-  const closedCard = card.slice(0, card.indexOf('{expanded && <div'));
-  assert.doesNotMatch(closedCard, /task.description|<TaskChecklist|onClick=\{onCardClick\}/);
+  assert.doesNotMatch(card, /task.description|<TaskChecklist|setExpanded/);
   assert.match(card, /min-h-\[104px\]/);
-  assert.match(card, /aria-expanded=\{expanded\}/);
-  assert.match(card, /setExpanded\(value => !value\)/);
-  assert.match(card, /expanded && <div/);
-  assert.match(card, /<TaskChecklist key=\{task.id\} task=\{task\}/);
-  assert.match(card, /task.description/);
+  assert.match(card, /onClick=\{onCardClick\}/);
+  assert.match(board.slice(board.indexOf('function TaskDetailDialog')), /<TaskChecklist/);
   assert.doesNotMatch(board, /<SheetContent/);
 });
 

@@ -126,15 +126,17 @@ test('atanan kişi yorum ve durum işlemi yapar; ilişkisiz kişi yapamaz; yorum
   }
 });
 
-test('PDF sınırı 20 MB, HEIF/TIFF/JPG dahil; SVG ve dosya sınırı dışı reddedilir', () => {
+test('PDF/görsel ve belgeler 20 MB sınırındadır; SVG önizleme yerine belge kabul edilir', () => {
   for (const [name, type] of [['a.pdf', 'application/pdf'], ['a.heif', ''], ['a.HEIC', ''], ['a.tiff', 'image/tiff'], ['a.jpg', 'image/jpeg'], ['a.avif', 'image/avif']]) assert.ok(files.taskFileType({ name, type, size: files.TASK_FILE_LIMIT }));
   assert.throws(() => files.taskFileType({ name: 'a.pdf', type: 'application/pdf', size: files.TASK_FILE_LIMIT + 1 }), /20 MB/);
-  assert.throws(() => files.taskFileType({ name: 'a.svg', type: 'image/svg+xml', size: 10 }));
+  assert.equal(files.taskFileType({ name: 'a.svg', type: 'image/svg+xml', size: 10 }), 'document');
+  assert.equal(files.taskAttachmentIsImage({ name: 'a.svg', contentType: 'application/octet-stream' }), false);
 });
 
-test('tamamlananlar son üç Kıbrıs takvim gününü kapsar; eski kayıtlar tercihle açılır', () => {
+test('tamamlananlar son yedi Kıbrıs takvim gününü kapsar; eski kayıtlar tercihle açılır', () => {
   const done = { status: 'Done', completedAt: '2026-11-08T12:00:00Z' };
-  assert.equal(presentation.taskCompletionVisible(done, false, '2026-11-11'), false);
+  assert.equal(presentation.taskCompletionVisible(done, false, '2026-11-11'), true);
+  assert.equal(presentation.taskCompletionVisible({ ...done, completedAt: '2026-11-04T12:00:00Z' }, false, '2026-11-11'), false);
   assert.equal(presentation.taskCompletionVisible({ ...done, completedAt: '2026-11-09T00:00:00Z' }, false, '2026-11-11'), true);
   assert.equal(presentation.taskCompletionVisible(done, true, '2026-11-11'), true);
   assert.equal(presentation.taskCompletionVisible({ status: 'To-do' }, false, '2026-11-11'), true);

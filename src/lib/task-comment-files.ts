@@ -9,11 +9,11 @@ export function validateTaskCommentFiles(files: TaskAttachment[], taskId: string
   return files.map(file => {
     if (!file || typeof file.id !== 'string' || !/^[\w-]{1,128}$/.test(file.id) || ids.has(file.id)) throw new Error('Dosya kimliği geçersiz.');
     ids.add(file.id);
-    const pdf = file.contentType === 'application/pdf';
-    if (!pdf && !['image/jpeg', 'image/png', 'image/webp'].includes(file.contentType || '')) throw new Error('Dosya türü desteklenmiyor.');
-    if (!Number.isFinite(file.size) || file.size <= 0 || file.size > (pdf ? TASK_FILE_LIMIT : 900 * 1024)) throw new Error('Dosya boyutu sınırı aşıldı.');
+    const image = ['image/jpeg', 'image/png', 'image/webp'].includes(file.contentType || '');
+    if (!image && !['application/pdf', 'application/octet-stream'].includes(file.contentType || '')) throw new Error('Dosya türü desteklenmiyor.');
+    if (!Number.isFinite(file.size) || file.size <= 0 || file.size > (image ? 900 * 1024 : TASK_FILE_LIMIT)) throw new Error('Dosya boyutu sınırı aşıldı.');
     const prefix = `task-images/${taskId}/comments/${commentId}/${file.id}.`;
-    if (typeof file.storagePath !== 'string' || !file.storagePath.startsWith(prefix) || !/^(pdf|jpg|png|webp)$/.test(file.storagePath.slice(prefix.length))) throw new Error('Dosya bu yoruma ait değil.');
+    if (typeof file.storagePath !== 'string' || !file.storagePath.startsWith(prefix) || !/^[a-z0-9]{1,12}$/.test(file.storagePath.slice(prefix.length))) throw new Error('Dosya bu yoruma ait değil.');
     if (typeof file.name !== 'string' || !file.name.trim() || file.name.length > 500 || typeof file.url !== 'string' || file.url.length > 8192) throw new Error('Dosya bilgisi geçersiz.');
     const url = new URL(file.url);
     if (url.protocol !== 'https:' || !['firebasestorage.googleapis.com', 'storage.googleapis.com'].includes(url.hostname) || url.username || url.password) throw new Error('Dosya bağlantısı geçersiz.');

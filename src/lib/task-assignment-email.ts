@@ -3,10 +3,16 @@ export function newTaskEmailRecipients(before: string[], after: string[], actorI
   return [...new Set(after)].filter(id => /^[\w-]{1,128}$/.test(id) && id !== actorId && !existing.has(id));
 }
 
+export function taskMailDate(value: unknown) {
+  if (typeof value !== 'string' || !value) return '';
+  const date = new Date(value.length === 10 ? value + 'T12:00:00Z' : value);
+  if (!Number.isFinite(date.getTime())) return '';
+  return new Intl.DateTimeFormat('tr-TR', { timeZone: 'Asia/Famagusta', day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
+}
 export function taskAssignmentMailText(title: unknown, actor: unknown, due: unknown, url: string, description?: unknown) {
   const line = (value: unknown, max: number) => typeof value === 'string' ? value.replace(/[\r\n\u0000-\u001f]/g, ' ').trim().slice(0, max) : '';
   const task = line(title, 160) || 'Yeni görev';
-  const date = line(due, 40);
+  const date = taskMailDate(due);
   const details = typeof description === 'string' ? description.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim() : '';
   return {
     subject: `MEDEF ERP · Görev ataması: ${task}`,

@@ -6,6 +6,17 @@ export type TaskChecklistChange =
   | { action: 'rename'; id: string; text: string; expectedText: string }
   | { action: 'remove'; id: string; expectedText: string }
 
+export function initialTaskChecklist(value: unknown, actor: { name: string }, now: string): TaskChecklistItem[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 100) throw new Error('En fazla 100 yapılacak madde eklenebilir.');
+  const ids = new Set<string>();
+  return value.map(item => {
+    if (!item || typeof item.id !== 'string' || !/^[\w-]{1,100}$/.test(item.id) || ids.has(item.id) || typeof item.text !== 'string' || !item.text.trim() || item.text.trim().length > 300) throw new Error('Yapılacak madde geçersiz.');
+    ids.add(item.id);
+    return { id: item.id, text: item.text.trim(), completed: false, createdAt: now, createdBy: actor.name };
+  });
+}
+
 export function taskChecklistProgress(task: Pick<Task, 'checklist'>) {
   const total = task.checklist?.length || 0
   const completed = (task.checklist || []).filter(item => item.completed).length

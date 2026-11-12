@@ -16,15 +16,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
+import { TaskFileTile } from '@/components/task-file-tile';
 
 function CommentFiles({ files }: { files: TaskAttachment[] }) {
   const { hasPermission } = useStore();
   if (!hasPermission('view_task_attachments')) return null;
-  return <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">{files.map(file => <div key={file.id} className="min-w-0 rounded-lg border bg-background p-2">
-    <a href={file.url} target="_blank" rel="noopener noreferrer" className="block">{file.contentType === 'application/pdf' ? <div className="flex h-28 flex-col items-center justify-center rounded bg-muted"><FileText className="mb-1 h-7 w-7" /><span className="text-xs">PDF Aç</span></div> : <img loading="lazy" src={file.url} alt={file.description || file.name} className="max-h-48 w-full rounded object-contain" />}<p className="mt-1 truncate text-xs" title={file.name}>{file.name}</p></a>
-    <p className="text-[11px] text-muted-foreground">{Math.ceil(file.size / 1024)} KB</p>
-    {file.description && <p className="mt-1 whitespace-pre-wrap break-words text-sm">{file.description}</p>}
-  </div>)}</div>;
+  return <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{files.map(file => <TaskFileTile key={file.id} file={file} />)}</div>;
 }
 
 function TaskCommentComposer({ task }: { task: Task }) {
@@ -70,7 +67,7 @@ function TaskCommentComposer({ task }: { task: Task }) {
   return <div className="space-y-2 rounded-xl border bg-muted/20 p-3">
     <label className="text-sm font-medium" htmlFor={`task-comment-${task.id}`}>Yorum / Rapor Ekle</label>
     <Textarea id={`task-comment-${task.id}`} placeholder="Yorumunuzu yazın veya dosya ekleyin…" rows={3} maxLength={5000} value={text} disabled={busy} onChange={event => setText(event.target.value)} />
-    {canAttach && <label className="block text-xs font-medium"><span className="mb-1 flex items-center gap-1"><Paperclip className="h-3.5 w-3.5" />PDF / Görsel · dosya başına 20 MB</span><Input type="file" multiple accept={TASK_FILE_ACCEPT} disabled={busy} aria-label="Yoruma PDF veya görsel ekle" onChange={event => {
+    {canAttach && <label className="block text-xs font-medium"><span className="mb-1 flex items-center gap-1"><Paperclip className="h-3.5 w-3.5" />Dosya / Görsel · dosya başına 20 MB</span><Input type="file" multiple accept={TASK_FILE_ACCEPT} disabled={busy} aria-label="Yoruma dosya veya görsel ekle" onChange={event => {
       try { const selected = Array.from(event.target.files || []); selected.forEach(taskFileType); if (files.length + selected.length > 10) throw new Error('Bir yoruma en fazla 10 dosya eklenebilir.'); setFiles(previous => [...previous, ...selected.map(file => ({ key: crypto.randomUUID(), file, description: '' }))]); }
       catch (error) { toast({ title: 'Dosya eklenemedi', description: error instanceof Error ? error.message : '', variant: 'destructive' }); }
       event.target.value = '';
@@ -110,7 +107,7 @@ export function TaskComments({ task, active = true }: { task: Task; active?: boo
     finally { if (run === version.current) { lock.current = false; setBusy(false); } }
   };
   if (!allowed) return null;
-  const comments = [...new Map([...readTaskComments(task.comments), ...loaded].map(item => [item.id, item])).values()].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
+  const comments = [...new Map([...readTaskComments(task.comments), ...loaded].map(item => [item.id, item])).values()].sort((a, b) => String(a.timestamp || '').localeCompare(String(b.timestamp || '')) || a.id.localeCompare(b.id));
   return <section className="space-y-3"><h3 className="text-sm font-semibold">Yorumlar</h3>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="max-h-[60dvh] space-y-3 overflow-y-auto rounded-xl border p-3">{comments.map(comment => <article key={comment.id} className="flex min-w-0 items-start gap-2 border-b pb-3 last:border-0 last:pb-0"><Avatar className="h-8 w-8 shrink-0"><AvatarImage src={comment.authorAvatar} /><AvatarFallback>{comment.authorName?.charAt(0) || '?'}</AvatarFallback></Avatar><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-1"><span className="text-sm font-semibold">{comment.authorName}</span><time className="text-[11px] text-muted-foreground">{comment.timestamp ? new Date(comment.timestamp).toLocaleString('tr-TR', { timeZone: 'Asia/Famagusta' }) : 'Tarih bilgisi yok'}</time></div>{comment.text && <p className="mt-1 whitespace-pre-wrap break-words text-sm">{comment.text}</p>}{!!comment.attachments?.length && <CommentFiles files={comment.attachments} />}</div></article>)}{!comments.length && <p className="text-center text-sm text-muted-foreground">Henüz yorum yok.</p>}{more && <Button className="w-full" variant="outline" disabled={busy} onClick={() => void older()}>Önceki yorumları göster</Button>}</div>

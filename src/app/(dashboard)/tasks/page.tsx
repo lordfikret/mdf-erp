@@ -7,6 +7,8 @@ import { filterTaskUsers, saveTaskGroup, applyTaskGroup } from "@/lib/task-edito
 import { TaskArchive } from '@/components/task-archive';
 import { TaskComments } from '@/components/task-comments';
 import { TaskAttachments } from "@/components/task-attachments";
+import { TaskFileLibrary } from '@/components/task-file-library';
+import { useTaskFileSearch } from '@/hooks/use-task-file-search';
 import { TaskActivityLog } from '@/components/task-activity';
 import { taskCompletionVisible } from '@/lib/task-presentation';
 import { canEditTask, canParticipateInTask } from '@/lib/task-access';
@@ -95,22 +97,14 @@ const TaskCard = ({ task, onCardClick, onEdit, onDelete }: { task: Task, onCardC
   const { hasPermission, currentUser } = useStore();
   const canManage = hasPermission('update_task_status') && canParticipateInTask(task, currentUser?.id);
   const canEdit = canEditTask(task, currentUser?.id, hasPermission('edit_own_tasks'));
-  const [expanded, setExpanded] = React.useState(false);
-  const panelId = React.useId();
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: task.id, disabled: !canManage, data: { status: task.status } });
   const progress = taskChecklistProgress(task);
   const overdue = taskIsOverdue(task);
-  return <article ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn("group min-h-[104px] min-w-0 rounded-xl border bg-card p-3 shadow-sm transition-shadow hover:shadow-md", task.status === 'Done' ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/30' : overdue && "border-red-200 dark:border-red-900")}>
-    <div className="flex items-start gap-2"><button type="button" onClick={() => setExpanded(value => !value)} aria-expanded={expanded} aria-controls={panelId} className="flex min-w-0 flex-1 items-start gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><h3 className={cn("min-w-0 flex-1 break-words text-sm font-semibold leading-6", !expanded && 'line-clamp-2', task.status === 'Done' && "text-emerald-800 dark:text-emerald-300")}>{task.title}</h3><ChevronDown className={cn('mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform', expanded && 'rotate-180')} /></button>{canManage && <button type="button" {...attributes} {...listeners} className="touch-none rounded p-1 text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary cursor-grab" aria-label={task.title + ' görevini taşı'} onClick={event => event.stopPropagation()}><GripVertical className="h-3.5 w-3.5" /></button>}</div>
-    <button type="button" onClick={() => setExpanded(value => !value)} aria-expanded={expanded} aria-controls={panelId} className="mt-3 flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t pt-2 text-left text-xs" aria-label={task.title + (expanded ? ' ayrıntılarını daralt' : ' ayrıntılarını genişlet')}><span className={cn('font-medium',task.priority === 'Yüksek' ? 'text-red-600' : task.priority === 'Orta' ? 'text-amber-600' : 'text-muted-foreground')}>{task.priority}</span><span className={cn(overdue ? 'font-semibold text-red-600' : 'text-muted-foreground')}>{task.dueDate && taskDayKey(task.dueDate) ? format(new Date(taskDayKey(task.dueDate) + 'T12:00:00'), 'd MMM', { locale: tr }) : 'Tarihsiz'}{overdue && ' · Gecikti'}</span>{!!progress.total && <span className="ml-auto font-semibold text-muted-foreground">{progress.completed}/{progress.total} madde</span>}</button>
+  return <article ref={setNodeRef} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as Element).closest('button,a,input,[role="combobox"]')) onCardClick(); }} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn("group min-h-[104px] min-w-0 cursor-pointer rounded-xl border bg-card p-3 shadow-sm transition-shadow hover:shadow-md", task.status === 'Done' ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/30' : overdue && "border-red-200 dark:border-red-900")}>
+    <div className="flex items-start gap-2"><button type="button" onClick={onCardClick} aria-label={`${task.title} görev bilgilerini aç`} className="flex min-w-0 flex-1 items-start gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><h3 className={cn("min-w-0 flex-1 break-words text-sm font-semibold leading-6 line-clamp-2", task.status === 'Done' && "text-emerald-800 dark:text-emerald-300")}>{task.title}</h3></button>{canManage && <button type="button" {...attributes} {...listeners} className="touch-none rounded p-1 text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary cursor-grab" aria-label={task.title + ' görevini taşı'} onClick={event => event.stopPropagation()}><GripVertical className="h-3.5 w-3.5" /></button>}</div>
+    <button type="button" onClick={onCardClick} className="mt-3 flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t pt-2 text-left text-xs" aria-label={task.title + ' ayrıntılarını aç'}><span className={cn('font-medium',task.priority === 'Yüksek' ? 'text-red-600' : task.priority === 'Orta' ? 'text-amber-600' : 'text-muted-foreground')}>{task.priority}</span><span className={cn(overdue ? 'font-semibold text-red-600' : 'text-muted-foreground')}>{task.dueDate && taskDayKey(task.dueDate) ? format(new Date(taskDayKey(task.dueDate) + 'T12:00:00'), 'd MMM', { locale: tr }) : 'Tarihsiz'}{overdue && ' · Gecikti'}</span>{!!progress.total && <span className="ml-auto font-semibold text-muted-foreground">{progress.completed}/{progress.total} madde</span>}</button>
     <TaskPeopleMeta task={task} className="mt-2 flex w-full" />
     {<div className="mt-2 flex justify-end gap-1 border-t pt-1">{canEdit && <Button size="sm" variant="ghost" onClick={onEdit || onCardClick}>Düzenle</Button>}{canEditTask(task, currentUser?.id, hasPermission('delete_own_tasks')) && <Button size="sm" variant="ghost" className="text-destructive" onClick={onDelete || onCardClick}>Sil</Button>}</div>}
-    {expanded && <div id={panelId} className="mt-3 space-y-3 border-t pt-3 animate-in fade-in slide-in-from-top-1 duration-200">
-      <div className="space-y-1"><h4 className="text-xs font-semibold text-muted-foreground">Açıklama</h4><p className="whitespace-pre-wrap break-words text-sm leading-6">{task.description || 'Açıklama girilmemiş.'}</p></div>
-      <TaskChecklist key={task.id} task={task} />
-      <TaskStatusSelect task={task} />
-      <Button variant="outline" size="sm" className="w-full" onClick={onCardClick}>Tüm Görev Bilgileri</Button>
-    </div>}
   </article>;
 };
 
@@ -147,6 +141,7 @@ export default function TasksPage() {
   const [sortBy, setSortBy] = React.useState<"createdAt" | "dueDate" | "priority">("createdAt");
   const [view, setView] = React.useState<'board' | 'list' | 'archive'>('board');
   const [focus, setFocus] = React.useState<'all' | 'today' | 'overdue'>('all');
+  const fileSearch = useTaskFileSearch(tasks, view === 'archive' ? '' : searchTerm);
   const deepLinkHandled = React.useRef('');
   const [notificationTaskId, setNotificationTaskId] = React.useState('');
   const [notificationTaskVersion, setNotificationTaskVersion] = React.useState(0);
@@ -245,7 +240,7 @@ export default function TasksPage() {
   const filteredTasks = React.useMemo(() => {
 
     const filtered = tasks.filter(task => {
-        const matchesSearch = taskMatchesSearch(task, searchTerm);
+        const matchesSearch = taskMatchesSearch(task, searchTerm, fileSearch.names.get(task.id), fileSearch.allowed);
 
         const matchesPriority = priorityFilter === "Tümü" || task.priority === priorityFilter;
 
@@ -265,7 +260,7 @@ export default function TasksPage() {
       if (sortBy === "priority") return priorityOrder[a.priority] - priorityOrder[b.priority];
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
-  }, [tasks, showArchived, searchTerm, priorityFilter, sortBy, focus]);
+  }, [tasks, showArchived, searchTerm, priorityFilter, sortBy, focus, fileSearch.names, fileSearch.allowed]);
 
   React.useEffect(() => {
     if (!dataLoaded.tasks || !dataLoaded.users) return;
@@ -309,6 +304,8 @@ export default function TasksPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">{view !== 'archive' && <div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" aria-label="Görevlerde ara" placeholder="Görev, kişi veya yapılacak madde ara…" value={searchTerm} onChange={event => setSearchTerm(event.target.value)} /></div>}<div className="flex rounded-lg bg-muted p-1"><Button size="sm" variant={view === 'board' ? 'default' : 'ghost'} aria-pressed={view === 'board'} onClick={() => setView('board')}><Kanban className="mr-2 h-4 w-4" />Pano</Button><Button size="sm" variant={view === 'list' ? 'default' : 'ghost'} aria-pressed={view === 'list'} onClick={() => setView('list')}><List className="mr-2 h-4 w-4" />Liste</Button><Button size="sm" variant={view === 'archive' ? 'default' : 'ghost'} aria-pressed={view === 'archive'} onClick={() => setView('archive')}>Arşiv</Button></div></div>
         {view !== 'archive' && <div className="flex flex-wrap items-center gap-2">{([['all','Tüm Görevler'],['today','Bugün'],['overdue','Gecikenler']] as const).map(([value,label]) => <Button key={value} size="sm" variant={focus === value ? 'secondary' : 'ghost'} aria-pressed={focus === value} onClick={() => setFocus(value)}>{label}</Button>)}<Select value={priorityFilter} onValueChange={value => setPriorityFilter(value as typeof priorityFilter)}><SelectTrigger className="h-9 w-40" aria-label="Öncelik filtresi"><SelectValue /></SelectTrigger><SelectContent>{(['Tümü','Yüksek','Orta','Düşük'] as const).map(value => <SelectItem key={value} value={value}>{value === 'Tümü' ? 'Tüm öncelikler' : value}</SelectItem>)}</SelectContent></Select><Select value={sortBy} onValueChange={value => setSortBy(value as typeof sortBy)}><SelectTrigger className="h-9 w-48" aria-label="Görev sıralaması"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="createdAt">En yeni görevler</SelectItem><SelectItem value="dueDate">Son teslim tarihi</SelectItem><SelectItem value="priority">Öncelik</SelectItem></SelectContent></Select><label className="flex cursor-pointer items-center gap-2 px-2 text-xs text-muted-foreground"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />Eski tamamlananlar</label><span className="ml-auto text-xs text-muted-foreground">{filteredTasks.length} görev</span></div>}
       </div>
+      {fileSearch.loading && <p role="status" className="text-xs text-muted-foreground">Yorum dosyalarının adları aranıyor…</p>}
+      {fileSearch.error && <p role="alert" className="text-xs text-destructive">{fileSearch.error}</p>}
       {view === 'board' ? <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}><div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">{Object.entries(columns).map(([id,tasks]) => <TaskColumn key={`${id}-${showArchived}`} id={id as ColumnId} title={id} tasks={tasks} onCardClick={handleCardClick} onEdit={task => { if (canEditTask(task, currentUser?.id, hasPermission('edit_own_tasks'))) { setEditingTask(task); setNewTaskDialogOpen(true); } }} onDelete={task => { if (canEditTask(task, currentUser?.id, hasPermission('delete_own_tasks'))) { setTaskToDelete(task); setDeleteDialogOpen(true); } }} />)}</div></DndContext>
       : view === 'archive' ? <TaskArchive tasks={tasks} onOpenDetails={handleCardClick} /> : <div className="max-h-[75dvh] space-y-2 overflow-y-auto pr-1" aria-label="Görev listesi">{filteredTasks.map(task => <TaskListRow key={task.id} task={task} onOpenDetails={() => handleCardClick(task)} />)}{!filteredTasks.length && <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">Filtrelere uygun görev bulunamadı.</p>}</div>}
       
@@ -380,6 +377,9 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
     const [groupName, setGroupName] = React.useState("");
     const [editingGroupId, setEditingGroupId] = React.useState<string | null>(null);
     const [groupSaving, setGroupSaving] = React.useState(false);
+    const [editingGroups, setEditingGroups] = React.useState(false);
+    const [draftChecklist, setDraftChecklist] = React.useState<{ id: string; text: string }[]>([]);
+    const [checklistText, setChecklistText] = React.useState('');
     const groupLock = React.useRef(false);
     const groups = currentUser?.taskAssigneeGroups || [];
     const [userSearch, setUserSearch] = React.useState("");
@@ -393,7 +393,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
             setStatus(task?.status || "To-do"); setPriority(task?.priority || "Orta");
             setDueDate(task?.dueDate ? new Date(task.dueDate) : undefined);
             setAssigneeIds(task?.assigneeIds || []); setUserSearch(""); setOpenCombobox(false); setGroupName(""); setEditingGroupId(null);
-            setFiles([]);
+            setFiles([]); setDraftChecklist([]); setChecklistText(''); setEditingGroups(false);
         }
     }, [isOpen, task?.id]);
 
@@ -403,11 +403,13 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
         const attachments: NonNullable<Task['attachments']> = [];
         let taskWriteStarted = false;
         try {
+            const checklistItems = checklistText.trim() ? [...draftChecklist, { id: crypto.randomUUID(), text: checklistText.trim() }] : draftChecklist;
+            if (checklistItems.length > 100) throw new Error('En fazla 100 madde eklenebilir.');
             const folder = `draft-${crypto.randomUUID()}`;
             files.forEach(pending => normalizeTaskAttachmentDescription(pending.description));
             if (!task) for (const pending of files) attachments.push(await uploadTaskFile(pending.file, folder, currentUser.name, pending.description));
             taskWriteStarted = true;
-            await onSave({ title: title.trim(), description, status, priority, ...(dueDate ? { dueDate: dueDate.toISOString() } : {}), assigneeIds, ...(!task && attachments.length ? { attachments } : {}) });
+            await onSave({ title: title.trim(), description, status, priority, ...(dueDate ? { dueDate: dueDate.toISOString() } : {}), assigneeIds, ...(!task && attachments.length ? { attachments } : {}), ...(!task && checklistItems.length ? { checklist: checklistItems.map(item => ({ ...item, completed: false, createdAt: new Date().toISOString(), createdBy: currentUser.name })) } : {}) });
         } catch (error) {
             // A commit may succeed even when its response is lost. Never delete
             // files that could already belong to the saved task.
@@ -447,22 +449,22 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
 
     return (
         <Dialog open={isOpen} onOpenChange={open => { if (!saving && !groupSaving) setOpen(open); }}>
-            <DialogContent className="flex max-h-[94dvh] w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden rounded-xl p-0 sm:max-w-2xl">
+            <DialogContent className="flex max-h-[94dvh] w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden rounded-xl p-0 sm:max-w-3xl">
                 <DialogHeader className="border-b px-4 py-4 sm:px-6">
                     <DialogTitle>{task ? "Görevi Düzenle" : "Yeni Görev Oluştur"}</DialogTitle>
                     <DialogDescription>Görev detaylarını girin ve bir veya daha fazla kullanıcıya atayın.</DialogDescription>
                 </DialogHeader>
-                <div className="grid min-h-0 gap-4 overflow-y-auto px-4 py-4 sm:px-6">
-                     <div className="space-y-2">
+                <div className="grid min-h-0 gap-4 overflow-y-auto px-4 py-4 sm:grid-cols-2 sm:px-6">
+                     <div className="order-1 space-y-2 sm:col-span-2">
                         <Label htmlFor="title">Görev Başlığı</Label>
                         <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} />
                     </div>
-                     <div className="space-y-2">
+                     <div className="order-2 space-y-2 sm:col-span-2">
                         <Label htmlFor="description">Açıklama</Label>
                         <Textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} />
                     </div>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                       <div className="space-y-2">
+                    <div className="contents">
+                       <div className={cn("order-4 min-w-0 space-y-2", !hasPermission('manage_task_groups') && 'sm:col-span-2')}>
                             <Label>Atanan Kişiler</Label>
                             <Popover open={openCombobox} onOpenChange={setOpenCombobox}>
                               <PopoverTrigger asChild>
@@ -522,25 +524,26 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                               </PopoverContent>
                             </Popover>
                         </div>
-                        <div className="space-y-2">
+                        <div className="order-first space-y-2 sm:col-span-2">
                             <Label htmlFor="dueDate">Son Teslim Tarihi</Label>
                             <Input id="dueDate" type="date" value={dueDate ? taskDayKey(dueDate) : ''} disabled={saving} onChange={event => setDueDate(event.target.value ? new Date(event.target.value + 'T12:00:00') : undefined)} />
                         </div>
                     </div>
-                    {hasPermission('manage_task_groups') && <section className="space-y-3 rounded-lg border bg-muted/20 p-3">
+                    {hasPermission('manage_task_groups') && <section className="order-3 min-w-0 space-y-3 rounded-lg border bg-muted/20 p-3">
+                        <div className="flex gap-1 rounded-lg bg-muted p-1"><Button size="sm" className="flex-1" variant={!editingGroups ? 'secondary' : 'ghost'} onClick={() => setEditingGroups(false)}>Gruplarım</Button><Button size="sm" className="flex-1" variant={editingGroups ? 'secondary' : 'ghost'} onClick={() => setEditingGroups(true)}>Grupları düzenle</Button></div>
                         <div className="flex items-center justify-between gap-2"><Label>Atama Gruplarım</Label><Button variant="ghost" size="sm" disabled={saving || groupSaving} onClick={() => { setAssigneeIds([]); setEditingGroupId(null); setGroupName(""); }}>Seçimi Temizle</Button></div>
-                        <div className="flex flex-wrap gap-2">{groups.map(group => <div key={group.id} className="flex items-center rounded-md border bg-background">
-                            <Button size="sm" variant="ghost" disabled={saving || groupSaving} onClick={() => setAssigneeIds(previous => applyTaskGroup(previous, group.memberIds, assignableUsers.map(user => user.id)))}>{group.name} · {group.memberIds.filter(id => assignableUsers.some(user => user.id === id)).length}</Button>
-                            <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={group.name + " grubunu düzenle"} disabled={saving || groupSaving} onClick={() => { setGroupName(group.name); setEditingGroupId(group.id); setAssigneeIds(group.memberIds.filter(id => assignableUsers.some(user => user.id === id))); }}><Settings className="h-3.5 w-3.5" /></Button>
-                            <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive" aria-label={group.name + " grubunu sil"} disabled={saving || groupSaving} onClick={() => void persistGroup(group.id)}><X className="h-3.5 w-3.5" /></Button>
+                        <div className="max-h-52 space-y-1 overflow-y-auto">{!groups.length && <p className="py-2 text-xs text-muted-foreground">Kayıtlı grup yok.</p>}{groups.map(group => <div key={group.id} className="flex items-center rounded-md border bg-background">
+                            <Button size="sm" variant="ghost" className="min-w-0 flex-1 justify-start gap-2" disabled={saving || groupSaving} onClick={() => setAssigneeIds(previous => applyTaskGroup(previous, group.memberIds, assignableUsers.map(user => user.id)))}><span className="min-w-0 truncate">{group.name}</span><span className="shrink-0 text-xs text-muted-foreground">{group.memberIds.filter(id => assignableUsers.some(user => user.id === id)).length}</span></Button>
+                            {editingGroups && <><Button size="icon" variant="ghost" className="ml-auto h-8 w-8 shrink-0" aria-label={group.name + " grubunu düzenle"} disabled={saving || groupSaving} onClick={() => { setGroupName(group.name); setEditingGroupId(group.id); setAssigneeIds(group.memberIds.filter(id => assignableUsers.some(user => user.id === id))); }}><Settings className="h-3.5 w-3.5" /></Button>
+                            <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0 text-destructive" aria-label={group.name + " grubunu sil"} disabled={saving || groupSaving} onClick={() => void persistGroup(group.id)}><X className="h-3.5 w-3.5" /></Button></>}
                         </div>)}</div>
-                        <div className="flex flex-col gap-2 sm:flex-row">
+                        {editingGroups && <div className="flex flex-col gap-2">
                             <Input aria-label="Atama grubu adı" placeholder="Grup adı · Örn. Kalite Kontrol" maxLength={60} value={groupName} disabled={saving || groupSaving} onChange={event => setGroupName(event.target.value)} />
                             <Button variant="outline" disabled={saving || groupSaving || !groupName.trim() || !assigneeIds.length} onClick={() => void persistGroup()}>{groupSaving ? "Kaydediliyor…" : editingGroupId ? "Grubu Güncelle" : "Grup Kaydet"}</Button>
                             {editingGroupId && <Button variant="ghost" disabled={groupSaving} onClick={() => { setEditingGroupId(null); setGroupName(""); }}>Vazgeç</Button>}
-                        </div>
+                        </div>}
                     </section>}
-                     <div className="grid grid-cols-2 gap-4">
+                     <div className="order-5 grid grid-cols-2 gap-4 sm:col-span-2">
                          <div className="space-y-2">
                             <Label htmlFor="status">Durum</Label>
                             <Select disabled={!!task && !hasPermission('update_task_status')} value={status} onValueChange={(v) => setStatus(v as Task['status'])}>
@@ -569,7 +572,8 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                             </Select>
                         </div>
                     </div>
-                    {!task && hasPermission('manage_task_attachments') && <section className="space-y-2 rounded-xl border p-3"><Label htmlFor="task-files">PDF ve Görseller</Label><Input id="task-files" type="file" multiple accept={TASK_FILE_ACCEPT} disabled={saving} onChange={event => { try { const selected = Array.from(event.target.files || []); selected.forEach(taskFileType); if (files.length + selected.length > 10) throw Error('En fazla 10 dosya eklenebilir.'); setFiles(previous => [...previous, ...selected.map(file => ({ file, description: '' }))]); } catch (error) { toast({ title: 'Dosya eklenemedi', description: error instanceof Error ? error.message : '', variant: 'destructive' }); } event.target.value = ''; }} /><p className="text-xs text-muted-foreground">Dosya başına en fazla 20 MB. Görseller küçültülerek saklanır.</p>{files.map(({ file, description }, index) => <div key={`${file.name}-${index}`} className="min-w-0 space-y-2 rounded-lg border p-2"><div className="flex min-w-0 items-center gap-2 text-sm"><span className="min-w-0 flex-1 truncate">{file.name}</span><Button size="sm" variant="ghost" disabled={saving} onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}>Kaldır</Button></div><Textarea rows={2} maxLength={TASK_ATTACHMENT_DESCRIPTION_LIMIT} value={description} disabled={saving} aria-label={`${file.name} açıklaması`} placeholder="Dosya / görsel açıklaması" onChange={event => setFiles(previous => previous.map((item, i) => i === index ? { ...item, description: event.target.value } : item))} /></div>)}</section>}
+                    {!task && hasPermission('manage_task_checklist') && <section className="order-6 space-y-2 rounded-xl border p-3 sm:col-span-2" aria-label="Yeni görev yapılacakları"><Label>Yapılacaklar</Label><div className="flex gap-2"><Input aria-label="Yeni yapılacak madde" maxLength={300} value={checklistText} disabled={saving} onChange={event => setChecklistText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && checklistText.trim() && draftChecklist.length < 100) { event.preventDefault(); setDraftChecklist(previous => [...previous, { id: crypto.randomUUID(), text: checklistText.trim() }]); setChecklistText(''); } }} /><Button type="button" variant="outline" disabled={saving || !checklistText.trim() || draftChecklist.length >= 100} onClick={() => { setDraftChecklist(previous => [...previous, { id: crypto.randomUUID(), text: checklistText.trim() }]); setChecklistText(''); }}>Ekle</Button></div><ul className="max-h-48 space-y-1 overflow-y-auto">{draftChecklist.map(item => <li key={item.id} className="flex items-center gap-2"><span className="min-w-0 flex-1 break-words text-sm">☐ {item.text}</span><Button type="button" size="icon" variant="ghost" disabled={saving} aria-label={`${item.text} maddesini kaldır`} onClick={() => setDraftChecklist(previous => previous.filter(row => row.id !== item.id))}><X className="h-4 w-4" /></Button></li>)}</ul></section>}
+                    {!task && hasPermission('manage_task_attachments') && <section className="order-7 space-y-2 rounded-xl border p-3 sm:col-span-2"><Label htmlFor="task-files">Dosyalar ve Görseller</Label><Input id="task-files" type="file" multiple accept={TASK_FILE_ACCEPT} disabled={saving} onChange={event => { try { const selected = Array.from(event.target.files || []); selected.forEach(taskFileType); if (files.length + selected.length > 10) throw Error('En fazla 10 dosya eklenebilir.'); setFiles(previous => [...previous, ...selected.map(file => ({ file, description: '' }))]); } catch (error) { toast({ title: 'Dosya eklenemedi', description: error instanceof Error ? error.message : '', variant: 'destructive' }); } event.target.value = ''; }} /><p className="text-xs text-muted-foreground">Dosya başına en fazla 20 MB. Görseller küçültülerek saklanır.</p><div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{files.map(({ file, description }, index) => <div key={`${file.name}-${index}`} className="min-w-0 space-y-2 rounded-lg border p-2"><div className="flex min-w-0 items-center gap-1 text-xs"><span className="min-w-0 flex-1 truncate" title={file.name}>{file.name}</span><Button size="icon" className="h-7 w-7 shrink-0" variant="ghost" aria-label={`${file.name} kaldır`} disabled={saving} onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}><X className="h-3 w-3" /></Button></div><Textarea rows={2} maxLength={TASK_ATTACHMENT_DESCRIPTION_LIMIT} value={description} disabled={saving} aria-label={`${file.name} açıklaması`} placeholder="Dosya açıklaması" onChange={event => setFiles(previous => previous.map((item, i) => i === index ? { ...item, description: event.target.value } : item))} /></div>)}</div></section>}
                 </div>
                 <DialogFooter className="shrink-0 border-t bg-background px-4 py-3 sm:px-6">
                      <Button variant="outline" disabled={saving || groupSaving} onClick={() => setOpen(false)}>İptal</Button>
@@ -635,6 +639,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
                     <TaskChecklist key={task.id} task={task} />
                     <TaskStatusSelect task={task} />
                     <TaskAttachments task={task} />
+                    <TaskFileLibrary key={task.id} task={task} />
                     <div>
                         <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Atananlar</Label>
                         <div className="flex flex-wrap gap-2 mt-2">

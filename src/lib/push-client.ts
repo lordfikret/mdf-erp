@@ -114,12 +114,13 @@ export async function enableDevicePush(owner: { id: string; email: string }, pub
     }
   });
 }
-type DispatchJob = { ownerId: string; taskId: string; secret: string; createdAt: number; commentId?: string; workflowEventId?: string };
+type DispatchJob = { ownerId: string; taskId: string; secret: string; createdAt: number; commentId?: string; workflowEventId?: string; updateId?: string };
+const sameDispatchJob = (a: Pick<DispatchJob, 'taskId' | 'commentId' | 'updateId' | 'workflowEventId'>, b: Pick<DispatchJob, 'taskId' | 'commentId' | 'updateId' | 'workflowEventId'>) => a.taskId === b.taskId && a.commentId === b.commentId && a.updateId === b.updateId && a.workflowEventId === b.workflowEventId;
 let sending = false;
 export async function enqueueTaskPush(job: Omit<DispatchJob, 'createdAt'>) {
   try {
     const jobs: DispatchJob[] = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
-    localStorage.setItem(OUTBOX_KEY, JSON.stringify([...jobs.filter(item => (item.taskId !== job.taskId || item.commentId !== job.commentId) && Date.now() - item.createdAt < 30 * 60000), { ...job, createdAt: Date.now() }].slice(-50)));
+    localStorage.setItem(OUTBOX_KEY, JSON.stringify([...jobs.filter(item => !sameDispatchJob(item, job) && Date.now() - item.createdAt < 30 * 60000), { ...job, createdAt: Date.now() }].slice(-50)));
     await flushTaskPushOutbox(job.ownerId);
   } catch { /* A task is already saved; push retries must never make users create it again. */ }
 }
@@ -128,10 +129,10 @@ export async function flushTaskPushOutbox(ownerId: string) {
   try {
     const jobs: DispatchJob[] = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
     for (const job of jobs.filter(item => item.ownerId === ownerId && Date.now() - item.createdAt < 30 * 60000)) {
-      const response = await fetch(job.workflowEventId ? '/api/notifications/workflow' : '/api/notifications/dispatch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(job.workflowEventId ? { eventId: job.workflowEventId, secret: job.secret } : { taskId: job.taskId, secret: job.secret, ...(job.commentId ? { commentId: job.commentId } : {}) }), keepalive: true, signal: AbortSignal.timeout(60000) });
+      const response = await fetch(job.workflowEventId ? '/api/notifications/workflow' : '/api/notifications/dispatch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(job.workflowEventId ? { eventId: job.workflowEventId, secret: job.secret } : { taskId: job.taskId, secret: job.secret, ...(job.commentId ? { commentId: job.commentId } : {}), ...(job.updateId ? { updateId: job.updateId } : {}) }), keepalive: true, signal: AbortSignal.timeout(60000) });
       if (response.status === 200 || response.status === 403 || response.status === 404) {
         const latest: DispatchJob[] = JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]');
-        localStorage.setItem(OUTBOX_KEY, JSON.stringify(latest.filter(item => (item.taskId !== job.taskId || item.commentId !== job.commentId) && Date.now() - item.createdAt < 30 * 60000)));
+        localStorage.setItem(OUTBOX_KEY, JSON.stringify(latest.filter(item => !sameDispatchJob(item, job) && Date.now() - item.createdAt < 30 * 60000)));
       }
     }
   } catch { /* Retained for the next online/focus event. */ }

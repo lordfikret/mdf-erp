@@ -32,6 +32,8 @@ export async function POST(request: Request) {
     const [taskSnapshot, assignmentSnapshot] = await db.getAll(taskRef, assignmentRef);
     const task = taskSnapshot.data(), assignment = assignmentSnapshot.data();
     const isComment = assignment?.kind === 'comment';
+    const isUpdate = assignment?.kind === 'update';
+    if (isUpdate && (!Array.isArray(assignment.changes) || !assignment.changes.length || assignment.changes.length > 6 || !assignment.changes.every((line: unknown) => typeof line === 'string' && line.length <= 1000))) throw new PushError('Düzenleme içeriği geçersiz.');
     if (isComment && !validId(assignment?.commentId)) throw new PushError('Yorum bilgisi geçersiz.');
     const commentRef = isComment ? taskRef.collection('comments').doc(assignment.commentId) : null;
     const comment = isComment ? (await commentRef!.get()).data() || readTaskComments(task?.comments).find(item => item.id === assignment.commentId) : null;
@@ -56,6 +58,10 @@ export async function POST(request: Request) {
     if (!unique.length) return NextResponse.json({ sent: 0, skipped: ids.length });
     const url = `${taskEmailPublicOrigin(process.env.TASK_EMAIL_PUBLIC_URL)}${taskNotificationUrl(taskId)}`;
     const content = taskAssignmentMailText(task.title, actor.data.name, task.dueDate, url, task.description);
+    if (isUpdate) {
+      content.subject = `MEDEF ERP · Görev güncellendi: ${String(task.title).replace(/[\r\n\u0000-\u001f]/g, ' ').slice(0, 160)}`;
+      content.text = `${actor.data.name || 'Personel'} görevi düzenledi.\n\nGörev: ${task.title}\n\n${assignment.changes.join('\n')}${task.description ? '\n\nGüncel açıklama:\n' + task.description : ''}\n\nGörevi aç: ${url}`;
+    }
     if (isComment && comment) {
       content.subject = content.subject.replace('Görev ataması:', 'Göreve yorum eklendi:');
       content.text = `${actor.data.name || 'Personel'} göreve yorum ekledi.\n\nGörev: ${task.title}\n\n${String(comment.text || '').slice(0, 5000)}\n\nGörevi aç: ${url}`;
@@ -69,7 +75,7 @@ export async function POST(request: Request) {
       const currentIds = currentTask.data()?.assigneeIds;
       const current = currentTask.data();
       const currentComment = isComment ? currentCommentSnapshot?.data() || readTaskComments(current?.comments).find(item => item.id === assignment.commentId) : null;
-      if ((isComment ? !isParticipant(current) || currentComment?.authorId !== actor.id : current?.creatorId !== actor.id) || saved?.actorId !== actor.id || saved.smtpDelivery || saved.gmailDelivery || saved.assignedAt !== assignment.assignedAt || !Array.isArray(currentIds) || ids.some(id => !currentIds.includes(id) && !(isComment && current?.creatorId === id))) return false;
+      if ((isComment ? !isParticipant(current) || currentComment?.authorId !== actor.id : current?.creatorId !== actor.id) || saved?.actorId !== actor.id || saved.smtpDelivery || saved.gmailDelivery || saved.assignedAt !== assignment.assignedAt || saved.kind !== assignment.kind || (isUpdate && JSON.stringify(saved.changes) !== JSON.stringify(assignment.changes)) || !Array.isArray(currentIds) || ids.some(id => !currentIds.includes(id) && !(isComment && current?.creatorId === id))) return false;
       tx.update(assignmentRef, { smtpDelivery: 'sending' });
       return true;
     });

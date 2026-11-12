@@ -1,7 +1,7 @@
 export const notificationKinds = ['assignment', 'comment', 'task_due_soon', 'task_overdue', 'cup_pending', 'cup_conditional', 'cup_result', 'gkk_created', 'gkk_result', 'quarantine_created', 'quarantine_request', 'quarantine_result', 'quarantine_released'] as const;
 export const isTaskReminder = (kind: string) => kind === 'task_due_soon' || kind === 'task_overdue';
 export const notificationGroups = [
-  { label: 'Görevlerim', rows: [{ kind: 'assignment', label: 'Bana görev atandı' }, { kind: 'comment', label: 'Görevime yorum eklendi' }, { kind: 'task_due_soon', label: 'Süresi yaklaşan görev' }, { kind: 'task_overdue', label: 'Süresi geçen görev' }] },
+  { label: 'Görevlerim', rows: [{ kind: 'assignment', label: 'Görev atama / düzenleme' }, { kind: 'comment', label: 'Görevime yorum eklendi' }, { kind: 'task_due_soon', label: 'Süresi yaklaşan görev' }, { kind: 'task_overdue', label: 'Süresi geçen görev' }] },
   { label: 'Cup Örs Sevkiyat', rows: [{ kind: 'cup_pending', label: 'Onay bekleyen sevkiyat' }, { kind: 'cup_conditional', label: 'Şartlı kabul talebi' }, { kind: 'cup_result', label: 'Kabul / red sonucu' }] },
   { label: 'GKK Takip', rows: [{ kind: 'gkk_created', label: 'Yeni GKK kaydı' }, { kind: 'gkk_result', label: 'Kabul / red / şartlı kabul sonucu' }] },
   { label: 'Karantina', rows: [{ kind: 'quarantine_created', label: 'Yeni karantina kaydı' }, { kind: 'quarantine_request', label: 'Çıkış onayı bekleyen talep' }, { kind: 'quarantine_result', label: 'Çıkış talebinin onay / red sonucu' }, { kind: 'quarantine_released', label: 'Karantinadan çıkış tamamlandı' }] },

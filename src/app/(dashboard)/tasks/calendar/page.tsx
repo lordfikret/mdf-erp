@@ -6,6 +6,7 @@ import { useStore, type Task, type User } from "@/lib/store";
 import { TaskChecklist } from "@/components/task-checklist";
 import { TaskComments } from '@/components/task-comments';
 import { TaskAttachments } from "@/components/task-attachments";
+import { TaskFileLibrary } from '@/components/task-file-library';
 import { TaskActivityLog } from '@/components/task-activity';
 import { canEditTask, canParticipateInTask } from '@/lib/task-access';
 import { TaskStatusSelect } from "@/components/task-status-select";
@@ -181,6 +182,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
                     <TaskChecklist key={task.id} task={task} />
                     <TaskStatusSelect task={task} />
                     <TaskAttachments task={task} />
+                    <TaskFileLibrary key={task.id} task={task} />
                     <div>
                         <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Atananlar</Label>
                         <div className="flex flex-wrap gap-2 mt-2">

@@ -95,10 +95,11 @@ type FillingLineWrite = { id: string; data: Record<string, unknown> };
 type HistoryCollection = 'moldLogs' | 'cupLogs' | 'orsLogs' | 'leadcoreLogs' | 'fmjPresLogs' | 'tirnakAcmaLogs';
 type HistoryRow = { id: string; [key: string]: any };
 import { planPalletBoxesChange, type PalletBoxesInput } from '@/lib/shipment-pallet-boxes';
-import { changeTaskChecklist, type TaskChecklistChange } from '@/lib/task-checklist';
+import { changeTaskChecklist, initialTaskChecklist, type TaskChecklistChange } from '@/lib/task-checklist';
 import { taskNotification, taskNotificationRecipients } from '@/lib/task-notifications';
 import { enqueueTaskPush, taskPushCapability } from '@/lib/push-client';
-import { newTaskEmailRecipients } from '@/lib/task-assignment-email';
+import { newTaskEmailRecipients, taskMailDate } from '@/lib/task-assignment-email';
+import { TASK_STATUS_LABELS } from '@/lib/task-presentation';
 import { hasTaskEmailSession, sendTaskAssignmentEmail } from '@/lib/task-assignment-email-client';
 import { canEditTask, canParticipateInTask } from '@/lib/task-access';
 import { taskActivity } from '@/lib/task-activity';
@@ -4453,10 +4454,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('create_tasks')) throw new Error('Görev oluşturma yetkiniz yok.');
     if (data.attachments?.length && !hasPermission('manage_task_attachments')) throw new Error('Dosya ekleme yetkiniz yok.');
+    if (data.checklist?.length && !hasPermission('manage_task_checklist')) throw new Error('Yapılacaklar listesi oluşturma yetkiniz yok.');
+    const checklist = initialTaskChecklist(data.checklist, currentUser, new Date().toISOString());
     if (!data.title.trim()) throw new Error('Görev başlığı gerekli.');
     const assignees = state.users.filter(u => data.assigneeIds.includes(u.id));
     const newTaskData = {
       ...data,
+      ...(checklist.length ? { checklist } : {}),
       title: data.title.trim(),
       description: data.description?.trim() || '',
       creatorId: currentUser.id,
@@ -4511,6 +4515,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     const ref = doc(db, 'tasks', taskId);
     const emailAssignment = doc(collection(ref, 'emailAssignments'));
+    const capability = await taskPushCapability().catch(() => null);
+    let updateEventCreated = false;
     const hasNewRecipients = await runTransaction(db, async transaction => {
       const existing = await transaction.get(ref);
       if (!existing.exists()) throw new Error('Görev bulunamadı.');
@@ -4519,14 +4525,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const previousIds = existing.data().assigneeIds;
       const recipientIds = newTaskEmailRecipients(Array.isArray(previousIds) ? previousIds : [], assignees.map(user => user.id), currentUser.id);
       if (recipientIds.length > 100) throw new Error('Bir görev en fazla 100 kişiye atanabilir.');
-      transaction.update(ref, removeUndefinedFields(patch));
       const labels: Record<string, string> = { title: 'Başlık', description: 'Açıklama', status: 'Durum', priority: 'Öncelik', dueDate: 'Son tarih', assigneeIds: 'Atanan kişiler' };
-      const describe = (key: string, value: unknown) => (Array.isArray(value) ? value.map(id => state.users.find(user => user.id === id)?.name || id).join(', ') : String(value ?? '—')).slice(0, key === 'description' ? 300 : 150);
-      const changed = Object.entries(labels).filter(([key]) => !_.isEqual(existing.data()[key] ?? null, (patch as any)[key] ?? null)).map(([key, label]) => `${label}: ${describe(key, existing.data()[key])} → ${describe(key, (patch as any)[key])}`);
+      const describe = (key: string, value: unknown) => (key === 'dueDate' && typeof value === 'string' ? taskMailDate(value) : key === 'status' ? TASK_STATUS_LABELS[value as Task['status']] || String(value) : Array.isArray(value) ? value.map(id => state.users.find(user => user.id === id)?.name || id).join(', ') : String(value ?? '—')).slice(0, key === 'description' ? 300 : 150);
+      const changed = Object.entries(labels).filter(([key]) => key === 'dueDate' ? taskMailDate(existing.data()[key]) !== taskMailDate((patch as any)[key]) : !_.isEqual(existing.data()[key] ?? null, (patch as any)[key] ?? null)).map(([key, label]) => `${label}: ${describe(key, existing.data()[key])} → ${describe(key, (patch as any)[key])}`);
+      if (!changed.length) { updateEventCreated = false; return false; }
+      transaction.update(ref, removeUndefinedFields(patch));
       if (changed.length) transaction.set(doc(collection(ref, 'activity')), taskActivity(currentUser, 'Görev düzenlendi', changed.join('\n')));
-      if (recipientIds.length && hasTaskEmailSession(currentUser)) transaction.set(emailAssignment, { actorId: currentUser.id, recipientIds, assignedAt: Date.now() });
-      return recipientIds.length > 0 && hasTaskEmailSession(currentUser);
+      const updateRecipients = [...new Set(assignees.map(user => user.id))].filter(id => id !== currentUser.id);
+      if (updateRecipients.length > 100) throw new Error('Bir görev en fazla 100 kişiye atanabilir.');
+      updateEventCreated = updateRecipients.length > 0;
+      if (updateEventCreated) {
+        transaction.set(emailAssignment, { actorId: currentUser.id, recipientIds: updateRecipients, assignedAt: Date.now(), kind: 'update', changes: changed, ...(capability ? { pushDispatchHash: capability.hash } : {}) });
+        const savedTask = { ...existing.data(), ...patch, id: taskId } as Task;
+        updateRecipients.forEach(id => transaction.set(doc(db, 'users', id, 'taskNotifications', taskId + '--update--' + emailAssignment.id), { ...taskNotification(savedTask, id), id: taskId + '--update--' + emailAssignment.id, kind: 'assignment', title: 'Görev güncellendi', body: `${currentUser.name}: ${changed.join(' · ')}`.slice(0, 240), createdAt: new Date().toISOString() }));
+      }
+      return updateEventCreated && hasTaskEmailSession(currentUser);
     });
+    if (updateEventCreated && capability) void enqueueTaskPush({ ownerId: currentUser.id, taskId, secret: capability.secret, updateId: emailAssignment.id });
     if (hasNewRecipients) void sendTaskAssignmentEmail(currentUser, taskId, emailAssignment.id);
   }, [hasPermission, state.currentUser, state.users, state.tasks]);
 

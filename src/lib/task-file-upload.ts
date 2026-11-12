@@ -50,16 +50,17 @@ export async function uploadTaskFile(file: File, folder: string, uploadedBy: str
   const caption = normalizeTaskAttachmentDescription(description);
   const kind = taskFileType(file);
   if (kind === 'pdf' && !(await file.slice(0, 1024).text()).includes('%PDF-')) throw new Error('PDF dosyası geçersiz.');
-  const blob = kind === 'pdf' ? file : await taskImage(file);
-  if (kind !== 'pdf' && blob.size > 900 * 1024) throw new Error('Görsel yeterince küçültülemedi; daha küçük bir görsel seçin.');
+  const blob = kind === 'image' ? await taskImage(file) : file;
+  if (kind === 'image' && blob.size > 900 * 1024) throw new Error('Görsel yeterince küçültülemedi; daha küçük bir görsel seçin.');
   const id = crypto.randomUUID();
-  const extension = kind === 'pdf' ? 'pdf' : blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+  const extension = kind === 'image' ? blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg' : kind === 'pdf' ? 'pdf' : file.name.match(/\.([a-z0-9]{1,12})$/i)?.[1].toLowerCase() || 'bin';
   const storagePath = `task-images/${folder}/${id}.${extension}`;
   const target = ref(storage, storagePath);
   try {
-    await uploadBytes(target, blob, { contentType: kind === 'pdf' ? 'application/pdf' : blob.type, cacheControl: 'private,max-age=86400' });
+    const contentType = kind === 'pdf' ? 'application/pdf' : kind === 'image' ? blob.type : 'application/octet-stream';
+    await uploadBytes(target, blob, { contentType, ...(kind !== 'image' ? { contentDisposition: 'attachment' } : {}), cacheControl: 'private,max-age=86400' });
     const url = await getDownloadURL(target);
-    return { id, name: file.name, url, storagePath, size: blob.size, contentType: kind === 'pdf' ? 'application/pdf' : blob.type, uploadedAt: new Date().toISOString(), uploadedBy, ...(caption ? { description: caption } : {}) };
+    return { id, name: file.name, url, storagePath, size: blob.size, contentType, uploadedAt: new Date().toISOString(), uploadedBy, ...(caption ? { description: caption } : {}) };
   } catch (error) { await deleteObject(target).catch(() => {}); throw error; }
 }
 

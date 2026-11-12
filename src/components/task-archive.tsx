@@ -6,12 +6,15 @@ import { TaskListRow } from '@/components/task-list-row';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useTaskFileSearch } from '@/hooks/use-task-file-search';
 
 export function TaskArchive({ tasks, onOpenDetails }: { tasks: Task[]; onOpenDetails: (task: Task) => void }) {
   const [search, setSearch] = React.useState(''), [from, setFrom] = React.useState(''), [to, setTo] = React.useState('');
   const [includeUndated, setIncludeUndated] = React.useState(true), [page, setPage] = React.useState(1);
+  const archiveTasks = React.useMemo(() => tasks.filter(task => task.status === 'Done'), [tasks]);
+  const fileSearch = useTaskFileSearch(archiveTasks, search);
   React.useEffect(() => setPage(1), [search, from, to, includeUndated]);
-  const results = React.useMemo(() => tasks.filter(task => taskArchiveMatches(task, { search, from, to, includeUndated })).sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || '') || String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || a.id.localeCompare(b.id)), [tasks, search, from, to, includeUndated]);
+  const results = React.useMemo(() => tasks.filter(task => taskArchiveMatches(task, { search, from, to, includeUndated, fileNames: fileSearch.names.get(task.id), includeFiles: fileSearch.allowed })).sort((a, b) => (b.completedAt || '').localeCompare(a.completedAt || '') || String(b.createdAt || '').localeCompare(String(a.createdAt || '')) || a.id.localeCompare(b.id)), [tasks, search, from, to, includeUndated, fileSearch.names, fileSearch.allowed]);
   const pages = Math.max(1, Math.ceil(results.length / 25)), current = Math.min(page, pages);
   return <section className="space-y-3" aria-label="Tamamlanan görev arşivi">
     <div className="space-y-3 rounded-xl border bg-card p-3 sm:p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Tamamlanan Görevler</h2><span className="text-sm text-muted-foreground">{results.length} kayıt</span></div>

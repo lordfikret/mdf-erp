@@ -13,14 +13,17 @@ export async function POST(request: Request) {
     const body = await readPushBody(request);
     if (typeof body.taskId !== 'string' || !/^[\w-]{1,128}$/.test(body.taskId)) throw new PushError('Görev geçersiz.');
     if (body.commentId !== undefined && (typeof body.commentId !== 'string' || !/^[\w-]{1,128}$/.test(body.commentId))) throw new PushError('Yorum geçersiz.');
+    if (body.updateId !== undefined && (body.commentId !== undefined || typeof body.updateId !== 'string' || !/^[\w-]{1,128}$/.test(body.updateId))) throw new PushError('Düzenleme bildirimi geçersiz.');
     const db = pushDatabase(), task = await db.collection('tasks').doc(body.taskId).get();
     const data = task.data();
     const storedComment = body.commentId && data ? (await db.collection('tasks').doc(body.taskId).collection('comments').doc(body.commentId).get()).data() : null;
     const comment = body.commentId ? storedComment || readTaskComments(data?.comments).find(item => item.id === body.commentId) : null;
-    const createdAt = Date.parse(body.commentId ? comment?.timestamp : data?.createdAt);
-    if (!data || !Number.isFinite(createdAt) || !equalPushSecret(body.secret, body.commentId ? comment?.pushDispatchHash : data.pushDispatchHash) || Date.now() - createdAt > 30 * 60 * 1000 || createdAt > Date.now() + 60000) throw new PushError('Gönderim doğrulanamadı veya süresi doldu.', 403);
-    const recipients = body.commentId ? [...new Set<string>([data.creatorId, ...data.assigneeIds])].filter(id => id && id !== comment?.authorId) : taskNotificationRecipients(data as Task);
-    const notificationId = body.commentId ? `${body.taskId}--${body.commentId}` : body.taskId;
+    const update = body.updateId ? (await db.collection('tasks').doc(body.taskId).collection('emailAssignments').doc(body.updateId).get()).data() : null;
+    if (body.updateId && (!update || update.kind !== 'update' || update.actorId !== data?.creatorId || !Array.isArray(update.changes) || !update.changes.length || update.changes.length > 6 || !update.changes.every((line: unknown) => typeof line === 'string' && line.length <= 1000) || !Array.isArray(update.recipientIds))) throw new PushError('Düzenleme doğrulanamadı.', 403);
+    const createdAt = body.updateId ? Number(update?.assignedAt) : Date.parse(body.commentId ? comment?.timestamp : data?.createdAt);
+    if (!data || !Number.isFinite(createdAt) || !equalPushSecret(body.secret, body.updateId ? update?.pushDispatchHash : body.commentId ? comment?.pushDispatchHash : data.pushDispatchHash) || Date.now() - createdAt > 30 * 60 * 1000 || createdAt > Date.now() + 60000) throw new PushError('Gönderim doğrulanamadı veya süresi doldu.', 403);
+    const recipients = body.updateId ? [...new Set<string>(update!.recipientIds)].filter(id => typeof id === 'string' && /^[\w-]{1,128}$/.test(id) && id !== update!.actorId && data.assigneeIds?.includes(id)) : body.commentId ? [...new Set<string>([data.creatorId, ...data.assigneeIds])].filter(id => id && id !== comment?.authorId) : taskNotificationRecipients(data as Task);
+    const notificationId = body.updateId ? `${body.taskId}--update--${body.updateId}` : body.commentId ? `${body.taskId}--${body.commentId}` : body.taskId;
     if (recipients.length > 100) throw new PushError('Çok fazla alıcı.');
     let pending = false;
     for (const recipientId of recipients) {
@@ -45,7 +48,7 @@ export async function POST(request: Request) {
             if (Date.now() - Date.parse(saved.updatedAt) > 90 * 86400000) { await device.ref.delete(); continue; }
             const subscription = openSubscription(saved.encrypted, device.id);
             if (subscription.ownerId !== recipientId) throw new Error('Owner mismatch');
-            await sendDevicePush(subscription, { title: body.commentId ? 'Göreve yorum eklendi' : 'Yeni görev', body: `${body.commentId ? comment?.authorName : data.creatorName}: ${data.title}`.slice(0, 240), url: taskNotificationUrl(task.id), tag: `task-${notificationId}`, ownerId: recipientId });
+            await sendDevicePush(subscription, { title: body.updateId ? 'Görev güncellendi' : body.commentId ? 'Göreve yorum eklendi' : 'Yeni görev', body: (body.updateId ? update!.changes.join(' · ') : `${body.commentId ? comment?.authorName : data.creatorName}: ${data.title}`).slice(0, 240), url: taskNotificationUrl(task.id), tag: `task-${notificationId}`, ownerId: recipientId });
             await ref.update({ pushDeliveredDevices: FieldValue.arrayUnion(device.id) });
           } catch (error) {
             const status = (error as { statusCode?: number }).statusCode;

@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { changeTaskAttachmentDescription, TASK_ATTACHMENT_DESCRIPTION_LIMIT } from '@/lib/task-attachment-description';
 import { useToast } from '@/hooks/use-toast';
+import { TaskFileTile } from '@/components/task-file-tile';
 
 type Attachment = NonNullable<Task['attachments']>[number];
 function AttachmentDescription({ attachment, canManage, busy, onSave }: { attachment: Attachment; canManage: boolean; busy: boolean; onSave: (description: string, expected: string) => Promise<boolean> }) {
@@ -80,12 +81,9 @@ export function TaskAttachments({ task }: { task: Task }) {
 
     {busy && <p role="status" className="text-sm text-muted-foreground">İşleniyor…</p>}
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{(task.attachments || []).map(attachment =>
-      <div key={attachment.id} className="min-w-0 rounded-lg border p-2">
-        <a href={attachment.url} target="_blank" rel="noopener noreferrer">{attachment.contentType === 'application/pdf' || /\.pdf$/i.test(attachment.storagePath) ? <div className="flex h-28 flex-col items-center justify-center rounded bg-muted text-sm"><FileText className="mb-2 h-8 w-8" />PDF Aç</div> : <img loading="lazy" src={attachment.url} alt={attachment.name} className="h-28 w-full rounded object-contain" />}</a>
-        <p className="mt-1 truncate text-xs" title={attachment.name}>{attachment.name}</p>
-        <p className="text-xs text-muted-foreground">{attachment.uploadedBy} · {Math.ceil(attachment.size / 1024)} KB</p>
+      <TaskFileTile key={attachment.id} file={attachment} showDescription={false}>
         <AttachmentDescription attachment={attachment} canManage={canManage} busy={busy} onSave={(description, expected) => saveDescription(attachment, description, expected)} />
         {canManage && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void remove(attachment)}>Kaldır</Button>}
-      </div>)}</div>
+      </TaskFileTile>)}</div>
   </section>;
 }

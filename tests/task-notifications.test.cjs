@@ -163,7 +163,7 @@ test('görev ve alıcı bildirimleri tek batch ile yazılır; başarısızlıkta
   for (const fail of [false, true]) {
     const writes = [], applied = [], queued = [];
     const deps = { ...helpers, React: { useCallback: fn => fn }, state: { currentUser: { id: 'creator', name: 'Fikret' }, users: [{ id: 'creator' }, { id: 'u', name: 'U' }, { id: 'v', name: 'V' }] }, hasPermission: () => true, db: {}, collection: (_, name) => name, doc: (...parts) => parts.length === 1 ? { id: 't1', path: 'tasks/t1' } : parts.slice(1).join('/'), removeUndefinedFields: value => JSON.parse(JSON.stringify(value)), taskPushCapability: async () => ({ secret: 'a'.repeat(64), hash: 'HASH' }), enqueueTaskPush: async value => queued.push(value), writeBatch: () => ({ set: (ref, value) => writes.push([ref.path || ref, value]), commit: async () => { if (fail) throw new Error('Denied'); applied.push(...writes); } }) };
-    Object.assign(deps, { taskActivity: () => ({ action: 'created' }), hasTaskEmailSession: () => true, sendTaskAssignmentEmail: async (...args) => queued.push(args) });
+    Object.assign(deps, { initialTaskChecklist: load('lib/task-checklist.ts').initialTaskChecklist, taskActivity: () => ({ action: 'created' }), hasTaskEmailSession: () => true, sendTaskAssignmentEmail: async (...args) => queued.push(args) });
     const add = Function(...Object.keys(deps), code)(...Object.values(deps));
     const input = { title: '  Kontrol  ', assigneeIds: ['creator', 'u', 'u', 'v'], status: 'To-do', priority: 'Orta' };
     if (fail) { await assert.rejects(add(input), /Denied/); assert.equal(applied.length, 0); assert.equal(queued.length, 0); }

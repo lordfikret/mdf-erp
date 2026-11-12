@@ -92,6 +92,6 @@ test('oluşturma ekleri kalır; sonradan yükleme yalnız yorumdadır, yorumlar 
   assert.match(read('app/(dashboard)/tasks/page.tsx'), /id="task-files"/);
   for (const page of ['app/(dashboard)/tasks/page.tsx', 'app/(dashboard)/tasks/calendar/page.tsx']) assert.match(read(page), /<TaskComments key=\{task.id\} task=\{task\} active=\{isOpen\}/);
   assert.match(comments, /limit\(20\)/); assert.match(comments, /startAfter\(cursor.current\)/);
-  assert.match(comments, /readTaskComments\(task.comments\)/); assert.match(comments, /loading="lazy"/);
+  assert.match(comments, /readTaskComments\(task.comments\)/); assert.match(comments, /<TaskFileTile/); assert.match(read('components/task-file-tile.tsx'), /loading="lazy"/);
   assert.match(archive, /current \* 25/); assert.doesNotMatch(archive, /deleteTask|deleteDoc|firebase/);
 });

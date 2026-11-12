@@ -12,8 +12,9 @@ export const taskIsOverdue = (task: Task, today = taskDayKey()) => task.status !
 export function taskCompletionVisible(task: Task, archived: boolean, today = taskDayKey()) {
   if (task.status !== 'Done' || archived) return true;
   if (!task.completedAt || !taskDayKey(task.completedAt)) return false;
-  const first = new Date(today + 'T12:00:00Z'); first.setUTCDate(first.getUTCDate() - 2);
-  return taskDayKey(task.completedAt) >= first.toISOString().slice(0, 10);
+  const first = new Date(today + 'T12:00:00Z'); first.setUTCDate(first.getUTCDate() - 6);
+  const completed = taskDayKey(task.completedAt);
+  return completed >= first.toISOString().slice(0, 10) && completed <= today;
 }
 export function taskRowTone(task: Task) {
   if (task.status === 'Done') return 'border-l-emerald-500 bg-emerald-50/80 dark:bg-emerald-950/30'
@@ -22,4 +23,4 @@ export function taskRowTone(task: Task) {
   if (task.status === 'In Progress') return 'border-l-blue-500 bg-blue-50/80 dark:bg-blue-950/30'
   return 'border-l-slate-400 bg-slate-50/80 dark:bg-slate-900/40'
 }
-export const taskMatchesSearch = (task: Task, query: string) => `${task.title} ${task.description || ''} ${(task.assigneeNames || []).join(' ')} ${(task.checklist || []).map(item => item.text).join(' ')}`.toLocaleLowerCase('tr-TR').includes(query.trim().toLocaleLowerCase('tr-TR'))
+export const taskMatchesSearch = (task: Task, query: string, extraFileNames: string[] = [], includeFiles = true) => `${task.title} ${task.description || ''} ${(task.assigneeNames || []).join(' ')} ${(task.checklist || []).map(item => item.text).join(' ')} ${includeFiles ? (Array.isArray(task.attachments) ? task.attachments : []).map(file => file.name).join(' ') + ' ' + extraFileNames.join(' ') : ''}`.toLocaleLowerCase('tr-TR').includes(query.trim().toLocaleLowerCase('tr-TR'))
