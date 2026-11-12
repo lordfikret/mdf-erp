@@ -25,6 +25,8 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useStore } from "@/lib/store";
 import { auth, db } from "@/lib/firebase/config";
+import { onAuthStateChanged } from 'firebase/auth';
+import { pushAccountOwner } from '@/lib/push-account-state';
 import {
   devicePushEnabled,
   disableDevicePush,
@@ -39,27 +41,32 @@ import {
   type TaskNotification,
 } from "@/lib/task-notifications";
 
-/** Runs outside dashboard so logout on the login screen also revokes the old device binding. */
+/** Observe session restoration without changing login/persistence. Logout silences the worker. */
 export function PushAccountGuard() {
   const { currentUser, isLoading } = useStore();
+  const [session, setSession] = React.useState<{ ready: boolean; email: string | null }>({ ready: false, email: null });
+  React.useEffect(() => onAuthStateChanged(auth, user => setSession({ ready: true, email: user?.email || null })), []);
   React.useEffect(() => {
-    if (isLoading) return;
     if ('serviceWorker' in navigator) void navigator.serviceWorker.getRegistration('/').then(registration => registration?.update()).catch(() => {});
-    const owner = currentUser?.id || null;
+  }, []);
+  React.useEffect(() => {
+    const owner = pushAccountOwner(currentUser, isLoading, session);
     const sync = () => {
-      void synchronizePushAccount(owner).catch(() => {});
+      void synchronizePushAccount(owner, currentUser?.email).catch(() => {});
       if (owner) void flushTaskPushOutbox(owner);
     };
     sync();
     window.addEventListener("online", sync);
     window.addEventListener("focus", sync);
+    navigator.serviceWorker?.addEventListener('controllerchange', sync);
     const timer = window.setInterval(sync, 60000);
     return () => {
       window.removeEventListener("online", sync);
       window.removeEventListener("focus", sync);
+      navigator.serviceWorker?.removeEventListener('controllerchange', sync);
       clearInterval(timer);
     };
-  }, [currentUser?.id, isLoading]);
+  }, [currentUser?.id, currentUser?.email, isLoading, session]);
   return null;
 }
 

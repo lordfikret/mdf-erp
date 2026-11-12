@@ -11,12 +11,19 @@ export type NotificationChannel = 'site' | 'push' | 'email';
 export type NotificationPreferences = Record<NotificationKind, Record<NotificationChannel, boolean>>;
 export function normalizeNotificationPreferences(value: unknown): NotificationPreferences {
   const raw = value && typeof value === 'object' ? value as Record<string, unknown> : {};
+  // New defaults apply only to people who have never saved notification choices.
+  // Also preserve the old fallback behavior of legacy, partially saved settings.
+  const hasSavedPreferences = notificationKinds.some(kind => {
+    const row = raw[kind];
+    return row && typeof row === 'object' && ['site', 'push', 'email'].some(channel => typeof (row as Record<string, unknown>)[channel] === 'boolean');
+  });
   const output = {} as NotificationPreferences;
   for (const kind of notificationKinds) {
     const row = raw[kind] && typeof raw[kind] === 'object' ? raw[kind] as Record<string, unknown> : {};
+    const defaultEnabled = kind === 'assignment' || kind === 'comment' || (hasSavedPreferences && !isTaskReminder(kind));
     output[kind] = {
-      site: typeof row.site === 'boolean' ? row.site : !isTaskReminder(kind),
-      push: typeof row.push === 'boolean' ? row.push : !isTaskReminder(kind),
+      site: typeof row.site === 'boolean' ? row.site : defaultEnabled,
+      push: typeof row.push === 'boolean' ? row.push : defaultEnabled,
       email: typeof row.email === 'boolean' ? row.email : kind === 'assignment',
     };
   }

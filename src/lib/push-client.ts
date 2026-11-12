@@ -2,9 +2,10 @@ import { auth } from './firebase/config';
 
 const DEVICE_KEY = 'medef.push.device.v1';
 const OUTBOX_KEY = 'medef.push.outbox.v1';
-type Device = { ownerId: string; deviceId: string; revokeSecret: string };
+type Device = { ownerId: string; deviceId: string; revokeSecret: string; syncedAt?: number; pending?: boolean };
 let operation: Promise<unknown> = Promise.resolve();
 let desiredOwner: string | null | undefined;
+let lastRegistrationAttempt: { ownerId: string; at: number } | undefined;
 const serial = <T>(work: () => Promise<T>): Promise<T> => { const result = operation.then(work, work); operation = result.catch(() => {}); return result; };
 const secret = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), value => value.toString(16).padStart(2, '0')).join('');
 const hash = async (value: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -42,14 +43,43 @@ export async function testDevicePush(ownerId: string) {
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Test bildirimi gönderilemedi.');
 }
-export function synchronizePushAccount(ownerId: string | null) {
+export function synchronizePushAccount(ownerId: string | null | undefined, ownerEmail?: string) {
   desiredOwner = ownerId;
-  if (device()?.ownerId !== ownerId && 'serviceWorker' in navigator) void registration().then(reg => reg && bindWorker(reg, null)).catch(() => {});
-  return serial(async () => { const saved = device(); if (saved && saved.ownerId !== ownerId) await disable(); });
+  if ((!ownerId || device()?.ownerId !== ownerId) && 'serviceWorker' in navigator) void registration().then(reg => desiredOwner === ownerId && reg ? bindWorker(reg, null) : undefined).catch(() => {});
+  return serial(async () => {
+    if (desiredOwner !== ownerId || !('serviceWorker' in navigator)) return;
+    const saved = device(), reg = await registration();
+    if (desiredOwner !== ownerId) return;
+    // Unknown/loading and logged-out states silence delivery, not the saved opt-in.
+    // Re-opening the same account restores the existing worker/subscription.
+    if (!ownerId) { if (reg) await bindWorker(reg, null); return; }
+    if (!saved) { if (reg) await bindWorker(reg, null); return; }
+    if (saved.ownerId !== ownerId) { await disable(); return; }
+    if (!reg || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const subscription = await reg.pushManager.getSubscription();
+    if (!subscription || desiredOwner !== ownerId) return;
+    await bindWorker(reg, ownerId);
+    // Keep server registrations alive without prompting, resubscribing or writing preferences.
+    const user = auth.currentUser;
+    if (ownerEmail && user?.email?.toLowerCase() === ownerEmail.toLowerCase() && (saved.pending || !saved.syncedAt || Date.now() - saved.syncedAt >= 86400000) && (lastRegistrationAttempt?.ownerId !== ownerId || Date.now() - lastRegistrationAttempt.at >= 300000)) {
+      lastRegistrationAttempt = { ownerId, at: Date.now() };
+      await saveSubscription(subscription, saved, user);
+    }
+  });
 }
 export async function devicePushEnabled(ownerId: string) {
-  if (!('serviceWorker' in navigator) || !('Notification' in window) || Notification.permission !== 'granted' || device()?.ownerId !== ownerId) return false;
+  if (!('serviceWorker' in navigator) || !('Notification' in window) || Notification.permission !== 'granted' || device()?.ownerId !== ownerId || device()?.pending) return false;
   const reg = await registration(); return !!await reg?.pushManager.getSubscription();
+}
+async function saveSubscription(subscription: PushSubscription, record: Device, user: NonNullable<typeof auth.currentUser>) {
+  if (desiredOwner !== undefined && desiredOwner !== record.ownerId) throw new Error('Hesap değişti.');
+  const token = await user.getIdToken();
+  if (auth.currentUser !== user || (desiredOwner !== undefined && desiredOwner !== record.ownerId)) throw new Error('Hesap değişti.');
+  const response = await fetch('/api/notifications/push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ subscription: subscription.toJSON(), revokeSecret: record.revokeSecret }), signal: AbortSignal.timeout(20000) });
+  const result = await response.json();
+  if (!response.ok || result.ownerId !== record.ownerId || result.deviceId !== record.deviceId) throw new Error(result.error || 'Cihaz hesaba bağlanamadı.');
+  if (desiredOwner !== undefined && desiredOwner !== record.ownerId) throw new Error('Hesap değişti.');
+  localStorage.setItem(DEVICE_KEY, JSON.stringify({ ...record, pending: false, syncedAt: Date.now() }));
 }
 export async function enableDevicePush(owner: { id: string; email: string }, publicKey: string) {
   // Must be called before any await: iOS requires the permission prompt to originate from the tap.
@@ -62,21 +92,26 @@ export async function enableDevicePush(owner: { id: string; email: string }, pub
     const saved = device(); if (saved && saved.ownerId !== owner.id) await disable();
     const reg = await navigator.serviceWorker.register('/api/notifications/worker', { scope: '/' });
     await navigator.serviceWorker.ready;
-    const previous = await reg.pushManager.getSubscription(); if (previous) await previous.unsubscribe();
+    const previous = await reg.pushManager.getSubscription();
     const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/')), char => char.charCodeAt(0));
-    const subscription = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-    const record: Device = { ownerId: owner.id, deviceId: await hash(subscription.endpoint), revokeSecret: secret() };
+    const existingKey = previous?.options?.applicationServerKey;
+    if (existingKey && (existingKey.byteLength !== key.byteLength || new Uint8Array(existingKey).some((value, index) => value !== key[index]))) throw new Error('Bildirim sunucusu anahtarı mevcut abonelikle uyuşmuyor. Aboneliğiniz korunuyor; yönetici kontrolü gerekli.');
+    const subscription = previous || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const deviceId = await hash(subscription.endpoint);
+    const record: Device = saved?.ownerId === owner.id && saved.deviceId === deviceId ? saved : { ownerId: owner.id, deviceId, revokeSecret: secret(), pending: true };
     try {
       if (desiredOwner !== undefined && desiredOwner !== owner.id) throw new Error('Hesap değişti. Bildirimi mevcut hesabınızda yeniden açın.');
       localStorage.setItem(DEVICE_KEY, JSON.stringify(record));
       await bindWorker(reg, owner.id);
       if (desiredOwner !== undefined && desiredOwner !== owner.id) throw new Error('Hesap değişti.');
-      const response = await fetch('/api/notifications/push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` }, body: JSON.stringify({ subscription: subscription.toJSON(), revokeSecret: record.revokeSecret }), signal: AbortSignal.timeout(20000) });
-      const result = await response.json();
-      if (!response.ok || result.ownerId !== owner.id || result.deviceId !== record.deviceId) throw new Error(result.error || 'Cihaz hesaba bağlanamadı.');
-      if (desiredOwner !== undefined && desiredOwner !== owner.id) throw new Error('Hesap değişti.');
+      await saveSubscription(subscription, record, user);
       return true;
-    } catch (error) { await subscription.unsubscribe(); await bindWorker(reg, null).catch(() => {}); throw error; }
+    } catch (error) {
+      // A transient HTTP/deploy failure must never revoke a working browser subscription.
+      // Keep the same revoke secret for a safe retry, including a response lost after acceptance.
+      if (desiredOwner !== undefined && desiredOwner !== owner.id) await bindWorker(reg, null).catch(() => {});
+      throw error;
+    }
   });
 }
 type DispatchJob = { ownerId: string; taskId: string; secret: string; createdAt: number; commentId?: string; workflowEventId?: string };
