@@ -1,0 +1,23 @@
+.dialog {
+  gap: 12px;
+  padding: 16px;
+}
+.dialog [aria-label="Yapılacaklar listesi"] {
+  padding: 8px;
+}
+.dialog [aria-label="Yapılacaklar listesi"] > * + * {
+  margin-top: 8px;
+}
+.dialog [aria-label="Yapılacaklar listesi"] li {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.dialog [aria-label="Yapılacaklar listesi"] li label {
+  min-height: 28px;
+  gap: 8px;
+  padding-block: 2px;
+}
+.dialog [aria-label="Yapılacaklar listesi"] input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+}

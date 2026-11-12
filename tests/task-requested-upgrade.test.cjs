@@ -121,7 +121,7 @@ test('küçük dosya kartlarında sağ altta indirme; yeni yorumlar kronolojik; 
   assert.match(tile, /h-9 items-center/); assert.match(tile, /loading="lazy"/);
   assert.match(comments, /String\(a.timestamp \|\| ''\).localeCompare\(String\(b.timestamp/);
   assert.match(page, /Yeni görev yapılacakları/); assert.match(page, /sm:grid-cols-3/);
-  assert.match(page, /Grupları düzenle/); assert.match(page, /order-first space-y-2/);
+  assert.match(page, /Grupları düzenle/); assert.match(page, /Yapılacaklar · To-do/);
   assert.match(read('lib/store.tsx'), /Yapılacaklar güncellendi/);
 });
 

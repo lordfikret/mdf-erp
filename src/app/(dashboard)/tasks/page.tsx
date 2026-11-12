@@ -9,6 +9,8 @@ import { TaskComments } from '@/components/task-comments';
 import { TaskAttachments } from "@/components/task-attachments";
 import { TaskFileLibrary } from '@/components/task-file-library';
 import { useTaskFileSearch } from '@/hooks/use-task-file-search';
+import { TaskDetailInfo } from '@/components/task-detail-info';
+import detailStyles from '@/components/task-detail.module.css';
 import { TaskActivityLog } from '@/components/task-activity';
 import { taskCompletionVisible } from '@/lib/task-presentation';
 import { canEditTask, canParticipateInTask } from '@/lib/task-access';
@@ -523,10 +525,10 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                                 </Command>
                               </PopoverContent>
                             </Popover>
-                        </div>
-                        <div className="order-first space-y-2 sm:col-span-2">
-                            <Label htmlFor="dueDate">Son Teslim Tarihi</Label>
-                            <Input id="dueDate" type="date" value={dueDate ? taskDayKey(dueDate) : ''} disabled={saving} onChange={event => setDueDate(event.target.value ? new Date(event.target.value + 'T12:00:00') : undefined)} />
+                            <div className="space-y-1 border-t pt-2">
+                                <Label htmlFor="dueDate">Son Teslim Tarihi</Label>
+                                <Input id="dueDate" type="date" value={dueDate ? taskDayKey(dueDate) : ''} disabled={saving} onChange={event => setDueDate(event.target.value ? new Date(event.target.value + 'T12:00:00') : undefined)} />
+                            </div>
                         </div>
                     </div>
                     {hasPermission('manage_task_groups') && <section className="order-3 min-w-0 space-y-3 rounded-lg border bg-muted/20 p-3">
@@ -572,7 +574,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                             </Select>
                         </div>
                     </div>
-                    {!task && hasPermission('manage_task_checklist') && <section className="order-6 space-y-2 rounded-xl border p-3 sm:col-span-2" aria-label="Yeni görev yapılacakları"><Label>Yapılacaklar</Label><div className="flex gap-2"><Input aria-label="Yeni yapılacak madde" maxLength={300} value={checklistText} disabled={saving} onChange={event => setChecklistText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && checklistText.trim() && draftChecklist.length < 100) { event.preventDefault(); setDraftChecklist(previous => [...previous, { id: crypto.randomUUID(), text: checklistText.trim() }]); setChecklistText(''); } }} /><Button type="button" variant="outline" disabled={saving || !checklistText.trim() || draftChecklist.length >= 100} onClick={() => { setDraftChecklist(previous => [...previous, { id: crypto.randomUUID(), text: checklistText.trim() }]); setChecklistText(''); }}>Ekle</Button></div><ul className="max-h-48 space-y-1 overflow-y-auto">{draftChecklist.map(item => <li key={item.id} className="flex items-center gap-2"><span className="min-w-0 flex-1 break-words text-sm">☐ {item.text}</span><Button type="button" size="icon" variant="ghost" disabled={saving} aria-label={`${item.text} maddesini kaldır`} onClick={() => setDraftChecklist(previous => previous.filter(row => row.id !== item.id))}><X className="h-4 w-4" /></Button></li>)}</ul></section>}
+                    {!task && hasPermission('manage_task_checklist') && <section className="order-6 space-y-2 rounded-xl border p-3 sm:col-span-2" aria-label="Yeni görev yapılacakları"><Label>Yapılacaklar · To-do</Label><div className="flex gap-2"><Input aria-label="Yeni yapılacak madde" maxLength={300} value={checklistText} disabled={saving} onChange={event => setChecklistText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && checklistText.trim() && draftChecklist.length < 100) { event.preventDefault(); setDraftChecklist(previous => [...previous, { id: crypto.randomUUID(), text: checklistText.trim() }]); setChecklistText(''); } }} /><Button type="button" variant="outline" disabled={saving || !checklistText.trim() || draftChecklist.length >= 100} onClick={() => { setDraftChecklist(previous => [...previous, { id: crypto.randomUUID(), text: checklistText.trim() }]); setChecklistText(''); }}>Ekle</Button></div><ul className="max-h-48 space-y-1 overflow-y-auto">{draftChecklist.map(item => <li key={item.id} className="flex items-center gap-2"><span className="min-w-0 flex-1 break-words text-sm">☐ {item.text}</span><Button type="button" size="icon" variant="ghost" disabled={saving} aria-label={`${item.text} maddesini kaldır`} onClick={() => setDraftChecklist(previous => previous.filter(row => row.id !== item.id))}><X className="h-4 w-4" /></Button></li>)}</ul></section>}
                     {!task && hasPermission('manage_task_attachments') && <section className="order-7 space-y-2 rounded-xl border p-3 sm:col-span-2"><Label htmlFor="task-files">Dosyalar ve Görseller</Label><Input id="task-files" type="file" multiple accept={TASK_FILE_ACCEPT} disabled={saving} onChange={event => { try { const selected = Array.from(event.target.files || []); selected.forEach(taskFileType); if (files.length + selected.length > 10) throw Error('En fazla 10 dosya eklenebilir.'); setFiles(previous => [...previous, ...selected.map(file => ({ file, description: '' }))]); } catch (error) { toast({ title: 'Dosya eklenemedi', description: error instanceof Error ? error.message : '', variant: 'destructive' }); } event.target.value = ''; }} /><p className="text-xs text-muted-foreground">Dosya başına en fazla 20 MB. Görseller küçültülerek saklanır.</p><div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{files.map(({ file, description }, index) => <div key={`${file.name}-${index}`} className="min-w-0 space-y-2 rounded-lg border p-2"><div className="flex min-w-0 items-center gap-1 text-xs"><span className="min-w-0 flex-1 truncate" title={file.name}>{file.name}</span><Button size="icon" className="h-7 w-7 shrink-0" variant="ghost" aria-label={`${file.name} kaldır`} disabled={saving} onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}><X className="h-3 w-3" /></Button></div><Textarea rows={2} maxLength={TASK_ATTACHMENT_DESCRIPTION_LIMIT} value={description} disabled={saving} aria-label={`${file.name} açıklaması`} placeholder="Dosya açıklaması" onChange={event => setFiles(previous => previous.map((item, i) => i === index ? { ...item, description: event.target.value } : item))} /></div>)}</div></section>}
                 </div>
                 <DialogFooter className="shrink-0 border-t bg-background px-4 py-3 sm:px-6">
@@ -607,9 +609,9 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
 
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
-            <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto" aria-describedby={undefined}>
+            <DialogContent className={cn(detailStyles.dialog, "max-h-[90dvh] max-w-3xl overflow-y-auto")} aria-describedby={undefined}>
                 <DialogHeader className="pr-6 text-left">
-                    <div className="flex items-center gap-3 mb-2">
+                    <div className="mb-1 flex flex-wrap items-center gap-2">
                         <Badge variant={task.status === 'Done' ? 'default' : 'secondary'} className={cn(task.status === 'In Progress' && "bg-amber-100 text-amber-700")}>
                             {statusMap[task.status]}
                         </Badge>
@@ -617,43 +619,14 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
                             <Clock className="h-3 w-3" /> Oluşturan: {task.creatorName}
                         </span>
                     </div>
-                    <DialogTitle className="break-words text-xl font-bold">{task.title}</DialogTitle>
+                    <DialogTitle className="break-words text-lg font-bold leading-6">{task.title}</DialogTitle>
                 </DialogHeader>
-                <div className="space-y-5 py-2">
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-lg border">
-                            <p className="text-xs text-slate-500 mb-1">Son Tarih</p>
-                            <p className="font-semibold">{task.dueDate && taskDayKey(task.dueDate) ? format(new Date(taskDayKey(task.dueDate) + 'T12:00:00'), 'd MMMM yyyy', { locale: tr }) : 'Belirtilmemiş'}</p>
-                        </div>
-                        <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-lg border">
-                            <p className="text-xs text-slate-500 mb-1">Öncelik</p>
-                            <p className={cn("font-semibold", task.priority === 'Yüksek' ? "text-red-600" : task.priority === 'Orta' ? "text-orange-600" : "text-blue-600")}>{task.priority}</p>
-                        </div>
-                    </div>
-
-                    <div>
-                        <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Açıklama</Label>
-                        <p className="text-sm p-3 bg-muted/50 rounded-md whitespace-pre-wrap mt-2">{task.description || 'Açıklama girilmemiş.'}</p>
-                    </div>
-
+                <div className="space-y-3 py-1">
+                    <TaskDetailInfo task={task} />
+                    <TaskAttachments task={task} />
                     <TaskChecklist key={task.id} task={task} />
                     <TaskStatusSelect task={task} />
-                    <TaskAttachments task={task} />
                     <TaskFileLibrary key={task.id} task={task} />
-                    <div>
-                        <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Atananlar</Label>
-                        <div className="flex flex-wrap gap-2 mt-2">
-                            {task.assigneeNames.map((name, index) => (
-                                <div key={index} className="flex items-center gap-2 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-full">
-                                    <Avatar className="h-6 w-6">
-                                        <AvatarImage src={task.assigneeAvatars[index]} />
-                                        <AvatarFallback>{name.charAt(0)}</AvatarFallback>
-                                    </Avatar>
-                                    <span className="text-xs font-medium pr-2">{name}</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
 
                     <TaskComments key={task.id} task={task} active={isOpen} />
                     <TaskActivityLog taskId={task.id} />

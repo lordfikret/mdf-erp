@@ -7,6 +7,8 @@ import { TaskChecklist } from "@/components/task-checklist";
 import { TaskComments } from '@/components/task-comments';
 import { TaskAttachments } from "@/components/task-attachments";
 import { TaskFileLibrary } from '@/components/task-file-library';
+import { TaskDetailInfo } from '@/components/task-detail-info';
+import detailStyles from '@/components/task-detail.module.css';
 import { TaskActivityLog } from '@/components/task-activity';
 import { canEditTask, canParticipateInTask } from '@/lib/task-access';
 import { TaskStatusSelect } from "@/components/task-status-select";
@@ -147,9 +149,9 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
 
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
-            <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto" aria-describedby={undefined}>
+            <DialogContent className={cn(detailStyles.dialog, "max-h-[90dvh] max-w-3xl overflow-y-auto")} aria-describedby={undefined}>
                 <DialogHeader className="pr-6 text-left">
-                    <div className="flex items-center gap-3 mb-2">
+                    <div className="mb-1 flex flex-wrap items-center gap-2">
                         <Badge variant={task.status === 'Done' ? 'default' : 'secondary'} className={cn(task.status === 'In Progress' && "bg-amber-100 text-amber-700")}>
                             {statusMap[task.status]}
                         </Badge>
@@ -157,46 +159,14 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
                             <Clock className="h-3 w-3" /> Oluşturan: {task.creatorName}
                         </span>
                     </div>
-                    <DialogTitle className="break-words text-xl font-bold">{task.title}</DialogTitle>
+                    <DialogTitle className="break-words text-lg font-bold leading-6">{task.title}</DialogTitle>
                 </DialogHeader>
-                <div className="space-y-5 py-2">
-                    <div className="grid grid-cols-2 gap-4">
-                        <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-lg border">
-                            <p className="text-xs text-slate-500 mb-1">Son Tarih</p>
-                            <p className="font-semibold">{task.dueDate && taskDayKey(task.dueDate) ? format(new Date(taskDayKey(task.dueDate) + 'T12:00:00'), 'd MMMM yyyy', { locale: tr }) : 'Belirtilmemiş'}</p>
-                        </div>
-                        <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-lg border">
-                            <p className="text-xs text-slate-500 mb-1">Öncelik</p>
-                            <p className={cn("font-semibold", 
-                                task.priority === 'Yüksek' ? "text-red-600" : 
-                                task.priority === 'Orta' ? "text-orange-600" : "text-blue-600"
-                            )}>{task.priority}</p>
-                        </div>
-                    </div>
-
-                    <div>
-                        <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Açıklama</Label>
-                        <p className="text-sm p-3 bg-muted/50 rounded-md whitespace-pre-wrap mt-2">{task.description || 'Açıklama girilmemiş.'}</p>
-                    </div>
-
+                <div className="space-y-3 py-1">
+                    <TaskDetailInfo task={task} />
+                    <TaskAttachments task={task} />
                     <TaskChecklist key={task.id} task={task} />
                     <TaskStatusSelect task={task} />
-                    <TaskAttachments task={task} />
                     <TaskFileLibrary key={task.id} task={task} />
-                    <div>
-                        <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Atananlar</Label>
-                        <div className="flex flex-wrap gap-2 mt-2">
-                            {task.assigneeNames.map((name, index) => (
-                                <div key={index} className="flex items-center gap-2 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-full">
-                                    <Avatar className="h-6 w-6">
-                                        <AvatarImage src={task.assigneeAvatars[index]} />
-                                        <AvatarFallback>{name.charAt(0)}</AvatarFallback>
-                                    </Avatar>
-                                    <span className="text-xs font-medium pr-2">{name}</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
 
                     <TaskComments key={task.id} task={task} active={isOpen} />
                     <TaskActivityLog taskId={task.id} />
