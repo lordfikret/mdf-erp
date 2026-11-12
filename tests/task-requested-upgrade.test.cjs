@@ -30,6 +30,7 @@ test('görev atama e-postasında tarih yalnız gg.aa.yyyy; saat veya ISO metni y
 test('Excel/Word/arşiv/SVG dosyaları belge olarak kabul edilir; 20 MB sınırı korunur', () => {
   for (const name of ['rapor.xlsx', 'plan.docx', 'tablo.xls', 'not.txt', 'yedek.zip', 'cizim.svg', 'belge.html', 'uygulama.exe']) assert.equal(files.taskFileType({ name, type: '', size: 10 }), 'document');
   assert.equal(files.taskFileType({ name: 'resim.jpg', type: 'image/jpeg', size: 10 }), 'image');
+  assert.equal(files.taskFileType({ name: 'tasarim.psd', type: 'image/vnd.adobe.photoshop', size: 10 }), 'document');
   assert.throws(() => files.taskFileType({ name: 'a.docx', type: '', size: files.TASK_FILE_LIMIT + 1 }));
   assert.equal(files.taskAttachmentIsImage({ contentType: 'application/octet-stream', storagePath: 'a.svg' }), false);
 });
