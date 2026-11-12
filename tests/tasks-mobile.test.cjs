@@ -21,3 +21,11 @@ test('mobil özetler tek satır dört sütun, dokunma alanları ve yazılar okun
   assert.match(page, /import '\.\/tasks-mobile.css'/);
   assert.match(page, /tasks-summary grid grid-cols-2 gap-3 lg:grid-cols-4/);
 });
+test('mobil pano bölümleri ayrı renk/çerçeve ve başlık şeridiyle ayrılır; sürükleme vurgusu korunur', () => {
+  for (const title of ['Yapılacak', 'Devam Ediyor', 'İncelemede', 'Tamamlandı']) assert.ok(css.includes(`[data-task-column="${title}"] { --task-column-color:`));
+  assert.match(css, /border: 2px solid rgb\(var\(--task-column-color\)/);
+  assert.match(css, /border-left: 4px solid/);
+  assert.match(css, /row-gap: 20px/);
+  assert.match(css, /data-drag-over="true"/);
+  assert.doesNotMatch(css, /article[^}]*background:\s*(rgb|#)/);
+});

@@ -29,4 +29,26 @@
   .tasks-page article.group > div:not(:first-child) { margin-top: 6px; }
   .tasks-page article.group > div:last-child button { min-height: 36px; }
   .tasks-page [aria-label="Görev listesi"] > article > div:first-child { padding-block: 4px; }
+
+  .tasks-page [data-task-board] { row-gap: 20px; }
+  .tasks-page [data-task-column="Yapılacak"] { --task-column-color: 148 163 184; }
+  .tasks-page [data-task-column="Devam Ediyor"] { --task-column-color: 59 130 246; }
+  .tasks-page [data-task-column="İncelemede"] { --task-column-color: 245 158 11; }
+  .tasks-page [data-task-column="Tamamlandı"] { --task-column-color: 16 185 129; }
+  .tasks-page [data-task-column] {
+    border: 2px solid rgb(var(--task-column-color) / 0.55);
+    background: linear-gradient(rgb(var(--task-column-color) / 0.07), rgb(var(--task-column-color) / 0.07)), hsl(var(--background));
+    box-shadow: 0 2px 7px rgb(var(--task-column-color) / 0.08);
+  }
+  .tasks-page [data-task-column] > header {
+    margin-bottom: 8px;
+    border-left: 4px solid rgb(var(--task-column-color));
+    border-radius: 7px;
+    padding: 8px;
+    background: rgb(var(--task-column-color) / 0.14);
+  }
+  .tasks-page [data-task-column][data-drag-over="true"] {
+    outline: 2px solid hsl(var(--primary));
+    outline-offset: 2px;
+  }
 }
