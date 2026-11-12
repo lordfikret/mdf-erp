@@ -25,6 +25,7 @@ test('eski yorumlar eklenirken görünür satırın konumu korunur; araya gelen 
 test('yalnız yorum alanı kayar; üstte otomatik/eski yorum erişimi ve yarım genişlikte dosya alanı bulunur', () => {
   assert.match(source, /role="log" aria-label="Görev yorumları"/);
   assert.match(source, /overflow-y-auto overscroll-contain/);
+  assert.match(source, /className=\{comments.length \? "h-\[min\(40dvh,320px\)\][^"]+" : "rounded-xl border px-3 py-2"\}/);
   assert.match(source, /node.scrollTop <= 24 && more/);
   assert.match(source, /startAfter\(cursor.current\), limit\(20\)/);
   assert.match(source, /grid grid-cols-2 items-end gap-2/);
