@@ -67,13 +67,17 @@ function TaskCommentComposer({ task }: { task: Task }) {
   return <div className="space-y-2 rounded-xl border bg-muted/20 p-3">
     <label className="text-sm font-medium" htmlFor={`task-comment-${task.id}`}>Yorum / Rapor Ekle</label>
     <Textarea id={`task-comment-${task.id}`} placeholder="Yorumunuzu yazın veya dosya ekleyin…" rows={3} maxLength={5000} value={text} disabled={busy} onChange={event => setText(event.target.value)} />
-    {canAttach && <label className="block text-xs font-medium"><span className="mb-1 flex items-center gap-1"><Paperclip className="h-3.5 w-3.5" />Dosya / Görsel · dosya başına 20 MB</span><Input type="file" multiple accept={TASK_FILE_ACCEPT} disabled={busy} aria-label="Yoruma dosya veya görsel ekle" onChange={event => {
+    {canAttach && <label htmlFor={`task-comment-files-${task.id}`} className="flex items-center gap-1 text-xs font-medium"><Paperclip className="h-3.5 w-3.5" />Dosya / Görsel · dosya başına 20 MB</label>}
+    <div className={canAttach ? 'grid grid-cols-2 items-end gap-2' : 'flex justify-end'}>
+    {canAttach && <Input id={`task-comment-files-${task.id}`} className="h-9 min-w-0 w-full overflow-hidden text-xs file:mr-1 file:text-xs" type="file" multiple accept={TASK_FILE_ACCEPT} disabled={busy} aria-label="Yoruma dosya veya görsel ekle" onChange={event => {
       try { const selected = Array.from(event.target.files || []); selected.forEach(taskFileType); if (files.length + selected.length > 10) throw new Error('Bir yoruma en fazla 10 dosya eklenebilir.'); setFiles(previous => [...previous, ...selected.map(file => ({ key: crypto.randomUUID(), file, description: '' }))]); }
       catch (error) { toast({ title: 'Dosya eklenemedi', description: error instanceof Error ? error.message : '', variant: 'destructive' }); }
       event.target.value = '';
-    }} /></label>}
+    }} />}
+    <div className="grid grid-cols-2 gap-1"><Button className="h-9 min-w-0 px-2 text-xs sm:px-3 sm:text-sm" variant="ghost" disabled={busy || (!text && !files.length)} onClick={() => { setText(''); setFiles([]); uploaded.current.clear(); id.current = ''; }}>Temizle</Button><Button className="h-9 min-w-0 px-2 text-xs sm:px-3 sm:text-sm" aria-label="Gönder" disabled={busy || (!text.trim() && !files.length)} onClick={() => void send()}>{busy ? <Loader2 className="h-4 w-4 animate-spin sm:mr-1" /> : <Send className="mr-1 hidden h-4 w-4 sm:block" />}<span className={busy ? 'hidden sm:inline' : ''}>Gönder</span></Button></div>
+    </div>
+    {progress && <span role="status" className="block text-xs text-muted-foreground">{progress}</span>}
     {files.map(item => <div key={item.key} className="space-y-2 rounded-lg border bg-background p-2"><div className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate text-xs">{item.file.name}</span><Button size="icon" variant="ghost" disabled={busy} aria-label={`${item.file.name} dosyasını seçimden kaldır`} onClick={() => setFiles(previous => previous.filter(file => file.key !== item.key))}><X className="h-4 w-4" /></Button></div><Textarea rows={2} maxLength={TASK_ATTACHMENT_DESCRIPTION_LIMIT} value={item.description} disabled={busy} placeholder="Dosya açıklaması" aria-label={`${item.file.name} açıklaması`} onChange={event => setFiles(previous => previous.map(file => file.key === item.key ? { ...file, description: event.target.value } : file))} /></div>)}
-    <div className="flex items-center justify-end gap-2">{progress && <span role="status" className="mr-auto text-xs text-muted-foreground">{progress}</span>}<Button variant="ghost" disabled={busy || (!text && !files.length)} onClick={() => { setText(''); setFiles([]); uploaded.current.clear(); id.current = ''; }}>Temizle</Button><Button disabled={busy || (!text.trim() && !files.length)} onClick={() => void send()}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Gönder</Button></div>
   </div>;
 }
 
@@ -81,10 +85,13 @@ export function TaskComments({ task, active = true }: { task: Task; active?: boo
   const { currentUser, hasPermission } = useStore();
   const [loaded, setLoaded] = React.useState<TaskComment[]>([]), [busy, setBusy] = React.useState(false), [error, setError] = React.useState(''), [more, setMore] = React.useState(false);
   const cursor = React.useRef<QueryDocumentSnapshot<DocumentData>>(), initialized = React.useRef(false), version = React.useRef(0), lock = React.useRef(false);
+  const viewport = React.useRef<HTMLDivElement>(null), followTail = React.useRef(true), firstScroll = React.useRef(true), newest = React.useRef('');
+  const anchor = React.useRef<{ id?: string; offset: number; height: number; top: number; ready: boolean }>();
   const allowed = active && hasPermission('view_tasks') && canParticipateInTask(task, currentUser?.id);
   const merge = (next: TaskComment[]) => setLoaded(previous => [...new Map([...previous, ...next].map(item => [item.id, item])).values()]);
   React.useEffect(() => {
     version.current++; initialized.current = false; cursor.current = undefined; lock.current = false; setLoaded([]); setMore(false); setError('');
+    followTail.current = true; firstScroll.current = true; newest.current = ''; anchor.current = undefined;
     if (!allowed) return;
     const run = version.current;
     setBusy(false);
@@ -98,19 +105,39 @@ export function TaskComments({ task, active = true }: { task: Task; active?: boo
   }, [task.id, allowed]);
   const older = async () => {
     if (!cursor.current || lock.current || !allowed) return;
+    const node = viewport.current;
+    if (node) {
+      const bounds = node.getBoundingClientRect();
+      const row = [...node.querySelectorAll<HTMLElement>('[data-comment-id]')].find(row => row.getBoundingClientRect().bottom > bounds.top);
+      anchor.current = { id: row?.dataset.commentId, offset: row ? row.getBoundingClientRect().top - bounds.top : 0, height: node.scrollHeight, top: node.scrollTop, ready: false };
+    }
     const run = version.current; lock.current = true; setBusy(true);
     try {
       const snapshot = await getDocs(query(collection(db, 'tasks', task.id, 'comments'), orderBy('timestamp', 'desc'), startAfter(cursor.current), limit(20)));
       if (run !== version.current) return;
+      if (anchor.current) anchor.current.ready = true;
       merge(snapshot.docs.map(item => ({ ...item.data(), id: item.id } as TaskComment))); cursor.current = snapshot.docs.at(-1); setMore(snapshot.size === 20); setError('');
-    } catch { if (run === version.current) setError('Önceki yorumlar yüklenemedi.'); }
+    } catch { if (run === version.current) { anchor.current = undefined; setError('Önceki yorumlar yüklenemedi.'); } }
     finally { if (run === version.current) { lock.current = false; setBusy(false); } }
   };
+  const comments = React.useMemo(() => [...new Map([...readTaskComments(task.comments), ...loaded].map(item => [item.id, item])).values()].sort((a, b) => String(a.timestamp || '').localeCompare(String(b.timestamp || '')) || a.id.localeCompare(b.id)), [task.comments, loaded]);
+  React.useLayoutEffect(() => {
+    const node = viewport.current;
+    if (!node || !allowed || !comments.length) return;
+    const latest = comments.at(-1)!;
+    if (anchor.current?.ready) {
+      const saved = anchor.current, row = [...node.querySelectorAll<HTMLElement>('[data-comment-id]')].find(row => row.dataset.commentId === saved.id);
+      node.scrollTop = row ? node.scrollTop + row.getBoundingClientRect().top - node.getBoundingClientRect().top - saved.offset : saved.top + node.scrollHeight - saved.height;
+      anchor.current = undefined;
+    } else if (!anchor.current && (firstScroll.current || followTail.current || (newest.current !== latest.id && latest.authorId === currentUser?.id))) {
+      node.scrollTop = node.scrollHeight;
+    }
+    firstScroll.current = false; newest.current = latest.id;
+  }, [comments, allowed, currentUser?.id]);
   if (!allowed) return null;
-  const comments = [...new Map([...readTaskComments(task.comments), ...loaded].map(item => [item.id, item])).values()].sort((a, b) => String(a.timestamp || '').localeCompare(String(b.timestamp || '')) || a.id.localeCompare(b.id));
   return <section className="space-y-3"><h3 className="text-sm font-semibold">Yorumlar</h3>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    <div className="max-h-[60dvh] space-y-3 overflow-y-auto rounded-xl border p-3">{comments.map(comment => <article key={comment.id} className="flex min-w-0 items-start gap-2 border-b pb-3 last:border-0 last:pb-0"><Avatar className="h-8 w-8 shrink-0"><AvatarImage src={comment.authorAvatar} /><AvatarFallback>{comment.authorName?.charAt(0) || '?'}</AvatarFallback></Avatar><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-1"><span className="text-sm font-semibold">{comment.authorName}</span><time className="text-[11px] text-muted-foreground">{comment.timestamp ? new Date(comment.timestamp).toLocaleString('tr-TR', { timeZone: 'Asia/Famagusta' }) : 'Tarih bilgisi yok'}</time></div>{comment.text && <p className="mt-1 whitespace-pre-wrap break-words text-sm">{comment.text}</p>}{!!comment.attachments?.length && <CommentFiles files={comment.attachments} />}</div></article>)}{!comments.length && <p className="text-center text-sm text-muted-foreground">Henüz yorum yok.</p>}{more && <Button className="w-full" variant="outline" disabled={busy} onClick={() => void older()}>Önceki yorumları göster</Button>}</div>
+    <div ref={viewport} role="log" aria-label="Görev yorumları" aria-live="polite" className="h-[min(40dvh,320px)] min-h-32 space-y-3 overflow-y-auto overscroll-contain rounded-xl border p-3" onScroll={event => { const node = event.currentTarget; followTail.current = node.scrollHeight - node.scrollTop - node.clientHeight < 48; if (node.scrollTop <= 24 && more && initialized.current && !firstScroll.current) void older(); }}>{more && <Button className="w-full" variant="outline" disabled={busy} onClick={() => void older()}>{busy ? "Önceki yorumlar yükleniyor…" : "Önceki yorumları göster"}</Button>}{comments.map(comment => <article key={comment.id} data-comment-id={comment.id} className="flex min-w-0 items-start gap-2 border-b pb-3 last:border-0 last:pb-0"><Avatar className="h-8 w-8 shrink-0"><AvatarImage src={comment.authorAvatar} /><AvatarFallback>{comment.authorName?.charAt(0) || '?'}</AvatarFallback></Avatar><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-1"><span className="text-sm font-semibold">{comment.authorName}</span><time className="text-[11px] text-muted-foreground">{comment.timestamp ? new Date(comment.timestamp).toLocaleString('tr-TR', { timeZone: 'Asia/Famagusta' }) : 'Tarih bilgisi yok'}</time></div>{comment.text && <p className="mt-1 whitespace-pre-wrap break-words text-sm">{comment.text}</p>}{!!comment.attachments?.length && <CommentFiles files={comment.attachments} />}</div></article>)}{!comments.length && <p className="text-center text-sm text-muted-foreground">Henüz yorum yok.</p>}</div>
     <TaskCommentComposer key={task.id} task={task} />
   </section>;
 }
