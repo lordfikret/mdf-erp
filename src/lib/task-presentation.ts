@@ -2,6 +2,10 @@ import type { Task } from './data'
 
 export const TASK_STATUS_LABELS: Record<Task['status'], string> = { 'To-do': 'Yapılacak', 'In Progress': 'Devam Ediyor', 'In Review': 'İncelemede', 'Done': 'Tamamlandı' }
 export const TASK_STATUSES = Object.keys(TASK_STATUS_LABELS) as Task['status'][]
+export function compareTaskStage(a: Pick<Task, 'status'>, b: Pick<Task, 'status'>) {
+  const order: Record<Task['status'], number> = { 'To-do': 0, 'In Progress': 1, 'In Review': 2, Done: 3 };
+  return (order[a.status] ?? 2) - (order[b.status] ?? 2);
+}
 export function taskDayKey(value: Date | string = new Date()) {
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value
   const date = new Date(value)

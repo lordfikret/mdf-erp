@@ -22,7 +22,7 @@ import { TaskStatusSelect } from "@/components/task-status-select";
 import { TaskListRow } from "@/components/task-list-row";
 import { TaskPeopleMeta } from "@/components/task-people-meta";
 import { taskChecklistProgress } from "@/lib/task-checklist";
-import { taskDayKey, taskIsOverdue, taskMatchesSearch, TASK_STATUS_LABELS } from "@/lib/task-presentation";
+import { taskDayKey, taskIsOverdue, taskMatchesSearch, compareTaskStage, TASK_STATUS_LABELS } from "@/lib/task-presentation";
 import { useStore, type Task, type User } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { 
@@ -255,6 +255,8 @@ export default function TasksPage() {
 
     const priorityOrder: Record<Task['priority'], number> = { Yüksek: 0, Orta: 1, Düşük: 2 };
     return [...filtered].sort((a, b) => {
+      const stageOrder = view === 'list' ? compareTaskStage(a, b) : 0;
+      if (stageOrder) return stageOrder;
       if (sortBy === "dueDate") {
         return (a.dueDate ? new Date(a.dueDate).getTime() : Number.MAX_SAFE_INTEGER) -
           (b.dueDate ? new Date(b.dueDate).getTime() : Number.MAX_SAFE_INTEGER);
@@ -262,7 +264,7 @@ export default function TasksPage() {
       if (sortBy === "priority") return priorityOrder[a.priority] - priorityOrder[b.priority];
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
-  }, [tasks, showArchived, searchTerm, priorityFilter, sortBy, focus, fileSearch.names, fileSearch.allowed]);
+  }, [tasks, showArchived, searchTerm, priorityFilter, sortBy, focus, fileSearch.names, fileSearch.allowed, view]);
 
   React.useEffect(() => {
     if (!dataLoaded.tasks || !dataLoaded.users) return;
