@@ -143,6 +143,7 @@ export type Permission =
   | 'view_permissions'
   | 'view_registration_requests'
   | 'manage_registration_requests'
+  | 'delete_registration_requests'
   | 'view_users'
   | 'add_user'
   | 'edit_user'
@@ -241,6 +242,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         permissions: [
             { id: 'view_registration_requests', label: 'Kayıt Taleplerini Görüntüle' },
             { id: 'manage_registration_requests', label: 'Kayıt Taleplerini Kabul Et / Reddet (Hesap Açmaz)' },
+            { id: 'delete_registration_requests', label: 'Kayıt Taleplerini Sil (Kullanıcı Hesabını Silmez)' },
         ]
     },
     kapsulFabrikasi: {
