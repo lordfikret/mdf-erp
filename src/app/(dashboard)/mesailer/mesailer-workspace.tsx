@@ -227,10 +227,10 @@ function MesaiEditor({
       }}
     >
       <section className={panel}>
-        <h2 className="border-b px-4 py-3 font-semibold">
+        <h2 className="border-b px-3 py-2.5 font-semibold">
           {record ? "Mesai Talebini Düzenle" : "Mesai Talebi Oluştur"}
         </h2>
-        <div className="grid gap-3 p-3 sm:p-4">
+        <div className="grid gap-2.5 p-3">
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Tarih">
               <Input
@@ -280,7 +280,8 @@ function MesaiEditor({
           </div>
           <Field label="Açıklama">
             <Textarea
-              rows={2}
+              rows={1}
+              className="h-12 min-h-12 resize-y"
               maxLength={2000}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
@@ -1135,7 +1136,7 @@ export default function MesailerWorkspace() {
       <p className="p-6">Mesailer sayfasını görüntüleme yetkiniz bulunmuyor.</p>
     );
   return (
-    <main className="mx-auto grid w-full max-w-[1750px] gap-4 p-3 sm:p-5">
+    <main className="grid w-full min-w-0 gap-3">
       <header className="flex items-center gap-2">
         <CalendarDays className="size-7" />
         <h1 className="text-2xl font-semibold">Mesailer</h1>

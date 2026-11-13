@@ -185,3 +185,10 @@ test('Excel aynı isimde farklı kod/birim satırlarını ve mevcut ERP kullanı
 test('mesai ekranları ve çıktılarda sicil ve KKTC alt yazısı yoktur',()=>{
   const ui=fs.readFileSync(path.join(root,'app/(dashboard)/mesailer/mesailer-workspace.tsx'),'utf8');assert.doesNotMatch(ui,/Sicil|sicil/);const report=load('lib/overtime-report.ts');const html=report.overtimeReportPages({...draft(),id:'r',number:'MS',revision:1,startDate:'2026-11-13',endDate:'2026-11-13',createdBy:'a',createdByName:'Sorumlu',createdAt:'2026-11-13T10:00:00Z',updatedAt:'',deleted:false,rows:[row({code:'HIDDEN-CODE'})]}).join('');assert.doesNotMatch(html,/Sicil|HIDDEN-CODE|KKTC yerel saati/);
 });
+test('Mesailer boşlukları yalnız kendi sayfasında daralır, açıklama yüksekliği kısalırken veri sınırı korunur',()=>{
+  const layout=fs.readFileSync(path.join(root,'app/(dashboard)/layout.tsx'),'utf8');
+  assert.match(layout,/pathname === '\/mesailer' \? 'p-2 md:p-3' : 'p-4 md:p-8'/);
+  const ui=fs.readFileSync(path.join(root,'app/(dashboard)/mesailer/mesailer-workspace.tsx'),'utf8');
+  assert.match(ui,/<main className="grid w-full min-w-0 gap-3">/);
+  assert.match(ui,/<Field label="Açıklama">\s*<Textarea\s*rows=\{1\}\s*className="h-12 min-h-12 resize-y"\s*maxLength=\{2000\}/);
+});
