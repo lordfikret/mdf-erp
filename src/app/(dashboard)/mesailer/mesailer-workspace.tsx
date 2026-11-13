@@ -677,6 +677,13 @@ function Personnel({
         </div>
       </form>
       <div className="grid gap-2 rounded-lg border bg-muted/20 p-3">
+        <div className="flex justify-end">
+          <Button type="button" variant="outline" size="sm" asChild>
+            <a href="/templates/mesai-personel-sablonu.xlsx" download="Mesai-Personel-Bos-Sablon.xlsx">
+              <Download className="mr-2 size-4" />Boş Şablon İndir
+            </a>
+          </Button>
+        </div>
         <Field label="Excel / CSV İsim Listesi Yükle (en fazla 5 MB)">
           <Input
             type="file"

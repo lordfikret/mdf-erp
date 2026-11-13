@@ -192,3 +192,13 @@ test('Mesailer boşlukları yalnız kendi sayfasında daralır, açıklama yüks
   assert.match(ui,/<main className="grid w-full min-w-0 gap-3">/);
   assert.match(ui,/<Field label="Açıklama">\s*<Textarea\s*rows=\{1\}\s*className="h-12 min-h-12 resize-y"\s*maxLength=\{2000\}/);
 });
+test('boş Excel şablonu indirilebilir; başlıkları içe aktarmayla uyumlu, örnek personel içermez',()=>{
+  const XLSX=require('xlsx');const workbook=XLSX.read(fs.readFileSync(path.resolve(root,'../public/templates/mesai-personel-sablonu.xlsx')),{type:'buffer'});
+  assert.deepEqual(workbook.SheetNames,['Personeller']);const sheet=workbook.Sheets.Personeller;
+  const table=XLSX.utils.sheet_to_json(sheet,{header:1,raw:false,defval:''});
+  const nonempty=table.filter(row=>row.some(cell=>String(cell).trim()));assert.deepEqual(nonempty,[['Ad Soyad','Birim','Görev']]);
+  const parser=load('lib/overtime-personnel-import.ts');assert.equal(parser.parseOvertimePersonnel(table).rows.length,0);
+  XLSX.utils.sheet_add_aoa(sheet,[['Ayşe DEMİR','Kalite Kontrol','Teknisyen']],{origin:'A2'});
+  const filled=parser.parseOvertimePersonnel(XLSX.utils.sheet_to_json(sheet,{header:1,raw:false,defval:''}));assert.equal(filled.rows[0].name,'Ayşe DEMİR');assert.equal(filled.rows[0].department,'Kalite Kontrol');
+  const ui=fs.readFileSync(path.join(root,'app/(dashboard)/mesailer/mesailer-workspace.tsx'),'utf8');assert.match(ui,/href="\/templates\/mesai-personel-sablonu.xlsx" download="Mesai-Personel-Bos-Sablon.xlsx"/);
+});
