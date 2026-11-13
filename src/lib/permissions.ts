@@ -131,8 +131,18 @@ export type Permission =
   | 'view_task_history'
   | 'view_task_calendar'
   | 'manage_task_groups'
+  // Mesailer
+  | 'view_overtime'
+  | 'create_overtime'
+  | 'edit_overtime'
+  | 'delete_overtime'
+  | 'approve_overtime'
+  | 'manage_overtime_personnel'
+  | 'export_overtime'
   // Admin
   | 'view_permissions'
+  | 'view_registration_requests'
+  | 'manage_registration_requests'
   | 'view_users'
   | 'add_user'
   | 'edit_user'
@@ -212,6 +222,25 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'view_task_history', label: 'İşlem Geçmişini Görüntüle' },
             { id: 'view_task_calendar', label: 'Takvimim Sayfasını Görüntüle' },
             { id: 'manage_task_groups', label: 'Kişisel Atama Gruplarını Yönet' },
+        ]
+    },
+    overtime: {
+        label: "Mesailer",
+        permissions: [
+            { id: 'view_overtime', label: 'Mesailer Sayfasına Gir ve Talepleri Görüntüle' },
+            { id: 'create_overtime', label: 'Mesai Talebi Oluştur' },
+            { id: 'edit_overtime', label: 'Onaylanmamış Mesai Taleplerini Düzenle' },
+            { id: 'delete_overtime', label: 'Onaylanmamış Mesai Talebini Sil' },
+            { id: 'approve_overtime', label: 'Mesai Onayla / Reddet (Üretim Direktörü ve Yetkililer)' },
+            { id: 'manage_overtime_personnel', label: 'Hesapsız Mesai Personeli Ekle / Düzenle' },
+            { id: 'export_overtime', label: 'Mesai PDF İndir ve Yazdır' },
+        ]
+    },
+    registration: {
+        label: 'Kayıt Talepleri',
+        permissions: [
+            { id: 'view_registration_requests', label: 'Kayıt Taleplerini Görüntüle' },
+            { id: 'manage_registration_requests', label: 'Kayıt Taleplerini Kabul Et / Reddet (Hesap Açmaz)' },
         ]
     },
     kapsulFabrikasi: {

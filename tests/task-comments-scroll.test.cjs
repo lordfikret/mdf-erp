@@ -25,7 +25,9 @@ test('eski yorumlar eklenirken görünür satırın konumu korunur; araya gelen 
 test('yalnız yorum alanı kayar; üstte otomatik/eski yorum erişimi ve yarım genişlikte dosya alanı bulunur', () => {
   assert.match(source, /role="log" aria-label="Görev yorumları"/);
   assert.match(source, /overflow-y-auto overscroll-contain/);
-  assert.match(source, /className=\{comments.length \? "h-\[min\(40dvh,320px\)\][^"]+" : "rounded-xl border px-3 py-2"\}/);
+  assert.match(source, /className=\{comments.length \? "max-h-\[55dvh\][^"]+" : "rounded-xl border px-3 py-2"\}/);
+  assert.doesNotMatch(source, /min-h-32|h-\[min\(40dvh,320px\)\]/);
+  assert.match(source, /slice\(-4\)/);
   assert.match(source, /node.scrollTop <= 24 && more/);
   assert.match(source, /startAfter\(cursor.current\), limit\(20\)/);
   assert.match(source, /grid grid-cols-2 items-end gap-2/);
@@ -33,4 +35,10 @@ test('yalnız yorum alanı kayar; üstte otomatik/eski yorum erişimi ve yarım 
   assert.equal((source.match(/aria-label="Gönder"/g) || []).length, 1);
   const render = source.slice(source.indexOf('return <section'));
   assert.ok(render.indexOf('Önceki yorumlar yükleniyor') < render.indexOf('{comments.map'));
+});
+test('yorum yüksekliği tek yorumda küçüktür; dördüncüden sonra büyümez ve görsel boyutlarına tepki verir',()=>{
+  const ast=ts.createSourceFile('comments.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let expression;
+  const visit=node=>{if(ts.isCallExpression(node)&&node.expression.getText(ast)==='React.useEffect'&&node.arguments[0].getText(ast).includes('slice(-4)'))expression=node.arguments[0].getText(ast);ts.forEachChild(node,visit);};visit(ast);
+  const make=count=>{const rows=Array.from({length:count},(_,i)=>({getBoundingClientRect:()=>({top:i*70,bottom:i*70+58})})),node={style:{},scrollHeight:count*70,scrollTop:0,querySelectorAll:()=>rows};const deps={viewport:{current:node},comments:rows,followTail:{current:true},window:{innerHeight:1000,addEventListener(){},removeEventListener(){}},ResizeObserver:class{constructor(fn){this.fn=fn;}observe(){}disconnect(){}}};const effect=Function(...Object.keys(deps),ts.transpileModule('return '+expression,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText)(...Object.values(deps));effect();return node;};
+  assert.equal(make(1).style.maxHeight,'82px');assert.equal(make(4).style.maxHeight,'292px');assert.equal(make(5).style.maxHeight,'292px');
 });

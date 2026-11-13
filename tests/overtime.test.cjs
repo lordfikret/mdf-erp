@@ -1,0 +1,162 @@
+const test = require('node:test'), assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), Module = require('node:module'), ts = require('typescript');
+const root = path.resolve(__dirname, '../src');
+function load(name, overrides = {}) {
+  const file = path.join(root, name), m = new Module(file, module); m.paths = module.paths;
+  m.require = key => Object.hasOwn(overrides, key) ? overrides[key] : key.startsWith('./') ? load(path.join(path.dirname(name), key) + '.ts', overrides) : require(key);
+  m._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, file); return m.exports;
+}
+const logic = load('lib/overtime.ts');
+const row = (extra = {}) => ({ id: 'row1', personId: 'p1', name: 'Hesapsız Personel', department: 'Kalite', code: '101', date: '2026-11-13', start: '16:00', end: '20:00', endDate: '2026-11-13', breakMinutes: 0, note: '', decision: 'pending', decisionNote: '', reviewedBy: '', reviewedAt: '', actualMinutes: null, ...extra });
+const draft = (extra = {}) => ({ department: 'Kalite Kontrol', reason: 'Kontrol', rows: [row()], ...extra });
+test('mesai süresi, yarım saat mola ve ertesi güne geçen saatler doğru hesaplanır', () => {
+  assert.equal(logic.overtimeMinutes(row()), 240);
+  assert.equal(logic.overtimeMinutes(row({ breakMinutes: 30 })), 210);
+  assert.equal(logic.overtimeMinutes(row({ start: '20:00', end: '08:00', endDate: '2026-11-14' })), 720);
+  assert.equal(logic.nextOvertimeDay('2026-12-31'), '2027-01-01');
+  assert.equal(logic.overtimeDuration(390), '6 sa 30 dk');
+  assert.equal(logic.overtimeToday(new Date('2026-11-12T23:30:00Z')), '2026-11-13');
+});
+test('geçersiz tarihler, eksi mola, aynı saat, 24 saat üstü ve kesirli mola reddedilir', () => {
+  for (const patch of [{ date: '2026-02-30' }, { start: '24:00' }, { end: '16:00' }, { breakMinutes: -1 }, { breakMinutes: 240 }, { breakMinutes: 1.2 }, { endDate: '2026-11-15' }]) assert.throws(() => logic.overtimeMinutes(row(patch)));
+});
+test('yeni/düzenlenen talepler dışarıdan taşınan onay ve gerçekleşeni sıfırlar; girdi değişmez', () => {
+  const input = draft({ rows: [row({ decision: 'approved', reviewedBy: 'Sahte', actualMinutes: 500, injected: 'no' })] });
+  const clean = logic.validateOvertimeDraft(input);
+  assert.equal(clean.rows[0].decision, 'pending'); assert.equal(clean.rows[0].reviewedBy, ''); assert.equal(clean.rows[0].actualMinutes, null);
+  assert.equal(clean.rows[0].injected, undefined); assert.equal(input.rows[0].reviewedBy, 'Sahte');
+});
+test('tek talepte çakışma ve aynı satır kimliği reddedilir, farklı gün/kişiler kabul edilir', () => {
+  assert.throws(() => logic.validateOvertimeDraft(draft({ rows: [row(), row({ id: 'row2', start: '18:00' })] })), /çakışan/);
+  assert.throws(() => logic.validateOvertimeDraft(draft({ rows: [row(), row()] })), /satır/);
+  assert.equal(logic.validateOvertimeDraft(draft({ rows: [row(), row({ id: 'row2', personId: 'p2' })] })).rows.length, 2);
+  assert.equal(logic.validateOvertimeDraft(draft({ rows: [row(), row({ id: 'row2', date: '2026-11-14', endDate: '2026-11-14' })] })).rows.length, 2);
+});
+test('kısmi onay, red gerekçesi ve onaylı satırı yeniden onaylama koruması', () => {
+  const rows = [row(), row({ id: 'row2', personId: 'p2' })];
+  let updated = logic.decideOvertimeRows(rows, ['row1'], 'approved', '', 'Direktör', 'now');
+  assert.equal(logic.overtimeStatus(updated), 'pending'); assert.equal(updated[0].reviewedBy, 'Direktör');
+  assert.throws(() => logic.decideOvertimeRows(updated, ['row2'], 'rejected', ' ', 'D', 'now'), /açıklaması/);
+  updated = logic.decideOvertimeRows(updated, ['row2'], 'rejected', 'Gerek yok', 'D', 'now');
+  assert.equal(logic.overtimeStatus(updated), 'partial');
+  assert.throws(() => logic.decideOvertimeRows(updated, ['row1'], 'approved', '', 'D', 'now'), /bekleyen/);
+  assert.equal(rows[0].decision, 'pending');
+});
+test('gerçekleşen mesai onaylı satıra yazılır; gelmeyen 0, girilmemiş null ayrı tutulur', () => {
+  assert.throws(() => logic.actualOvertimeRows([row()], { row1: 10 }), /onaylı/);
+  const approved = row({ decision: 'approved' });
+  assert.equal(logic.overtimeStatus([approved]), 'approved');
+  assert.equal(logic.overtimeStatus(logic.actualOvertimeRows([approved], { row1: 0 })), 'completed');
+  assert.equal(logic.overtimeStatus(logic.actualOvertimeRows([approved], { row1: null })), 'approved');
+  for (const value of [-1, 1441, 3.2, NaN]) assert.throws(() => logic.actualOvertimeRows([approved], { row1: value }));
+});
+
+function fixture(permissions = {}) {
+  const data = new Map(Object.entries({ 'users/actor': { name: 'Sorumlu', role: 'Mühendis', customPermissions: {} }, 'roles/Mühendis': { permissions: { view_overtime: true, ...permissions } }, 'overtimePersonnel/p1': { name: 'Gerçek Personel', department: 'Kalite', code: '101', active: true } }));
+  let serial = 0, writes = [], reads = [], queries = [];
+  const doc = (...args) => { const parts = args[0] === 'db' ? args.slice(1) : args; return parts.map(x => typeof x === 'object' ? x.path : x).concat(parts.length === 1 && typeof parts[0] === 'object' ? [`id${++serial}`] : []).join('/'); };
+  const sdk = {
+    collection: (...args) => ({ path: args.filter(x => x !== 'db').join('/') }),
+    doc, query: (...args) => { queries.push(args); return args; }, where: (...args) => ['where', ...args], orderBy: (...args) => ['orderBy', ...args], startAfter: (...args) => ['startAfter', ...args], limit: n => ['limit', n],
+    getDocs: async () => ({ docs: [], size: 0 }),
+    runTransaction: async (_, fn) => {
+      const pending = [];
+      const result = await fn({ get: async key => { assert.equal(pending.length, 0, 'transaction reads precede writes'); reads.push(key); return { exists: () => data.has(key), data: () => structuredClone(data.get(key)) }; }, set: (key, value) => pending.push(['set', key, value]), update: (key, value) => pending.push(['update', key, value]) });
+      for (const [kind, key, value] of pending) { writes.push([kind, key, structuredClone(value)]); data.set(key, kind === 'update' ? { ...data.get(key), ...value } : value); }
+      return result;
+    },
+  };
+  const api = load('lib/overtime-repository.ts', { 'firebase/firestore': sdk, '@/lib/firebase/config': { db: 'db' } });
+  return { api, data, writes, reads, queries };
+}
+test('oluşturma yetkisi yokken işlem reddedilir; rol adı tek başına onay vermez', async () => {
+  const f = fixture(); await assert.rejects(f.api.createOvertime('actor', 'r1', draft()), /yetkiniz/); assert.equal(f.writes.length, 0);
+  f.data.get('users/actor').role = 'ÜRETİM DİREKTÖRÜ';
+  f.data.set('roles/ÜRETİM DİREKTÖRÜ', { permissions: { view_overtime: true } });
+  await assert.rejects(f.api.changeOvertime('actor', { id: 'r1', revision: 1 }, { kind: 'review', ids: ['row1'], decision: 'approved', note: '' }), /yetkiniz/);
+});
+test('hesapsız personel talebi kendi kimliğiyle kaydolur; tekrar gönderim ikinci kayıt oluşturmaz', async () => {
+  const f = fixture({ create_overtime: true });
+  await f.api.createOvertime('actor', 'r1', draft());
+  assert.equal(f.data.get('overtimeRequests/r1').rows[0].name, 'Gerçek Personel');
+  assert.equal(f.data.get('overtimeRequests/r1').rows[0].actualMinutes, null);
+  assert.equal(f.writes.some(([, key]) => key.startsWith('users/')), false);
+  const count = f.writes.length; await f.api.createOvertime('actor', 'r1', draft()); assert.equal(f.writes.length, count);
+});
+test('üretim direktörü açık yetkiyle onaylar; kişisel false rol yetkisini geçersiz kılar', async () => {
+  const f = fixture({ create_overtime: true, approve_overtime: true });
+  await f.api.createOvertime('actor', 'r1', draft());
+  f.data.get('users/actor').role = 'ÜRETİM DİREKTÖRÜ';
+  f.data.set('roles/ÜRETİM DİREKTÖRÜ', { permissions: { view_overtime: true, approve_overtime: true } });
+  await f.api.changeOvertime('actor', { id: 'r1', revision: 1 }, { kind: 'review', ids: ['row1'], decision: 'approved', note: 'Uygun' });
+  assert.equal(f.data.get('overtimeRequests/r1').rows[0].decision, 'approved');
+  assert.equal(f.data.get('overtimeRequests/r1').revision, 2);
+  f.data.get('users/actor').customPermissions.approve_overtime = false;
+  await assert.rejects(f.api.changeOvertime('actor', { id: 'r1', revision: 2 }, { kind: 'review', ids: ['row1'], decision: 'approved', note: '' }), /yetkiniz/);
+});
+test('eski revizyon silme/onay/düzenleme yapamaz; hiçbir yazma oluşmaz', async () => {
+  const f = fixture({ create_overtime: true, edit_overtime: true, approve_overtime: true, delete_overtime: true });
+  await f.api.createOvertime('actor', 'r1', draft()); f.data.get('overtimeRequests/r1').revision = 2;
+  const count = f.writes.length;
+  for (const change of [{ kind: 'delete' }, { kind: 'edit', draft: draft() }, { kind: 'review', ids: ['row1'], decision: 'approved', note: '' }]) await assert.rejects(f.api.changeOvertime('actor', { id: 'r1', revision: 1 }, change), /başka bir kişi/);
+  assert.equal(f.writes.length, count);
+});
+test('onaylanmış mesai admin dahil düzenlenemez veya silinemez; onay aylık rapora atomik yazılır', async () => {
+  const f = fixture({ create_overtime: true, edit_overtime: true, approve_overtime: true, delete_overtime: true });
+  await f.api.createOvertime('actor', 'r1', draft());
+  await f.api.changeOvertime('actor', { id: 'r1', revision: 1 }, { kind: 'review', ids: ['row1'], decision: 'approved', note: '' });
+  assert.equal(f.data.get('overtimeApprovedRows/r1--row1').row.decision, 'approved');
+  f.data.get('users/actor').role = 'Admin';
+  const count = f.writes.length;
+  await assert.rejects(f.api.changeOvertime('actor', { id: 'r1', revision: 2 }, { kind: 'edit', draft: draft({ reason: 'Yeni gerekçe' }) }), /Onaylanmış/);
+  await assert.rejects(f.api.changeOvertime('actor', { id: 'r1', revision: 2 }, { kind: 'delete' }), /Onaylanmış/);
+  assert.equal(f.writes.length, count);
+});
+test('silme fiziki kayıt/geçmişi kaldırmaz, soft-delete ve denetim kaydı atomiktir', async () => {
+  const f = fixture({ create_overtime: true, delete_overtime: true }); await f.api.createOvertime('actor', 'r1', draft());
+  await f.api.changeOvertime('actor', { id: 'r1', revision: 1 }, { kind: 'delete' });
+  assert.equal(f.data.get('overtimeRequests/r1').deleted, true); assert.equal(f.data.get('overtimeRequests/r1').rows.length, 1);
+  assert.equal(f.writes.at(-1)[2].action, 'Talep silindi');
+});
+test('personel oluşturmak kullanıcı hesabı üretmez, eski mesaiyi değiştirmez', async () => {
+  const f = fixture({ manage_overtime_personnel: true });
+  await f.api.saveOvertimePerson('actor', { id: '', name: ' Yeni Personel ', department: 'Kalite', code: '10', active: true });
+  assert.equal(f.writes.length, 1); assert.match(f.writes[0][1], /^overtimePersonnel\//); assert.equal(f.writes[0][2].name, 'Yeni Personel');
+});
+test('liste sorgusu tarih aralıklı, en fazla 50 kayıt ve imleçli; sayfa global dinleyici açmaz', async () => {
+  const f = fixture(); await f.api.listOvertime('2026-11-01', '2026-11-13', 'cursor');
+  assert.deepEqual(f.queries[0].slice(1), [['where', 'startDate', '>=', '2026-11-01'], ['where', 'startDate', '<=', '2026-11-13'], ['orderBy', 'startDate', 'desc'], ['startAfter', 'cursor'], ['limit', 50]]);
+  await assert.rejects(f.api.listOvertime('2026-11-20', '2026-11-01'), /Tarih/);
+  const page = fs.readFileSync(path.join(root, 'app/(dashboard)/mesailer/mesailer-workspace.tsx'), 'utf8');
+  assert.doesNotMatch(page, /onSnapshot|fetchUsers|saveNotificationPreferences/);
+  assert.match(page, /xl:grid-cols-/); assert.match(page, /max-h-\[380px\]/); assert.match(page, /lock\.current/);
+  assert.match(page, /breakMinutes:\s*30/); assert.match(page, /Mola \(30 dk\)/);
+});
+test('Mesailer menüsü ve tüm ayrıntılı yetkiler yetki yönetiminde ayrı gruptadır', () => {
+  const { permissionGroups } = load('lib/permissions.ts');
+  assert.deepEqual(permissionGroups.overtime.permissions.map(p => p.id), ['view_overtime', 'create_overtime', 'edit_overtime', 'delete_overtime', 'approve_overtime', 'manage_overtime_personnel', 'export_overtime']);
+  assert.match(fs.readFileSync(path.join(root, 'components/main-nav.tsx'), 'utf8'), /href: "\/mesailer",[\s\S]*?permission: 'view_overtime'/);
+});
+test('farklı taleplerde aynı personelin çakışan saati engellenir; red/silme rezervasyonu serbest bırakır',async()=>{
+  const f=fixture({create_overtime:true,approve_overtime:true,delete_overtime:true});await f.api.createOvertime('actor','r1',draft());
+  await assert.rejects(f.api.createOvertime('actor','r2',draft()),/başka bir mesai/);
+  await f.api.changeOvertime('actor',{id:'r1',revision:1},{kind:'review',ids:['row1'],decision:'rejected',note:'İptal'});
+  await f.api.createOvertime('actor','r2',draft());assert.equal(f.data.get('overtimeRequests/r2').rows.length,1);
+  await f.api.changeOvertime('actor',{id:'r2',revision:1},{kind:'delete'});await f.api.createOvertime('actor','r3',draft());
+});
+test('gece mesaisi ertesi günkü taleple de çakışır; bitiş saatinde başlayan mesai kabul edilir',async()=>{
+  const f=fixture({create_overtime:true});await f.api.createOvertime('actor','r1',draft({rows:[row({start:'20:00',end:'08:00',endDate:'2026-11-14'})]}));
+  await assert.rejects(f.api.createOvertime('actor','r2',draft({rows:[row({date:'2026-11-14',start:'07:00',end:'10:00',endDate:'2026-11-14'})]})),/başka bir mesai/);
+  await f.api.createOvertime('actor','r3',draft({rows:[row({date:'2026-11-14',start:'08:00',end:'10:00',endDate:'2026-11-14'})]}));
+});
+test('isim listesi önizlemesi Türkçe başlıkları eşler; tekrarlar atlanır ve özgün veriler değişmez',()=>{
+  const parser=load('lib/overtime-personnel-import.ts');const source=[['Sicil No','Ad Soyad','Birim','Görev'],['001','Ali Veli','Kalite','Teknisyen'],['001','Ali Veli','Kalite','Teknisyen'],['','Ayşe Demir','Üretim','Operatör']];
+  const result=parser.parseOvertimePersonnel(source);assert.equal(result.rows.length,2);assert.equal(result.rows[0].code,'001');assert.equal(result.rows[0].job,'Teknisyen');assert.equal(result.warnings.length,1);assert.equal(source.length,4);
+  assert.throws(()=>parser.parseOvertimePersonnel([['Yanlış'],['Ali']]));
+});
+test('aylık onay raporu tarih indeksinden en fazla100 satır alır; kaynak talebin başlangıcına bağlı değildir',async()=>{const f=fixture();await f.api.listApprovedOvertime('2026-11-01','2026-11-30');assert.equal(f.queries[0][0].path,'overtimeApprovedRows');assert.deepEqual(f.queries[0].at(-1),['limit',100]);});
+test('personel importu tekrar denenirse çoğalmaz; hesapsız listede görev bilgisi korunur',async()=>{const f=fixture({manage_overtime_personnel:true});const people=[{id:'',name:'Yeni Personel',department:'Kalite',job:'Teknisyen',code:'002',active:true}];assert.equal(await f.api.importOvertimePersonnel('actor',people),1);assert.equal(await f.api.importOvertimePersonnel('actor',people),0);const item=[...f.data.entries()].find(([key])=>key.startsWith('overtimePersonnel/import-'));assert.equal(item[1].job,'Teknisyen');assert.equal(f.writes.some(([,key])=>key.startsWith('users/')),false);});
+test('PDF / çıktı sayfaları tüm personeli korur, Türkçe ve özel karakterler güvenli yazılır',()=>{
+  const report=load('lib/overtime-report.ts');const record={...draft(),id:'r',number:'MS-1',revision:1,startDate:'2026-11-13',endDate:'2026-11-13',createdBy:'a',createdByName:'Hazırlayan',createdAt:'2026-11-13T10:00:00Z',updatedAt:'',deleted:false,reason:'<script>alert(1)</script>',rows:Array.from({length:30},(_,i)=>row({id:`r${i}`,personId:`p${i}`,name:`Personel ${i}`,job:'Teknisyen',decision:'approved',reviewedBy:'Direktör',reviewedAt:'2026-11-13T10:00:00Z'}))};
+  const pages=report.overtimeReportPages(record);assert.equal(pages.length,3);const html=pages.join('');assert.ok(html.includes('Personel 29'));assert.ok(html.includes('&lt;script&gt;'));assert.ok(!html.includes('<script>'));assert.ok(html.includes('Teknisyen'));assert.ok(!html.includes('Fiili:'));assert.equal(report.overtimeReportPages(record,'p5').length,1);assert.ok(report.overtimeReportPages(record,'p5')[0].includes('Personel 5'));
+});

@@ -1,5 +1,6 @@
 "use client"
 import { normalizeTaskPermissions } from '@/lib/task-permissions';
+import { RegistrationRequests } from '@/components/registration-requests';
 
 import * as React from "react"
 import { canManageLowerRole, mergeRolePermissionEdits } from '@/lib/role-hierarchy';
@@ -110,19 +111,20 @@ export default function PermissionsPage() {
   const { toast } = useToast();
 
   React.useEffect(() => {
+    if (!hasPermission('view_permissions')) return;
     fetchUsers();
     fetchRoles();
     fetchMachines();
-  }, [fetchUsers, fetchRoles, fetchMachines]);
+  }, [fetchUsers, fetchRoles, fetchMachines, hasPermission]);
 
   const machineNameList = React.useMemo(() => [...new Set(machines.map(m => m.name))].sort(), [machines]);
   
-  const canViewUsers = hasPermission('view_users');
+  const canViewUsers = hasPermission('view_permissions') && hasPermission('view_users');
   const canAddUser = hasPermission('add_user');
   const canEditUser = hasPermission('edit_user');
   const canDeleteUser = hasPermission('delete_user');
   const canAssignMachines = hasPermission('assign_machine_auth');
-  const canManageRoles = hasPermission('manage_roles');
+  const canManageRoles = hasPermission('view_permissions') && hasPermission('manage_roles');
   const canEditRole = (roleId: string) => canManageRoles && canManageLowerRole(currentUser, roleId, roles);
   const canEditTarget = (user: User) => canManageLowerRole(currentUser, user.role, roles);
   const canGrantPermission = (permission: Permission) => currentUser?.role === 'Admin' || (permission !== 'use_qc_autofill' && hasPermission(permission) && permission !== 'view_qc_measurement_times');
@@ -452,7 +454,7 @@ export default function PermissionsPage() {
     return a.name.localeCompare(b.name);
   });
 
-  const allDataLoaded = currentUser && dataLoaded.users && dataLoaded.roles && dataLoaded.machines;
+  const allDataLoaded = currentUser && (!hasPermission('view_permissions') || (dataLoaded.users && dataLoaded.roles && dataLoaded.machines));
 
   if (!allDataLoaded) {
     return (
@@ -462,7 +464,7 @@ export default function PermissionsPage() {
     );
   }
 
-  if (!hasPermission('view_permissions')) {
+  if (!hasPermission('view_permissions') && !hasPermission('view_registration_requests')) {
     return <div className="p-8 text-center">Bu sayfayı görüntülemek için yetkiniz bulunmamaktadır.</div>;
   }
 
@@ -478,11 +480,13 @@ export default function PermissionsPage() {
           </p>
         </div>
 
-        <Tabs defaultValue="users">
-          <TabsList className="grid w-full grid-cols-2">
+        <Tabs defaultValue={canViewUsers ? 'users' : canManageRoles ? 'roles' : 'requests'}>
+          <TabsList className="flex h-auto w-full flex-wrap justify-start">
             <TabsTrigger value="users" disabled={!canViewUsers}>Kullanıcılar</TabsTrigger>
             <TabsTrigger value="roles" disabled={!canManageRoles}>Roller ve Yetkiler</TabsTrigger>
+            {hasPermission('view_registration_requests') && <TabsTrigger value="requests">Kayıt Talepleri</TabsTrigger>}
           </TabsList>
+          {hasPermission('view_registration_requests') && <TabsContent value="requests"><RegistrationRequests /></TabsContent>}
           <TabsContent value="users">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-7">

@@ -1,7 +1,15 @@
 .dialog {
   gap: 12px;
   padding: 16px;
+  border-radius: 16px;
+  box-shadow: 0 24px 70px #0f172a24;
 }
+.dialog > :first-child {
+  padding-bottom: 10px;
+  border-bottom: 1px solid hsl(var(--border));
+}
+.dialog h2 { line-height: 1.35; letter-spacing: -.02em; }
+.dialog [role="log"] { background: hsl(var(--muted) / .15); }
 .dialog [aria-label="Yapılacaklar listesi"] {
   padding: 8px;
 }

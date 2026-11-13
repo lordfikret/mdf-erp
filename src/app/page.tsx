@@ -22,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useToast } from "@/hooks/use-toast"
 import { auth } from "@/lib/firebase/config"
 import { sendPasswordResetEmail } from "firebase/auth"
+import { RegistrationRequestForm } from '@/components/registration-request-form';
 import {
   Dialog,
   DialogContent,
@@ -159,6 +160,7 @@ export default function LoginPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
+            <RegistrationRequestForm />
             <Tabs defaultValue="email" className="w-full" onValueChange={(val) => {
                 if (val === 'id') {
                     // Short timeout to ensure DOM is ready after tab switch

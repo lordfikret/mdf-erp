@@ -72,6 +72,12 @@ const mainFactoryLinks: NavLink[] = [
     ]
   },
   {
+    name: "Mesailer",
+    href: "/mesailer",
+    icon: Calendar,
+    permission: 'view_overtime',
+  },
+  {
     name: "Operatör Ekranı",
     href: "/operator-view",
     icon: PersonStanding,
@@ -320,6 +326,8 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
                     ? !!link.subItems?.some(item => !item.permission || hasPermission(item.permission))
                     : link.permission === 'view_general_shipments'
                     ? hasPermission('view_general_shipments') || hasPermission('manage_shipments')
+                    : link.permission === 'view_permissions'
+                    ? hasPermission('view_permissions') || hasPermission('view_registration_requests')
                     : hasPermission(link.permission);
                 if (!canViewLink) {
                     return null;

@@ -1,0 +1,1770 @@
+"use client";
+import * as React from "react";
+import {
+  doc,
+  getDocFromServer,
+  type QueryDocumentSnapshot,
+} from "firebase/firestore";
+import {
+  CalendarDays,
+  Check,
+  Download,
+  History,
+  Loader2,
+  Pencil,
+  Plus,
+  Printer,
+  RefreshCw,
+  Search,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
+import { db } from "@/lib/firebase/config";
+import { useStore } from "@/lib/store";
+import { useToast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import type { Permission } from "@/lib/permissions";
+import {
+  overtimeToday,
+  overtimeMinutes,
+  overtimeDuration,
+  overtimeStatus,
+  overtimeStatuses,
+  nextOvertimeDay,
+  validateOvertimeDraft,
+  type OvertimeDraft,
+  type OvertimeRow,
+  type OvertimeRecord,
+  type OvertimePerson,
+  type OvertimeEvent,
+} from "@/lib/overtime";
+import {
+  createOvertime,
+  newOvertimeId,
+  changeOvertime,
+  listOvertime,
+  listOvertimePersonnel,
+  saveOvertimePerson,
+  importOvertimePersonnel,
+  overtimeHistory,
+  listApprovedOvertime,
+  type ApprovedOvertimeRow,
+} from "@/lib/overtime-repository";
+import { parseOvertimePersonnel } from "@/lib/overtime-personnel-import";
+
+const panel = "rounded-xl border bg-card shadow-sm";
+const control = "h-9 rounded-md border bg-background px-2 text-sm";
+const day = (value: string) => value.split("-").reverse().join(".");
+const normalized = (value: string) =>
+  value
+    .toLocaleLowerCase("tr")
+    .replace(/ı/g, "i")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+const message = (error: unknown) =>
+  error instanceof Error ? error.message : "İşlem tamamlanamadı.";
+const blankPerson: OvertimePerson = {
+  id: "",
+  name: "",
+  department: "",
+  job: "",
+  code: "",
+  active: true,
+};
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="grid min-w-0 gap-1.5 text-xs font-medium">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+function Status({ rows }: { rows: OvertimeRow[] }) {
+  const status = overtimeStatus(rows);
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "whitespace-nowrap",
+        status === "pending"
+          ? "border-amber-300 bg-amber-50 text-amber-900"
+          : status === "rejected"
+            ? "border-red-300 bg-red-50 text-red-800"
+            : "border-emerald-300 bg-emerald-50 text-emerald-800",
+      )}
+    >
+      {overtimeStatuses[status]}
+    </Badge>
+  );
+}
+function safeDuration(row: OvertimeRow) {
+  try {
+    return overtimeDuration(overtimeMinutes(row));
+  } catch {
+    return "Saati kontrol edin";
+  }
+}
+
+function MesaiEditor({
+  record,
+  people,
+  canSave,
+  busy,
+  save,
+  cancel,
+}: {
+  record: OvertimeRecord | null;
+  people: OvertimePerson[];
+  canSave: boolean;
+  busy: boolean;
+  save: (draft: OvertimeDraft, id: string) => Promise<void>;
+  cancel: () => void;
+}) {
+  const [id] = React.useState(() => record?.id || newOvertimeId());
+  const [date, setDate] = React.useState(record?.startDate || overtimeToday());
+  const [department, setDepartment] = React.useState(record?.department || "");
+  const [reason, setReason] = React.useState(record?.reason || "");
+  const [rows, setRows] = React.useState<OvertimeRow[]>(
+    record?.rows.map((row) => ({ ...row })) || [],
+  );
+  const [start, setStart] = React.useState("16:00"),
+    [end, setEnd] = React.useState("20:00");
+  const [search, setSearch] = React.useState(""),
+    [personDepartment, setPersonDepartment] = React.useState("");
+  const [error, setError] = React.useState("");
+  const locked = React.useRef(false);
+  const departments = [
+    ...new Set(
+      [...people.map((person) => person.department), department].filter(
+        Boolean,
+      ),
+    ),
+  ].sort((a, b) => a.localeCompare(b, "tr"));
+  const selectPerson = (person: OvertimePerson, checked: boolean) => {
+    if (!checked) {
+      setRows((old) => old.filter((row) => row.personId !== person.id));
+      return;
+    }
+    if (rows.length >= 100) {
+      setError("Bir talepte en fazla 100 personel olabilir.");
+      return;
+    }
+    setRows((old) => [
+      ...old,
+      {
+        id: crypto.randomUUID(),
+        personId: person.id,
+        name: person.name,
+        code: person.code,
+        department: person.department,
+        job: person.job || "",
+        date,
+        start,
+        end,
+        endDate: end <= start ? nextOvertimeDay(date) : date,
+        breakMinutes: 30,
+        note: "",
+        decision: "pending",
+        decisionNote: "",
+        reviewedBy: "",
+        reviewedAt: "",
+        actualMinutes: null,
+      },
+    ]);
+  };
+  const update = (id: string, patch: Partial<OvertimeRow>) =>
+    setRows((old) =>
+      old.map((row) => (row.id === id ? { ...row, ...patch } : row)),
+    );
+  const draft = { department, reason, rows };
+  let total = 0;
+  let valid = true;
+  for (const row of rows) {
+    try {
+      total += overtimeMinutes(row);
+    } catch {
+      valid = false;
+    }
+  }
+  return (
+    <form
+      className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (locked.current) return;
+        locked.current = true;
+        setError("");
+        try {
+          validateOvertimeDraft(draft);
+          await save(draft, id);
+        } catch (error) {
+          setError(message(error));
+        } finally {
+          locked.current = false;
+        }
+      }}
+    >
+      <section className={panel}>
+        <h2 className="border-b px-4 py-3 font-semibold">
+          {record ? "Mesai Talebini Düzenle" : "Mesai Talebi Oluştur"}
+        </h2>
+        <div className="grid gap-3 p-3 sm:p-4">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Tarih">
+              <Input
+                type="date"
+                required
+                value={date}
+                onChange={(e) => {
+                  setDate(e.target.value);
+                  if (e.target.value)
+                    setRows((old) =>
+                      old.map((row) => ({
+                        ...row,
+                        date: e.target.value,
+                        endDate:
+                          row.end <= row.start
+                            ? nextOvertimeDay(e.target.value)
+                            : e.target.value,
+                      })),
+                    );
+                }}
+              />
+            </Field>
+            <Field label="Birim / Departman">
+              <Input
+                required
+                maxLength={120}
+                list="mesai-departments"
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+                placeholder="Birim seçin veya yazın"
+              />
+              <datalist id="mesai-departments">
+                {departments.map((value) => (
+                  <option key={value} value={value} />
+                ))}
+              </datalist>
+            </Field>
+            <Field label="Mesai Türü">
+              <select
+                className={control}
+                aria-label="Mesai türü"
+                defaultValue="Fazla Mesai"
+              >
+                <option>Fazla Mesai</option>
+              </select>
+            </Field>
+          </div>
+          <Field label="Açıklama">
+            <Textarea
+              rows={2}
+              maxLength={2000}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </Field>
+          <div className="flex flex-wrap items-end gap-2 rounded-lg bg-muted/40 p-2">
+            <Field label="Ortak Başlangıç">
+              <Input
+                type="time"
+                required
+                value={start}
+                onChange={(e) => setStart(e.target.value)}
+              />
+            </Field>
+            <Field label="Ortak Bitiş">
+              <Input
+                type="time"
+                required
+                value={end}
+                onChange={(e) => setEnd(e.target.value)}
+              />
+            </Field>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!rows.length || busy || !date}
+              onClick={() =>
+                setRows((old) =>
+                  old.map((row) => ({
+                    ...row,
+                    start,
+                    end,
+                    date,
+                    endDate: end <= start ? nextOvertimeDay(date) : date,
+                  })),
+                )
+              }
+            >
+              Saatleri Tümüne Uygula
+            </Button>
+          </div>
+        </div>
+        <div className="grid border-t lg:grid-cols-2">
+          <section className="min-w-0 border-b p-3 lg:border-b-0 lg:border-r">
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold">
+              <Users className="size-4" />
+              Personel Seçimi
+            </h3>
+            <div className="mb-2 grid grid-cols-[minmax(0,1fr)_110px] gap-2">
+              <Input
+                aria-label="Personel ara"
+                placeholder="Ad, sicil, görev ara…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              <select
+                className={control}
+                aria-label="Personel birimi"
+                value={personDepartment}
+                onChange={(e) => setPersonDepartment(e.target.value)}
+              >
+                <option value="">Tüm birimler</option>
+                {departments.map((value) => (
+                  <option key={value}>{value}</option>
+                ))}
+              </select>
+            </div>
+            <div className="max-h-[380px] overflow-auto rounded-lg border">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-muted">
+                  <tr>
+                    {["", "Ad Soyad / Sicil", "Birim", "Görev"].map((x, i) => (
+                      <th key={i} className="px-2 py-2">
+                        {x}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {people
+                    .filter(
+                      (person) =>
+                        person.active &&
+                        (!personDepartment ||
+                          person.department === personDepartment) &&
+                        normalized(
+                          `${person.name} ${person.code} ${person.job}`,
+                        ).includes(normalized(search)),
+                    )
+                    .map((person) => (
+                      <tr
+                        key={person.id}
+                        className={
+                          rows.some((row) => row.personId === person.id)
+                            ? "bg-primary/5"
+                            : ""
+                        }
+                      >
+                        <td className="px-2 py-2">
+                          <input
+                            aria-label={`${person.name} seç`}
+                            type="checkbox"
+                            checked={rows.some(
+                              (row) => row.personId === person.id,
+                            )}
+                            disabled={busy}
+                            onChange={(e) =>
+                              selectPerson(person, e.target.checked)
+                            }
+                          />
+                        </td>
+                        <td className="px-2 py-2 font-medium">
+                          {person.name}
+                          <span className="block text-[10px] font-normal text-muted-foreground">
+                            {person.code}
+                          </span>
+                        </td>
+                        <td className="px-2 py-2">
+                          {person.department || "—"}
+                        </td>
+                        <td className="px-2 py-2">{person.job || "—"}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+              {!people.some((person) => person.active) && (
+                <p className="p-3 text-sm text-muted-foreground">
+                  Önce Personeller sekmesinden liste ekleyin.
+                </p>
+              )}
+            </div>
+          </section>
+          <section className="min-w-0 p-3">
+            <h3 className="mb-3 text-sm font-semibold">
+              Seçili Personeller ({rows.length})
+            </h3>
+            <div className="grid max-h-[520px] gap-2 overflow-y-auto">
+              {rows.map((row) => (
+                <article key={row.id} className="rounded-lg border p-2">
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold">{row.name}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {row.department} · {row.job || "Görev belirtilmemiş"}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      disabled={busy}
+                      aria-label={`${row.name} kaldır`}
+                      onClick={() =>
+                        setRows((old) =>
+                          old.filter((item) => item.id !== row.id),
+                        )
+                      }
+                    >
+                      <X className="size-4" />
+                    </Button>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <Field label="Başlangıç">
+                      <Input
+                        type="time"
+                        required
+                        value={row.start}
+                        onChange={(e) =>
+                          update(row.id, {
+                            start: e.target.value,
+                            endDate:
+                              row.end <= e.target.value
+                                ? nextOvertimeDay(row.date)
+                                : row.date,
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field label="Bitiş">
+                      <Input
+                        type="time"
+                        required
+                        value={row.end}
+                        onChange={(e) =>
+                          update(row.id, {
+                            end: e.target.value,
+                            endDate:
+                              e.target.value <= row.start
+                                ? nextOvertimeDay(row.date)
+                                : row.date,
+                          })
+                        }
+                      />
+                    </Field>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-2 text-xs">
+                    <label className="flex cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={row.breakMinutes > 0}
+                        disabled={busy}
+                        onChange={(e) =>
+                          update(row.id, {
+                            breakMinutes: e.target.checked ? 30 : 0,
+                          })
+                        }
+                      />
+                      Mola (30 dk)
+                    </label>
+                    <strong>{safeDuration(row)}</strong>
+                  </div>
+                  {row.endDate !== row.date && (
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      Bitiş: {day(row.endDate)}
+                    </p>
+                  )}
+                  <Input
+                    className="mt-2 h-8 text-xs"
+                    aria-label={`${row.name} açıklama`}
+                    placeholder="Kişiye özel açıklama"
+                    maxLength={500}
+                    value={row.note}
+                    onChange={(e) => update(row.id, { note: e.target.value })}
+                  />
+                </article>
+              ))}
+            </div>
+            {!rows.length && (
+              <p className="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">
+                Listeden personel seçin.
+              </p>
+            )}
+            <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm font-semibold text-blue-950">
+              Fazla Mesai Süresi:{" "}
+              {valid ? overtimeDuration(total) : "Saatleri kontrol edin"}
+            </div>
+          </section>
+        </div>
+        {error && (
+          <p role="alert" className="px-4 py-2 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap justify-end gap-2 border-t p-3">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={cancel}
+          >
+            Vazgeç
+          </Button>
+          <Button
+            type="submit"
+            disabled={busy || !canSave || !rows.length || !valid}
+            className="bg-emerald-700 text-white hover:bg-emerald-800"
+          >
+            {busy ? (
+              <Loader2 className="mr-2 size-4 animate-spin" />
+            ) : (
+              <Check className="mr-2 size-4" />
+            )}
+            Onaya Gönder
+          </Button>
+        </div>
+      </section>
+      <aside className="grid gap-3">
+        <section className={panel}>
+          <h3 className="border-b p-3 text-sm font-semibold">
+            Form Önizlemesi
+          </h3>
+          <div className="p-3 text-xs">
+            <div className="mb-3 flex items-center gap-2">
+              <img
+                src="/MEDEF_LOGO.png"
+                alt="Medef"
+                className="h-10 w-20 object-contain"
+              />
+              <strong>FAZLA MESAİ ONAY FORMU</strong>
+            </div>
+            <p>Tarih: {day(date)}</p>
+            <p className="mt-1">Birim: {department || "—"}</p>
+            <p className="mt-1">Tür: Fazla Mesai</p>
+            <p className="my-2 whitespace-pre-wrap break-words">{reason}</p>
+            <div className="divide-y rounded border">
+              {rows.slice(0, 8).map((row) => (
+                <div key={row.id} className="flex justify-between gap-2 p-2">
+                  <span>{row.name}</span>
+                  <span className="whitespace-nowrap">{safeDuration(row)}</span>
+                </div>
+              ))}
+            </div>
+            {rows.length > 8 && (
+              <p className="mt-1">+{rows.length - 8} personel</p>
+            )}
+            <p className="mt-3 font-semibold">
+              Toplam: {valid ? overtimeDuration(total) : "—"}
+            </p>
+          </div>
+        </section>
+        <section className={cn(panel, "p-3 text-xs")}>
+          <h3 className="mb-2 font-semibold">Onay Akışı</h3>
+          <p>Hazırlayan → Üretim Direktörü / Yetkili Onaycı</p>
+          <p className="mt-2 text-muted-foreground">
+            Onaylanmış mesai düzenlenemez veya silinemez.
+          </p>
+        </section>
+      </aside>
+    </form>
+  );
+}
+
+function Personnel({
+  people,
+  busy,
+  save,
+  importRows,
+}: {
+  people: OvertimePerson[];
+  busy: boolean;
+  save: (person: OvertimePerson) => Promise<void>;
+  importRows: (rows: OvertimePerson[]) => Promise<void>;
+}) {
+  const [person, setPerson] = React.useState({ ...blankPerson }),
+    [search, setSearch] = React.useState(""),
+    [error, setError] = React.useState("");
+  const [preview, setPreview] = React.useState<{
+    rows: OvertimePerson[];
+    warnings: string[];
+  } | null>(null);
+  const [reading, setReading] = React.useState(false);
+  const locked = React.useRef(false);
+  return (
+    <section className={cn(panel, "grid gap-4 p-3 sm:p-4")}>
+      <h2 className="font-semibold">Personel Listesi</h2>
+      <form
+        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (locked.current) return;
+          locked.current = true;
+          setError("");
+          try {
+            await save(person);
+            setPerson({ ...blankPerson });
+          } catch (error) {
+            setError(message(error));
+          } finally {
+            locked.current = false;
+          }
+        }}
+      >
+        <Field label="Ad Soyad">
+          <Input
+            required
+            maxLength={150}
+            value={person.name}
+            onChange={(e) => setPerson({ ...person, name: e.target.value })}
+          />
+        </Field>
+        <Field label="Sicil No">
+          <Input
+            maxLength={60}
+            value={person.code}
+            onChange={(e) => setPerson({ ...person, code: e.target.value })}
+          />
+        </Field>
+        <Field label="Birim">
+          <Input
+            maxLength={120}
+            value={person.department}
+            onChange={(e) =>
+              setPerson({ ...person, department: e.target.value })
+            }
+          />
+        </Field>
+        <Field label="Görev">
+          <Input
+            maxLength={120}
+            value={person.job || ""}
+            onChange={(e) => setPerson({ ...person, job: e.target.value })}
+          />
+        </Field>
+        <div className="flex items-end gap-1">
+          <Button disabled={busy || reading} type="submit">
+            {person.id ? "Güncelle" : "Personel Ekle"}
+          </Button>
+          {person.id && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPerson({ ...blankPerson })}
+            >
+              İptal
+            </Button>
+          )}
+        </div>
+      </form>
+      <div className="grid gap-2 rounded-lg border bg-muted/20 p-3">
+        <Field label="Excel / CSV İsim Listesi Yükle (en fazla 5 MB)">
+          <Input
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            disabled={busy || reading}
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (!file) return;
+              setReading(true);
+              setError("");
+              setPreview(null);
+              try {
+                if (file.size > 5 * 1024 * 1024)
+                  throw new Error("Dosya 5 MB sınırını aşıyor.");
+                const XLSX = await import("xlsx");
+                const book = XLSX.read(await file.arrayBuffer(), {
+                  type: "array",
+                  cellDates: false,
+                });
+                if (!book.SheetNames.length)
+                  throw new Error("Çalışma sayfası yok.");
+                const table = XLSX.utils.sheet_to_json<unknown[]>(
+                  book.Sheets[book.SheetNames[0]],
+                  { header: 1, raw: false, defval: "" },
+                );
+                setPreview(parseOvertimePersonnel(table, people));
+              } catch (error) {
+                setError(message(error));
+              } finally {
+                setReading(false);
+              }
+            }}
+          />
+        </Field>
+        <p className="text-xs text-muted-foreground">
+          Başlıklar: Ad Soyad · Sicil No · Birim · Görev. ERP hesabı açılmaz.
+        </p>
+        {reading && <Loader2 className="size-4 animate-spin" />}
+        {preview && (
+          <>
+            <p className="text-sm font-medium">
+              {preview.rows.length} yeni personel önizlemede
+            </p>
+            <div className="max-h-52 overflow-auto rounded border">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-muted">
+                  <tr>
+                    {["Ad Soyad", "Sicil", "Birim", "Görev"].map((x) => (
+                      <th className="p-2" key={x}>
+                        {x}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.rows.map((row, i) => (
+                    <tr key={i} className="border-t">
+                      <td className="p-2">{row.name}</td>
+                      <td>{row.code}</td>
+                      <td>{row.department}</td>
+                      <td>{row.job}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {!!preview.warnings.length && (
+              <details className="text-xs">
+                <summary>{preview.warnings.length} satır alınmadı</summary>
+                {preview.warnings.map((x, i) => (
+                  <p key={i}>{x}</p>
+                ))}
+              </details>
+            )}
+            <div className="flex gap-2">
+              <Button
+                disabled={busy || !preview.rows.length}
+                onClick={async () => {
+                  if (locked.current) return;
+                  locked.current = true;
+                  try {
+                    await importRows(preview.rows);
+                    setPreview(null);
+                  } catch (error) {
+                    setError(message(error));
+                  } finally {
+                    locked.current = false;
+                  }
+                }}
+              >
+                Onayla / Listeye Ekle
+              </Button>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => setPreview(null)}
+              >
+                İptal
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <Input
+        placeholder="Personel, sicil, birim veya görev ara…"
+        aria-label="Personel listesinde ara"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+      <div className="max-h-[55dvh] overflow-auto rounded-lg border">
+        <table className="w-full text-left text-sm">
+          <thead className="sticky top-0 bg-muted">
+            <tr>
+              {["Ad Soyad / Sicil", "Birim / Görev", "Durum", "İşlem"].map(
+                (x) => (
+                  <th key={x} className="p-2">
+                    {x}
+                  </th>
+                ),
+              )}
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {people
+              .filter((person) =>
+                normalized(
+                  `${person.name} ${person.code} ${person.department} ${person.job}`,
+                ).includes(normalized(search)),
+              )
+              .map((item) => (
+                <tr key={item.id}>
+                  <td className="p-2 font-medium">
+                    {item.name}
+                    <p className="text-xs font-normal text-muted-foreground">
+                      {item.code}
+                    </p>
+                  </td>
+                  <td className="p-2 text-xs">
+                    {item.department || "—"}
+                    <p>{item.job || "—"}</p>
+                  </td>
+                  <td className="p-2 text-xs">
+                    {item.active ? "Aktif" : "Listeden çıkarıldı"}
+                  </td>
+                  <td className="p-2">
+                    <div className="flex gap-1">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={`${item.name} düzenle`}
+                        disabled={busy}
+                        onClick={() => setPerson({ ...item })}
+                      >
+                        <Pencil className="size-4" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `${item.name} ${item.active ? "listeden çıkarılsın" : "yeniden aktifleştirilsin"} mı?`,
+                            )
+                          )
+                            void save({ ...item, active: !item.active }).catch(
+                              (error) => setError(message(error)),
+                            );
+                        }}
+                      >
+                        {item.active ? "Çıkar" : "Aktifleştir"}
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+export default function MesailerWorkspace() {
+  const { currentUser, hasPermission, isLoading } = useStore();
+  const { toast } = useToast();
+  const canView = hasPermission("view_overtime");
+  const can = (p: Permission) => canView && hasPermission(p);
+  const [tab, setTab] = React.useState("new"),
+    [edit, setEdit] = React.useState<OvertimeRecord | null>(null),
+    [formKey, setFormKey] = React.useState(0);
+  const [people, setPeople] = React.useState<OvertimePerson[]>([]),
+    [peopleReady, setPeopleReady] = React.useState(false),
+    [peopleBusy, setPeopleBusy] = React.useState(false),
+    [error, setError] = React.useState("");
+  const [records, setRecords] = React.useState<OvertimeRecord[]>([]),
+    [selected, setSelected] = React.useState<OvertimeRecord | null>(null),
+    [from, setFrom] = React.useState(() => `${overtimeToday().slice(0, 7)}-01`),
+    [to, setTo] = React.useState(overtimeToday()),
+    [range, setRange] = React.useState({ from, to }),
+    [cursor, setCursor] = React.useState<QueryDocumentSnapshot>(),
+    [more, setMore] = React.useState(false),
+    [loading, setLoading] = React.useState(false);
+  const [search, setSearch] = React.useState(""),
+    [picked, setPicked] = React.useState<string[]>([]),
+    [reviewNote, setReviewNote] = React.useState(""),
+    [history, setHistory] = React.useState<OvertimeEvent[] | null>(null),
+    [historyCursor, setHistoryCursor] = React.useState<QueryDocumentSnapshot>(),
+    [moreHistory, setMoreHistory] = React.useState(false),
+    [historyBusy, setHistoryBusy] = React.useState(false);
+  const [month, setMonth] = React.useState(() => overtimeToday().slice(0, 7)),
+    [approved, setApproved] = React.useState<ApprovedOvertimeRow[]>([]),
+    [approvedCursor, setApprovedCursor] =
+      React.useState<QueryDocumentSnapshot>(),
+    [approvedMore, setApprovedMore] = React.useState(false),
+    [reportMonth, setReportMonth] = React.useState(""),
+    [reportPerson, setReportPerson] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const lock = React.useRef(false),
+    sequence = React.useRef(0),
+    approvedSequence = React.useRef(0),
+    owner = React.useRef(currentUser?.id),
+    selection = React.useRef(selected?.id);
+  owner.current = currentUser?.id;
+  selection.current = selected?.id;
+  const notify = (error: unknown) =>
+    toast({
+      title: "İşlem tamamlanamadı",
+      description: message(error),
+      variant: "destructive",
+    });
+  const execute = async (job: () => Promise<void>) => {
+    if (lock.current) throw new Error("Devam eden işlemin bitmesini bekleyin.");
+    lock.current = true;
+    setBusy(true);
+    try {
+      await job();
+    } catch (error) {
+      notify(error);
+      throw error;
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  };
+  const loadPeople = React.useCallback(async () => {
+    if (!canView || !currentUser) return;
+    const id = currentUser.id;
+    setPeopleBusy(true);
+    try {
+      const result = await listOvertimePersonnel();
+      if (owner.current !== id) return;
+      setPeople(result.rows);
+      setPeopleReady(true);
+      if (result.capped) setError("İlk 2.000 personel / kullanıcı yüklendi.");
+    } catch (error) {
+      if (owner.current === id) setError(message(error));
+    } finally {
+      if (owner.current === id) setPeopleBusy(false);
+    }
+  }, [currentUser?.id, canView]);
+  const load = React.useCallback(
+    async (
+      bounds: { from: string; to: string },
+      after?: QueryDocumentSnapshot,
+    ) => {
+      if (!canView || !currentUser) return;
+      const id = currentUser.id,
+        version = ++sequence.current;
+      setLoading(true);
+      setError("");
+      try {
+        const result = await listOvertime(bounds.from, bounds.to, after);
+        if (owner.current !== id || version !== sequence.current) return;
+        setRecords((old) =>
+          after
+            ? [
+                ...old,
+                ...result.rows.filter(
+                  (row) => !old.some((x) => x.id === row.id),
+                ),
+              ]
+            : result.rows,
+        );
+        setCursor(result.cursor);
+        setMore(result.more);
+        setRange(bounds);
+      } catch (error) {
+        if (owner.current === id) setError(message(error));
+      } finally {
+        if (version === sequence.current) setLoading(false);
+      }
+    },
+    [currentUser?.id, canView],
+  );
+  React.useEffect(() => {
+    setPeople([]);
+    setPeopleReady(false);
+    setRecords([]);
+    setSelected(null);
+    setApproved([]);
+    setReportMonth('');
+    setReportPerson('');
+    setApprovedCursor(undefined);
+    setApprovedMore(false);
+    setEdit(null);
+    setTab(hasPermission("create_overtime") ? "new" : "requests");
+    setFormKey((x) => x + 1);
+    if (canView) {
+      void loadPeople();
+      void load({ from, to });
+    }
+    return () => {
+      sequence.current++;
+      approvedSequence.current++;
+    };
+  }, [currentUser?.id, canView, loadPeople, load]);
+  React.useEffect(() => {
+    setPicked([]);
+    setReviewNote("");
+    setHistory(null);
+    setHistoryCursor(undefined);
+    setMoreHistory(false);
+  }, [selected?.id, selected?.revision]);
+  const refreshSelected = async (id: string) => {
+    const actor = owner.current;
+    const snap = await getDocFromServer(doc(db, "overtimeRequests", id));
+    if (snap.exists() && owner.current === actor)
+      setSelected({ ...snap.data(), id: snap.id } as OvertimeRecord);
+  };
+  const mutate = (change: Parameters<typeof changeOvertime>[2]) => {
+    if (!currentUser || !selected) return;
+    const record = selected,
+      actor = currentUser.id;
+    void execute(async () => {
+      await changeOvertime(actor, record, change);
+      if (owner.current !== actor) return;
+      if (change.kind === "delete") setSelected(null);
+      else await refreshSelected(record.id);
+      await load(range);
+      toast({ title: "Mesai işlemi kaydedildi" });
+    }).catch(() => {});
+  };
+  const showHistory = async (append = false) => {
+    if (!selected || historyBusy) return;
+    const id = selected.id,
+      actor = owner.current;
+    setHistoryBusy(true);
+    try {
+      const result = await overtimeHistory(
+        id,
+        append ? historyCursor : undefined,
+      );
+      if (owner.current !== actor || selection.current !== id) return;
+      setHistory((old) =>
+        append ? [...(old || []), ...result.rows] : result.rows,
+      );
+      setHistoryCursor(result.cursor);
+      setMoreHistory(result.more);
+    } catch (error) {
+      notify(error);
+    } finally {
+      setHistoryBusy(false);
+    }
+  };
+  const loadApproved = async (append = false) => {
+    if (!/^\d{4}-\d{2}$/.test(month)) return;
+    const actor = owner.current,
+      chosen = month;
+    const version = ++approvedSequence.current;
+    if (append && reportMonth !== month) { setError('Ay değişti; önce Getir düğmesine basın.'); return; }
+    setLoading(true);
+    setError("");
+    try {
+      const end = nextOvertimeDay(
+        new Date(
+          Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0),
+        )
+          .toISOString()
+          .slice(0, 10),
+      );
+      const result = await listApprovedOvertime(
+        `${month}-01`,
+        new Date(Date.parse(`${end}T00:00:00Z`) - 86400000)
+          .toISOString()
+          .slice(0, 10),
+        append ? approvedCursor : undefined,
+      );
+      if (owner.current !== actor || version !== approvedSequence.current) return;
+      setApproved((old) =>
+        append
+          ? [
+              ...old,
+              ...result.rows.filter((row) => !old.some((x) => x.id === row.id)),
+            ]
+          : result.rows,
+      );
+      setApprovedCursor(result.cursor);
+      setApprovedMore(result.more);
+      setReportMonth(chosen);
+    } catch (error) {
+      if (version === approvedSequence.current) setError(message(error));
+    } finally {
+      if (version === approvedSequence.current) setLoading(false);
+    }
+  };
+  const exportRecord = (record: OvertimeRecord, mode: "pdf" | "print") =>
+    void execute(async () => {
+      const { exportOvertimeReport } = await import("@/lib/overtime-report");
+      await exportOvertimeReport(record, mode);
+    }).catch(() => {});
+  const monthlyRows = approved
+    .filter((item) => !reportPerson || item.row.personId === reportPerson)
+    .map((item) => ({ ...item.row, id: item.id, note: [item.reason, item.row.note].filter(Boolean).join(' · ') }));
+  const monthlyRecord: OvertimeRecord = {
+    id: "monthly",
+    number: `MESAİ-${reportMonth}${reportPerson ? "-PERSONEL" : ""}`,
+    revision: 1,
+    department: reportPerson
+      ? monthlyRows[0]?.department || "Tüm Birimler"
+      : "Tüm Birimler",
+    reason: `${reportMonth} onaylanan mesai raporu`,
+    rows: monthlyRows,
+    startDate: monthlyRows.map((row) => row.date).sort()[0] || `${month}-01`,
+    endDate:
+      monthlyRows
+        .map((row) => row.endDate)
+        .sort()
+        .at(-1) || `${month}-01`,
+    createdBy: currentUser?.id || "",
+    createdByName: currentUser?.name || "",
+    createdAt: new Date().toISOString(),
+    updatedAt: "",
+    deleted: false,
+  };
+  const tabs = [
+    ...(can("create_overtime") || edit ? [["new", edit ? "Talebi Düzenle" : "Yeni Mesai Talebi"]] : []),
+    ["requests", "Mesai Talepleri"],
+    ["pending", "Onay Bekleyenler"],
+    ["approved", "Onaylananlar / Raporlar"],
+    ...(can("manage_overtime_personnel") ? [["personnel", "Personeller"]] : []),
+  ];
+  if (isLoading) return <Loader2 className="m-6 size-6 animate-spin" />;
+  if (!canView)
+    return (
+      <p className="p-6">Mesailer sayfasını görüntüleme yetkiniz bulunmuyor.</p>
+    );
+  return (
+    <main className="mx-auto grid w-full max-w-[1750px] gap-4 p-3 sm:p-5">
+      <header className="flex items-center gap-2">
+        <CalendarDays className="size-7" />
+        <h1 className="text-2xl font-semibold">Mesailer</h1>
+      </header>
+      <nav
+        className="flex flex-wrap gap-1 border-b pb-2"
+        aria-label="Mesai sayfaları"
+      >
+        {tabs.map(([value, label]) => (
+          <Button
+            key={value}
+            variant={tab === value ? "default" : "ghost"}
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              setTab(value);
+              setError("");
+              if (value === "new") {
+                setEdit(null);
+                setFormKey((x) => x + 1);
+              }
+              if (value === "approved" && !reportMonth) void loadApproved();
+            }}
+          >
+            {label}
+          </Button>
+        ))}
+      </nav>
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 rounded-lg border border-red-200 p-3 text-sm text-destructive"
+        >
+          {error}
+          {!peopleReady && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void loadPeople()}
+            >
+              Tekrar Dene
+            </Button>
+          )}
+        </div>
+      )}
+      {tab === "new" &&
+        (peopleBusy ? (
+          <Loader2 className="size-5 animate-spin" />
+        ) : (
+          peopleReady && (
+            <MesaiEditor
+              key={formKey}
+              record={edit}
+              people={people}
+              busy={busy}
+              canSave={edit ? can("edit_overtime") : can("create_overtime")}
+              cancel={() => {
+                setEdit(null);
+                setTab("requests");
+              }}
+              save={(draft, id) =>
+                execute(async () => {
+                  const actor = currentUser!.id;
+                  if (edit)
+                    await changeOvertime(actor, edit, { kind: "edit", draft });
+                  else await createOvertime(actor, id, draft);
+                  if (owner.current !== actor) return;
+                  await refreshSelected(id);
+                  const savedDate = draft.rows.map(row => row.date).sort()[0];
+                  setFrom(savedDate); setTo(savedDate);
+                  await load({from:savedDate,to:savedDate});
+                  setEdit(null);
+                  setFormKey((x) => x + 1);
+                  setTab("requests");
+                  toast({ title: "Mesai talebi onaya gönderildi" });
+                })
+              }
+            />
+          )
+        ))}
+      {tab === "personnel" &&
+        can("manage_overtime_personnel") &&
+        (peopleBusy ? (
+          <Loader2 className="size-5 animate-spin" />
+        ) : (
+          <Personnel
+            people={people}
+            busy={busy}
+            save={(person) =>
+              execute(async () => {
+                await saveOvertimePerson(currentUser!.id, person);
+                await loadPeople();
+                toast({ title: "Personel listesi güncellendi" });
+              })
+            }
+            importRows={(rows) =>
+              execute(async () => {
+                const count = await importOvertimePersonnel(
+                  currentUser!.id,
+                  rows,
+                );
+                await loadPeople();
+                toast({ title: `${count} personel listeye eklendi` });
+              })
+            }
+          />
+        ))}
+      {["requests", "pending"].includes(tab) && (
+        <>
+          <section className={cn(panel, "p-3")}>
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setSelected(null);
+                void load({ from, to });
+              }}
+            >
+              <Field label="Başlangıç Tarihi">
+                <Input
+                  type="date"
+                  required
+                  value={from}
+                  onChange={(e) => setFrom(e.target.value)}
+                />
+              </Field>
+              <Field label="Bitiş Tarihi">
+                <Input
+                  type="date"
+                  required
+                  value={to}
+                  onChange={(e) => setTo(e.target.value)}
+                />
+              </Field>
+              <Button type="submit" size="sm" disabled={loading || busy}>
+                <RefreshCw
+                  className={cn("mr-1 size-4", loading && "animate-spin")}
+                />
+                Getir
+              </Button>
+              <Input
+                className="h-9 min-w-[180px] flex-1"
+                placeholder="Yüklenen taleplerde personel, sicil, birim ara…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </form>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Talep başlangıç tarihi: {day(range.from)} – {day(range.to)} ·{" "}
+              {records.length} kayıt yüklendi
+            </p>
+          </section>
+          <div className="grid items-start gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
+            <section className={cn(panel, "grid gap-2 p-2")}>
+              <div className="grid max-h-64 gap-2 overflow-y-auto xl:max-h-[65dvh]">
+                {records
+                  .filter(
+                    (record) =>
+                      (tab !== "pending" ||
+                        record.rows.some(
+                          (row) => row.decision === "pending",
+                        )) &&
+                      normalized(
+                        `${record.number} ${record.department} ${record.rows.map((row) => `${row.name} ${row.code}`).join(" ")}`,
+                      ).includes(normalized(search)),
+                  )
+                  .map((record) => (
+                    <button
+                      key={record.id}
+                      type="button"
+                      disabled={busy}
+                      className={cn(
+                        "rounded-lg border p-3 text-left hover:bg-muted",
+                        selected?.id === record.id &&
+                          "border-primary bg-primary/5",
+                      )}
+                      onClick={() => setSelected(record)}
+                    >
+                      <p className="text-sm font-semibold">{record.number}</p>
+                      <p className="my-1 text-xs text-muted-foreground">
+                        {record.department} · {day(record.startDate)}
+                      </p>
+                      <Status rows={record.rows} />
+                    </button>
+                  ))}
+              </div>
+              {!records.length && (
+                <p className="p-3 text-sm text-muted-foreground">
+                  {loading ? "Yükleniyor…" : "Bu tarih aralığında talep yok."}
+                </p>
+              )}
+              {more && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={loading}
+                  onClick={() => void load(range, cursor)}
+                >
+                  Sonraki 50 Kayıt
+                </Button>
+              )}
+            </section>
+            {selected ? (
+              <div className="grid min-w-0 gap-3">
+                <section className={panel}>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
+                    <div>
+                      <h2 className="font-semibold">{selected.number}</h2>
+                      <p className="text-xs text-muted-foreground">
+                        {selected.department} · Hazırlayan:{" "}
+                        {selected.createdByName}
+                      </p>
+                    </div>
+                    <Status rows={selected.rows} />
+                  </div>
+                  <div className="flex flex-wrap gap-2 p-3">
+                    {can("edit_overtime") &&
+                      !selected.rows.some(
+                        (row) => row.decision === "approved",
+                      ) && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => {
+                            setEdit(selected);
+                            setFormKey((x) => x + 1);
+                            setTab("new");
+                          }}
+                        >
+                          <Pencil className="mr-1 size-4" />
+                          Düzenle
+                        </Button>
+                      )}
+                    {can("delete_overtime") &&
+                      !selected.rows.some(
+                        (row) => row.decision === "approved",
+                      ) && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                "Mesai talebi listeden kaldırılsın mı?",
+                              )
+                            )
+                              mutate({ kind: "delete" });
+                          }}
+                        >
+                          <Trash2 className="mr-1 size-4" />
+                          Sil
+                        </Button>
+                      )}
+                    {can("export_overtime") && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => exportRecord(selected, "pdf")}
+                        >
+                          <Download className="mr-1 size-4" />
+                          PDF İndir
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busy}
+                          onClick={() => exportRecord(selected, "print")}
+                        >
+                          <Printer className="mr-1 size-4" />
+                          Yazdır
+                        </Button>
+                      </>
+                    )}
+                    {selected.rows.some(
+                      (row) => row.decision === "approved",
+                    ) && (
+                      <span className="self-center text-xs text-emerald-700">
+                        Onaylı kayıt · Düzenlemeye kapalı
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid gap-2 px-3 pb-3">
+                    {selected.rows.map((row) => (
+                      <article
+                        key={row.id}
+                        className="grid gap-2 rounded-lg border p-3 sm:grid-cols-[minmax(130px,1fr)_auto_auto]"
+                      >
+                        <label className="flex items-center gap-2 text-sm font-semibold">
+                          <input
+                            type="checkbox"
+                            aria-label={`${row.name} onay için seç`}
+                            disabled={
+                              busy ||
+                              !can("approve_overtime") ||
+                              row.decision !== "pending"
+                            }
+                            checked={picked.includes(row.id)}
+                            onChange={(e) =>
+                              setPicked((old) =>
+                                e.target.checked
+                                  ? [...old, row.id]
+                                  : old.filter((id) => id !== row.id),
+                              )
+                            }
+                          />
+                          <span>
+                            {row.name}
+                            <span className="block text-xs font-normal text-muted-foreground">
+                              {row.code} · {row.department} · {row.job || "—"}
+                            </span>
+                          </span>
+                        </label>
+                        <div className="text-xs">
+                          <p>
+                            {day(row.date)} · {row.start} – {row.end}
+                          </p>
+                          <p className="mt-1">
+                            Mola: {row.breakMinutes} dk ·{" "}
+                            <strong>{safeDuration(row)}</strong>
+                          </p>
+                        </div>
+                        <div className="text-xs sm:text-right">
+                          <strong
+                            className={
+                              row.decision === "approved"
+                                ? "text-emerald-700"
+                                : row.decision === "rejected"
+                                  ? "text-red-600"
+                                  : "text-amber-700"
+                            }
+                          >
+                            {row.decision === "approved"
+                              ? "Onaylandı"
+                              : row.decision === "rejected"
+                                ? "Reddedildi"
+                                : "Bekliyor"}
+                          </strong>
+                          {row.reviewedBy && <p>{row.reviewedBy}</p>}
+                          {row.reviewedAt && (
+                            <p>
+                              {new Date(row.reviewedAt).toLocaleString(
+                                "tr-TR",
+                                { timeZone: "Asia/Famagusta" },
+                              )}
+                            </p>
+                          )}
+                        </div>
+                        {(row.note || row.decisionNote) && (
+                          <p className="whitespace-pre-wrap break-words text-xs sm:col-span-3">
+                            {row.note}
+                            {row.decisionNote &&
+                              ` · Karar: ${row.decisionNote}`}
+                          </p>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap justify-between gap-2 border-t bg-muted/30 p-3 text-sm">
+                    <span>{selected.rows.length} personel satırı</span>
+                    <strong>
+                      Toplam:{" "}
+                      {overtimeDuration(
+                        selected.rows.reduce(
+                          (sum, row) => sum + overtimeMinutes(row),
+                          0,
+                        ),
+                      )}
+                    </strong>
+                  </div>
+                  <p className="whitespace-pre-wrap break-words p-3 text-sm">
+                    {selected.reason || "Açıklama girilmemiş."}
+                  </p>
+                </section>
+                {can("approve_overtime") &&
+                  selected.rows.some((row) => row.decision === "pending") && (
+                    <section className={cn(panel, "p-3")}>
+                      <h3 className="mb-2 font-semibold">Onay İşlemleri</h3>
+                      <Textarea
+                        rows={2}
+                        maxLength={1000}
+                        placeholder="Onay / red açıklaması (red için zorunlu)"
+                        value={reviewNote}
+                        onChange={(e) => setReviewNote(e.target.value)}
+                      />
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <Button
+                          className="bg-emerald-700 text-white hover:bg-emerald-800"
+                          disabled={busy}
+                          onClick={() => {
+                            const ids = picked.length
+                              ? picked
+                              : selected.rows
+                                  .filter((row) => row.decision === "pending")
+                                  .map((row) => row.id);
+                            if (
+                              window.confirm(
+                                `${ids.length} satır onaylansın mı? Onaydan sonra değiştirilemez.`,
+                              )
+                            )
+                              mutate({
+                                kind: "review",
+                                ids,
+                                decision: "approved",
+                                note: reviewNote,
+                              });
+                          }}
+                        >
+                          Onayla
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          disabled={busy || !reviewNote.trim()}
+                          onClick={() => {
+                            const ids = picked.length
+                              ? picked
+                              : selected.rows
+                                  .filter((row) => row.decision === "pending")
+                                  .map((row) => row.id);
+                            if (
+                              window.confirm(
+                                `${ids.length} satır reddedilsin mi?`,
+                              )
+                            )
+                              mutate({
+                                kind: "review",
+                                ids,
+                                decision: "rejected",
+                                note: reviewNote,
+                              });
+                          }}
+                        >
+                          Reddet
+                        </Button>
+                        <span className="text-xs text-muted-foreground">
+                          {picked.length
+                            ? `${picked.length} seçili satır`
+                            : "Bekleyen tüm satırlar"}{" "}
+                          · {currentUser?.name}
+                        </span>
+                      </div>
+                    </section>
+                  )}
+                <section className={cn(panel, "p-3")}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={historyBusy}
+                    onClick={() =>
+                      history === null ? void showHistory() : setHistory(null)
+                    }
+                  >
+                    <History className="mr-1 size-4" />
+                    İşlem Geçmişi
+                  </Button>
+                  {history && (
+                    <div className="mt-2 grid max-h-56 gap-3 overflow-y-auto">
+                      {history.map((event) => (
+                        <div key={event.id} className="border-l-2 pl-2 text-xs">
+                          <strong>{event.action}</strong>
+                          <p>
+                            {event.actorName} ·{" "}
+                            {new Date(event.at).toLocaleString("tr-TR", {
+                              timeZone: "Asia/Famagusta",
+                            })}
+                          </p>
+                          <p className="whitespace-pre-wrap break-words text-muted-foreground">
+                            {event.detail}
+                          </p>
+                        </div>
+                      ))}
+                      {moreHistory && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={historyBusy}
+                          onClick={() => void showHistory(true)}
+                        >
+                          Önceki 10 İşlem
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </section>
+              </div>
+            ) : (
+              <section
+                className={cn(
+                  panel,
+                  "p-6 text-center text-sm text-muted-foreground",
+                )}
+              >
+                Listeden bir mesai talebi seçin.
+              </section>
+            )}
+          </div>
+        </>
+      )}
+      {tab === "approved" && (
+        <section className={cn(panel, "grid gap-4 p-3 sm:p-4")}>
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label="Yıl / Ay">
+              <Input
+                type="month"
+                value={month}
+                onChange={(e) => setMonth(e.target.value)}
+              />
+            </Field>
+            <Button
+              size="sm"
+              disabled={loading}
+              onClick={() => {
+                setReportPerson("");
+                void loadApproved();
+              }}
+            >
+              Getir
+            </Button>
+            <Field label="Personel">
+              <select
+                className={control}
+                value={reportPerson}
+                onChange={(e) => setReportPerson(e.target.value)}
+              >
+                <option value="">Tüm personeller</option>
+                {Array.from(
+                  new Map(
+                    approved.map((item) => [item.row.personId, item.row.name]),
+                  ).entries(),
+                )
+                  .sort((a, b) => a[1].localeCompare(b[1], "tr"))
+                  .map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+            {can("export_overtime") && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy || !monthlyRows.length || approvedMore}
+                  onClick={() => exportRecord(monthlyRecord, "pdf")}
+                >
+                  <Download className="mr-1 size-4" />
+                  PDF Rapor
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy || !monthlyRows.length || approvedMore}
+                  onClick={() => exportRecord(monthlyRecord, "print")}
+                >
+                  <Printer className="mr-1 size-4" />
+                  Yazdır
+                </Button>
+              </>
+            )}
+          </div>
+          <p className="text-sm font-medium">
+            {reportMonth || "Ay seçin"} · {monthlyRows.length} onaylı mesai ·
+            Toplam{" "}
+            {overtimeDuration(
+              monthlyRows.reduce((sum, row) => sum + overtimeMinutes(row), 0),
+            )}
+          </p>
+          {approvedMore && (
+            <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+              Aylık rapor henüz tamamlanmadı. PDF için kalan satırları getirin.
+              <Button
+                variant="outline"
+                size="sm"
+                className="ml-2"
+                disabled={loading}
+                onClick={() => void loadApproved(true)}
+              >
+                Sonraki 100 Satır
+              </Button>
+            </div>
+          )}
+          <div className="overflow-auto rounded-lg border">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-muted">
+                <tr>
+                  {[
+                    "Personel / Sicil",
+                    "Birim / Görev",
+                    "Tarih",
+                    "Saat",
+                    "Mola",
+                    "Fazla Mesai",
+                    "Onaylayan",
+                  ].map((x) => (
+                    <th className="whitespace-nowrap p-2" key={x}>
+                      {x}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {monthlyRows.map((row) => (
+                  <tr key={row.id}>
+                    <td className="p-2">
+                      {row.name}
+                      <p className="text-xs text-muted-foreground">
+                        {row.code}
+                      </p>
+                    </td>
+                    <td className="p-2 text-xs">
+                      {row.department}
+                      <p>{row.job}</p>
+                    </td>
+                    <td className="whitespace-nowrap p-2 text-xs">
+                      {day(row.date)}
+                    </td>
+                    <td className="whitespace-nowrap p-2 text-xs">
+                      {row.start} – {row.end}
+                    </td>
+                    <td className="p-2 text-xs">{row.breakMinutes} dk</td>
+                    <td className="whitespace-nowrap p-2 font-medium">
+                      {safeDuration(row)}
+                    </td>
+                    <td className="p-2 text-xs">{row.reviewedBy}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!monthlyRows.length && (
+              <p className="p-5 text-sm text-muted-foreground">
+                {loading ? "Yükleniyor…" : "Bu ay için onaylı mesai yok."}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}
