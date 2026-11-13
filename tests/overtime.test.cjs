@@ -58,7 +58,7 @@ function fixture(permissions = {}) {
   const sdk = {
     collection: (...args) => ({ path: args.filter(x => x !== 'db').join('/') }),
     doc, query: (...args) => { queries.push(args); return args; }, where: (...args) => ['where', ...args], orderBy: (...args) => ['orderBy', ...args], startAfter: (...args) => ['startAfter', ...args], limit: n => ['limit', n],
-    getDocs: async () => ({ docs: [], size: 0 }),
+    getDocs: async args => {const prefix=args[0].path+'/';const docs=[...data.entries()].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).map(([key,value])=>({id:key.slice(prefix.length),data:()=>structuredClone(value)}));return {docs,size:docs.length};},
     runTransaction: async (_, fn) => {
       const pending = [];
       const result = await fn({ get: async key => { assert.equal(pending.length, 0, 'transaction reads precede writes'); reads.push(key); return { exists: () => data.has(key), data: () => structuredClone(data.get(key)) }; }, set: (key, value) => pending.push(['set', key, value]), update: (key, value) => pending.push(['update', key, value]) });
@@ -121,7 +121,7 @@ test('silme fiziki kayıt/geçmişi kaldırmaz, soft-delete ve denetim kaydı at
 test('personel oluşturmak kullanıcı hesabı üretmez, eski mesaiyi değiştirmez', async () => {
   const f = fixture({ manage_overtime_personnel: true });
   await f.api.saveOvertimePerson('actor', { id: '', name: ' Yeni Personel ', department: 'Kalite', code: '10', active: true });
-  assert.equal(f.writes.length, 1); assert.match(f.writes[0][1], /^overtimePersonnel\//); assert.equal(f.writes[0][2].name, 'Yeni Personel');
+  assert.equal(f.writes.length, 2); assert.match(f.writes[0][1], /^overtimePersonnel\//); assert.equal(f.writes[0][2].name, 'Yeni Personel');
 });
 test('liste sorgusu tarih aralıklı, en fazla 50 kayıt ve imleçli; sayfa global dinleyici açmaz', async () => {
   const f = fixture(); await f.api.listOvertime('2026-11-01', '2026-11-13', 'cursor');
@@ -151,12 +151,37 @@ test('gece mesaisi ertesi günkü taleple de çakışır; bitiş saatinde başla
 });
 test('isim listesi önizlemesi Türkçe başlıkları eşler; tekrarlar atlanır ve özgün veriler değişmez',()=>{
   const parser=load('lib/overtime-personnel-import.ts');const source=[['Sicil No','Ad Soyad','Birim','Görev'],['001','Ali Veli','Kalite','Teknisyen'],['001','Ali Veli','Kalite','Teknisyen'],['','Ayşe Demir','Üretim','Operatör']];
-  const result=parser.parseOvertimePersonnel(source);assert.equal(result.rows.length,2);assert.equal(result.rows[0].code,'001');assert.equal(result.rows[0].job,'Teknisyen');assert.equal(result.warnings.length,1);assert.equal(source.length,4);
+  const result=parser.parseOvertimePersonnel(source);assert.equal(result.rows.length,2);assert.equal(result.rows[0].code,'');assert.equal(result.rows[0].job,'Teknisyen');assert.equal(result.warnings.length,1);assert.equal(source.length,4);
   assert.throws(()=>parser.parseOvertimePersonnel([['Yanlış'],['Ali']]));
 });
 test('aylık onay raporu tarih indeksinden en fazla100 satır alır; kaynak talebin başlangıcına bağlı değildir',async()=>{const f=fixture();await f.api.listApprovedOvertime('2026-11-01','2026-11-30');assert.equal(f.queries[0][0].path,'overtimeApprovedRows');assert.deepEqual(f.queries[0].at(-1),['limit',100]);});
-test('personel importu tekrar denenirse çoğalmaz; hesapsız listede görev bilgisi korunur',async()=>{const f=fixture({manage_overtime_personnel:true});const people=[{id:'',name:'Yeni Personel',department:'Kalite',job:'Teknisyen',code:'002',active:true}];assert.equal(await f.api.importOvertimePersonnel('actor',people),1);assert.equal(await f.api.importOvertimePersonnel('actor',people),0);const item=[...f.data.entries()].find(([key])=>key.startsWith('overtimePersonnel/import-'));assert.equal(item[1].job,'Teknisyen');assert.equal(f.writes.some(([,key])=>key.startsWith('users/')),false);});
+test('personel importu tekrar denenirse çoğalmaz; hesapsız listede görev bilgisi korunur',async()=>{const f=fixture({manage_overtime_personnel:true});const people=[{id:'',name:'Yeni Personel',department:'Kalite',job:'Teknisyen',code:'002',active:true}];assert.equal(await f.api.importOvertimePersonnel('actor',people),1);assert.equal(await f.api.importOvertimePersonnel('actor',people),0);const item=[...f.data.entries()].find(([key])=>key.startsWith('overtimePersonnel/named-'));assert.equal(item[1].job,'Teknisyen');assert.equal(f.writes.some(([,key])=>key.startsWith('users/')),false);});
 test('PDF / çıktı sayfaları tüm personeli korur, Türkçe ve özel karakterler güvenli yazılır',()=>{
   const report=load('lib/overtime-report.ts');const record={...draft(),id:'r',number:'MS-1',revision:1,startDate:'2026-11-13',endDate:'2026-11-13',createdBy:'a',createdByName:'Hazırlayan',createdAt:'2026-11-13T10:00:00Z',updatedAt:'',deleted:false,reason:'<script>alert(1)</script>',rows:Array.from({length:30},(_,i)=>row({id:`r${i}`,personId:`p${i}`,name:`Personel ${i}`,job:'Teknisyen',decision:'approved',reviewedBy:'Direktör',reviewedAt:'2026-11-13T10:00:00Z'}))};
   const pages=report.overtimeReportPages(record);assert.equal(pages.length,3);const html=pages.join('');assert.ok(html.includes('Personel 29'));assert.ok(html.includes('&lt;script&gt;'));assert.ok(!html.includes('<script>'));assert.ok(html.includes('Teknisyen'));assert.ok(!html.includes('Fiili:'));assert.equal(report.overtimeReportPages(record,'p5').length,1);assert.ok(report.overtimeReportPages(record,'p5')[0].includes('Personel 5'));
+});
+test('aynı isim farklı birim ve eski sicille de ikinci kez oluşturulamaz',async()=>{
+  const f=fixture({manage_overtime_personnel:true});const person={id:'',name:'Çağrı IŞIK',department:'Kalite',job:'Teknisyen',code:'',active:true};
+  await f.api.saveOvertimePerson('actor',person);const count=f.writes.length;
+  await assert.rejects(f.api.saveOvertimePerson('actor',{...person,name:'  CAGRI ISIK ',department:'Üretim',code:'different'}),/zaten kayıtlı/);assert.equal(f.writes.length,count);
+});
+test('normal kullanıcıyı mesai listesinden çıkarmak kullanıcı kaydına dokunmaz ve geri getirmez',async()=>{
+  const f=fixture({manage_overtime_personnel:true});const before=structuredClone(f.data.get('users/actor'));
+  await f.api.saveOvertimePerson('actor',{id:'user-actor',userId:'actor',name:'Sorumlu',department:'Kalite',job:'Mühendis',code:'',active:false});
+  assert.deepEqual(f.data.get('users/actor'),before);assert.equal(f.writes.some(([,key])=>key.startsWith('users/')),false);
+  const roster=await f.api.listOvertimePersonnel();const rows=roster.rows.filter(person=>person.name==='Sorumlu');assert.equal(rows.length,1);assert.equal(rows[0].active,false);assert.equal(rows[0].accountCount,1);
+});
+test('eski yinelenen mesai ve ERP isimleri salt okunur tekilleştirilir, pasif kayıt yeniden canlanmaz',()=>{
+  const {uniqueOvertimePersonnel}=load('lib/overtime-personnel.ts');const people=[{id:'a',name:'Ali Veli',department:'Kalite',code:'1',active:true},{id:'b',name:' ALİ VELİ ',department:'Üretim',code:'2',active:false}],users=[{id:'user-x',userId:'x',name:'Ali Veli',department:'',code:'',active:true}];const original=structuredClone({people,users});
+  const result=uniqueOvertimePersonnel(people,users);assert.equal(result.length,1);assert.equal(result[0].id,'b');assert.equal(result[0].duplicateCount,3);assert.equal(result[0].active,false);assert.equal(result[0].accountCount,1);assert.deepEqual({people,users},original);
+});
+test('isim kilidi, stale liste olsa bile paralel oluşturmayı reddeder',async()=>{
+  const f=fixture({manage_overtime_personnel:true});const hash=await load('lib/overtime-personnel.ts').overtimeNameHash('Yeni Personel');f.data.set('overtimePersonnelNames/'+hash,{personId:'parallel-owner'});
+  await assert.rejects(f.api.saveOvertimePerson('actor',{id:'',name:'Yeni Personel',department:'Kalite',job:'',code:'',active:true}),/zaten kayıtlı/);assert.equal(f.writes.length,0);
+});
+test('Excel aynı isimde farklı kod/birim satırlarını ve mevcut ERP kullanıcılarını ayıklar',()=>{
+  const parser=load('lib/overtime-personnel-import.ts');const result=parser.parseOvertimePersonnel([['Ad Soyad','Sicil No','Birim','Görev'],['Ali Veli','1','Kalite','Teknisyen'],['ALİ VELİ','2','Üretim','Mühendis'],['Sorumlu','3','Kalite','Mühendis']],[{id:'user-actor',userId:'actor',name:'Sorumlu',department:'',code:'',active:true}]);assert.equal(result.rows.length,1);assert.equal(result.warnings.length,2);assert.equal(result.rows[0].code,'');
+});
+test('mesai ekranları ve çıktılarda sicil ve KKTC alt yazısı yoktur',()=>{
+  const ui=fs.readFileSync(path.join(root,'app/(dashboard)/mesailer/mesailer-workspace.tsx'),'utf8');assert.doesNotMatch(ui,/Sicil|sicil/);const report=load('lib/overtime-report.ts');const html=report.overtimeReportPages({...draft(),id:'r',number:'MS',revision:1,startDate:'2026-11-13',endDate:'2026-11-13',createdBy:'a',createdByName:'Sorumlu',createdAt:'2026-11-13T10:00:00Z',updatedAt:'',deleted:false,rows:[row({code:'HIDDEN-CODE'})]}).join('');assert.doesNotMatch(html,/Sicil|HIDDEN-CODE|KKTC yerel saati/);
 });

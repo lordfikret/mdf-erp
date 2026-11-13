@@ -56,6 +56,7 @@ import {
   type ApprovedOvertimeRow,
 } from "@/lib/overtime-repository";
 import { parseOvertimePersonnel } from "@/lib/overtime-personnel-import";
+import type { OvertimeRosterPerson } from "@/lib/overtime-personnel";
 
 const panel = "rounded-xl border bg-card shadow-sm";
 const control = "h-9 rounded-md border bg-background px-2 text-sm";
@@ -76,6 +77,16 @@ const blankPerson: OvertimePerson = {
   code: "",
   active: true,
 };
+function RosterOrigin({ person }: { person: OvertimeRosterPerson }) {
+  return (
+    <span className="mt-0.5 block text-[10px] font-normal text-muted-foreground">
+      {person.userId || person.accountCount
+        ? "ERP hesabı var"
+        : "Yalnızca mesai listesinde"}
+      {(person.duplicateCount || 0) > 1 ? " · Tekilleştirildi" : ""}
+    </span>
+  );
+}
 function Field({
   label,
   children,
@@ -125,7 +136,7 @@ function MesaiEditor({
   cancel,
 }: {
   record: OvertimeRecord | null;
-  people: OvertimePerson[];
+  people: OvertimeRosterPerson[];
   canSave: boolean;
   busy: boolean;
   save: (draft: OvertimeDraft, id: string) => Promise<void>;
@@ -322,7 +333,7 @@ function MesaiEditor({
             <div className="mb-2 grid grid-cols-[minmax(0,1fr)_110px] gap-2">
               <Input
                 aria-label="Personel ara"
-                placeholder="Ad, sicil, görev ara…"
+                placeholder="Ad veya görev ara…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -342,7 +353,7 @@ function MesaiEditor({
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 bg-muted">
                   <tr>
-                    {["", "Ad Soyad / Sicil", "Birim", "Görev"].map((x, i) => (
+                    {["", "Ad Soyad", "Birim", "Görev"].map((x, i) => (
                       <th key={i} className="px-2 py-2">
                         {x}
                       </th>
@@ -356,9 +367,9 @@ function MesaiEditor({
                         person.active &&
                         (!personDepartment ||
                           person.department === personDepartment) &&
-                        normalized(
-                          `${person.name} ${person.code} ${person.job}`,
-                        ).includes(normalized(search)),
+                        normalized(`${person.name} ${person.job}`).includes(
+                          normalized(search),
+                        ),
                     )
                     .map((person) => (
                       <tr
@@ -384,9 +395,7 @@ function MesaiEditor({
                         </td>
                         <td className="px-2 py-2 font-medium">
                           {person.name}
-                          <span className="block text-[10px] font-normal text-muted-foreground">
-                            {person.code}
-                          </span>
+                          <RosterOrigin person={person} />
                         </td>
                         <td className="px-2 py-2">
                           {person.department || "—"}
@@ -589,7 +598,7 @@ function Personnel({
   save,
   importRows,
 }: {
-  people: OvertimePerson[];
+  people: OvertimeRosterPerson[];
   busy: boolean;
   save: (person: OvertimePerson) => Promise<void>;
   importRows: (rows: OvertimePerson[]) => Promise<void>;
@@ -606,8 +615,12 @@ function Personnel({
   return (
     <section className={cn(panel, "grid gap-4 p-3 sm:p-4")}>
       <h2 className="font-semibold">Personel Listesi</h2>
+      <p className="text-xs text-muted-foreground">
+        Buradan çıkarılan kişi yalnızca mesai listesinde pasife alınır; ERP
+        kullanıcı hesabı silinmez. Aynı isim listede bir kez gösterilir.
+      </p>
       <form
-        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5"
+        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
         onSubmit={async (e) => {
           e.preventDefault();
           if (locked.current) return;
@@ -629,13 +642,6 @@ function Personnel({
             maxLength={150}
             value={person.name}
             onChange={(e) => setPerson({ ...person, name: e.target.value })}
-          />
-        </Field>
-        <Field label="Sicil No">
-          <Input
-            maxLength={60}
-            value={person.code}
-            onChange={(e) => setPerson({ ...person, code: e.target.value })}
           />
         </Field>
         <Field label="Birim">
@@ -706,7 +712,7 @@ function Personnel({
           />
         </Field>
         <p className="text-xs text-muted-foreground">
-          Başlıklar: Ad Soyad · Sicil No · Birim · Görev. ERP hesabı açılmaz.
+          Başlıklar: Ad Soyad · Birim · Görev. ERP hesabı açılmaz.
         </p>
         {reading && <Loader2 className="size-4 animate-spin" />}
         {preview && (
@@ -718,7 +724,7 @@ function Personnel({
               <table className="w-full text-left text-xs">
                 <thead className="bg-muted">
                   <tr>
-                    {["Ad Soyad", "Sicil", "Birim", "Görev"].map((x) => (
+                    {["Ad Soyad", "Birim", "Görev"].map((x) => (
                       <th className="p-2" key={x}>
                         {x}
                       </th>
@@ -729,7 +735,6 @@ function Personnel({
                   {preview.rows.map((row, i) => (
                     <tr key={i} className="border-t">
                       <td className="p-2">{row.name}</td>
-                      <td>{row.code}</td>
                       <td>{row.department}</td>
                       <td>{row.job}</td>
                     </tr>
@@ -780,7 +785,7 @@ function Personnel({
         </p>
       )}
       <Input
-        placeholder="Personel, sicil, birim veya görev ara…"
+        placeholder="Personel, birim veya görev ara…"
         aria-label="Personel listesinde ara"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
@@ -789,29 +794,25 @@ function Personnel({
         <table className="w-full text-left text-sm">
           <thead className="sticky top-0 bg-muted">
             <tr>
-              {["Ad Soyad / Sicil", "Birim / Görev", "Durum", "İşlem"].map(
-                (x) => (
-                  <th key={x} className="p-2">
-                    {x}
-                  </th>
-                ),
-              )}
+              {["Ad Soyad", "Birim / Görev", "Durum", "İşlem"].map((x) => (
+                <th key={x} className="p-2">
+                  {x}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody className="divide-y">
             {people
               .filter((person) =>
                 normalized(
-                  `${person.name} ${person.code} ${person.department} ${person.job}`,
+                  `${person.name} ${person.department} ${person.job}`,
                 ).includes(normalized(search)),
               )
               .map((item) => (
                 <tr key={item.id}>
                   <td className="p-2 font-medium">
                     {item.name}
-                    <p className="text-xs font-normal text-muted-foreground">
-                      {item.code}
-                    </p>
+                    <RosterOrigin person={item} />
                   </td>
                   <td className="p-2 text-xs">
                     {item.department || "—"}
@@ -867,7 +868,7 @@ export default function MesailerWorkspace() {
   const [tab, setTab] = React.useState("new"),
     [edit, setEdit] = React.useState<OvertimeRecord | null>(null),
     [formKey, setFormKey] = React.useState(0);
-  const [people, setPeople] = React.useState<OvertimePerson[]>([]),
+  const [people, setPeople] = React.useState<OvertimeRosterPerson[]>([]),
     [peopleReady, setPeopleReady] = React.useState(false),
     [peopleBusy, setPeopleBusy] = React.useState(false),
     [error, setError] = React.useState("");
@@ -977,8 +978,8 @@ export default function MesailerWorkspace() {
     setRecords([]);
     setSelected(null);
     setApproved([]);
-    setReportMonth('');
-    setReportPerson('');
+    setReportMonth("");
+    setReportPerson("");
     setApprovedCursor(undefined);
     setApprovedMore(false);
     setEdit(null);
@@ -1046,7 +1047,10 @@ export default function MesailerWorkspace() {
     const actor = owner.current,
       chosen = month;
     const version = ++approvedSequence.current;
-    if (append && reportMonth !== month) { setError('Ay değişti; önce Getir düğmesine basın.'); return; }
+    if (append && reportMonth !== month) {
+      setError("Ay değişti; önce Getir düğmesine basın.");
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -1064,7 +1068,8 @@ export default function MesailerWorkspace() {
           .slice(0, 10),
         append ? approvedCursor : undefined,
       );
-      if (owner.current !== actor || version !== approvedSequence.current) return;
+      if (owner.current !== actor || version !== approvedSequence.current)
+        return;
       setApproved((old) =>
         append
           ? [
@@ -1089,7 +1094,11 @@ export default function MesailerWorkspace() {
     }).catch(() => {});
   const monthlyRows = approved
     .filter((item) => !reportPerson || item.row.personId === reportPerson)
-    .map((item) => ({ ...item.row, id: item.id, note: [item.reason, item.row.note].filter(Boolean).join(' · ') }));
+    .map((item) => ({
+      ...item.row,
+      id: item.id,
+      note: [item.reason, item.row.note].filter(Boolean).join(" · "),
+    }));
   const monthlyRecord: OvertimeRecord = {
     id: "monthly",
     number: `MESAİ-${reportMonth}${reportPerson ? "-PERSONEL" : ""}`,
@@ -1112,7 +1121,9 @@ export default function MesailerWorkspace() {
     deleted: false,
   };
   const tabs = [
-    ...(can("create_overtime") || edit ? [["new", edit ? "Talebi Düzenle" : "Yeni Mesai Talebi"]] : []),
+    ...(can("create_overtime") || edit
+      ? [["new", edit ? "Talebi Düzenle" : "Yeni Mesai Talebi"]]
+      : []),
     ["requests", "Mesai Talepleri"],
     ["pending", "Onay Bekleyenler"],
     ["approved", "Onaylananlar / Raporlar"],
@@ -1193,9 +1204,10 @@ export default function MesailerWorkspace() {
                   else await createOvertime(actor, id, draft);
                   if (owner.current !== actor) return;
                   await refreshSelected(id);
-                  const savedDate = draft.rows.map(row => row.date).sort()[0];
-                  setFrom(savedDate); setTo(savedDate);
-                  await load({from:savedDate,to:savedDate});
+                  const savedDate = draft.rows.map((row) => row.date).sort()[0];
+                  setFrom(savedDate);
+                  setTo(savedDate);
+                  await load({ from: savedDate, to: savedDate });
                   setEdit(null);
                   setFormKey((x) => x + 1);
                   setTab("requests");
@@ -1267,7 +1279,7 @@ export default function MesailerWorkspace() {
               </Button>
               <Input
                 className="h-9 min-w-[180px] flex-1"
-                placeholder="Yüklenen taleplerde personel, sicil, birim ara…"
+                placeholder="Yüklenen taleplerde personel veya birim ara…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -1288,7 +1300,7 @@ export default function MesailerWorkspace() {
                           (row) => row.decision === "pending",
                         )) &&
                       normalized(
-                        `${record.number} ${record.department} ${record.rows.map((row) => `${row.name} ${row.code}`).join(" ")}`,
+                        `${record.number} ${record.department} ${record.rows.map((row) => `${row.name}`).join(" ")}`,
                       ).includes(normalized(search)),
                   )
                   .map((record) => (
@@ -1437,7 +1449,7 @@ export default function MesailerWorkspace() {
                           <span>
                             {row.name}
                             <span className="block text-xs font-normal text-muted-foreground">
-                              {row.code} · {row.department} · {row.job || "—"}
+                              {row.department} · {row.job || "—"}
                             </span>
                           </span>
                         </label>
@@ -1715,7 +1727,7 @@ export default function MesailerWorkspace() {
               <thead className="bg-muted">
                 <tr>
                   {[
-                    "Personel / Sicil",
+                    "Personel",
                     "Birim / Görev",
                     "Tarih",
                     "Saat",
@@ -1732,12 +1744,7 @@ export default function MesailerWorkspace() {
               <tbody className="divide-y">
                 {monthlyRows.map((row) => (
                   <tr key={row.id}>
-                    <td className="p-2">
-                      {row.name}
-                      <p className="text-xs text-muted-foreground">
-                        {row.code}
-                      </p>
-                    </td>
+                    <td className="p-2">{row.name}</td>
                     <td className="p-2 text-xs">
                       {row.department}
                       <p>{row.job}</p>

@@ -14,6 +14,11 @@ import {
 import { db } from "@/lib/firebase/config";
 import type { Permission } from "@/lib/permissions";
 import {
+  overtimeNameHash,
+  overtimeNameKey,
+  uniqueOvertimePersonnel,
+} from "./overtime-personnel";
+import {
   decideOvertimeRows,
   overtimeToday,
   validOvertimeDate,
@@ -157,30 +162,24 @@ export async function listOvertime(
   };
 }
 export async function listOvertimePersonnel() {
-  // Separate personnel records never create or modify a login account.
   const [people, users] = await Promise.all([
     getDocs(query(personnel(), orderBy("name"), limit(2000))),
     getDocs(query(collection(db, "users"), orderBy("name"), limit(2000))),
   ]);
-  const linked = new Set(
-    people.docs.map((item) => item.data().userId).filter(Boolean),
-  );
-  const rows: OvertimePerson[] = people.docs.map(
+  const entries = people.docs.map(
     (item) => ({ ...item.data(), id: item.id }) as OvertimePerson,
   );
-  users.docs.forEach((item) => {
-    if (!linked.has(item.id))
-      rows.push({
-        id: `user-${item.id}`,
-        userId: item.id,
-        name: item.data().name || "",
-        department: "",
-        code: "",
-        active: true,
-      });
-  });
+  const accounts = users.docs.map((item) => ({
+    id: "user-" + item.id,
+    userId: item.id,
+    name: item.data().name || "",
+    department: "",
+    job: "",
+    code: "",
+    active: true,
+  }));
   return {
-    rows: rows.sort((a, b) => a.name.localeCompare(b.name, "tr")),
+    rows: uniqueOvertimePersonnel(entries, accounts),
     capped: people.size === 2000 || users.size === 2000,
   };
 }
@@ -190,35 +189,68 @@ export async function saveOvertimePerson(
 ) {
   const name = person.name.trim(),
     department = person.department.trim(),
-    code = person.code.trim();
-  const job = (person.job || "").trim();
+    job = (person.job || "").trim();
   if (
-    !name ||
+    !overtimeNameKey(name) ||
     name.length > 150 ||
     department.length > 120 ||
-    code.length > 60 ||
     job.length > 120
   )
     throw new Error("Personel bilgilerini kontrol edin.");
-  const ref = person.id.startsWith("user-")
-    ? doc(personnel(), person.id)
-    : person.id
-      ? doc(personnel(), person.id)
-      : doc(personnel());
+  const roster = await listOvertimePersonnel();
+  if (roster.capped)
+    throw new Error(
+      "İsim kontrolü için personel listesinin tamamı gerekli. Yöneticiyle görüşün.",
+    );
+  const match = roster.rows.find(
+    (row) => overtimeNameKey(row.name) === overtimeNameKey(name),
+  );
+  if (
+    match &&
+    (!person.id || !(match.aliases || [match.id]).includes(person.id))
+  )
+    throw new Error(
+      "Bu isim mesai listesinde zaten kayıtlı. Mevcut kaydı düzenleyin veya aktifleştirin.",
+    );
+  const hash = await overtimeNameHash(name),
+    id = person.id || "named-" + hash,
+    ref = doc(personnel(), id),
+    guard = doc(db, "overtimePersonnelNames", hash);
   await runTransaction(db, async (tx) => {
     const actor = await authorize(tx, actorId, "manage_overtime_personnel");
-    const existing = await tx.get(ref);
+    const [existing, index] = await Promise.all([tx.get(ref), tx.get(guard)]);
+    const owner = index.data()?.personId;
+    if (owner && owner !== id && !(match?.aliases || []).includes(owner))
+      throw new Error("Bu isim mesai listesinde zaten kayıtlı.");
+    if (!person.id && existing.exists())
+      throw new Error("Bu isim mesai listesinde zaten kayıtlı.");
+    let previousGuard: ReturnType<typeof doc> | undefined;
+    if (
+      existing.exists() &&
+      overtimeNameKey(existing.data().name) !== overtimeNameKey(name)
+    ) {
+      previousGuard = doc(
+        db,
+        "overtimePersonnelNames",
+        await overtimeNameHash(existing.data().name),
+      );
+      const previous = await tx.get(previousGuard);
+      if (previous.data()?.personId !== id) previousGuard = undefined;
+    }
     tx.set(ref, {
       name,
       department,
-      code,
       job,
+      code: existing.data()?.code || "",
       active: person.active !== false,
       ...(person.userId ? { userId: person.userId } : {}),
+      normalizedName: overtimeNameKey(name),
       updatedBy: actor.id,
       updatedAt: new Date().toISOString(),
       createdAt: existing.data()?.createdAt || new Date().toISOString(),
     });
+    tx.set(guard, { personId: id });
+    if (previousGuard) tx.set(previousGuard, { personId: "" });
   });
 }
 export function newOvertimeId() {
@@ -230,67 +262,67 @@ export async function importOvertimePersonnel(
 ) {
   if (!people.length || people.length > 1000)
     throw new Error("1–1.000 personel seçin.");
-  // Stable source keys make a failed/partially completed import safe to retry.
-  const { personnelKey } = await import("./overtime-personnel-import");
-  const source = await Promise.all(
-    people.map(async (person) => {
-      const name = person.name.trim(),
-        department = person.department.trim(),
-        code = person.code.trim(),
-        job = (person.job || "").trim();
-      if (
-        !name ||
-        name.length > 150 ||
-        department.length > 120 ||
-        code.length > 60 ||
-        job.length > 120
-      )
-        throw new Error("Geçersiz personel bilgisi.");
-      const key = code
-        ? `c:${personnelKey(code)}`
-        : `n:${personnelKey(name)}:${personnelKey(department)}`;
-      const hash = Array.from(
-        new Uint8Array(
-          await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)),
-        ),
-      )
-        .map((x) => x.toString(16).padStart(2, "0"))
-        .join("");
-      return {
-        ref: doc(
-          personnel(),
-          person.userId && person.id === `user-${person.userId}`
-            ? person.id
-            : `import-${hash}`,
-        ),
-        value: {
-          name,
-          department,
-          code,
-          job,
-          active: true,
-          ...(person.userId ? { userId: person.userId } : {}),
-        },
-      };
-    }),
+  const roster = await listOvertimePersonnel();
+  if (roster.capped)
+    throw new Error("İsim kontrolü için personel listesinin tamamı gerekli.");
+  const known = new Set(
+    roster.rows.map((person) => overtimeNameKey(person.name)),
   );
+  const source = [];
+  for (const person of people) {
+    const name = person.name.trim(),
+      department = person.department.trim(),
+      job = (person.job || "").trim(),
+      key = overtimeNameKey(name);
+    if (
+      !key ||
+      name.length > 150 ||
+      department.length > 120 ||
+      job.length > 120
+    )
+      throw new Error("Geçersiz personel bilgisi.");
+    if (known.has(key)) continue;
+    known.add(key);
+    const hash = await overtimeNameHash(name),
+      id = "named-" + hash;
+    source.push({
+      id,
+      ref: doc(personnel(), id),
+      guard: doc(db, "overtimePersonnelNames", hash),
+      value: {
+        name,
+        department,
+        job,
+        code: "",
+        active: true,
+        normalizedName: key,
+      },
+    });
+  }
   let count = 0;
   for (let offset = 0; offset < source.length; offset += 50) {
     const batch = source.slice(offset, offset + 50);
     count += await runTransaction(db, async (tx) => {
       const actor = await authorize(tx, actorId, "manage_overtime_personnel");
       const snapshots = await Promise.all(
-        batch.map((item) => tx.get(item.ref)),
+        batch.map(async (item) => ({
+          person: await tx.get(item.ref),
+          guard: await tx.get(item.guard),
+        })),
       );
       let saved = 0;
       batch.forEach((item, i) => {
-        if (!snapshots[i].exists()) {
+        if (
+          !snapshots[i].person.exists() &&
+          !snapshots[i].guard.data()?.personId
+        ) {
           tx.set(item.ref, {
             ...item.value,
             updatedBy: actor.id,
             updatedAt: new Date().toISOString(),
             createdAt: new Date().toISOString(),
           });
+          tx.set(item.guard, { personId: item.id });
           saved++;
         }
       });
@@ -314,8 +346,25 @@ export async function createOvertime(
     if (existing.exists()) {
       if (existing.data().createdBy !== actor.id)
         throw new Error("Kayıt numarası kullanılıyor.");
-      const content = (value: OvertimeDraft) => JSON.stringify({ department: value.department, reason: value.reason, rows: value.rows.map(row => ({ id: row.id, personId: row.personId, date: row.date, start: row.start, end: row.end, endDate: row.endDate, breakMinutes: row.breakMinutes, note: row.note })) });
-      if (content(existing.data() as OvertimeDraft) !== content(input)) throw new Error('Bu talep önceki göndermede kaydedilmiş. Listeyi yenileyin.');
+      const content = (value: OvertimeDraft) =>
+        JSON.stringify({
+          department: value.department,
+          reason: value.reason,
+          rows: value.rows.map((row) => ({
+            id: row.id,
+            personId: row.personId,
+            date: row.date,
+            start: row.start,
+            end: row.end,
+            endDate: row.endDate,
+            breakMinutes: row.breakMinutes,
+            note: row.note,
+          })),
+        });
+      if (content(existing.data() as OvertimeDraft) !== content(input))
+        throw new Error(
+          "Bu talep önceki göndermede kaydedilmiş. Listeyi yenileyin.",
+        );
       return;
     }
     const clean = await snapshotPersonnel(tx, input);

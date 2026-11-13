@@ -1,0 +1,72 @@
+import type { OvertimePerson } from "./overtime";
+
+export const overtimeNameKey = (value: string) =>
+  value
+    .toLocaleLowerCase("tr")
+    .replace(/ı/g, "i")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]/g, "");
+export type OvertimeRosterPerson = OvertimePerson & {
+  aliases?: string[];
+  duplicateCount?: number;
+  accountCount?: number;
+};
+
+/** Read-only consolidation. Accounts and historical request snapshots are never changed. */
+export function uniqueOvertimePersonnel(
+  people: OvertimePerson[],
+  users: OvertimePerson[],
+) {
+  const linked = new Set(people.map((person) => person.userId).filter(Boolean));
+  const groups = new Map<string, OvertimePerson[]>();
+  for (const person of [
+    ...people,
+    ...users.filter((user) => !linked.has(user.userId)),
+  ]) {
+    const key = overtimeNameKey(person.name);
+    if (!key) continue;
+    groups.set(key, [...(groups.get(key) || []), person]);
+  }
+  const rows: OvertimeRosterPerson[] = [];
+  for (const [key, group] of groups) {
+    // An explicit removal wins over an implicit fallback from the users list.
+    const sorted = [...group].sort(
+      (a, b) =>
+        Number(a.active !== false) - Number(b.active !== false) ||
+        Number(!people.some((p) => p.id === a.id)) -
+          Number(!people.some((p) => p.id === b.id)) ||
+        a.id.localeCompare(b.id),
+    );
+    const accounts = [
+      ...new Set(
+        [
+          ...users
+            .filter((person) => overtimeNameKey(person.name) === key)
+            .map((person) => person.userId),
+          ...group.map((person) => person.userId),
+        ].filter(Boolean),
+      ),
+    ];
+    rows.push({
+      ...sorted[0],
+      ...(accounts.length === 1 ? { userId: accounts[0] } : {}),
+      aliases: group.map((person) => person.id),
+      duplicateCount: group.length,
+      accountCount: accounts.length,
+    });
+  }
+  return rows.sort((a, b) => a.name.localeCompare(b.name, "tr"));
+}
+
+export async function overtimeNameHash(name: string) {
+  const key = overtimeNameKey(name);
+  if (!key) throw new Error("Geçerli bir ad soyad girin.");
+  return Array.from(
+    new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)),
+    ),
+  )
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
