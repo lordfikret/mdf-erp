@@ -186,6 +186,7 @@ export async function listOvertimePersonnel() {
 export async function saveOvertimePerson(
   actorId: string,
   person: OvertimePerson,
+  expected?: OvertimePerson,
 ) {
   const name = person.name.trim(),
     department = person.department.trim(),
@@ -219,6 +220,28 @@ export async function saveOvertimePerson(
   await runTransaction(db, async (tx) => {
     const actor = await authorize(tx, actorId, "manage_overtime_personnel");
     const [existing, index] = await Promise.all([tx.get(ref), tx.get(guard)]);
+    if (expected) {
+      const same = (a: OvertimePerson, b: OvertimePerson) =>
+        overtimeNameKey(a.name) === overtimeNameKey(b.name) &&
+        (a.department || "") === b.department &&
+        (a.job || "") === (b.job || "") &&
+        (a.active !== false) === (b.active !== false);
+      const current = existing.exists()
+        ? existing.data()
+        : expected.userId
+          ? (await tx.get(doc(db, "users", expected.userId))).data()
+          : undefined;
+      if (!current)
+        throw new Error(
+          "Eşleşen personel değişti veya kaldırıldı. Excel önizlemesini yenileyin.",
+        );
+      if (!same(current as OvertimePerson, expected)) {
+        if (same(current as OvertimePerson, person)) return;
+        throw new Error(
+          "Personel bilgileri önizlemeden sonra değişti. Excel dosyasını yeniden yükleyin.",
+        );
+      }
+    }
     const owner = index.data()?.personId;
     if (owner && owner !== id && !(match?.aliases || []).includes(owner))
       throw new Error("Bu isim mesai listesinde zaten kayıtlı.");

@@ -180,7 +180,7 @@ test('isim kilidi, stale liste olsa bile paralel oluşturmayı reddeder',async()
   await assert.rejects(f.api.saveOvertimePerson('actor',{id:'',name:'Yeni Personel',department:'Kalite',job:'',code:'',active:true}),/zaten kayıtlı/);assert.equal(f.writes.length,0);
 });
 test('Excel aynı isimde farklı kod/birim satırlarını ve mevcut ERP kullanıcılarını ayıklar',()=>{
-  const parser=load('lib/overtime-personnel-import.ts');const result=parser.parseOvertimePersonnel([['Ad Soyad','Sicil No','Birim','Görev'],['Ali Veli','1','Kalite','Teknisyen'],['ALİ VELİ','2','Üretim','Mühendis'],['Sorumlu','3','Kalite','Mühendis']],[{id:'user-actor',userId:'actor',name:'Sorumlu',department:'',code:'',active:true}]);assert.equal(result.rows.length,1);assert.equal(result.warnings.length,2);assert.equal(result.rows[0].code,'');
+  const parser=load('lib/overtime-personnel-import.ts');const result=parser.parseOvertimePersonnel([['Ad Soyad','Sicil No','Birim','Görev'],['Ali Veli','1','Kalite','Teknisyen'],['ALİ VELİ','2','Üretim','Mühendis'],['Sorumlu','3','Kalite','Mühendis']],[{id:'user-actor',userId:'actor',name:'Sorumlu',department:'',code:'',active:true}]);assert.equal(result.rows.length,1);assert.equal(result.warnings.length,1);assert.equal(result.matches.length,1);assert.equal(result.rows[0].code,'');
 });
 test('mesai ekranları ve çıktılarda sicil ve KKTC alt yazısı yoktur',()=>{
   const ui=fs.readFileSync(path.join(root,'app/(dashboard)/mesailer/mesailer-workspace.tsx'),'utf8');assert.doesNotMatch(ui,/Sicil|sicil/);const report=load('lib/overtime-report.ts');const html=report.overtimeReportPages({...draft(),id:'r',number:'MS',revision:1,startDate:'2026-11-13',endDate:'2026-11-13',createdBy:'a',createdByName:'Sorumlu',createdAt:'2026-11-13T10:00:00Z',updatedAt:'',deleted:false,rows:[row({code:'HIDDEN-CODE'})]}).join('');assert.doesNotMatch(html,/Sicil|HIDDEN-CODE|KKTC yerel saati/);
@@ -200,5 +200,24 @@ test('boş Excel şablonu indirilebilir; başlıkları içe aktarmayla uyumlu, �
   const parser=load('lib/overtime-personnel-import.ts');assert.equal(parser.parseOvertimePersonnel(table).rows.length,0);
   XLSX.utils.sheet_add_aoa(sheet,[['Ayşe DEMİR','Kalite Kontrol','Teknisyen']],{origin:'A2'});
   const filled=parser.parseOvertimePersonnel(XLSX.utils.sheet_to_json(sheet,{header:1,raw:false,defval:''}));assert.equal(filled.rows[0].name,'Ayşe DEMİR');assert.equal(filled.rows[0].department,'Kalite Kontrol');
-  const ui=fs.readFileSync(path.join(root,'app/(dashboard)/mesailer/mesailer-workspace.tsx'),'utf8');assert.match(ui,/href="\/templates\/mesai-personel-sablonu.xlsx" download="Mesai-Personel-Bos-Sablon.xlsx"/);
+  const ui=fs.readFileSync(path.join(root,'app/(dashboard)/mesailer/mesailer-workspace.tsx'),'utf8');assert.match(ui,/href="\/templates\/mesai-personel-sablonu.xlsx"\s+download="Mesai-Personel-Bos-Sablon.xlsx"/);
+});
+test('Ad ve Soyad ayrı sütunlarsa tamamı eşleştirilir; adı aynı soyadı farklı kişiler onaya takılmaz',()=>{
+  const parser=load('lib/overtime-personnel-import.ts');const current=[{id:'p',name:'Ali Yılmaz',department:'Kalite',job:'Teknisyen',code:'',active:true}];
+  const result=parser.parseOvertimePersonnel([['Ad','Soyad','Birim','Görev'],['Ali','Demir','Üretim','Operatör'],['Ali','Yılmaz','Kalite','Mühendis']],current);
+  assert.equal(result.rows.length,1);assert.equal(result.rows[0].name,'Ali Demir');assert.equal(result.matches.length,1);assert.equal(result.matches[0].existing.id,'p');assert.equal(result.matches[0].incoming.job,'Mühendis');assert.equal(current[0].job,'Teknisyen');
+});
+test('tam ad soyadda kelime sınırları korunur; Ali Can ile Alican karışmaz',()=>{
+  const names=load('lib/overtime-personnel.ts');assert.notEqual(names.overtimeNameKey('Ali Can'),names.overtimeNameKey('Alican'));
+  assert.equal(names.overtimeNameKey('  ALİ   YILMAZ '),names.overtimeNameKey('Ali Yılmaz'));
+});
+test('eşleşen Excel personeli yalnız açık onaydan sonra güncellenir ve kullanıcı hesabına dokunmaz',async()=>{
+  const f=fixture({manage_overtime_personnel:true});const expected={id:'user-actor',userId:'actor',name:'Sorumlu',department:'',job:'',code:'',active:true},incoming={...expected,department:'Kalite',job:'Mühendis'};
+  const parser=load('lib/overtime-personnel-import.ts');const preview=parser.parseOvertimePersonnel([['Ad Soyad','Birim','Görev'],['Sorumlu','Kalite','Mühendis']],[expected]);assert.equal(f.writes.length,0);assert.equal(preview.matches.length,1);
+  const before=structuredClone(f.data.get('users/actor'));await f.api.saveOvertimePerson('actor',incoming,expected);assert.equal(f.data.get('overtimePersonnel/user-actor').job,'Mühendis');assert.deepEqual(f.data.get('users/actor'),before);
+  const count=f.writes.length;await f.api.saveOvertimePerson('actor',incoming,expected);assert.equal(f.writes.length,count);
+});
+test('önizlemeden sonra değişen personel bilgisinin üzerine eski Excel onayı yazamaz',async()=>{
+  const f=fixture({manage_overtime_personnel:true});const expected={id:'p1',name:'Gerçek Personel',department:'Kalite',job:'',code:'101',active:true};f.data.get('overtimePersonnel/p1').department='Başka Birim';
+  await assert.rejects(f.api.saveOvertimePerson('actor',{...expected,department:'Excel Birimi'},expected),/önizlemeden sonra/);assert.equal(f.writes.length,0);
 });

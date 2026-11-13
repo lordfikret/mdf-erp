@@ -1,6 +1,12 @@
 import type { OvertimePerson } from "./overtime";
 import { overtimeNameKey } from "./overtime-personnel";
-export const personnelKey = overtimeNameKey;
+export const personnelKey = (value: string) =>
+  overtimeNameKey(value).replace(/ /g, "");
+export type OvertimeImportMatch = {
+  existing: OvertimePerson;
+  incoming: OvertimePerson;
+  sourceRow: number;
+};
 export function parseOvertimePersonnel(
   table: unknown[][],
   existing: OvertimePerson[] = [],
@@ -14,31 +20,41 @@ export function parseOvertimePersonnel(
   const index = (names: string[]) =>
     headers.findIndex((value) => names.includes(value));
   const columns = {
-    name: index([
-      "adsoyad",
-      "adisoyadi",
-      "personeladisoyadi",
-      "personel",
-      "isim",
-      "name",
-    ]),
+    name: index(["adsoyad", "adisoyadi", "personeladisoyadi", "personel"]),
+    firstName: index(["ad", "adi", "isim", "name", "firstname"]),
+    lastName: index(["soyad", "soyadi", "surname", "lastname"]),
     department: index(["birim", "departman", "bolum", "birimdepartman"]),
     job: index(["gorev", "unvan", "pozisyon"]),
   };
-  if (columns.name < 0)
+  if (columns.name < 0 && columns.firstName < 0)
     throw new Error(
       "İlk satırda Ad Soyad başlığı bulunmalı. Diğer başlıklar: Birim, Görev.",
     );
-  const known = new Set(existing.map((person) => personnelKey(person.name)));
+  const known = new Map(
+    existing.map((person) => [overtimeNameKey(person.name), person]),
+  );
+  const inFile = new Set<string>();
+  const matches: OvertimeImportMatch[] = [];
   const rows: OvertimePerson[] = [],
     warnings: string[] = [];
   for (const [i, source] of nonempty.slice(1).entries()) {
     const cell = (key: keyof typeof columns) =>
       columns[key] < 0 ? "" : String(source[columns[key]] ?? "").trim();
-    const name = cell("name"),
+    if (
+      columns.name < 0 &&
+      columns.lastName >= 0 &&
+      (!cell("firstName") || !cell("lastName"))
+    ) {
+      warnings.push(`${i + 2}. satır: ad ve soyad birlikte doldurulmalı.`);
+      continue;
+    }
+    const name =
+        columns.name >= 0
+          ? cell("name")
+          : [cell("firstName"), cell("lastName")].filter(Boolean).join(" "),
       department = cell("department"),
       job = cell("job"),
-      key = personnelKey(name);
+      key = overtimeNameKey(name);
     if (
       !key ||
       name.length > 150 ||
@@ -48,12 +64,21 @@ export function parseOvertimePersonnel(
       warnings.push(i + 2 + ". satır: eksik veya uzun bilgi; alınmadı.");
       continue;
     }
-    if (known.has(key)) {
-      warnings.push(i + 2 + ". satır: " + name + " zaten listede; alınmadı.");
+    if (inFile.has(key)) {
+      warnings.push(
+        i +
+          2 +
+          ". satır: " +
+          name +
+          " dosyada tekrar ediyor; tek satır kullanılacak.",
+      );
       continue;
     }
-    known.add(key);
-    rows.push({ id: "", name, department, job, code: "", active: true });
+    inFile.add(key);
+    const incoming = { id: "", name, department, job, code: "", active: true };
+    const found = known.get(key);
+    if (found) matches.push({ existing: found, incoming, sourceRow: i + 2 });
+    else rows.push(incoming);
   }
-  return { rows, warnings };
+  return { rows, warnings, matches };
 }

@@ -55,7 +55,10 @@ import {
   listApprovedOvertime,
   type ApprovedOvertimeRow,
 } from "@/lib/overtime-repository";
-import { parseOvertimePersonnel } from "@/lib/overtime-personnel-import";
+import {
+  parseOvertimePersonnel,
+  type OvertimeImportMatch,
+} from "@/lib/overtime-personnel-import";
 import type { OvertimeRosterPerson } from "@/lib/overtime-personnel";
 
 const panel = "rounded-xl border bg-card shadow-sm";
@@ -602,7 +605,10 @@ function Personnel({
   people: OvertimeRosterPerson[];
   busy: boolean;
   save: (person: OvertimePerson) => Promise<void>;
-  importRows: (rows: OvertimePerson[]) => Promise<void>;
+  importRows: (
+    rows: OvertimePerson[],
+    matches: OvertimeImportMatch[],
+  ) => Promise<void>;
 }) {
   const [person, setPerson] = React.useState({ ...blankPerson }),
     [search, setSearch] = React.useState(""),
@@ -610,7 +616,10 @@ function Personnel({
   const [preview, setPreview] = React.useState<{
     rows: OvertimePerson[];
     warnings: string[];
+    matches: OvertimeImportMatch[];
   } | null>(null);
+  const [approvedMatches, setApprovedMatches] = React.useState<number[]>([]);
+  const previewMatches = preview?.matches || [];
   const [reading, setReading] = React.useState(false);
   const locked = React.useRef(false);
   return (
@@ -679,8 +688,12 @@ function Personnel({
       <div className="grid gap-2 rounded-lg border bg-muted/20 p-3">
         <div className="flex justify-end">
           <Button type="button" variant="outline" size="sm" asChild>
-            <a href="/templates/mesai-personel-sablonu.xlsx" download="Mesai-Personel-Bos-Sablon.xlsx">
-              <Download className="mr-2 size-4" />Boş Şablon İndir
+            <a
+              href="/templates/mesai-personel-sablonu.xlsx"
+              download="Mesai-Personel-Bos-Sablon.xlsx"
+            >
+              <Download className="mr-2 size-4" />
+              Boş Şablon İndir
             </a>
           </Button>
         </div>
@@ -696,6 +709,7 @@ function Personnel({
               setReading(true);
               setError("");
               setPreview(null);
+              setApprovedMatches([]);
               try {
                 if (file.size > 5 * 1024 * 1024)
                   throw new Error("Dosya 5 MB sınırını aşıyor.");
@@ -727,7 +741,60 @@ function Personnel({
           <>
             <p className="text-sm font-medium">
               {preview.rows.length} yeni personel önizlemede
+              {previewMatches.length > 0 &&
+                ` · ${previewMatches.length} ad soyad eşleşmesi onay bekliyor`}
             </p>
+            {!!previewMatches.length && (
+              <section className="grid gap-2 rounded-lg border border-amber-300 bg-amber-50/50 p-3">
+                <h3 className="text-sm font-semibold">
+                  Aynı Ad Soyad Bulunan Kayıtlar
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  Yalnızca işaretlediğiniz kişilerin mesai listesindeki
+                  birim/görev bilgileri güncellenir. İşaretlenmeyenler atlanır;
+                  yeni kopya veya kullanıcı hesabı oluşturulmaz. Boş Excel
+                  alanları mevcut bilgileri silmez.
+                </p>
+                {previewMatches.map((match, index) => (
+                  <label
+                    key={match.sourceRow}
+                    className="flex items-start gap-2 rounded-md border bg-background p-2 text-xs"
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={approvedMatches.includes(index)}
+                      disabled={busy}
+                      onChange={(e) =>
+                        setApprovedMatches((old) =>
+                          e.target.checked
+                            ? [...old, index]
+                            : old.filter((x) => x !== index),
+                        )
+                      }
+                    />
+                    <span>
+                      <strong>{match.incoming.name}</strong>
+                      <span className="block">
+                        Mevcut: {match.existing.name} ·{" "}
+                        {match.existing.department || "Birim yok"} ·{" "}
+                        {match.existing.job || "Görev yok"}
+                      </span>
+                      <span className="block">
+                        Excel: {match.incoming.department || "Değişmeyecek"} ·{" "}
+                        {match.incoming.job || "Değişmeyecek"}
+                      </span>
+                      <span className="block text-muted-foreground">
+                        Mevcut mesai kaydını güncelle
+                        {match.existing.active === false
+                          ? " · Pasif kalacak"
+                          : ""}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </section>
+            )}
             <div className="max-h-52 overflow-auto rounded border">
               <table className="w-full text-left text-xs">
                 <thead className="bg-muted">
@@ -760,12 +827,19 @@ function Personnel({
             )}
             <div className="flex gap-2">
               <Button
-                disabled={busy || !preview.rows.length}
+                disabled={
+                  busy || (!preview.rows.length && !approvedMatches.length)
+                }
                 onClick={async () => {
                   if (locked.current) return;
                   locked.current = true;
                   try {
-                    await importRows(preview.rows);
+                    await importRows(
+                      preview.rows,
+                      previewMatches.filter((_, index) =>
+                        approvedMatches.includes(index),
+                      ),
+                    );
                     setPreview(null);
                   } catch (error) {
                     setError(message(error));
@@ -774,7 +848,7 @@ function Personnel({
                   }
                 }}
               >
-                Onayla / Listeye Ekle
+                Seçilen İşlemleri Onayla
               </Button>
               <Button
                 variant="outline"
@@ -1240,14 +1314,27 @@ export default function MesailerWorkspace() {
                 toast({ title: "Personel listesi güncellendi" });
               })
             }
-            importRows={(rows) =>
+            importRows={(rows, matches) =>
               execute(async () => {
-                const count = await importOvertimePersonnel(
-                  currentUser!.id,
-                  rows,
-                );
+                for (const match of matches) {
+                  await saveOvertimePerson(
+                    currentUser!.id,
+                    {
+                      ...match.existing,
+                      department:
+                        match.incoming.department || match.existing.department,
+                      job: match.incoming.job || match.existing.job,
+                    },
+                    match.existing,
+                  );
+                }
+                const count = rows.length
+                  ? await importOvertimePersonnel(currentUser!.id, rows)
+                  : 0;
                 await loadPeople();
-                toast({ title: `${count} personel listeye eklendi` });
+                toast({
+                  title: `${count} yeni personel eklendi · ${matches.length} eşleşme işlendi`,
+                });
               })
             }
           />
