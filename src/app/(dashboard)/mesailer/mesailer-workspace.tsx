@@ -60,6 +60,7 @@ import {
   type OvertimeImportMatch,
 } from "@/lib/overtime-personnel-import";
 import type { OvertimeRosterPerson } from "@/lib/overtime-personnel";
+import { OvertimePersonnelRowEditor } from "@/components/overtime-personnel-row-editor";
 
 const panel = "rounded-xl border bg-card shadow-sm";
 const control = "h-9 rounded-md border bg-background px-2 text-sm";
@@ -619,6 +620,9 @@ function Personnel({
     matches: OvertimeImportMatch[];
   } | null>(null);
   const [approvedMatches, setApprovedMatches] = React.useState<number[]>([]);
+  const [editingPersonId, setEditingPersonId] = React.useState<string | null>(
+    null,
+  );
   const previewMatches = preview?.matches || [];
   const [reading, setReading] = React.useState(false);
   const locked = React.useRef(false);
@@ -869,6 +873,7 @@ function Personnel({
       <Input
         placeholder="Personel, birim veya görev ara…"
         aria-label="Personel listesinde ara"
+        disabled={busy || editingPersonId !== null}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
@@ -892,47 +897,62 @@ function Personnel({
               )
               .map((item) => (
                 <tr key={item.id}>
-                  <td className="p-2 font-medium">
-                    {item.name}
-                    <RosterOrigin person={item} />
-                  </td>
-                  <td className="p-2 text-xs">
-                    {item.department || "—"}
-                    <p>{item.job || "—"}</p>
-                  </td>
-                  <td className="p-2 text-xs">
-                    {item.active ? "Aktif" : "Listeden çıkarıldı"}
-                  </td>
-                  <td className="p-2">
-                    <div className="flex gap-1">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        aria-label={`${item.name} düzenle`}
-                        disabled={busy}
-                        onClick={() => setPerson({ ...item })}
-                      >
-                        <Pencil className="size-4" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy}
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              `${item.name} ${item.active ? "listeden çıkarılsın" : "yeniden aktifleştirilsin"} mı?`,
-                            )
-                          )
-                            void save({ ...item, active: !item.active }).catch(
-                              (error) => setError(message(error)),
-                            );
-                        }}
-                      >
-                        {item.active ? "Çıkar" : "Aktifleştir"}
-                      </Button>
-                    </div>
-                  </td>
+                  {editingPersonId === item.id ? (
+                    <td colSpan={4} className="p-2">
+                      <OvertimePersonnelRowEditor
+                        key={item.id}
+                        person={item}
+                        busy={busy}
+                        save={save}
+                        cancel={() => setEditingPersonId(null)}
+                      />
+                    </td>
+                  ) : (
+                    <>
+                      <td className="p-2 font-medium">
+                        {item.name}
+                        <RosterOrigin person={item} />
+                      </td>
+                      <td className="p-2 text-xs">
+                        {item.department || "—"}
+                        <p>{item.job || "—"}</p>
+                      </td>
+                      <td className="p-2 text-xs">
+                        {item.active ? "Aktif" : "Listeden çıkarıldı"}
+                      </td>
+                      <td className="p-2">
+                        <div className="flex gap-1">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            aria-label={`${item.name} düzenle`}
+                            disabled={busy || editingPersonId !== null}
+                            onClick={() => setEditingPersonId(item.id)}
+                          >
+                            <Pencil className="size-4" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy || editingPersonId !== null}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `${item.name} ${item.active ? "listeden çıkarılsın" : "yeniden aktifleştirilsin"} mı?`,
+                                )
+                              )
+                                void save({
+                                  ...item,
+                                  active: !item.active,
+                                }).catch((error) => setError(message(error)));
+                            }}
+                          >
+                            {item.active ? "Çıkar" : "Aktifleştir"}
+                          </Button>
+                        </div>
+                      </td>
+                    </>
+                  )}
                 </tr>
               ))}
           </tbody>
@@ -1301,7 +1321,7 @@ export default function MesailerWorkspace() {
         ))}
       {tab === "personnel" &&
         can("manage_overtime_personnel") &&
-        (peopleBusy ? (
+        (peopleBusy && !peopleReady ? (
           <Loader2 className="size-5 animate-spin" />
         ) : (
           <Personnel
