@@ -59,7 +59,10 @@ import {
   parseOvertimePersonnel,
   type OvertimeImportMatch,
 } from "@/lib/overtime-personnel-import";
-import type { OvertimeRosterPerson } from "@/lib/overtime-personnel";
+import {
+  overtimeNameKey,
+  type OvertimeRosterPerson,
+} from "@/lib/overtime-personnel";
 import { OvertimePersonnelRowEditor } from "@/components/overtime-personnel-row-editor";
 
 const panel = "rounded-xl border bg-card shadow-sm";
@@ -379,11 +382,24 @@ function MesaiEditor({
                     .map((person) => (
                       <tr
                         key={person.id}
-                        className={
+                        onClick={(event) => {
+                          if (
+                            busy ||
+                            (event.target as HTMLElement).closest("input")
+                          )
+                            return;
+                          selectPerson(
+                            person,
+                            !rows.some((row) => row.personId === person.id),
+                          );
+                        }}
+                        className={cn(
+                          "cursor-pointer hover:bg-primary/10",
+                          busy && "cursor-not-allowed opacity-60",
                           rows.some((row) => row.personId === person.id)
                             ? "bg-primary/5"
-                            : ""
-                        }
+                            : "",
+                        )}
                       >
                         <td className="px-2 py-2">
                           <input
@@ -589,7 +605,7 @@ function MesaiEditor({
           <h3 className="mb-2 font-semibold">Onay Akışı</h3>
           <p>Hazırlayan → Üretim Direktörü / Yetkili Onaycı</p>
           <p className="mt-2 text-muted-foreground">
-            Onaylanmış mesai düzenlenemez veya silinemez.
+            Onaylanmış mesai düzenlenemez. Silmek için özel yetki gerekir.
           </p>
         </section>
       </aside>
@@ -997,6 +1013,7 @@ export default function MesailerWorkspace() {
     [reportMonth, setReportMonth] = React.useState(""),
     [reportPerson, setReportPerson] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [reportSearch, setReportSearch] = React.useState("");
   const lock = React.useRef(false),
     sequence = React.useRef(0),
     approvedSequence = React.useRef(0),
@@ -1082,6 +1099,7 @@ export default function MesailerWorkspace() {
     setApproved([]);
     setReportMonth("");
     setReportPerson("");
+    setReportSearch("");
     setApprovedCursor(undefined);
     setApprovedMore(false);
     setEdit(null);
@@ -1116,8 +1134,13 @@ export default function MesailerWorkspace() {
     void execute(async () => {
       await changeOvertime(actor, record, change);
       if (owner.current !== actor) return;
-      if (change.kind === "delete") setSelected(null);
-      else await refreshSelected(record.id);
+      if (change.kind === "delete") {
+        setSelected(null);
+        setApproved((old) =>
+          old.filter((item) => item.requestId !== record.id),
+        );
+        setReportMonth("");
+      } else await refreshSelected(record.id);
       await load(range);
       toast({ title: "Mesai işlemi kaydedildi" });
     }).catch(() => {});
@@ -1196,6 +1219,9 @@ export default function MesailerWorkspace() {
     }).catch(() => {});
   const monthlyRows = approved
     .filter((item) => !reportPerson || item.row.personId === reportPerson)
+    .filter((item) =>
+      overtimeNameKey(item.row.name).includes(overtimeNameKey(reportSearch)),
+    )
     .map((item) => ({
       ...item.row,
       id: item.id,
@@ -1203,12 +1229,12 @@ export default function MesailerWorkspace() {
     }));
   const monthlyRecord: OvertimeRecord = {
     id: "monthly",
-    number: `MESAİ-${reportMonth}${reportPerson ? "-PERSONEL" : ""}`,
+    number: `MESAİ-${reportMonth}${reportPerson || reportSearch.trim() ? "-PERSONEL" : ""}`,
     revision: 1,
     department: reportPerson
       ? monthlyRows[0]?.department || "Tüm Birimler"
       : "Tüm Birimler",
-    reason: `${reportMonth} onaylanan mesai raporu`,
+    reason: `${reportMonth} onaylanan mesai raporu${reportSearch.trim() ? ` · Ad Soyad Filtresi: ${reportSearch.trim()}` : ""}`,
     rows: monthlyRows,
     startDate: monthlyRows.map((row) => row.date).sort()[0] || `${month}-01`,
     endDate:
@@ -1486,27 +1512,30 @@ export default function MesailerWorkspace() {
                           Düzenle
                         </Button>
                       )}
-                    {can("delete_overtime") &&
-                      !selected.rows.some(
-                        (row) => row.decision === "approved",
-                      ) && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                "Mesai talebi listeden kaldırılsın mı?",
+                    {(selected.rows.some((row) => row.decision === "approved")
+                      ? can("delete_approved_overtime")
+                      : can("delete_overtime")) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              selected.rows.some(
+                                (row) => row.decision === "approved",
                               )
+                                ? `${selected.number} ONAYLANMIŞ mesai talebi listeden ve aylık rapordan kaldırılsın mı? İşlem geçmişi korunur.`
+                                : "Mesai talebi listeden kaldırılsın mı?",
                             )
-                              mutate({ kind: "delete" });
-                          }}
-                        >
-                          <Trash2 className="mr-1 size-4" />
-                          Sil
-                        </Button>
-                      )}
+                          )
+                            mutate({ kind: "delete" });
+                        }}
+                      >
+                        <Trash2 className="mr-1 size-4" />
+                        Sil
+                      </Button>
+                    )}
                     {can("export_overtime") && (
                       <>
                         <Button
@@ -1773,6 +1802,14 @@ export default function MesailerWorkspace() {
             >
               Getir
             </Button>
+            <Field label="Personel Adı / Soyadı Ara">
+              <Input
+                aria-label="Onaylanan mesailerde personel ara"
+                placeholder="Ad veya soyad yazın…"
+                value={reportSearch}
+                onChange={(event) => setReportSearch(event.target.value)}
+              />
+            </Field>
             <Field label="Personel">
               <select
                 className={control}
@@ -1825,7 +1862,8 @@ export default function MesailerWorkspace() {
           </p>
           {approvedMore && (
             <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-              Aylık rapor henüz tamamlanmadı. PDF için kalan satırları getirin.
+              Aylık rapor henüz tamamlanmadı. PDF için kalan satırları getirin.{" "}
+              Arama getirilen kayıtlarda yapılır.
               <Button
                 variant="outline"
                 size="sm"
@@ -1881,7 +1919,11 @@ export default function MesailerWorkspace() {
             </table>
             {!monthlyRows.length && (
               <p className="p-5 text-sm text-muted-foreground">
-                {loading ? "Yükleniyor…" : "Bu ay için onaylı mesai yok."}
+                {loading
+                  ? "Yükleniyor…"
+                  : reportSearch.trim() || reportPerson
+                    ? "Aramaya uyan onaylı mesai bulunamadı."
+                    : "Bu ay için onaylı mesai yok."}
               </p>
             )}
           </div>

@@ -7,6 +7,22 @@ function load(name, overrides = {}) {
   m._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, file); return m.exports;
 }
 const logic = load('lib/overtime.ts');
+test('mesai personel satırı seçip kaldırır; kutucuğa tıklama iki kez seçim yapmaz ve kayıt sırasında kilitlenir', () => {
+  const file = path.join(root, 'app/(dashboard)/mesailer/mesailer-workspace.tsx');
+  const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let handler;
+  function visit(node) {
+    if (ts.isJsxAttribute(node) && node.name.getText(source) === 'onClick' && node.initializer && ts.isJsxExpression(node.initializer) && node.initializer.expression?.getText(source).replace(/\s+/g, '').includes('selectPerson(person,!rows.some')) handler = node.initializer.expression.getText(source);
+    ts.forEachChild(node, visit);
+  }
+  visit(source); assert.ok(handler);
+  const js = ts.transpileModule(`const handler = ${handler};`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const person = { id: 'p1' }, calls = [];
+  const run = (busy, rows, input) => new Function('busy', 'rows', 'person', 'selectPerson', `${js}; return handler;`)(busy, rows, person, (...args) => calls.push(args))({ target: { closest: () => input } });
+  run(false, [], null); assert.deepEqual(calls.pop(), [person, true]);
+  run(false, [{ personId: 'p1' }], null); assert.deepEqual(calls.pop(), [person, false]);
+  run(false, [], {}); run(true, [], null); assert.equal(calls.length, 0);
+});
 const row = (extra = {}) => ({ id: 'row1', personId: 'p1', name: 'Hesapsız Personel', department: 'Kalite', code: '101', date: '2026-11-13', start: '16:00', end: '20:00', endDate: '2026-11-13', breakMinutes: 0, note: '', decision: 'pending', decisionNote: '', reviewedBy: '', reviewedAt: '', actualMinutes: null, ...extra });
 const draft = (extra = {}) => ({ department: 'Kalite Kontrol', reason: 'Kontrol', rows: [row()], ...extra });
 test('mesai süresi, yarım saat mola ve ertesi güne geçen saatler doğru hesaplanır', () => {
@@ -61,8 +77,8 @@ function fixture(permissions = {}) {
     getDocs: async args => {const prefix=args[0].path+'/';const docs=[...data.entries()].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).map(([key,value])=>({id:key.slice(prefix.length),data:()=>structuredClone(value)}));return {docs,size:docs.length};},
     runTransaction: async (_, fn) => {
       const pending = [];
-      const result = await fn({ get: async key => { assert.equal(pending.length, 0, 'transaction reads precede writes'); reads.push(key); return { exists: () => data.has(key), data: () => structuredClone(data.get(key)) }; }, set: (key, value) => pending.push(['set', key, value]), update: (key, value) => pending.push(['update', key, value]) });
-      for (const [kind, key, value] of pending) { writes.push([kind, key, structuredClone(value)]); data.set(key, kind === 'update' ? { ...data.get(key), ...value } : value); }
+      const result = await fn({ get: async key => { assert.equal(pending.length, 0, 'transaction reads precede writes'); reads.push(key); return { exists: () => data.has(key), data: () => structuredClone(data.get(key)) }; }, set: (key, value) => pending.push(['set', key, value]), update: (key, value) => pending.push(['update', key, value]), delete: key=>pending.push(['delete',key]) });
+      for (const [kind, key, value] of pending) { writes.push([kind, key, structuredClone(value)]); if(kind==='delete')data.delete(key);else data.set(key, kind === 'update' ? { ...data.get(key), ...value } : value); }
       return result;
     },
   };
@@ -101,15 +117,15 @@ test('eski revizyon silme/onay/düzenleme yapamaz; hiçbir yazma oluşmaz', asyn
   for (const change of [{ kind: 'delete' }, { kind: 'edit', draft: draft() }, { kind: 'review', ids: ['row1'], decision: 'approved', note: '' }]) await assert.rejects(f.api.changeOvertime('actor', { id: 'r1', revision: 1 }, change), /başka bir kişi/);
   assert.equal(f.writes.length, count);
 });
-test('onaylanmış mesai admin dahil düzenlenemez veya silinemez; onay aylık rapora atomik yazılır', async () => {
+test('onaylanmış mesai admin dahil düzenlenemez; normal silme yetkisi onaylı kayıt için yeterli değildir', async () => {
   const f = fixture({ create_overtime: true, edit_overtime: true, approve_overtime: true, delete_overtime: true });
   await f.api.createOvertime('actor', 'r1', draft());
   await f.api.changeOvertime('actor', { id: 'r1', revision: 1 }, { kind: 'review', ids: ['row1'], decision: 'approved', note: '' });
   assert.equal(f.data.get('overtimeApprovedRows/r1--row1').row.decision, 'approved');
-  f.data.get('users/actor').role = 'Admin';
   const count = f.writes.length;
-  await assert.rejects(f.api.changeOvertime('actor', { id: 'r1', revision: 2 }, { kind: 'edit', draft: draft({ reason: 'Yeni gerekçe' }) }), /Onaylanmış/);
   await assert.rejects(f.api.changeOvertime('actor', { id: 'r1', revision: 2 }, { kind: 'delete' }), /Onaylanmış/);
+  f.data.get('users/actor').role = 'Admin';
+  await assert.rejects(f.api.changeOvertime('actor', { id: 'r1', revision: 2 }, { kind: 'edit', draft: draft({ reason: 'Yeni gerekçe' }) }), /Onaylanmış/);
   assert.equal(f.writes.length, count);
 });
 test('silme fiziki kayıt/geçmişi kaldırmaz, soft-delete ve denetim kaydı atomiktir', async () => {
@@ -134,7 +150,7 @@ test('liste sorgusu tarih aralıklı, en fazla 50 kayıt ve imleçli; sayfa glob
 });
 test('Mesailer menüsü ve tüm ayrıntılı yetkiler yetki yönetiminde ayrı gruptadır', () => {
   const { permissionGroups } = load('lib/permissions.ts');
-  assert.deepEqual(permissionGroups.overtime.permissions.map(p => p.id), ['view_overtime', 'create_overtime', 'edit_overtime', 'delete_overtime', 'approve_overtime', 'manage_overtime_personnel', 'export_overtime']);
+  assert.deepEqual(permissionGroups.overtime.permissions.map(p => p.id), ['view_overtime', 'create_overtime', 'edit_overtime', 'delete_overtime', 'delete_approved_overtime', 'approve_overtime', 'manage_overtime_personnel', 'export_overtime']);
   assert.match(fs.readFileSync(path.join(root, 'components/main-nav.tsx'), 'utf8'), /href: "\/mesailer",[\s\S]*?permission: 'view_overtime'/);
 });
 test('farklı taleplerde aynı personelin çakışan saati engellenir; red/silme rezervasyonu serbest bırakır',async()=>{
@@ -220,4 +236,23 @@ test('eşleşen Excel personeli yalnız açık onaydan sonra güncellenir ve kul
 test('önizlemeden sonra değişen personel bilgisinin üzerine eski Excel onayı yazamaz',async()=>{
   const f=fixture({manage_overtime_personnel:true});const expected={id:'p1',name:'Gerçek Personel',department:'Kalite',job:'',code:'101',active:true};f.data.get('overtimePersonnel/p1').department='Başka Birim';
   await assert.rejects(f.api.saveOvertimePerson('actor',{...expected,department:'Excel Birimi'},expected),/önizlemeden sonra/);assert.equal(f.writes.length,0);
+});
+test('onaylı mesai özel yetkiyle silinir; rapor indeksi ve saat rezervasyonu temizlenir, kaynak ve geçmiş korunur',async()=>{
+  const f=fixture({create_overtime:true,approve_overtime:true,delete_approved_overtime:true});await f.api.createOvertime('actor','r1',draft());await f.api.changeOvertime('actor',{id:'r1',revision:1},{kind:'review',ids:['row1'],decision:'approved',note:'Uygun'});
+  const before=structuredClone(f.data.get('overtimeRequests/r1').rows);await f.api.changeOvertime('actor',{id:'r1',revision:2},{kind:'delete'});
+  assert.equal(f.data.get('overtimeRequests/r1').deleted,true);assert.deepEqual(f.data.get('overtimeRequests/r1').rows,before);assert.equal(f.data.has('overtimeApprovedRows/r1--row1'),false);assert.deepEqual(f.data.get('overtimeSlots/p1--2026-11-13').slots,[]);assert.equal(f.writes.at(-1)[2].action,'Onaylı talep silindi');assert.equal(f.writes.at(-1)[2].actorName,'Sorumlu');assert.equal(f.writes.filter(([kind])=>kind==='delete').length,1);
+});
+test('Admin onaylı kaydı silebilir; kişisel false normal roldeki özel silme iznini kaldırır',async()=>{
+  const f=fixture({create_overtime:true,approve_overtime:true,delete_approved_overtime:true});await f.api.createOvertime('actor','r1',draft());await f.api.changeOvertime('actor',{id:'r1',revision:1},{kind:'review',ids:['row1'],decision:'approved',note:''});f.data.get('users/actor').customPermissions.delete_approved_overtime=false;
+  await assert.rejects(f.api.changeOvertime('actor',{id:'r1',revision:2},{kind:'delete'}),/yetkiniz/);f.data.get('users/actor').role='Admin';await f.api.changeOvertime('actor',{id:'r1',revision:2},{kind:'delete'});assert.equal(f.data.get('overtimeRequests/r1').deleted,true);
+});
+test('özel onaylı silme izni normal kaydı silmeye veya eski revizyon korumasını aşmaya yetmez',async()=>{
+  const f=fixture({create_overtime:true,approve_overtime:true,delete_approved_overtime:true});await f.api.createOvertime('actor','r1',draft());await assert.rejects(f.api.changeOvertime('actor',{id:'r1',revision:1},{kind:'delete'}),/Mesai silme yetkiniz/);await f.api.changeOvertime('actor',{id:'r1',revision:1},{kind:'review',ids:['row1'],decision:'approved',note:''});const count=f.writes.length;await assert.rejects(f.api.changeOvertime('actor',{id:'r1',revision:1},{kind:'delete'}),/başka bir kişi/);assert.equal(f.writes.length,count);assert.equal(f.data.has('overtimeApprovedRows/r1--row1'),true);
+});
+test('onaylanan raporlarında yazılan ad/soyad tabloyu ve PDF kapsamını aynı şekilde süzer',()=>{
+  const source=fs.readFileSync(path.join(root,'app/(dashboard)/mesailer/mesailer-workspace.tsx'),'utf8'),ast=ts.createSourceFile('page.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let expression;
+  const visit=node=>{if(ts.isVariableDeclaration(node)&&node.name.getText(ast)==='monthlyRows')expression=node.initializer.getText(ast);ts.forEachChild(node,visit);};visit(ast);
+  const filter=Function('approved','reportPerson','reportSearch','overtimeNameKey',ts.transpileModule('return '+expression,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
+  const entries=[{id:'a',reason:'',row:row({personId:'p1',name:'Fikret İMURGE'})},{id:'b',reason:'',row:row({personId:'p2',name:'Ahmet GEZİCİ'})},{id:'c',reason:'',row:row({personId:'p3',name:'Fikret Demir'})}];const {overtimeNameKey}=load('lib/overtime-personnel.ts');
+  assert.deepEqual(filter(entries,'','fikret',overtimeNameKey).map(row=>row.id),['a','c']);assert.deepEqual(filter(entries,'','  imurge ',overtimeNameKey).map(row=>row.id),['a']);assert.deepEqual(filter(entries,'','gezi',overtimeNameKey).map(row=>row.id),['b']);assert.equal(filter(entries,'p2','fikret',overtimeNameKey).length,0);assert.equal(filter(entries,'','',overtimeNameKey).length,3);assert.equal(entries.length,3);assert.match(source,/rows: monthlyRows/);assert.match(source,/aria-label="Onaylanan mesailerde personel ara"/);
 });

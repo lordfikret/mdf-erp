@@ -120,7 +120,7 @@ async function snapshotPersonnel(
 async function authorize(
   tx: Transaction,
   actorId: string,
-  permission: Permission,
+  permission: Permission | Permission[],
 ) {
   if (!actorId) throw new Error("Oturum bulunamadı.");
   const snapshot = await tx.get(doc(db, "users", actorId));
@@ -132,9 +132,16 @@ async function authorize(
     user.role === "Admin" ||
     (user.customPermissions?.[key] ?? role?.data()?.permissions?.[key]) ===
       true;
-  if (!allowed("view_overtime") || !allowed(permission))
+  if (
+    !allowed("view_overtime") ||
+    !(Array.isArray(permission) ? permission : [permission]).some(allowed)
+  )
     throw new Error("Bu mesai işlemi için yetkiniz yok.");
-  return { id: actorId, name: String(user.name || "Personel") };
+  return {
+    id: actorId,
+    name: String(user.name || "Personel"),
+    hasPermission: allowed,
+  };
 }
 export async function listOvertime(
   from: string,
@@ -440,16 +447,31 @@ export async function changeOvertime(
   const ref = doc(records(), record.id),
     eventRef = doc(collection(ref, "events"));
   await runTransaction(db, async (tx) => {
-    const actor = await authorize(tx, actorId, required[change.kind]);
+    const actor = await authorize(
+      tx,
+      actorId,
+      change.kind === "delete"
+        ? ["delete_overtime", "delete_approved_overtime"]
+        : required[change.kind],
+    );
     const snapshot = await tx.get(ref);
     if (!snapshot.exists() || snapshot.data().deleted)
       throw new Error("Mesai kaydı bulunamadı.");
     const old = snapshot.data() as OvertimeRecord;
+    const hasApproved = old.rows.some((row) => row.decision === "approved");
+    if (hasApproved && change.kind === "edit")
+      throw new Error("Onaylanmış mesai düzenlenemez.");
     if (
-      old.rows.some((row) => row.decision === "approved") &&
-      change.kind !== "review"
+      change.kind === "delete" &&
+      !actor.hasPermission(
+        hasApproved ? "delete_approved_overtime" : "delete_overtime",
+      )
     )
-      throw new Error("Onaylanmış mesai değiştirilemez veya silinemez.");
+      throw new Error(
+        hasApproved
+          ? "Onaylanmış mesaiyi silme yetkiniz yok."
+          : "Mesai silme yetkiniz yok.",
+      );
     if (old.revision !== record.revision)
       throw new Error(
         "Bu talep başka bir kişi tarafından değiştirildi. Yenileyip tekrar deneyin.",
@@ -498,6 +520,11 @@ export async function changeOvertime(
       action = "Talep silindi";
       detail =
         "Kayıt listeden kaldırıldı; işlem geçmişi ve kayıt arşivde korundu.";
+      if (hasApproved) {
+        action = "Onaylı talep silindi";
+        detail =
+          "Onaylanmış talep özel silme yetkisiyle listeden ve aylık rapordan kaldırıldı; kaynak kayıt ve geçmiş korundu.";
+      }
     }
     const commitSlots = await reserveOvertime(
       tx,
@@ -508,6 +535,10 @@ export async function changeOvertime(
         : (update.rows as OvertimeRow[]) || old.rows,
     );
     commitSlots();
+    if (change.kind === "delete") {
+      for (const row of old.rows.filter((row) => row.decision === "approved"))
+        tx.delete(doc(db, "overtimeApprovedRows", `${record.id}--${row.id}`));
+    }
     if (change.kind === "review" && change.decision === "approved") {
       for (const row of (update.rows as OvertimeRow[]).filter((row) =>
         change.ids.includes(row.id),
