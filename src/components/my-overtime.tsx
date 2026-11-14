@@ -8,19 +8,19 @@ import {
   overtimeDuration,
   overtimeMinutes,
 } from "@/lib/overtime";
+import {
+  overtimeMonthRange,
+  ownOvertimeMonthlyView,
+} from "@/lib/overtime-monthly-view";
 import type { OwnOvertimeRecord } from "@/lib/overtime-own";
 
 export function MyOvertime({ ownerId }: { ownerId: string }) {
-  const [from, setFrom] = React.useState(
-    () => `${overtimeToday().slice(0, 7)}-01`,
-  );
-  const [to, setTo] = React.useState(overtimeToday);
+  const [month, setMonth] = React.useState(() => overtimeToday().slice(0, 7));
   const [rows, setRows] = React.useState<OwnOvertimeRecord[]>([]);
   const [cursor, setCursor] = React.useState<string | null>(null),
     [more, setMore] = React.useState(false);
   const [error, setError] = React.useState(""),
     [busy, setBusy] = React.useState(false);
-  const [bounds, setBounds] = React.useState({ from, to });
   const generation = React.useRef(0),
     locked = React.useRef(false);
   const load = async (append = false) => {
@@ -30,12 +30,12 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
     setError("");
     const version = ++generation.current;
     try {
-      const user = auth.currentUser;
+      const range = overtimeMonthRange(month),
+        user = auth.currentUser;
       if (!user || user.isAnonymous)
         throw new Error(
           "Kişisel mesai için doğrulanmış e-posta oturumu gerekli. Giriş yönteminiz değiştirilmedi.",
         );
-      const range = append ? bounds : { from, to };
       const params = new URLSearchParams(range);
       if (append && cursor) params.set("cursor", cursor);
       const response = await fetch(`/api/overtime/mine?${params}`, {
@@ -65,7 +65,6 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
       );
       setMore(result.more);
       setCursor(result.cursor);
-      setBounds(range);
     } catch (error) {
       if (generation.current === version)
         setError(
@@ -79,76 +78,140 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
     }
   };
   React.useEffect(() => {
+    setRows([]);
+    setMore(false);
+    setCursor(null);
     void load();
     return () => {
       generation.current++;
       locked.current = false;
     };
-  }, [ownerId]);
+  }, [ownerId, month]);
+  const view = ownOvertimeMonthlyView(rows, month);
   const date = (value: string) => value.split("-").reverse().join(".");
   const duration = (row: OwnOvertimeRecord["rows"][number]) => {
     try {
       return overtimeDuration(overtimeMinutes(row));
     } catch {
-      return "Saatleri kontrol edin";
+      return "Kontrol edin";
     }
   };
   return (
     <section className="grid min-w-0 gap-3">
-      <h2 className="text-lg font-semibold">Mesailerim</h2>
-      <form
-        className="flex flex-wrap items-end gap-2 rounded-xl border p-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void load();
-        }}
-      >
-        <label className="grid gap-1 text-xs">
-          Başlangıç
-          <Input
-            type="date"
-            required
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
-        </label>
-        <label className="grid gap-1 text-xs">
-          Bitiş
-          <Input
-            type="date"
-            required
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-          />
-        </label>
-        <Button disabled={busy} type="submit">
-          {busy ? "Yükleniyor…" : "Getir"}
-        </Button>
-      </form>
+      <header className="flex flex-wrap items-end justify-between gap-3 rounded-xl border bg-card p-3">
+        <div>
+          <h2 className="text-lg font-semibold">Mesailerim</h2>
+          <p className="text-xs text-muted-foreground">
+            {view.entries.length} mesai kaydı
+          </p>
+        </div>
+        <div className="flex items-end gap-2">
+          <label className="grid gap-1 text-xs font-medium">
+            Ay
+            <Input
+              aria-label="Mesai ayı"
+              type="month"
+              required
+              disabled={busy}
+              value={month}
+              onChange={(event) => setMonth(event.target.value)}
+            />
+          </label>
+          <Button variant="outline" disabled={busy} onClick={() => void load()}>
+            {busy ? "Yükleniyor…" : "Yenile"}
+          </Button>
+        </div>
+      </header>
+      <div className="grid grid-cols-3 gap-2">
+        {(
+          [
+            [
+              "approved",
+              "Onaylı Süre",
+              "border-emerald-200 bg-emerald-50 text-emerald-950",
+            ],
+            [
+              "pending",
+              "Bekleyen Süre",
+              "border-amber-200 bg-amber-50 text-amber-950",
+            ],
+            [
+              "rejected",
+              "Reddedilen Süre",
+              "border-red-200 bg-red-50 text-red-950",
+            ],
+          ] as const
+        ).map(([status, label, color]) => (
+          <div
+            key={status}
+            className={`min-w-0 rounded-lg border p-2 sm:p-3 ${color}`}
+          >
+            <p className="text-[11px] sm:text-xs">
+              {label}
+              {more ? " (Yüklenen)" : ""}
+            </p>
+            <strong className="mt-1 block text-sm sm:text-lg">
+              {busy && !rows.length
+                ? "—"
+                : overtimeDuration(view.minutes[status])}
+            </strong>
+          </div>
+        ))}
+      </div>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}
-      <div className="grid gap-2">
-        {rows.flatMap((record) =>
-          record.rows.map((row) => (
-            <article
-              key={`${record.id}-${row.id}`}
-              className="grid gap-2 rounded-xl border bg-card p-3 text-sm sm:grid-cols-2"
+      {!!view.invalidCount && (
+        <p role="alert" className="text-sm text-destructive">
+          {view.invalidCount} kaydın saatleri kontrol edilmeli; süre toplamına
+          dahil edilmedi.
+        </p>
+      )}
+      <div className="overflow-hidden rounded-xl border bg-card">
+        <div
+          className="hidden grid-cols-[100px_145px_85px_110px_minmax(0,1fr)] gap-3 border-b bg-muted/50 px-3 py-2 text-xs font-semibold md:grid"
+          aria-hidden="true"
+        >
+          <span>Tarih</span>
+          <span>Saat / Mola</span>
+          <span>Net Süre</span>
+          <span>Durum</span>
+          <span>Açıklama</span>
+        </div>
+        <ul aria-label="Aylık mesai listesi" className="divide-y">
+          {view.entries.map(({ key, number, reason, department, row }) => (
+            <li
+              key={key}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 p-3 text-sm md:grid-cols-[100px_145px_85px_110px_minmax(0,1fr)]"
             >
               <div>
-                <strong>
-                  {date(row.date)} · {row.start}–{row.end}
-                </strong>
-                <p className="text-xs text-muted-foreground">
-                  {record.number} · {row.department || record.department}
+                <strong>{date(row.date)}</strong>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  {number}
                 </p>
               </div>
-              <div className="flex items-center justify-between gap-2">
+              <div className="text-right md:text-left">
+                <span className="font-medium">
+                  {row.start}–{row.end}
+                </span>
+                <p className="text-[11px] text-muted-foreground">
+                  {row.breakMinutes} dk mola
+                  {row.endDate !== row.date
+                    ? ` · Bitiş ${date(row.endDate)}`
+                    : ""}
+                </p>
+              </div>
+              <div>
+                <span className="mr-1 text-xs text-muted-foreground md:hidden">
+                  Net süre:
+                </span>
                 <strong>{duration(row)}</strong>
+              </div>
+              <div className="text-right md:text-left">
                 <span
-                  className={`rounded-full px-2 py-1 text-xs ${row.decision === "approved" ? "bg-green-100 text-green-900" : row.decision === "rejected" ? "bg-red-100 text-red-900" : "bg-amber-100 text-amber-900"}`}
+                  className={`inline-block rounded-full px-2 py-1 text-[11px] font-medium ${row.decision === "approved" ? "bg-emerald-100 text-emerald-900" : row.decision === "rejected" ? "bg-red-100 text-red-900" : "bg-amber-100 text-amber-900"}`}
                 >
                   {row.decision === "approved"
                     ? "Onaylandı"
@@ -157,31 +220,30 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
                       : "Onay Bekliyor"}
                 </span>
               </div>
-              {!!record.reason && (
-                <p className="whitespace-pre-wrap break-words sm:col-span-2">
-                  {record.reason}
+              <div className="col-span-2 min-w-0 whitespace-pre-wrap break-words text-xs md:col-span-1">
+                <p>{[reason, row.note].filter(Boolean).join(" · ") || "—"}</p>
+                {!!row.decisionNote && (
+                  <p className="mt-1">Onaycı notu: {row.decisionNote}</p>
+                )}
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  {department}
                 </p>
-              )}
-              {!!row.note && (
-                <p className="whitespace-pre-wrap break-words sm:col-span-2">
-                  {row.note}
-                </p>
-              )}
-              {!!row.decisionNote && (
-                <p className="whitespace-pre-wrap break-words sm:col-span-2">
-                  Onaycı notu: {row.decisionNote}
-                </p>
-              )}
-            </article>
-          )),
+              </div>
+            </li>
+          ))}
+        </ul>
+        {!view.entries.length && (
+          <p className="p-4 text-sm text-muted-foreground">
+            {busy
+              ? "Yükleniyor…"
+              : more
+                ? "Yüklenen sayfada bu aya ait mesainiz yok. Sonraki kayıtları getirebilirsiniz."
+                : error
+                  ? "Mesai listesi yüklenemedi."
+                  : "Bu ay için hesabınıza bağlı mesai bulunamadı."}
+          </p>
         )}
       </div>
-      {!busy && !error && !rows.length && (
-        <p className="p-3 text-sm text-muted-foreground">
-          Bu aralıkta size bağlı mesai bulunamadı. Eski personel kaydınız varsa
-          yöneticiniz hesap eşleştirmesini onaylamalıdır.
-        </p>
-      )}
       {more && (
         <Button
           variant="outline"
