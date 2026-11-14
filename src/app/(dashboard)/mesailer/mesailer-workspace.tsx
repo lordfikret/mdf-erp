@@ -50,6 +50,7 @@ import {
   listOvertime,
   listOvertimePersonnel,
   saveOvertimePerson,
+  linkOvertimeAccount,
   importOvertimePersonnel,
   overtimeHistory,
   listApprovedOvertime,
@@ -64,6 +65,7 @@ import {
   type OvertimeRosterPerson,
 } from "@/lib/overtime-personnel";
 import { OvertimePersonnelRowEditor } from "@/components/overtime-personnel-row-editor";
+import { MyOvertime } from "@/components/my-overtime";
 
 const panel = "rounded-xl border bg-card shadow-sm";
 const control = "h-9 rounded-md border bg-background px-2 text-sm";
@@ -617,11 +619,13 @@ function Personnel({
   people,
   busy,
   save,
+  link,
   importRows,
 }: {
   people: OvertimeRosterPerson[];
   busy: boolean;
   save: (person: OvertimePerson) => Promise<void>;
+  link: (personId: string, userId: string) => Promise<void>;
   importRows: (
     rows: OvertimePerson[],
     matches: OvertimeImportMatch[],
@@ -928,6 +932,35 @@ function Personnel({
                       <td className="p-2 font-medium">
                         {item.name}
                         <RosterOrigin person={item} />
+                        {!!item.accountCandidates?.length && (
+                          <div className="mt-1 grid gap-1 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs font-normal text-amber-950">
+                            <span>
+                              Aynı ad-soyadda ERP hesabı bulundu. Geçmiş
+                              mesaileri koruyarak eşleştirin.
+                            </span>
+                            {item.accountCandidates.map((account) => (
+                              <Button
+                                key={account.id}
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={busy || editingPersonId !== null}
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `${item.name} personeli, ${account.name} ERP hesabıyla (${account.id}) eşleştirilsin mi? Geçmiş mesai kayıtları korunur; bu hesap kendi mesailerini görebilir.`,
+                                    )
+                                  )
+                                    void link(item.id, account.id).catch(
+                                      (error) => setError(message(error)),
+                                    );
+                                }}
+                              >
+                                Hesapla Eşleştir · {account.name} ({account.id})
+                              </Button>
+                            ))}
+                          </div>
+                        )}
                       </td>
                       <td className="p-2 text-xs">
                         {item.department || "—"}
@@ -980,6 +1013,21 @@ function Personnel({
 
 export default function MesailerWorkspace() {
   const { currentUser, hasPermission, isLoading } = useStore();
+  if (isLoading) return <Loader2 className="m-6 size-6 animate-spin" />;
+  if (hasPermission("view_overtime")) return <OvertimeManagement />;
+  if (currentUser && hasPermission("view_own_overtime"))
+    return (
+      <main className="w-full min-w-0">
+        <MyOvertime key={currentUser.id} ownerId={currentUser.id} />
+      </main>
+    );
+  return (
+    <p className="p-6">Mesailer sayfasını görüntüleme yetkiniz bulunmuyor.</p>
+  );
+}
+
+function OvertimeManagement() {
+  const { currentUser, hasPermission, isLoading } = useStore();
   const { toast } = useToast();
   const canView = hasPermission("view_overtime");
   const can = (p: Permission) => canView && hasPermission(p);
@@ -1014,6 +1062,7 @@ export default function MesailerWorkspace() {
     [reportPerson, setReportPerson] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [reportSearch, setReportSearch] = React.useState("");
+  const [requestStatus, setRequestStatus] = React.useState("all");
   const lock = React.useRef(false),
     sequence = React.useRef(0),
     approvedSequence = React.useRef(0),
@@ -1248,12 +1297,20 @@ export default function MesailerWorkspace() {
     updatedAt: "",
     deleted: false,
   };
+  const filteredRequests = records.filter(
+    (record) =>
+      (requestStatus === "all" ||
+        record.rows.some((row) => row.decision === requestStatus)) &&
+      normalized(
+        `${record.number} ${record.department} ${record.rows.map((row) => row.name).join(" ")}`,
+      ).includes(normalized(search)),
+  );
   const tabs = [
     ...(can("create_overtime") || edit
       ? [["new", edit ? "Talebi Düzenle" : "Yeni Mesai Talebi"]]
       : []),
     ["requests", "Mesai Talepleri"],
-    ["pending", "Onay Bekleyenler"],
+    ...(hasPermission("view_own_overtime") ? [["mine", "Mesailerim"]] : []),
     ["approved", "Onaylananlar / Raporlar"],
     ...(can("manage_overtime_personnel") ? [["personnel", "Personeller"]] : []),
   ];
@@ -1353,6 +1410,15 @@ export default function MesailerWorkspace() {
           <Personnel
             people={people}
             busy={busy}
+            link={(personId, userId) =>
+              execute(async () => {
+                await linkOvertimeAccount(currentUser!.id, personId, userId);
+                await loadPeople();
+                toast({
+                  title: "ERP hesabı eşleştirildi; geçmiş mesailer korundu",
+                });
+              })
+            }
             save={(person) =>
               execute(async () => {
                 await saveOvertimePerson(currentUser!.id, person);
@@ -1385,7 +1451,10 @@ export default function MesailerWorkspace() {
             }
           />
         ))}
-      {["requests", "pending"].includes(tab) && (
+      {tab === "mine" && currentUser && (
+        <MyOvertime key={currentUser.id} ownerId={currentUser.id} />
+      )}
+      {tab === "requests" && (
         <>
           <section className={cn(panel, "p-3")}>
             <form
@@ -1424,6 +1493,22 @@ export default function MesailerWorkspace() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
+              <Field label="Durum">
+                <select
+                  aria-label="Mesai talebi durumu"
+                  className={control}
+                  value={requestStatus}
+                  onChange={(e) => {
+                    setRequestStatus(e.target.value);
+                    setSelected(null);
+                  }}
+                >
+                  <option value="all">Tüm Talepler</option>
+                  <option value="pending">Onay Bekleyenler</option>
+                  <option value="approved">Onaylananlar</option>
+                  <option value="rejected">Reddedilenler</option>
+                </select>
+              </Field>
             </form>
             <p className="mt-2 text-xs text-muted-foreground">
               Talep başlangıç tarihi: {day(range.from)} – {day(range.to)} ·{" "}
@@ -1433,40 +1518,31 @@ export default function MesailerWorkspace() {
           <div className="grid items-start gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
             <section className={cn(panel, "grid gap-2 p-2")}>
               <div className="grid max-h-64 gap-2 overflow-y-auto xl:max-h-[65dvh]">
-                {records
-                  .filter(
-                    (record) =>
-                      (tab !== "pending" ||
-                        record.rows.some(
-                          (row) => row.decision === "pending",
-                        )) &&
-                      normalized(
-                        `${record.number} ${record.department} ${record.rows.map((row) => `${row.name}`).join(" ")}`,
-                      ).includes(normalized(search)),
-                  )
-                  .map((record) => (
-                    <button
-                      key={record.id}
-                      type="button"
-                      disabled={busy}
-                      className={cn(
-                        "rounded-lg border p-3 text-left hover:bg-muted",
-                        selected?.id === record.id &&
-                          "border-primary bg-primary/5",
-                      )}
-                      onClick={() => setSelected(record)}
-                    >
-                      <p className="text-sm font-semibold">{record.number}</p>
-                      <p className="my-1 text-xs text-muted-foreground">
-                        {record.department} · {day(record.startDate)}
-                      </p>
-                      <Status rows={record.rows} />
-                    </button>
-                  ))}
+                {filteredRequests.map((record) => (
+                  <button
+                    key={record.id}
+                    type="button"
+                    disabled={busy}
+                    className={cn(
+                      "rounded-lg border p-3 text-left hover:bg-muted",
+                      selected?.id === record.id &&
+                        "border-primary bg-primary/5",
+                    )}
+                    onClick={() => setSelected(record)}
+                  >
+                    <p className="text-sm font-semibold">{record.number}</p>
+                    <p className="my-1 text-xs text-muted-foreground">
+                      {record.department} · {day(record.startDate)}
+                    </p>
+                    <Status rows={record.rows} />
+                  </button>
+                ))}
               </div>
-              {!records.length && (
+              {!filteredRequests.length && (
                 <p className="p-3 text-sm text-muted-foreground">
-                  {loading ? "Yükleniyor…" : "Bu tarih aralığında talep yok."}
+                  {loading
+                    ? "Yükleniyor…"
+                    : "Yüklenen taleplerde bu filtreye uyan kayıt yok."}
                 </p>
               )}
               {more && (

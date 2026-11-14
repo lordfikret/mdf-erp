@@ -324,6 +324,8 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
             {links.map((link) => {
                 const canViewLink = (link.name === 'Kalite Kontrol Formları' || link.name === 'Kalite Kontrol')
                     ? !!link.subItems?.some(item => !item.permission || hasPermission(item.permission))
+                    : link.permission === 'view_overtime'
+                    ? hasPermission('view_overtime') || hasPermission('view_own_overtime')
                     : link.permission === 'view_general_shipments'
                     ? hasPermission('view_general_shipments') || hasPermission('manage_shipments')
                     : link.permission === 'view_permissions'

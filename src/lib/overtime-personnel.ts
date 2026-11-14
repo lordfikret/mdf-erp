@@ -12,6 +12,7 @@ export type OvertimeRosterPerson = OvertimePerson & {
   aliases?: string[];
   duplicateCount?: number;
   accountCount?: number;
+  accountCandidates?: { id: string; name: string }[];
 };
 
 /** Read-only consolidation. Accounts and historical request snapshots are never changed. */
@@ -51,7 +52,17 @@ export function uniqueOvertimePersonnel(
     ];
     rows.push({
       ...sorted[0],
-      ...(accounts.length === 1 ? { userId: accounts[0] } : {}),
+      // A matching name is only a suggestion, never an identity binding.
+      accountCandidates:
+        people.some((p) => p.id === sorted[0].id) &&
+        !sorted[0].linkedAt &&
+        !sorted[0].id.startsWith("user-")
+          ? users
+              .filter(
+                (user) => overtimeNameKey(user.name) === key && user.userId,
+              )
+              .map((user) => ({ id: user.userId!, name: user.name }))
+          : [],
       aliases: group.map((person) => person.id),
       duplicateCount: group.length,
       accountCount: accounts.length,

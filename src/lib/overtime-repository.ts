@@ -227,6 +227,12 @@ export async function saveOvertimePerson(
   await runTransaction(db, async (tx) => {
     const actor = await authorize(tx, actorId, "manage_overtime_personnel");
     const [existing, index] = await Promise.all([tx.get(ref), tx.get(guard)]);
+    let linkedUserId = existing.data()?.userId;
+    if (!linkedUserId && id.startsWith("user-")) {
+      const account = await tx.get(doc(db, "users", id.slice(5)));
+      if (!account.exists()) throw new Error("ERP hesabı bulunamadı.");
+      linkedUserId = id.slice(5);
+    }
     if (expected) {
       const same = (a: OvertimePerson, b: OvertimePerson) =>
         overtimeNameKey(a.name) === overtimeNameKey(b.name) &&
@@ -273,7 +279,15 @@ export async function saveOvertimePerson(
       job,
       code: existing.data()?.code || "",
       active: person.active !== false,
-      ...(person.userId ? { userId: person.userId } : {}),
+      // Only the explicit linking workflow may bind a directory record.
+      ...(linkedUserId ? { userId: linkedUserId } : {}),
+      ...(existing.data()?.linkedAt
+        ? {
+            linkedAt: existing.data()!.linkedAt,
+            linkedBy: existing.data()!.linkedBy || "",
+            linkedByName: existing.data()!.linkedByName || "",
+          }
+        : {}),
       normalizedName: overtimeNameKey(name),
       updatedBy: actor.id,
       updatedAt: new Date().toISOString(),
@@ -285,6 +299,64 @@ export async function saveOvertimePerson(
 }
 export function newOvertimeId() {
   return doc(records()).id;
+}
+/** Keep historical IDs; attach every confirmed alias without rewriting requests. */
+export async function linkOvertimeAccount(
+  actorId: string,
+  personId: string,
+  userId: string,
+) {
+  const roster = await listOvertimePersonnel();
+  if (roster.capped)
+    throw new Error("Eşleştirme için personel listesinin tamamı gerekli.");
+  const person = roster.rows.find((p) => p.id === personId);
+  if (!person?.accountCandidates?.some((candidate) => candidate.id === userId))
+    throw new Error("Eşleştirme önerisi değişti. Listeyi yenileyin.");
+  const ids = (person.aliases || [personId]).filter(
+    (id) => !id.startsWith("user-"),
+  );
+  if (!ids.length || ids.length > 100)
+    throw new Error("Personel eşleştirmesi kontrol edilmeli.");
+  await runTransaction(db, async (tx) => {
+    const actor = await authorize(tx, actorId, "manage_overtime_personnel");
+    const account = await tx.get(doc(db, "users", userId));
+    const guard = doc(db, "overtimeAccountLinks", userId);
+    const previous = await tx.get(guard);
+    const snapshots = [];
+    for (const id of ids) snapshots.push(await tx.get(doc(personnel(), id)));
+    if (
+      !account.exists() ||
+      overtimeNameKey(account.data().name || "") !==
+        overtimeNameKey(person.name)
+    )
+      throw new Error("Hesap adı değişti. Listeyi yenileyin.");
+    if (previous.exists() && previous.data().personId !== personId)
+      throw new Error("Bu ERP hesabı başka bir personele bağlanmış.");
+    for (const snapshot of snapshots) {
+      if (
+        !snapshot.exists() ||
+        overtimeNameKey(snapshot.data().name || "") !==
+          overtimeNameKey(person.name) ||
+        (snapshot.data().userId && snapshot.data().userId !== userId)
+      )
+        throw new Error("Personel eşleştirmesi değişti. Listeyi yenileyin.");
+    }
+    const at = new Date().toISOString();
+    for (const id of ids)
+      tx.update(doc(personnel(), id), {
+        userId,
+        linkedBy: actor.id,
+        linkedByName: actor.name,
+        linkedAt: at,
+      });
+    tx.set(guard, {
+      personId,
+      personIds: ids,
+      userId,
+      linkedBy: actor.id,
+      linkedAt: at,
+    });
+  });
 }
 export async function importOvertimePersonnel(
   actorId: string,

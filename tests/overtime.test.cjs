@@ -7,6 +7,58 @@ function load(name, overrides = {}) {
   m._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, file); return m.exports;
 }
 const logic = load('lib/overtime.ts');
+test('aynı ad ERP hesabını otomatik bağlamaz; öneri olarak sunar', () => {
+  const { uniqueOvertimePersonnel } = load('lib/overtime-personnel.ts');
+  const person = { id: 'p1', name: 'Ali Veli', department: 'Kalite', code: '', active: true };
+  const account = { ...person, id: 'user-u1', userId: 'u1' };
+  const result = uniqueOvertimePersonnel([person], [account]);
+  assert.equal(result.length, 1); assert.equal(result[0].userId, undefined);
+  assert.deepEqual(result[0].accountCandidates, [{ id: 'u1', name: 'Ali Veli' }]);
+  assert.equal(uniqueOvertimePersonnel([{ ...person, userId: 'u1', linkedAt: '2026-11-14T10:00:00Z' }], [account])[0].accountCandidates.length, 0);
+});
+test('onaylı hesap eşleştirmesi bütün eski personel kimliklerini korur, kullanıcı ve mesailere dokunmaz', async () => {
+  const f = fixture({ manage_overtime_personnel: true });
+  f.data.set('users/u1', { name: 'Gerçek Personel', role: 'Personel' });
+  f.data.set('overtimePersonnel/p2', { ...f.data.get('overtimePersonnel/p1') });
+  f.data.set('overtimeRequests/old', { rows: [row()], deleted: false });
+  const before = structuredClone(f.data.get('overtimeRequests/old'));
+  await f.api.linkOvertimeAccount('actor', 'p1', 'u1');
+  assert.equal(f.data.get('overtimePersonnel/p1').userId, 'u1');
+  assert.equal(f.data.get('overtimePersonnel/p2').userId, 'u1');
+  assert.equal(f.data.get('overtimeAccountLinks/u1').linkedBy, 'actor');
+  assert.deepEqual(f.data.get('overtimeRequests/old'), before);
+  assert.equal(f.writes.some(([, key]) => /^(users|overtimeRequests|overtimeApprovedRows)\//.test(key)), false);
+  const linkedAt = f.data.get('overtimePersonnel/p1').linkedAt;
+  await f.api.saveOvertimePerson('actor', { ...f.data.get('overtimePersonnel/p1'), id: 'p1', active: false });
+  assert.equal(f.data.get('overtimePersonnel/p1').linkedAt, linkedAt);
+  assert.deepEqual(f.data.get('overtimeAccountLinks/u1').personIds, ['p1', 'p2']);
+});
+test('eşleştirme yetkisiz, farklı isimli veya başka hesaba bağlıysa yazmaz', async () => {
+  const f = fixture(); f.data.set('users/u1', { name: 'Gerçek Personel', role: 'Personel' });
+  await assert.rejects(f.api.linkOvertimeAccount('actor', 'p1', 'u1'), /yetkiniz/);
+  f.data.set('roles/Mühendis', { permissions: { view_overtime: true, manage_overtime_personnel: true } });
+  f.data.set('users/u1', { name: 'Farklı Kişi', role: 'Personel' });
+  await assert.rejects(f.api.linkOvertimeAccount('actor', 'p1', 'u1'), /önerisi değişti/);
+  f.data.set('users/u1', { name: 'Gerçek Personel', role: 'Personel' });
+  f.data.set('overtimeAccountLinks/u1', { personId: 'başka' });
+  await assert.rejects(f.api.linkOvertimeAccount('actor', 'p1', 'u1'), /başka bir personele/);
+  assert.equal(f.writes.length, 0);
+});
+test('normal personel düzenleme eşleştirme onayı yerine geçmez', async () => {
+  const f = fixture({ manage_overtime_personnel: true });
+  await f.api.saveOvertimePerson('actor', { ...f.data.get('overtimePersonnel/p1'), id: 'p1', userId: 'izinsiz' });
+  assert.equal(f.data.get('overtimePersonnel/p1').userId, undefined);
+});
+test('kendi mesai filtresi adla değil kimlikle çalışır; başkasının satırlarını ve silinenleri çıkarır', () => {
+  const { ownOvertimeRecords, validateOwnOvertimeRange } = load('lib/overtime-own.ts');
+  const records = [{ id: 'mixed', rows: [row(), row({ id: 'r2', personId: 'p2', name: 'Hesapsız Personel' })], history: ['private'], deleted: false }, { id: 'deleted', rows: [row()], deleted: true }];
+  const before = structuredClone(records);
+  const result = ownOvertimeRecords(records, new Set(['p1']), '2026-11-01', '2026-11-30');
+  assert.equal(result.length, 1); assert.equal(result[0].rows.length, 1); assert.equal(result[0].rows[0].personId, 'p1');
+  assert.equal(result[0].history, undefined); assert.deepEqual(records, before);
+  assert.equal(ownOvertimeRecords(records, new Set(['user-other']), '2026-11-01', '2026-11-30').length, 0);
+  for (const range of [['2026-02-30', '2026-03-01'], ['2026-11-30', '2026-11-01'], ['2025-01-01', '2026-11-01']]) assert.throws(() => validateOwnOvertimeRange(...range));
+});
 test('mesai personel satırı seçip kaldırır; kutucuğa tıklama iki kez seçim yapmaz ve kayıt sırasında kilitlenir', () => {
   const file = path.join(root, 'app/(dashboard)/mesailer/mesailer-workspace.tsx');
   const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -150,7 +202,7 @@ test('liste sorgusu tarih aralıklı, en fazla 50 kayıt ve imleçli; sayfa glob
 });
 test('Mesailer menüsü ve tüm ayrıntılı yetkiler yetki yönetiminde ayrı gruptadır', () => {
   const { permissionGroups } = load('lib/permissions.ts');
-  assert.deepEqual(permissionGroups.overtime.permissions.map(p => p.id), ['view_overtime', 'create_overtime', 'edit_overtime', 'delete_overtime', 'delete_approved_overtime', 'approve_overtime', 'manage_overtime_personnel', 'export_overtime']);
+  assert.deepEqual(permissionGroups.overtime.permissions.map(p => p.id), ['view_overtime', 'view_own_overtime', 'create_overtime', 'edit_overtime', 'delete_overtime', 'delete_approved_overtime', 'approve_overtime', 'manage_overtime_personnel', 'export_overtime']);
   assert.match(fs.readFileSync(path.join(root, 'components/main-nav.tsx'), 'utf8'), /href: "\/mesailer",[\s\S]*?permission: 'view_overtime'/);
 });
 test('farklı taleplerde aynı personelin çakışan saati engellenir; red/silme rezervasyonu serbest bırakır',async()=>{

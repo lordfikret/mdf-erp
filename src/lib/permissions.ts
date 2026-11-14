@@ -133,6 +133,7 @@ export type Permission =
   | 'manage_task_groups'
   // Mesailer
   | 'view_overtime'
+  | 'view_own_overtime'
   | 'create_overtime'
   | 'edit_overtime'
   | 'delete_overtime'
@@ -229,7 +230,8 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
     overtime: {
         label: "Mesailer",
         permissions: [
-            { id: 'view_overtime', label: 'Mesailer Sayfasına Gir ve Talepleri Görüntüle' },
+            { id: 'view_overtime', label: 'Tüm Mesaileri Görüntüle' },
+            { id: 'view_own_overtime', label: 'Yalnızca Mesailerimi Görüntüle' },
             { id: 'create_overtime', label: 'Mesai Talebi Oluştur' },
             { id: 'edit_overtime', label: 'Onaylanmamış Mesai Taleplerini Düzenle' },
             { id: 'delete_overtime', label: 'Onaylanmamış Mesai Talebini Sil' },
