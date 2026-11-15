@@ -133,8 +133,26 @@ test('kişisel mesai ayrı rotadır; yönetim sayfası kişisel yetkiliyi oraya 
   const nav = fs.readFileSync(path.join(root, 'components/main-nav.tsx'), 'utf8');
   assert.match(personal, /view_own_overtime/); assert.doesNotMatch(personal, /overtime-repository|OvertimeManagement|listOvertimePersonnel/);
   assert.match(management, /router.replace\("\/mesailerim"\)/); assert.doesNotMatch(management, /tab === "mine"|<MyOvertime/);
-  assert.match(nav, /name: "Mesai Talepleri",\s*href: "\/mesailer",[\s\S]*?permission: 'view_overtime'/);
-  assert.match(nav, /name: "Mesailerim",\s*href: "\/mesailerim",[\s\S]*?permission: 'view_own_overtime'/);
+  assert.match(nav, /name: "Mesai",[\s\S]*?subItems:\s*\[[\s\S]*?name: "Mesai Talepleri", href: "\/mesailer",[\s\S]*?permission: 'view_overtime'/);
+  assert.match(nav, /name: "Mesailerim", href: "\/mesailerim",[\s\S]*?permission: 'view_own_overtime'/);
   assert.match(nav, /pathname\.startsWith\(`\$\{link.href\}\/`\)/);
   assert.match(management, /item.deleted &&\s*purge/); assert.match(management, /confirmation === "KALICI SİL"/);
+});
+test('ana menüde yalnız Mesai grubu vardır; kişisel yetkili yönetim alt sayfasını göremez', () => {
+  const file = path.join(root, 'components/main-nav.tsx'), source = fs.readFileSync(file, 'utf8');
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  let links, permissionCheck;
+  const visit = (node) => { if (ts.isVariableDeclaration(node)) { if (node.name.getText(ast) === 'mainFactoryLinks') links = node.initializer; if (node.name.getText(ast) === 'canViewPermission') permissionCheck = node.initializer.getText(ast); } ts.forEachChild(node, visit); }; visit(ast);
+  const property = (node, name) => node.properties.find((p) => p.name?.getText(ast) === name)?.initializer;
+  const names = links.elements.map((node) => property(node, 'name')?.text);
+  assert.equal(names.filter((name) => name === 'Mesai').length, 1);
+  assert.equal(names.includes('Mesailerim'), false); assert.equal(names.includes('Mesai Talepleri'), false);
+  const parent = links.elements.find((node) => property(node, 'name')?.text === 'Mesai');
+  assert.deepEqual(property(parent, 'subItems').elements.map((node) => property(node, 'name').text), ['Mesai Talepleri', 'Mesailerim']);
+  const js = ts.transpileModule(`const check = ${permissionCheck};`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const check = (permissions) => new Function('hasPermission', `${js};return check;`)((p) => permissions.includes(p));
+  assert.equal(check(['view_own_overtime'])('view_overtime'), false);
+  assert.equal(check(['view_own_overtime'])('view_own_overtime'), true);
+  assert.equal(check(['view_overtime'])('view_own_overtime'), true);
+  assert.equal(check([])('view_own_overtime'), false);
 });

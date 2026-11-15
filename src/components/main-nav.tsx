@@ -72,16 +72,14 @@ const mainFactoryLinks: NavLink[] = [
     ]
   },
   {
-    name: "Mesai Talepleri",
+    name: "Mesai",
     href: "/mesailer",
     icon: Calendar,
     permission: 'view_overtime',
-  },
-  {
-    name: "Mesailerim",
-    href: "/mesailerim",
-    icon: Calendar,
-    permission: 'view_own_overtime',
+    subItems: [
+        { name: "Mesai Talepleri", href: "/mesailer", icon: Dot, permission: 'view_overtime' },
+        { name: "Mesailerim", href: "/mesailerim", icon: Dot, permission: 'view_own_overtime' },
+    ],
   },
   {
     name: "Operatör Ekranı",
@@ -324,11 +322,16 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
     const isSubItemActive = (subItems: NavLink['subItems']) => {
       return subItems ? subItems.some(item => pathname.startsWith(item.href)) : false;
     }
+    const canViewPermission = (permission?: Permission) => !permission || (permission === 'view_own_overtime'
+        ? hasPermission('view_own_overtime') || hasPermission('view_overtime')
+        : hasPermission(permission));
 
     return (
         <>
             {links.map((link) => {
-                const canViewLink = (link.name === 'Kalite Kontrol Formları' || link.name === 'Kalite Kontrol')
+                const canViewLink = link.name === 'Mesai'
+                    ? !!link.subItems?.some(item => canViewPermission(item.permission))
+                    : (link.name === 'Kalite Kontrol Formları' || link.name === 'Kalite Kontrol')
                     ? !!link.subItems?.some(item => !item.permission || hasPermission(item.permission))
                     : link.permission === 'view_own_overtime'
                     ? hasPermission('view_overtime') || hasPermission('view_own_overtime')
@@ -376,7 +379,7 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
                                 <CollapsibleContent className="pl-6 pt-1">
                                     <SidebarMenu>
                                         {link.subItems.map(subItem => {
-                                            if (subItem.permission && !hasPermission(subItem.permission)) {
+                                            if (!canViewPermission(subItem.permission)) {
                                                 return null;
                                             }
                                             const SubIcon = subItem.icon;
