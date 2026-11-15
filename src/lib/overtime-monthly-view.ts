@@ -1,6 +1,28 @@
 import { overtimeMinutes, validOvertimeDate } from "./overtime";
 import type { OwnOvertimeRecord } from "./overtime-own";
 
+export function overtimeDayType(
+  date: string,
+): "weekday" | "weekend" | "unknown" {
+  if (!validOvertimeDate(date)) return "unknown";
+  const day = new Date(`${date}T00:00:00Z`).getUTCDay();
+  return day === 0 || day === 6 ? "weekend" : "weekday";
+}
+export const overtimeDayName = (date: string) =>
+  overtimeDayType(date) === "unknown"
+    ? "—"
+    : [
+        "Pazar",
+        "Pazartesi",
+        "Salı",
+        "Çarşamba",
+        "Perşembe",
+        "Cuma",
+        "Cumartesi",
+      ][new Date(`${date}T00:00:00Z`).getUTCDay()];
+export const overtimeClock = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
 export function overtimeMonthRange(month: string) {
   const from = `${month}-01`;
   if (!/^\d{4}-\d{2}$/.test(month) || !validOvertimeDate(from))
@@ -23,6 +45,7 @@ export function ownOvertimeMonthlyView(
           number: record.number,
           reason: record.reason,
           department: row.department || record.department,
+          dayType: overtimeDayType(row.date),
           row,
         })),
     )
@@ -33,13 +56,19 @@ export function ownOvertimeMonthlyView(
         a.key.localeCompare(b.key),
     );
   const minutes = { approved: 0, pending: 0, rejected: 0 };
+  const byDay = {
+    weekday: { approved: 0, pending: 0, rejected: 0 },
+    weekend: { approved: 0, pending: 0, rejected: 0 },
+  };
   let invalidCount = 0;
-  for (const { row } of entries) {
+  for (const { row, dayType } of entries) {
     try {
-      minutes[row.decision] += overtimeMinutes(row);
+      const net = overtimeMinutes(row);
+      minutes[row.decision] += net;
+      if (dayType !== "unknown") byDay[dayType][row.decision] += net;
     } catch {
       invalidCount++;
     }
   }
-  return { entries, minutes, invalidCount };
+  return { entries, minutes, byDay, invalidCount };
 }

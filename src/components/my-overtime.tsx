@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { ChevronDown, Download } from "lucide-react";
 import { auth } from "@/lib/firebase/config";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,8 +12,176 @@ import {
 import {
   overtimeMonthRange,
   ownOvertimeMonthlyView,
+  overtimeDayName,
+  overtimeClock,
 } from "@/lib/overtime-monthly-view";
 import type { OwnOvertimeRecord } from "@/lib/overtime-own";
+
+function OvertimeDayGroup({
+  entries,
+  title,
+  minutes,
+  partial,
+}: {
+  entries: ReturnType<typeof ownOvertimeMonthlyView>["entries"];
+  title: string;
+  minutes: { approved: number; pending: number; rejected: number };
+  partial: boolean;
+}) {
+  const [expanded, setExpanded] = React.useState<string | null>(null);
+  const date = (value: string) => value.split("-").reverse().join(".");
+  return (
+    <section
+      className="min-w-0 overflow-hidden rounded-lg border bg-card"
+      aria-label={title}
+    >
+      <header className="flex flex-wrap items-center justify-between gap-1 border-b bg-muted/40 px-3 py-2 text-xs">
+        <h3 className="font-semibold">
+          {title}{" "}
+          <span className="font-normal text-muted-foreground">
+            ({entries.length})
+          </span>
+        </h3>
+        <div className="flex flex-wrap gap-x-3 text-[11px]">
+          <span>
+            Onaylı: <strong>{overtimeClock(minutes.approved)}</strong>
+          </span>
+          <span>
+            Bekleyen: <strong>{overtimeClock(minutes.pending)}</strong>
+          </span>
+          <span>
+            Reddedilen: <strong>{overtimeClock(minutes.rejected)}</strong>
+          </span>
+          {partial && (
+            <span className="text-muted-foreground">Yüklenen kayıtlar</span>
+          )}
+        </div>
+      </header>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-xs">
+          <thead className="border-b text-[11px] text-muted-foreground">
+            <tr>
+              <th className="px-2 py-1.5 font-medium">Tarih</th>
+              <th className="hidden px-2 py-1.5 font-medium sm:table-cell">
+                Gün
+              </th>
+              <th className="px-2 py-1.5 font-medium">Saat</th>
+              <th className="hidden px-2 py-1.5 font-medium sm:table-cell">
+                Mola
+              </th>
+              <th className="px-2 py-1.5 font-medium">Net</th>
+              <th className="px-2 py-1.5 font-medium">Durum</th>
+              <th className="w-8">
+                <span className="sr-only">Ayrıntılar</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {entries.map(({ key, number, reason, department, row }) => {
+              let net = "—";
+              try {
+                net = overtimeClock(overtimeMinutes(row));
+              } catch {
+                /* Shown in the validation warning. */
+              }
+              return (
+                <React.Fragment key={key}>
+                  <tr className="whitespace-nowrap hover:bg-muted/30">
+                    <td
+                      className="px-2 py-1.5 font-medium"
+                      title={overtimeDayName(row.date)}
+                    >
+                      {date(row.date)}
+                    </td>
+                    <td className="hidden px-2 py-1.5 sm:table-cell">
+                      {overtimeDayName(row.date)}
+                    </td>
+                    <td
+                      className="px-2 py-1.5 tabular-nums"
+                      title={
+                        row.endDate !== row.date
+                          ? `Bitiş ${date(row.endDate)}`
+                          : undefined
+                      }
+                    >
+                      {row.start}–{row.end}
+                      {row.endDate !== row.date && (
+                        <span className="ml-1 text-[10px] text-muted-foreground">
+                          +1
+                        </span>
+                      )}
+                    </td>
+                    <td className="hidden px-2 py-1.5 text-muted-foreground sm:table-cell">
+                      {row.breakMinutes} dk
+                    </td>
+                    <td className="px-2 py-1.5 font-semibold tabular-nums">
+                      {net}
+                    </td>
+                    <td className="px-2 py-1.5">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${row.decision === "approved" ? "bg-emerald-100 text-emerald-900" : row.decision === "rejected" ? "bg-red-100 text-red-900" : "bg-amber-100 text-amber-900"}`}
+                      >
+                        {row.decision === "approved"
+                          ? "Onaylandı"
+                          : row.decision === "rejected"
+                            ? "Reddedildi"
+                            : "Bekliyor"}
+                      </span>
+                    </td>
+                    <td className="px-1 py-0.5">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-8"
+                        aria-label={`${date(row.date)} ${row.start} mesai ayrıntıları`}
+                        aria-expanded={expanded === key}
+                        onClick={() =>
+                          setExpanded(expanded === key ? null : key)
+                        }
+                      >
+                        <ChevronDown
+                          className={`size-3.5 ${expanded === key ? "rotate-180" : ""}`}
+                        />
+                      </Button>
+                    </td>
+                  </tr>
+                  {expanded === key && (
+                    <tr>
+                      <td colSpan={7} className="bg-muted/20 px-3 py-2 text-xs">
+                        <div className="grid gap-1 whitespace-pre-wrap break-words">
+                          <p className="text-muted-foreground">
+                            {number} · {department} ·{" "}
+                            {overtimeDayName(row.date)} · {row.breakMinutes} dk
+                            mola
+                          </p>
+                          {row.endDate !== row.date && (
+                            <p>
+                              Bitiş: {date(row.endDate)} {row.end}
+                            </p>
+                          )}
+                          <p>
+                            {[reason, row.note].filter(Boolean).join(" · ") ||
+                              "Açıklama yok."}
+                          </p>
+                          {!!row.decisionNote && (
+                            <p>Onaycı notu: {row.decisionNote}</p>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {!entries.length && (
+        <p className="px-3 py-2 text-xs text-muted-foreground">Kayıt yok.</p>
+      )}
+    </section>
+  );
+}
 
 export function MyOvertime({ ownerId }: { ownerId: string }) {
   const [month, setMonth] = React.useState(() => overtimeToday().slice(0, 7));
@@ -21,6 +190,8 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
     [more, setMore] = React.useState(false);
   const [error, setError] = React.useState(""),
     [busy, setBusy] = React.useState(false);
+  const [exporting, setExporting] = React.useState(false);
+  const exportLock = React.useRef(false);
   const generation = React.useRef(0),
     locked = React.useRef(false);
   const load = async (append = false) => {
@@ -88,12 +259,45 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
     };
   }, [ownerId, month]);
   const view = ownOvertimeMonthlyView(rows, month);
-  const date = (value: string) => value.split("-").reverse().join(".");
-  const duration = (row: OwnOvertimeRecord["rows"][number]) => {
+  const downloadExcel = async () => {
+    if (
+      busy ||
+      more ||
+      error ||
+      view.invalidCount ||
+      !view.entries.length ||
+      exportLock.current
+    )
+      return;
+    exportLock.current = true;
+    setExporting(true);
+    const version = generation.current;
     try {
-      return overtimeDuration(overtimeMinutes(row));
-    } catch {
-      return "Kontrol edin";
+      const { buildPersonalOvertimeWorkbook } =
+        await import("@/lib/overtime-personal-excel");
+      const workbook = await buildPersonalOvertimeWorkbook(rows, month);
+      const buffer = await workbook.xlsx.writeBuffer();
+      if (generation.current !== version) return;
+      const url = URL.createObjectURL(
+        new Blob([new Uint8Array(buffer)], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Mesailerim-${month}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      if (generation.current === version)
+        setError(
+          error instanceof Error ? error.message : "Excel indirilemedi.",
+        );
+    } finally {
+      exportLock.current = false;
+      if (generation.current === version) setExporting(false);
     }
   };
   return (
@@ -105,20 +309,46 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
             {view.entries.length} mesai kaydı
           </p>
         </div>
-        <div className="flex items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2">
           <label className="grid gap-1 text-xs font-medium">
             Ay
             <Input
               aria-label="Mesai ayı"
               type="month"
               required
-              disabled={busy}
+              disabled={busy || exporting}
               value={month}
               onChange={(event) => setMonth(event.target.value)}
             />
           </label>
-          <Button variant="outline" disabled={busy} onClick={() => void load()}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy || exporting}
+            onClick={() => void load()}
+          >
             {busy ? "Yükleniyor…" : "Yenile"}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={
+              busy ||
+              exporting ||
+              more ||
+              !!error ||
+              !!view.invalidCount ||
+              !view.entries.length
+            }
+            title={
+              more
+                ? "Excel için önce sonraki kayıtların tamamını yükleyin."
+                : "Seçili ayı hafta içi ve hafta sonu ayrı sayfalarda indir"
+            }
+            onClick={() => void downloadExcel()}
+          >
+            <Download className="mr-1 size-3.5" />
+            {exporting ? "Hazırlanıyor…" : "Excel"}
           </Button>
         </div>
       </header>
@@ -169,71 +399,33 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
           dahil edilmedi.
         </p>
       )}
-      <div className="overflow-hidden rounded-xl border bg-card">
-        <div
-          className="hidden grid-cols-[100px_145px_85px_110px_minmax(0,1fr)] gap-3 border-b bg-muted/50 px-3 py-2 text-xs font-semibold md:grid"
-          aria-hidden="true"
-        >
-          <span>Tarih</span>
-          <span>Saat / Mola</span>
-          <span>Net Süre</span>
-          <span>Durum</span>
-          <span>Açıklama</span>
-        </div>
-        <ul aria-label="Aylık mesai listesi" className="divide-y">
-          {view.entries.map(({ key, number, reason, department, row }) => (
-            <li
-              key={key}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2 p-3 text-sm md:grid-cols-[100px_145px_85px_110px_minmax(0,1fr)]"
-            >
-              <div>
-                <strong>{date(row.date)}</strong>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  {number}
-                </p>
-              </div>
-              <div className="text-right md:text-left">
-                <span className="font-medium">
-                  {row.start}–{row.end}
-                </span>
-                <p className="text-[11px] text-muted-foreground">
-                  {row.breakMinutes} dk mola
-                  {row.endDate !== row.date
-                    ? ` · Bitiş ${date(row.endDate)}`
-                    : ""}
-                </p>
-              </div>
-              <div>
-                <span className="mr-1 text-xs text-muted-foreground md:hidden">
-                  Net süre:
-                </span>
-                <strong>{duration(row)}</strong>
-              </div>
-              <div className="text-right md:text-left">
-                <span
-                  className={`inline-block rounded-full px-2 py-1 text-[11px] font-medium ${row.decision === "approved" ? "bg-emerald-100 text-emerald-900" : row.decision === "rejected" ? "bg-red-100 text-red-900" : "bg-amber-100 text-amber-900"}`}
-                >
-                  {row.decision === "approved"
-                    ? "Onaylandı"
-                    : row.decision === "rejected"
-                      ? "Reddedildi"
-                      : "Onay Bekliyor"}
-                </span>
-              </div>
-              <div className="col-span-2 min-w-0 whitespace-pre-wrap break-words text-xs md:col-span-1">
-                <p>{[reason, row.note].filter(Boolean).join(" · ") || "—"}</p>
-                {!!row.decisionNote && (
-                  <p className="mt-1">Onaycı notu: {row.decisionNote}</p>
-                )}
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  {department}
-                </p>
-              </div>
-            </li>
-          ))}
-        </ul>
+      <div className="grid min-w-0 gap-3" aria-label="Aylık mesai listesi">
+        {(["weekday", "weekend"] as const).map((kind) => (
+          <OvertimeDayGroup
+            key={month + kind}
+            title={
+              kind === "weekday"
+                ? "Hafta İçi"
+                : "Hafta Sonu · Cumartesi / Pazar"
+            }
+            entries={view.entries.filter((entry) => entry.dayType === kind)}
+            minutes={view.byDay[kind]}
+            partial={more}
+          />
+        ))}
+        {view.entries.some((entry) => entry.dayType === "unknown") && (
+          <OvertimeDayGroup
+            key={month + "unknown"}
+            title="Tarihi Kontrol Edilecekler"
+            entries={view.entries.filter(
+              (entry) => entry.dayType === "unknown",
+            )}
+            minutes={{ approved: 0, pending: 0, rejected: 0 }}
+            partial={more}
+          />
+        )}
         {!view.entries.length && (
-          <p className="p-4 text-sm text-muted-foreground">
+          <p className="px-3 py-2 text-xs text-muted-foreground">
             {busy
               ? "Yükleniyor…"
               : more
