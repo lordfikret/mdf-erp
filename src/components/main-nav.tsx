@@ -72,10 +72,16 @@ const mainFactoryLinks: NavLink[] = [
     ]
   },
   {
-    name: "Mesailer",
+    name: "Mesai Talepleri",
     href: "/mesailer",
     icon: Calendar,
     permission: 'view_overtime',
+  },
+  {
+    name: "Mesailerim",
+    href: "/mesailerim",
+    icon: Calendar,
+    permission: 'view_own_overtime',
   },
   {
     name: "Operatör Ekranı",
@@ -324,7 +330,7 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
             {links.map((link) => {
                 const canViewLink = (link.name === 'Kalite Kontrol Formları' || link.name === 'Kalite Kontrol')
                     ? !!link.subItems?.some(item => !item.permission || hasPermission(item.permission))
-                    : link.permission === 'view_overtime'
+                    : link.permission === 'view_own_overtime'
                     ? hasPermission('view_overtime') || hasPermission('view_own_overtime')
                     : link.permission === 'view_general_shipments'
                     ? hasPermission('view_general_shipments') || hasPermission('manage_shipments')
@@ -392,7 +398,7 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
                     )
                 }
 
-                const isActive = pathname === link.href || (link.href !== "/dashboard" && pathname.startsWith(link.href));
+                const isActive = pathname === link.href || (link.href !== "/dashboard" && pathname.startsWith(`${link.href}/`));
 
                 return (
                     <SidebarMenuItem key={link.name}>

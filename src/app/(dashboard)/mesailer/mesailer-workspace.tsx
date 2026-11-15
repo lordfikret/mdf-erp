@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import {
   doc,
   getDocFromServer,
@@ -69,7 +70,7 @@ import {
   type OvertimeRosterPerson,
 } from "@/lib/overtime-personnel";
 import { OvertimePersonnelRowEditor } from "@/components/overtime-personnel-row-editor";
-import { MyOvertime } from "@/components/my-overtime";
+import { purgeOvertimePerson } from "@/lib/overtime-personnel-purge-client";
 import { overtimeMonthRange } from "@/lib/overtime-monthly-view";
 
 const panel = "rounded-xl border bg-card shadow-sm";
@@ -631,6 +632,7 @@ function Personnel({
   save,
   link,
   remove,
+  purge,
   importRows,
 }: {
   people: OvertimeRosterPerson[];
@@ -638,6 +640,7 @@ function Personnel({
   save: (person: OvertimePerson, expected?: OvertimePerson) => Promise<void>;
   link: (personId: string, userId: string) => Promise<void>;
   remove: (person: OvertimeRosterPerson, deleted: boolean) => Promise<void>;
+  purge?: (person: OvertimeRosterPerson) => Promise<void>;
   importRows: (
     rows: OvertimePerson[],
     matches: OvertimeImportMatch[],
@@ -1066,6 +1069,38 @@ function Personnel({
                               </>
                             )}
                           </Button>
+                          {item.deleted && purge && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="destructive"
+                              disabled={
+                                busy ||
+                                editingPersonId !== null ||
+                                !!item.userId ||
+                                !!item.accountCount ||
+                                !!item.linkedAt
+                              }
+                              title={
+                                item.userId ||
+                                item.accountCount ||
+                                item.linkedAt
+                                  ? "ERP hesabı veya eşleştirmesi olan personel kalıcı silinemez."
+                                  : "Yalnızca hiç mesai işlemi yapılmamış deneme kayıtları silinebilir."
+                              }
+                              onClick={() => {
+                                const confirmation = window.prompt(
+                                  `${item.name} kalıcı silinecek. Bu işlem geri alınamaz. ERP hesabı, eşleştirmesi veya geçmiş mesaisi varsa engellenir. Onaylamak için KALICI SİL yazın.`,
+                                );
+                                if (confirmation === "KALICI SİL")
+                                  void purge(item).catch((error) =>
+                                    setError(message(error)),
+                                  );
+                              }}
+                            >
+                              Kalıcı Sil
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </>
@@ -1080,15 +1115,17 @@ function Personnel({
 }
 
 export default function MesailerWorkspace() {
-  const { currentUser, hasPermission, isLoading } = useStore();
+  const { hasPermission, isLoading } = useStore();
+  const router = useRouter();
+  const canManageView = hasPermission("view_overtime"),
+    canOwnView = hasPermission("view_own_overtime");
+  React.useEffect(() => {
+    if (!isLoading && !canManageView && canOwnView)
+      router.replace("/mesailerim");
+  }, [isLoading, canManageView, canOwnView, router]);
   if (isLoading) return <Loader2 className="m-6 size-6 animate-spin" />;
-  if (hasPermission("view_overtime")) return <OvertimeManagement />;
-  if (currentUser && hasPermission("view_own_overtime"))
-    return (
-      <main className="w-full min-w-0">
-        <MyOvertime key={currentUser.id} ownerId={currentUser.id} />
-      </main>
-    );
+  if (canManageView) return <OvertimeManagement />;
+  if (canOwnView) return <Loader2 className="m-6 size-6 animate-spin" />;
   return (
     <p className="p-6">Mesailer sayfasını görüntüleme yetkiniz bulunmuyor.</p>
   );
@@ -1392,7 +1429,6 @@ function OvertimeManagement() {
       ? [["new", edit ? "Talebi Düzenle" : "Yeni Mesai Talebi"]]
       : []),
     ["requests", "Mesai Talepleri"],
-    ...(hasPermission("view_own_overtime") ? [["mine", "Mesailerim"]] : []),
     ["approved", "Onaylananlar / Raporlar"],
     ...(can("manage_overtime_personnel") ? [["personnel", "Personeller"]] : []),
   ];
@@ -1405,7 +1441,7 @@ function OvertimeManagement() {
     <main className="grid w-full min-w-0 gap-3">
       <header className="flex items-center gap-2">
         <CalendarDays className="size-7" />
-        <h1 className="text-2xl font-semibold">Mesailer</h1>
+        <h1 className="text-2xl font-semibold">Mesai Talepleri</h1>
         {["new", "personnel"].includes(tab) && (
           <Button
             type="button"
@@ -1508,6 +1544,18 @@ function OvertimeManagement() {
           <Personnel
             people={people}
             busy={busy}
+            purge={
+              can("purge_overtime_personnel")
+                ? (person) =>
+                    execute(async () => {
+                      await purgeOvertimePerson(person);
+                      await loadPeople();
+                      toast({
+                        title: "Kullanılmamış deneme personeli kalıcı silindi",
+                      });
+                    })
+                : undefined
+            }
             remove={(person, deleted) =>
               execute(async () => {
                 await setOvertimePersonDeleted(
@@ -1564,9 +1612,6 @@ function OvertimeManagement() {
             }
           />
         ))}
-      {tab === "mine" && currentUser && (
-        <MyOvertime key={currentUser.id} ownerId={currentUser.id} />
-      )}
       {tab === "requests" && (
         <>
           <section className={cn(panel, "p-3")}>

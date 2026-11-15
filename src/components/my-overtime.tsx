@@ -304,7 +304,7 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
     <section className="grid min-w-0 gap-3">
       <header className="flex flex-wrap items-end justify-between gap-3 rounded-xl border bg-card p-3">
         <div>
-          <h2 className="text-lg font-semibold">Mesailerim</h2>
+          <h1 className="text-lg font-semibold">Mesailerim</h1>
           <p className="text-xs text-muted-foreground">
             {view.entries.length} mesai kaydı
           </p>

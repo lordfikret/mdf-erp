@@ -6,6 +6,8 @@ export type OvertimePerson = {
   job?: string;
   active: boolean;
   deleted?: boolean;
+  deletedAt?: string;
+  updatedAt?: string;
   userId?: string;
   linkedAt?: string;
   linkedBy?: string;

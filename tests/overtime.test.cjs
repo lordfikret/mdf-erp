@@ -328,7 +328,7 @@ test('liste sorgusu tarih aralıklı, en fazla 50 kayıt ve imleçli; sayfa glob
 });
 test('Mesailer menüsü ve tüm ayrıntılı yetkiler yetki yönetiminde ayrı gruptadır', () => {
   const { permissionGroups } = load('lib/permissions.ts');
-  assert.deepEqual(permissionGroups.overtime.permissions.map(p => p.id), ['view_overtime', 'view_own_overtime', 'create_overtime', 'edit_overtime', 'delete_overtime', 'delete_approved_overtime', 'approve_overtime', 'manage_overtime_personnel', 'export_overtime']);
+  assert.deepEqual(permissionGroups.overtime.permissions.map(p => p.id), ['view_overtime', 'view_own_overtime', 'create_overtime', 'edit_overtime', 'delete_overtime', 'delete_approved_overtime', 'approve_overtime', 'manage_overtime_personnel', 'purge_overtime_personnel', 'export_overtime']);
   assert.match(fs.readFileSync(path.join(root, 'components/main-nav.tsx'), 'utf8'), /href: "\/mesailer",[\s\S]*?permission: 'view_overtime'/);
 });
 test('farklı taleplerde aynı personelin çakışan saati engellenir; red/silme rezervasyonu serbest bırakır',async()=>{
@@ -381,7 +381,7 @@ test('mesai ekranları ve çıktılarda sicil ve KKTC alt yazısı yoktur',()=>{
 });
 test('Mesailer boşlukları yalnız kendi sayfasında daralır, açıklama yüksekliği kısalırken veri sınırı korunur',()=>{
   const layout=fs.readFileSync(path.join(root,'app/(dashboard)/layout.tsx'),'utf8');
-  assert.match(layout,/pathname === '\/mesailer' \? 'p-2 md:p-3' : 'p-4 md:p-8'/);
+  assert.match(layout,/\['\/mesailer', '\/mesailerim'\]\.includes\(pathname\) \? 'p-2 md:p-3' : 'p-4 md:p-8'/);
   const ui=fs.readFileSync(path.join(root,'app/(dashboard)/mesailer/mesailer-workspace.tsx'),'utf8');
   assert.match(ui,/<main className="grid w-full min-w-0 gap-3">/);
   assert.match(ui,/<Field label="Açıklama">\s*<Textarea\s*rows=\{1\}\s*className="h-12 min-h-12 resize-y"\s*maxLength=\{2000\}/);

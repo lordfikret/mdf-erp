@@ -140,6 +140,7 @@ export type Permission =
   | 'delete_approved_overtime'
   | 'approve_overtime'
   | 'manage_overtime_personnel'
+  | 'purge_overtime_personnel'
   | 'export_overtime'
   // Admin
   | 'view_permissions'
@@ -238,6 +239,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'delete_approved_overtime', label: 'Onaylanmış Mesai Talebini Sil (Özel Yetki)' },
             { id: 'approve_overtime', label: 'Mesai Onayla / Reddet (Üretim Direktörü ve Yetkililer)' },
             { id: 'manage_overtime_personnel', label: 'Hesapsız Mesai Personeli Ekle / Düzenle' },
+            { id: 'purge_overtime_personnel', label: 'Geçmişi Olmayan Silinmiş Mesai Personelini Kalıcı Sil' },
             { id: 'export_overtime', label: 'Mesai PDF İndir ve Yazdır' },
         ]
     },
