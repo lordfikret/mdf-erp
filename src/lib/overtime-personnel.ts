@@ -14,6 +14,18 @@ export type OvertimeRosterPerson = OvertimePerson & {
   accountCount?: number;
   accountCandidates?: { id: string; name: string }[];
 };
+export function selectableOvertimePersonnel(people: OvertimePerson[]) {
+  return people.filter((person) => person.active !== false && !person.deleted);
+}
+export function activeOvertimeDepartments(people: OvertimePerson[]) {
+  return [
+    ...new Set(
+      selectableOvertimePersonnel(people)
+        .map((person) => (person.department || "").trim())
+        .filter(Boolean),
+    ),
+  ].sort((a, b) => a.localeCompare(b, "tr"));
+}
 
 /** Read-only consolidation. Accounts and historical request snapshots are never changed. */
 export function uniqueOvertimePersonnel(

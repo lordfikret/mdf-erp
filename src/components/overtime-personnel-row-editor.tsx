@@ -12,7 +12,7 @@ export function OvertimePersonnelRowEditor({
 }: {
   person: OvertimePerson;
   busy: boolean;
-  save: (person: OvertimePerson) => Promise<void>;
+  save: (person: OvertimePerson, expected?: OvertimePerson) => Promise<void>;
   cancel: () => void;
 }) {
   const [draft, setDraft] = React.useState({ ...person });
@@ -28,12 +28,15 @@ export function OvertimePersonnelRowEditor({
         locked.current = true;
         setError("");
         try {
-          await save({
-            ...person,
-            name: draft.name.trim(),
-            department: draft.department.trim(),
-            job: (draft.job || "").trim(),
-          });
+          await save(
+            {
+              ...person,
+              name: draft.name.trim(),
+              department: draft.department.trim(),
+              job: (draft.job || "").trim(),
+            },
+            person,
+          );
           cancel();
         } catch (error) {
           setError(

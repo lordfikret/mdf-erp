@@ -111,6 +111,18 @@ export function overtimeMinutes(
 export function overtimeDuration(minutes: number) {
   return `${Math.floor(minutes / 60)} sa${minutes % 60 ? ` ${minutes % 60} dk` : ""}`;
 }
+export function summarizeOvertimeMinutes(rows: OvertimeRow[]) {
+  let minutes = 0,
+    invalidCount = 0;
+  for (const row of rows) {
+    try {
+      minutes += overtimeMinutes(row);
+    } catch {
+      invalidCount++;
+    }
+  }
+  return { minutes, invalidCount };
+}
 export function overtimeStatus(
   rows: OvertimeRow[],
 ): keyof typeof overtimeStatuses {
@@ -118,7 +130,15 @@ export function overtimeStatus(
     return "pending";
   const approved = rows.filter((row) => row.decision === "approved");
   if (!approved.length) return "rejected";
-  if (approved.every((row) => row.actualMinutes !== null)) return "completed";
+  if (
+    approved.every(
+      (row) =>
+        typeof row.actualMinutes === "number" &&
+        Number.isFinite(row.actualMinutes) &&
+        row.actualMinutes >= 0,
+    )
+  )
+    return "completed";
   return approved.length === rows.length ? "approved" : "partial";
 }
 export function validateOvertimeDraft(draft: OvertimeDraft): OvertimeDraft {

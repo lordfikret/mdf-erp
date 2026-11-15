@@ -39,11 +39,45 @@ async function reserveOvertime(
   before: OvertimeRow[],
   after: OvertimeRow[],
 ) {
+  const aliases = new Map<string, string[]>(),
+    bindings = new Map<string, string[]>();
+  for (const row of [...before, ...after]) {
+    if (aliases.has(row.personId)) continue;
+    const person = await tx.get(doc(personnel(), row.personId));
+    const userId = row.personId.startsWith("user-")
+      ? row.personId.slice(5)
+      : person.data()?.userId;
+    let ids = [row.personId];
+    if (userId) {
+      if (!bindings.has(userId)) {
+        const binding = await tx.get(doc(db, "overtimeAccountLinks", userId));
+        const linked = binding.data()?.personIds || [];
+        if (
+          !Array.isArray(linked) ||
+          linked.length > 100 ||
+          linked.some(
+            (id) => typeof id !== "string" || !/^[\w-]{1,200}$/.test(id),
+          )
+        )
+          throw new Error("Personel eşleştirmesi kontrol edilmeli.");
+        bindings.set(userId, [...new Set([`user-${userId}`, ...linked])]);
+      }
+      const linked = bindings.get(userId)!;
+      if (linked.includes(row.personId)) ids = linked;
+    }
+    aliases.set(row.personId, ids);
+  }
   const keys = (row: OvertimeRow) =>
-    [...new Set([row.date, row.endDate])].map(
-      (day) => `${row.personId}--${day}`,
-    );
+    aliases
+      .get(row.personId)!
+      .flatMap((id) =>
+        [...new Set([row.date, row.endDate])].map((day) => `${id}--${day}`),
+      );
   const allKeys = new Set([...before, ...after].flatMap(keys));
+  if (allKeys.size > 350)
+    throw new Error(
+      "Bu talepte çok fazla personel/gün bağlantısı var. Talebi bölerek kaydedin.",
+    );
   const pending: { ref: ReturnType<typeof doc>; slots: Slot[] }[] = [];
   for (const key of allKeys) {
     const ref = doc(db, "overtimeSlots", key);
@@ -250,12 +284,12 @@ export async function saveOvertimePerson(
           : undefined;
       if (!current)
         throw new Error(
-          "Eşleşen personel değişti veya kaldırıldı. Excel önizlemesini yenileyin.",
+          "Personel değişti veya kaldırıldı. Listeyi veya önizlemeyi yenileyin.",
         );
       if (!same(current as OvertimePerson, expected)) {
         if (same(current as OvertimePerson, person)) return;
         throw new Error(
-          "Personel bilgileri önizlemeden sonra değişti. Excel dosyasını yeniden yükleyin.",
+          "Personel bilgileri bu ekran açıldıktan sonra değişti. Listeyi veya önizlemeyi yenileyin.",
         );
       }
     }
@@ -535,6 +569,8 @@ export async function createOvertime(
     const existing = await tx.get(ref);
     // Same form submit/retry keeps its ID: it cannot create a second request.
     if (existing.exists()) {
+      if (existing.data().deleted)
+        throw new Error("Bu talep silinmiş. Yeni bir mesai talebi oluşturun.");
       if (existing.data().createdBy !== actor.id)
         throw new Error("Kayıt numarası kullanılıyor.");
       const content = (value: OvertimeDraft) =>
@@ -642,7 +678,7 @@ export async function changeOvertime(
       action = "",
       detail = "";
     if (change.kind === "edit") {
-      if (old.rows.some((row) => row.actualMinutes !== null))
+      if (old.rows.some((row) => row.actualMinutes != null))
         throw new Error(
           "Gerçekleşen süresi girilmiş talep düzenlenemez. Önce gerçekleşen süreleri temizleyin.",
         );

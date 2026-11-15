@@ -33,6 +33,7 @@ import {
   overtimeToday,
   overtimeMinutes,
   overtimeDuration,
+  summarizeOvertimeMinutes,
   overtimeStatus,
   overtimeStatuses,
   nextOvertimeDay,
@@ -63,10 +64,13 @@ import {
 } from "@/lib/overtime-personnel-import";
 import {
   overtimeNameKey,
+  selectableOvertimePersonnel,
+  activeOvertimeDepartments,
   type OvertimeRosterPerson,
 } from "@/lib/overtime-personnel";
 import { OvertimePersonnelRowEditor } from "@/components/overtime-personnel-row-editor";
 import { MyOvertime } from "@/components/my-overtime";
+import { overtimeMonthRange } from "@/lib/overtime-monthly-view";
 
 const panel = "rounded-xl border bg-card shadow-sm";
 const control = "h-9 rounded-md border bg-background px-2 text-sm";
@@ -165,14 +169,14 @@ function MesaiEditor({
     [personDepartment, setPersonDepartment] = React.useState("");
   const [error, setError] = React.useState("");
   const locked = React.useRef(false);
-  const departments = [
-    ...new Set(
-      [...people.map((person) => person.department), department].filter(
-        Boolean,
-      ),
-    ),
-  ].sort((a, b) => a.localeCompare(b, "tr"));
+  const availablePeople = selectableOvertimePersonnel(people);
+  const departments = activeOvertimeDepartments(people);
+  React.useEffect(() => {
+    if (personDepartment && !departments.includes(personDepartment))
+      setPersonDepartment("");
+  }, [personDepartment, departments.join("\0")]);
   const selectPerson = (person: OvertimePerson, checked: boolean) => {
+    if (busy) return;
     if (!checked) {
       setRows((old) => old.filter((row) => row.personId !== person.id));
       return;
@@ -181,28 +185,33 @@ function MesaiEditor({
       setError("Bir talepte en fazla 100 personel olabilir.");
       return;
     }
-    setRows((old) => [
-      ...old,
-      {
-        id: crypto.randomUUID(),
-        personId: person.id,
-        name: person.name,
-        code: person.code,
-        department: person.department,
-        job: person.job || "",
-        date,
-        start,
-        end,
-        endDate: end <= start ? nextOvertimeDay(date) : date,
-        breakMinutes: 30,
-        note: "",
-        decision: "pending",
-        decisionNote: "",
-        reviewedBy: "",
-        reviewedAt: "",
-        actualMinutes: null,
-      },
-    ]);
+    if (person.deleted || person.active === false) return;
+    setRows((old) =>
+      old.some((row) => row.personId === person.id) || old.length >= 100
+        ? old
+        : [
+            ...old,
+            {
+              id: crypto.randomUUID(),
+              personId: person.id,
+              name: person.name,
+              code: person.code,
+              department: person.department,
+              job: person.job || "",
+              date,
+              start,
+              end,
+              endDate: end <= start ? nextOvertimeDay(date) : date,
+              breakMinutes: 30,
+              note: "",
+              decision: "pending",
+              decisionNote: "",
+              reviewedBy: "",
+              reviewedAt: "",
+              actualMinutes: null,
+            },
+          ],
+    );
   };
   const update = (id: string, patch: Partial<OvertimeRow>) =>
     setRows((old) =>
@@ -372,13 +381,12 @@ function MesaiEditor({
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {people
+                  {availablePeople
                     .filter(
                       (person) =>
-                        person.active &&
-                        !person.deleted &&
                         (!personDepartment ||
-                          person.department === personDepartment) &&
+                          (person.department || "").trim() ===
+                            personDepartment) &&
                         normalized(`${person.name} ${person.job}`).includes(
                           normalized(search),
                         ),
@@ -627,7 +635,7 @@ function Personnel({
 }: {
   people: OvertimeRosterPerson[];
   busy: boolean;
-  save: (person: OvertimePerson) => Promise<void>;
+  save: (person: OvertimePerson, expected?: OvertimePerson) => Promise<void>;
   link: (personId: string, userId: string) => Promise<void>;
   remove: (person: OvertimeRosterPerson, deleted: boolean) => Promise<void>;
   importRows: (
@@ -1011,10 +1019,13 @@ function Personnel({
                                       `${item.name} ${item.active ? "listeden çıkarılsın" : "yeniden aktifleştirilsin"} mı?`,
                                     )
                                   )
-                                    void save({
-                                      ...item,
-                                      active: !item.active,
-                                    }).catch((error) =>
+                                    void save(
+                                      {
+                                        ...item,
+                                        active: !item.active,
+                                      },
+                                      item,
+                                    ).catch((error) =>
                                       setError(message(error)),
                                     );
                                 }}
@@ -1122,6 +1133,7 @@ function OvertimeManagement() {
   const [requestStatus, setRequestStatus] = React.useState("all");
   const lock = React.useRef(false),
     sequence = React.useRef(0),
+    peopleSequence = React.useRef(0),
     approvedSequence = React.useRef(0),
     owner = React.useRef(currentUser?.id),
     selection = React.useRef(selected?.id);
@@ -1149,18 +1161,21 @@ function OvertimeManagement() {
   };
   const loadPeople = React.useCallback(async () => {
     if (!canView || !currentUser) return;
-    const id = currentUser.id;
+    const id = currentUser.id,
+      version = ++peopleSequence.current;
     setPeopleBusy(true);
     try {
       const result = await listOvertimePersonnel();
-      if (owner.current !== id) return;
+      if (owner.current !== id || version !== peopleSequence.current) return;
       setPeople(result.rows);
       setPeopleReady(true);
       if (result.capped) setError("İlk 2.000 personel / kullanıcı yüklendi.");
     } catch (error) {
-      if (owner.current === id) setError(message(error));
+      if (owner.current === id && version === peopleSequence.current)
+        setError(message(error));
     } finally {
-      if (owner.current === id) setPeopleBusy(false);
+      if (owner.current === id && version === peopleSequence.current)
+        setPeopleBusy(false);
     }
   }, [currentUser?.id, canView]);
   const load = React.useCallback(
@@ -1190,7 +1205,8 @@ function OvertimeManagement() {
         setMore(result.more);
         setRange(bounds);
       } catch (error) {
-        if (owner.current === id) setError(message(error));
+        if (owner.current === id && version === sequence.current)
+          setError(message(error));
       } finally {
         if (version === sequence.current) setLoading(false);
       }
@@ -1217,6 +1233,7 @@ function OvertimeManagement() {
     }
     return () => {
       sequence.current++;
+      peopleSequence.current++;
       approvedSequence.current++;
     };
   }, [currentUser?.id, canView, loadPeople, load]);
@@ -1230,8 +1247,20 @@ function OvertimeManagement() {
   const refreshSelected = async (id: string) => {
     const actor = owner.current;
     const snap = await getDocFromServer(doc(db, "overtimeRequests", id));
-    if (snap.exists() && owner.current === actor)
-      setSelected({ ...snap.data(), id: snap.id } as OvertimeRecord);
+    if (owner.current === actor)
+      setSelected(
+        snap.exists() && !snap.data().deleted
+          ? ({ ...snap.data(), id: snap.id } as OvertimeRecord)
+          : null,
+      );
+  };
+  const invalidateApprovedReport = () => {
+    approvedSequence.current++;
+    setApproved([]);
+    setReportMonth("");
+    setApprovedCursor(undefined);
+    setApprovedMore(false);
+    setLoading(false);
   };
   const mutate = (change: Parameters<typeof changeOvertime>[2]) => {
     if (!currentUser || !selected) return;
@@ -1240,12 +1269,9 @@ function OvertimeManagement() {
     void execute(async () => {
       await changeOvertime(actor, record, change);
       if (owner.current !== actor) return;
+      invalidateApprovedReport();
       if (change.kind === "delete") {
         setSelected(null);
-        setApproved((old) =>
-          old.filter((item) => item.requestId !== record.id),
-        );
-        setReportMonth("");
       } else await refreshSelected(record.id);
       await load(range);
       toast({ title: "Mesai işlemi kaydedildi" });
@@ -1285,18 +1311,10 @@ function OvertimeManagement() {
     setLoading(true);
     setError("");
     try {
-      const end = nextOvertimeDay(
-        new Date(
-          Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0),
-        )
-          .toISOString()
-          .slice(0, 10),
-      );
+      const bounds = overtimeMonthRange(month);
       const result = await listApprovedOvertime(
-        `${month}-01`,
-        new Date(Date.parse(`${end}T00:00:00Z`) - 86400000)
-          .toISOString()
-          .slice(0, 10),
+        bounds.from,
+        bounds.to,
         append ? approvedCursor : undefined,
       );
       if (owner.current !== actor || version !== approvedSequence.current)
@@ -1354,6 +1372,13 @@ function OvertimeManagement() {
     updatedAt: "",
     deleted: false,
   };
+  const monthlySummary = summarizeOvertimeMinutes(monthlyRows);
+  const reportReady =
+    reportMonth === month &&
+    !loading &&
+    !error &&
+    !approvedMore &&
+    !monthlySummary.invalidCount;
   const filteredRequests = records.filter(
     (record) =>
       (requestStatus === "all" ||
@@ -1381,6 +1406,21 @@ function OvertimeManagement() {
       <header className="flex items-center gap-2">
         <CalendarDays className="size-7" />
         <h1 className="text-2xl font-semibold">Mesailer</h1>
+        {["new", "personnel"].includes(tab) && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="ml-auto"
+            disabled={busy || peopleBusy}
+            onClick={() => void loadPeople()}
+          >
+            <RefreshCw
+              className={cn("mr-1 size-3.5", peopleBusy && "animate-spin")}
+            />
+            Personel Yenile
+          </Button>
+        )}
       </header>
       <nav
         className="flex flex-wrap gap-1 border-b pb-2"
@@ -1424,7 +1464,7 @@ function OvertimeManagement() {
         </div>
       )}
       {tab === "new" &&
-        (peopleBusy ? (
+        (peopleBusy && !peopleReady ? (
           <Loader2 className="size-5 animate-spin" />
         ) : (
           peopleReady && (
@@ -1432,7 +1472,7 @@ function OvertimeManagement() {
               key={formKey}
               record={edit}
               people={people}
-              busy={busy}
+              busy={busy || peopleBusy}
               canSave={edit ? can("edit_overtime") : can("create_overtime")}
               cancel={() => {
                 setEdit(null);
@@ -1445,6 +1485,7 @@ function OvertimeManagement() {
                     await changeOvertime(actor, edit, { kind: "edit", draft });
                   else await createOvertime(actor, id, draft);
                   if (owner.current !== actor) return;
+                  invalidateApprovedReport();
                   await refreshSelected(id);
                   const savedDate = draft.rows.map((row) => row.date).sort()[0];
                   setFrom(savedDate);
@@ -1491,9 +1532,9 @@ function OvertimeManagement() {
                 });
               })
             }
-            save={(person) =>
+            save={(person, expected) =>
               execute(async () => {
-                await saveOvertimePerson(currentUser!.id, person);
+                await saveOvertimePerson(currentUser!.id, person, expected);
                 await loadPeople();
                 toast({ title: "Personel listesi güncellendi" });
               })
@@ -1937,7 +1978,12 @@ function OvertimeManagement() {
               <Input
                 type="month"
                 value={month}
-                onChange={(e) => setMonth(e.target.value)}
+                disabled={busy || loading}
+                onChange={(e) => {
+                  setMonth(e.target.value);
+                  invalidateApprovedReport();
+                  setReportPerson("");
+                }}
               />
             </Field>
             <Button
@@ -1983,7 +2029,7 @@ function OvertimeManagement() {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={busy || !monthlyRows.length || approvedMore}
+                  disabled={busy || !monthlyRows.length || !reportReady}
                   onClick={() => exportRecord(monthlyRecord, "pdf")}
                 >
                   <Download className="mr-1 size-4" />
@@ -1992,7 +2038,7 @@ function OvertimeManagement() {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={busy || !monthlyRows.length || approvedMore}
+                  disabled={busy || !monthlyRows.length || !reportReady}
                   onClick={() => exportRecord(monthlyRecord, "print")}
                 >
                   <Printer className="mr-1 size-4" />
@@ -2004,10 +2050,16 @@ function OvertimeManagement() {
           <p className="text-sm font-medium">
             {reportMonth || "Ay seçin"} · {monthlyRows.length} onaylı mesai ·
             Toplam{" "}
-            {overtimeDuration(
-              monthlyRows.reduce((sum, row) => sum + overtimeMinutes(row), 0),
-            )}
+            {monthlySummary.invalidCount
+              ? "Saatleri kontrol edin"
+              : overtimeDuration(monthlySummary.minutes)}
           </p>
+          {!!monthlySummary.invalidCount && (
+            <p role="alert" className="text-sm text-destructive">
+              {monthlySummary.invalidCount} kaydın tarih/saat bilgisi hatalı.
+              Düzeltilmeden rapor alınamaz.
+            </p>
+          )}
           {approvedMore && (
             <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
               Aylık rapor henüz tamamlanmadı. PDF için kalan satırları getirin.{" "}
