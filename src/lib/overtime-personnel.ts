@@ -35,6 +35,7 @@ export function uniqueOvertimePersonnel(
     // An explicit removal wins over an implicit fallback from the users list.
     const sorted = [...group].sort(
       (a, b) =>
+        Number(b.deleted === true) - Number(a.deleted === true) ||
         Number(a.active !== false) - Number(b.active !== false) ||
         Number(!people.some((p) => p.id === a.id)) -
           Number(!people.some((p) => p.id === b.id)) ||

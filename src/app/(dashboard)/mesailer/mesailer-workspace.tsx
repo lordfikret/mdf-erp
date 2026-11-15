@@ -50,6 +50,7 @@ import {
   listOvertime,
   listOvertimePersonnel,
   saveOvertimePerson,
+  setOvertimePersonDeleted,
   linkOvertimeAccount,
   importOvertimePersonnel,
   overtimeHistory,
@@ -375,6 +376,7 @@ function MesaiEditor({
                     .filter(
                       (person) =>
                         person.active &&
+                        !person.deleted &&
                         (!personDepartment ||
                           person.department === personDepartment) &&
                         normalized(`${person.name} ${person.job}`).includes(
@@ -620,12 +622,14 @@ function Personnel({
   busy,
   save,
   link,
+  remove,
   importRows,
 }: {
   people: OvertimeRosterPerson[];
   busy: boolean;
   save: (person: OvertimePerson) => Promise<void>;
   link: (personId: string, userId: string) => Promise<void>;
+  remove: (person: OvertimeRosterPerson, deleted: boolean) => Promise<void>;
   importRows: (
     rows: OvertimePerson[],
     matches: OvertimeImportMatch[],
@@ -645,6 +649,7 @@ function Personnel({
   );
   const previewMatches = preview?.matches || [];
   const [reading, setReading] = React.useState(false);
+  const [showDeleted, setShowDeleted] = React.useState(false);
   const locked = React.useRef(false);
   return (
     <section className={cn(panel, "grid gap-4 p-3 sm:p-4")}>
@@ -897,6 +902,15 @@ function Personnel({
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />
+      <label className="flex w-fit items-center gap-2 text-xs">
+        <input
+          type="checkbox"
+          checked={showDeleted}
+          disabled={busy || editingPersonId !== null}
+          onChange={(event) => setShowDeleted(event.target.checked)}
+        />
+        Silinenleri Göster
+      </label>
       <div className="max-h-[55dvh] overflow-auto rounded-lg border">
         <table className="w-full text-left text-sm">
           <thead className="sticky top-0 bg-muted">
@@ -910,6 +924,7 @@ function Personnel({
           </thead>
           <tbody className="divide-y">
             {people
+              .filter((person) => !!person.deleted === showDeleted)
               .filter((person) =>
                 normalized(
                   `${person.name} ${person.department} ${person.job}`,
@@ -932,7 +947,7 @@ function Personnel({
                       <td className="p-2 font-medium">
                         {item.name}
                         <RosterOrigin person={item} />
-                        {!!item.accountCandidates?.length && (
+                        {!item.deleted && !!item.accountCandidates?.length && (
                           <div className="mt-1 grid gap-1 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs font-normal text-amber-950">
                             <span>
                               Aynı ad-soyadda ERP hesabı bulundu. Geçmiş
@@ -967,36 +982,78 @@ function Personnel({
                         <p>{item.job || "—"}</p>
                       </td>
                       <td className="p-2 text-xs">
-                        {item.active ? "Aktif" : "Listeden çıkarıldı"}
+                        {item.deleted
+                          ? "Silindi"
+                          : item.active
+                            ? "Aktif"
+                            : "Listeden çıkarıldı"}
                       </td>
                       <td className="p-2">
                         <div className="flex gap-1">
+                          {!item.deleted && (
+                            <>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                aria-label={`${item.name} düzenle`}
+                                disabled={busy || editingPersonId !== null}
+                                onClick={() => setEditingPersonId(item.id)}
+                              >
+                                <Pencil className="size-4" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={busy || editingPersonId !== null}
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `${item.name} ${item.active ? "listeden çıkarılsın" : "yeniden aktifleştirilsin"} mı?`,
+                                    )
+                                  )
+                                    void save({
+                                      ...item,
+                                      active: !item.active,
+                                    }).catch((error) =>
+                                      setError(message(error)),
+                                    );
+                                }}
+                              >
+                                {item.active ? "Çıkar" : "Aktifleştir"}
+                              </Button>
+                            </>
+                          )}
                           <Button
-                            size="icon"
-                            variant="ghost"
-                            aria-label={`${item.name} düzenle`}
-                            disabled={busy || editingPersonId !== null}
-                            onClick={() => setEditingPersonId(item.id)}
-                          >
-                            <Pencil className="size-4" />
-                          </Button>
-                          <Button
+                            type="button"
                             size="sm"
-                            variant="ghost"
+                            variant={item.deleted ? "outline" : "ghost"}
+                            className={
+                              item.deleted
+                                ? ""
+                                : "text-destructive hover:text-destructive"
+                            }
                             disabled={busy || editingPersonId !== null}
                             onClick={() => {
                               if (
                                 window.confirm(
-                                  `${item.name} ${item.active ? "listeden çıkarılsın" : "yeniden aktifleştirilsin"} mı?`,
+                                  item.deleted
+                                    ? `${item.name} personel listesine geri yüklensin mi?`
+                                    : `${item.name} mesai personel listesinden silinsin mi? ERP kullanıcı hesabı, geçmiş mesailer ve hesap eşleştirmesi korunur. Silinenleri Göster alanından geri yükleyebilirsiniz.`,
                                 )
                               )
-                                void save({
-                                  ...item,
-                                  active: !item.active,
-                                }).catch((error) => setError(message(error)));
+                                void remove(item, !item.deleted).catch(
+                                  (error) => setError(message(error)),
+                                );
                             }}
                           >
-                            {item.active ? "Çıkar" : "Aktifleştir"}
+                            {item.deleted ? (
+                              "Geri Yükle"
+                            ) : (
+                              <>
+                                <Trash2 className="mr-1 size-3.5" />
+                                Sil
+                              </>
+                            )}
                           </Button>
                         </div>
                       </td>
@@ -1410,6 +1467,21 @@ function OvertimeManagement() {
           <Personnel
             people={people}
             busy={busy}
+            remove={(person, deleted) =>
+              execute(async () => {
+                await setOvertimePersonDeleted(
+                  currentUser!.id,
+                  person,
+                  deleted,
+                );
+                await loadPeople();
+                toast({
+                  title: deleted
+                    ? "Personel listeden silindi; geçmiş mesailer ve ERP hesabı korundu"
+                    : "Personel geri yüklendi",
+                });
+              })
+            }
             link={(personId, userId) =>
               execute(async () => {
                 await linkOvertimeAccount(currentUser!.id, personId, userId);

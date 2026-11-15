@@ -85,7 +85,7 @@ async function snapshotPersonnel(
     const saved = await tx.get(doc(personnel(), row.personId));
     if (saved.exists()) {
       const person = saved.data() as OvertimePerson;
-      if (person.active === false)
+      if (person.active === false || person.deleted)
         throw new Error("Pasif personel yeni mesaiye eklenemez.");
       people.set(row.personId, person);
     } else if (row.personId.startsWith("user-")) {
@@ -227,6 +227,10 @@ export async function saveOvertimePerson(
   await runTransaction(db, async (tx) => {
     const actor = await authorize(tx, actorId, "manage_overtime_personnel");
     const [existing, index] = await Promise.all([tx.get(ref), tx.get(guard)]);
+    if (existing.data()?.deleted)
+      throw new Error(
+        "Silinen personeli önce Silinenleri Göster alanından geri yükleyin.",
+      );
     let linkedUserId = existing.data()?.userId;
     if (!linkedUserId && id.startsWith("user-")) {
       const account = await tx.get(doc(db, "users", id.slice(5)));
@@ -300,6 +304,90 @@ export async function saveOvertimePerson(
 export function newOvertimeId() {
   return doc(records()).id;
 }
+/** Directory-only recoverable deletion. Accounts, bindings and historical rows stay intact. */
+export async function setOvertimePersonDeleted(
+  actorId: string,
+  expected: import("./overtime-personnel").OvertimeRosterPerson,
+  deleted: boolean,
+) {
+  const roster = await listOvertimePersonnel();
+  if (roster.capped)
+    throw new Error("Silme için personel listesinin tamamı gerekli.");
+  const person = roster.rows.find((item) => item.id === expected.id);
+  const signature = (item: OvertimePerson) =>
+    JSON.stringify([
+      overtimeNameKey(item.name),
+      item.department || "",
+      item.job || "",
+      item.active !== false,
+      item.deleted === true,
+      item.userId || "",
+      item.linkedAt || "",
+    ]);
+  if (!person || signature(person) !== signature(expected))
+    throw new Error("Personel değişti. Listeyi yenileyin.");
+  if (!!person.deleted === deleted) return;
+  const ids = [...new Set(person.aliases || [person.id])];
+  if (!ids.length || ids.length > 100)
+    throw new Error("Personel kayıtları kontrol edilmeli.");
+  await runTransaction(db, async (tx) => {
+    const actor = await authorize(tx, actorId, "manage_overtime_personnel");
+    const pending: { id: string; data: Record<string, unknown> }[] = [];
+    for (const id of ids) {
+      const snapshot = await tx.get(doc(personnel(), id));
+      let data = snapshot.data();
+      if (!snapshot.exists() && id.startsWith("user-")) {
+        const account = await tx.get(doc(db, "users", id.slice(5)));
+        if (!account.exists())
+          throw new Error("ERP hesabı değişti. Listeyi yenileyin.");
+        data = {
+          name: account.data().name,
+          department: "",
+          job: "",
+          code: "",
+          active: true,
+          userId: id.slice(5),
+        };
+      }
+      if (
+        !data ||
+        overtimeNameKey(data.name || "") !== overtimeNameKey(person.name)
+      )
+        throw new Error("Personel değişti. Listeyi yenileyin.");
+      if (
+        id === person.id &&
+        signature(data as OvertimePerson) !== signature(expected)
+      )
+        throw new Error("Personel değişti. Listeyi yenileyin.");
+      pending.push({ id, data });
+    }
+    const at = new Date().toISOString();
+    for (const item of pending)
+      tx.set(doc(personnel(), item.id), {
+        ...item.data,
+        deleted,
+        active: deleted ? false : item.data.activeBeforeDeletion !== false,
+        ...(deleted
+          ? { activeBeforeDeletion: item.data.active !== false }
+          : {}),
+        deletedBy: deleted ? actor.id : "",
+        deletedAt: deleted ? at : "",
+        updatedBy: actor.id,
+        updatedAt: at,
+      });
+    tx.set(doc(collection(db, "overtimePersonnelEvents")), {
+      personId: person.id,
+      personIds: ids,
+      name: person.name,
+      action: deleted
+        ? "Personel listeden silindi"
+        : "Silinen personel geri yüklendi",
+      actorId: actor.id,
+      actorName: actor.name,
+      at,
+    });
+  });
+}
 /** Keep historical IDs; attach every confirmed alias without rewriting requests. */
 export async function linkOvertimeAccount(
   actorId: string,
@@ -310,6 +398,7 @@ export async function linkOvertimeAccount(
   if (roster.capped)
     throw new Error("Eşleştirme için personel listesinin tamamı gerekli.");
   const person = roster.rows.find((p) => p.id === personId);
+  if (person?.deleted) throw new Error("Silinen personeli önce geri yükleyin.");
   if (!person?.accountCandidates?.some((candidate) => candidate.id === userId))
     throw new Error("Eşleştirme önerisi değişti. Listeyi yenileyin.");
   const ids = (person.aliases || [personId]).filter(

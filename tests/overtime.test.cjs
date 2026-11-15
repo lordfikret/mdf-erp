@@ -7,6 +7,60 @@ function load(name, overrides = {}) {
   m._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, file); return m.exports;
 }
 const logic = load('lib/overtime.ts');
+test('mesai personel silme yalnızca listeyi gizler; geçmiş, hesap, eşleştirme ve ad koruması değişmez', async () => {
+  const f = fixture({ manage_overtime_personnel: true });
+  f.data.set('overtimeRequests/history', { rows: [row()], deleted: false });
+  f.data.set('overtimeAccountLinks/account', { personIds: ['p1'], userId: 'account' });
+  f.data.set('overtimeApprovedRows/history--row1', { row: row() });
+  const before = structuredClone([...f.data.entries()]);
+  const person = (await f.api.listOvertimePersonnel()).rows.find((p) => p.id === 'p1');
+  await f.api.setOvertimePersonDeleted('actor', person, true);
+  assert.equal(f.data.get('overtimePersonnel/p1').deleted, true);
+  assert.equal(f.data.get('overtimePersonnel/p1').active, false);
+  for (const [key, value] of before.filter(([key]) => !key.startsWith('overtimePersonnel/'))) assert.deepEqual(f.data.get(key), value);
+  assert.equal(f.writes.some(([kind]) => kind === 'delete'), false);
+  const event = f.writes.find(([, key]) => key.startsWith('overtimePersonnelEvents/'));
+  assert.equal(event[2].actorId, 'actor'); assert.equal(event[2].action, 'Personel listeden silindi');
+  const deleted = (await f.api.listOvertimePersonnel()).rows.find((p) => p.id === 'p1');
+  await f.api.setOvertimePersonDeleted('actor', deleted, false);
+  assert.equal(f.data.get('overtimePersonnel/p1').deleted, false); assert.equal(f.data.get('overtimePersonnel/p1').active, true);
+});
+test('ERP hesabından görünen personel silinince tekrar kullanıcı listesinden belirmez; kullanıcı silinmez', async () => {
+  const f = fixture({ manage_overtime_personnel: true }), user = structuredClone(f.data.get('users/actor'));
+  const person = (await f.api.listOvertimePersonnel()).rows.find((p) => p.id === 'user-actor');
+  await f.api.setOvertimePersonDeleted('actor', person, true);
+  const rows = (await f.api.listOvertimePersonnel()).rows.filter((p) => p.name === 'Sorumlu');
+  assert.equal(rows.length, 1); assert.equal(rows[0].deleted, true); assert.equal(rows.filter((p) => !p.deleted).length, 0);
+  assert.deepEqual(f.data.get('users/actor'), user);
+  await f.api.setOvertimePersonDeleted('actor', rows[0], false);
+  assert.equal(f.data.get('overtimePersonnel/user-actor').active, true);
+});
+test('aynı isimli eski personel kopyalarının tamamı gizlenir ve pasif olan geri yüklenince pasif kalır', async () => {
+  const f = fixture({ manage_overtime_personnel: true });
+  f.data.set('overtimePersonnel/alias', { ...f.data.get('overtimePersonnel/p1'), active: false });
+  const person = (await f.api.listOvertimePersonnel()).rows.find((p) => p.id === 'alias');
+  await f.api.setOvertimePersonDeleted('actor', person, true);
+  assert.equal(f.data.get('overtimePersonnel/p1').deleted, true); assert.equal(f.data.get('overtimePersonnel/alias').deleted, true);
+  const deleted = (await f.api.listOvertimePersonnel()).rows.find((p) => p.name === person.name);
+  await f.api.setOvertimePersonDeleted('actor', deleted, false);
+  assert.equal(f.data.get('overtimePersonnel/p1').active, true); assert.equal(f.data.get('overtimePersonnel/alias').active, false);
+});
+test('personel silme yetkisiz veya eski ekran bilgisiyle yapılmaz', async () => {
+  const f = fixture(), person = (await f.api.listOvertimePersonnel()).rows.find((p) => p.id === 'p1');
+  await assert.rejects(f.api.setOvertimePersonDeleted('actor', person, true), /yetkiniz/);
+  f.data.set('roles/Mühendis', { permissions: { view_overtime: true, manage_overtime_personnel: true } });
+  f.data.get('overtimePersonnel/p1').job = 'Değişti';
+  await assert.rejects(f.api.setOvertimePersonDeleted('actor', person, true), /Personel değişti/);
+  assert.equal(f.writes.length, 0);
+});
+test('silinen personel düzenleme/importla geri gelmez; yeni mesaiye eklenemez', async () => {
+  const f = fixture({ manage_overtime_personnel: true, create_overtime: true });
+  const person = (await f.api.listOvertimePersonnel()).rows.find((p) => p.id === 'p1');
+  await f.api.setOvertimePersonDeleted('actor', person, true);
+  await assert.rejects(f.api.saveOvertimePerson('actor', { ...person, active: true }), /önce.*geri yükleyin/);
+  await assert.rejects(f.api.createOvertime('actor', 'new', draft()), /Pasif personel/);
+  assert.equal(f.data.has('overtimeRequests/new'), false);
+});
 test('aynı ad ERP hesabını otomatik bağlamaz; öneri olarak sunar', () => {
   const { uniqueOvertimePersonnel } = load('lib/overtime-personnel.ts');
   const person = { id: 'p1', name: 'Ali Veli', department: 'Kalite', code: '', active: true };

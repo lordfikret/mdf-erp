@@ -56,6 +56,11 @@ test('ERP hesabıyla doğrudan oluşturulan personel kimliği eski kayıtlarına
   const result = await (await f.get()).json();
   assert.deepEqual(result.rows[0].rows.map((r) => r.personId), ['user-u1']);
 });
+test('mesai personel listesinden silinmek kişisel geçmiş mesai erişimini kaldırmaz', async () => {
+  const f = fixture(); f.data.set('overtimePersonnel/p1', { name: 'Ali Veli', userId: 'u1', deleted: true, active: false });
+  const result = await (await f.get()).json();
+  assert.equal(result.rows.length, 1); assert.equal(result.rows[0].rows[0].personId, 'p1');
+});
 test('önceki ay başlayan karma tarihli talebin bu ay reddedilen kendi satırı kaybolmaz', async () => {
   const f = fixture(), record = f.data.get('overtimeRequests/mixed');
   record.startDate = '2026-10-31'; record.endDate = '2026-12-01'; record.rows[0].decision = 'rejected';
