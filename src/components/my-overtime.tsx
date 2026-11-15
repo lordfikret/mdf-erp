@@ -352,28 +352,33 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
           </Button>
         </div>
       </header>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {(
           [
             [
-              "approved",
-              "Onaylı Süre",
+              view.byDay.weekday.approved,
+              "Hafta İçi Onaylı",
               "border-emerald-200 bg-emerald-50 text-emerald-950",
             ],
             [
-              "pending",
+              view.byDay.weekend.approved,
+              "Hafta Sonu Onaylı",
+              "border-teal-200 bg-teal-50 text-teal-950",
+            ],
+            [
+              view.minutes.pending,
               "Bekleyen Süre",
               "border-amber-200 bg-amber-50 text-amber-950",
             ],
             [
-              "rejected",
+              view.minutes.rejected,
               "Reddedilen Süre",
               "border-red-200 bg-red-50 text-red-950",
             ],
           ] as const
-        ).map(([status, label, color]) => (
+        ).map(([minutes, label, color]) => (
           <div
-            key={status}
+            key={label}
             className={`min-w-0 rounded-lg border p-2 sm:p-3 ${color}`}
           >
             <p className="text-[11px] sm:text-xs">
@@ -381,9 +386,7 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
               {more ? " (Yüklenen)" : ""}
             </p>
             <strong className="mt-1 block text-sm sm:text-lg">
-              {busy && !rows.length
-                ? "—"
-                : overtimeDuration(view.minutes[status])}
+              {busy && !rows.length ? "—" : overtimeDuration(minutes)}
             </strong>
           </div>
         ))}

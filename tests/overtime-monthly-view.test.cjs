@@ -34,6 +34,12 @@ test('kişisel görünüm aylık liste kullanır; ay değişimi eski sayfalamay�
   assert.match(source, /aria-label="Aylık mesai listesi"/); assert.match(source, /\[ownerId, month\]/);
   assert.match(source, /setCursor\(null\)/); assert.match(source, /\(Yüklenen\)/);
 });
+test('üstteki onaylı süre özeti hafta içi ve hafta sonu için ayrı değerleri gösterir', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/components/my-overtime.tsx'), 'utf8');
+  assert.match(source, /view\.byDay\.weekday\.approved,\s*"Hafta İçi Onaylı"/);
+  assert.match(source, /view\.byDay\.weekend\.approved,\s*"Hafta Sonu Onaylı"/);
+  assert.match(source, /overtimeDuration\(minutes\)/);
+});
 test('yalnızca cumartesi ve pazar hafta sonudur; gün hesabı cihaz saat diliminden etkilenmez', () => {
   const old = process.env.TZ;
   try {
