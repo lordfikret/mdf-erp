@@ -1,7 +1,7 @@
 import 'server-only';
 import type { Firestore } from 'firebase-admin/firestore';
 import { PushError, pushHash } from './push-server';
-import { overtimeMailSettings, OVERTIME_MAIL_URL } from './overtime-mail';
+import { overtimeMailSettings, overtimeApprovedNames, OVERTIME_MAIL_URL } from './overtime-mail';
 import { overtimeMailPdf } from './overtime-mail-pdf';
 import { sendOvertimeSmtp, taskSmtpPassword, taskSmtpRecipients } from './task-smtp';
 import { overtimeNameKey } from './overtime-personnel';
@@ -104,7 +104,7 @@ async function deliver(db: Firestore, key: string, record: OvertimeRecord, actor
   // Mark before SMTP: a lost acknowledgement must not cause automatic duplicate mail.
   await ref.update({ state: 'sending', leaseUntil: 0 });
   try {
-    await sendOvertimeSmtp(password, settings.to, settings.cc, { subject: `MEDEF ERP · Onaylı Mesai Raporu · ${record.number}`.replace(/[\r\n\u0000-\u001f]/g, ' '), text: `Onaylanan mesai raporu ektedir.\n\nRapor: ${record.number}\nTarih: ${record.startDate.split('-').reverse().join('.')} – ${record.endDate.split('-').reverse().join('.')}\n\nAçıklama: ${record.reason || '—'}\n\nMesailer: ${OVERTIME_MAIL_URL}`, filename: `${record.number.replace(/[^\w\u00c0-\u024f-]/g, '_').slice(0, 100)}.pdf`, pdf });
+    await sendOvertimeSmtp(password, settings.to, settings.cc, { subject: `MEDEF ERP · Onaylı Mesai Raporu · ${record.number}`.replace(/[\r\n\u0000-\u001f]/g, ' '), text: `Onaylanan mesai raporu ektedir.\n\nRapor: ${record.number}\nTarih: ${record.startDate.split('-').reverse().join('.')} – ${record.endDate.split('-').reverse().join('.')}\n\nMesaisi onaylanan personeller:\n${overtimeApprovedNames(record.rows)}\n\nAçıklama: ${record.reason || '—'}\n\nMesailer: ${OVERTIME_MAIL_URL}`, filename: `${record.number.replace(/[^\w\u00c0-\u024f-]/g, '_').slice(0, 100)}.pdf`, pdf });
     await ref.update({ state: 'sent', updatedAt: new Date().toISOString() });
     return { state: 'sent', localTest: process.env.NODE_ENV === 'development' };
   } catch { await ref.update({ state: 'unconfirmed', updatedAt: new Date().toISOString() }); return { state: 'unconfirmed' }; }

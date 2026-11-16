@@ -1,6 +1,15 @@
 export type OvertimeMailSettings = { autoSend: boolean; to: string[]; cc: string[]; revision: number; updatedAt?: string; updatedBy?: string };
 export const emptyOvertimeMail: OvertimeMailSettings = { autoSend: false, to: [], cc: [], revision: 0 };
 export const OVERTIME_MAIL_URL = 'https://medeferp.com/mesailer';
+export function overtimeApprovedNames(rows: ReadonlyArray<{ personId: string; name: string; decision: string }>) {
+  const names = new Map<string, string>();
+  for (const row of rows) {
+    if (row.decision !== 'approved') continue;
+    const name = row.name.replace(/\s+/g, ' ').trim();
+    if (name && !names.has(row.personId)) names.set(row.personId, name);
+  }
+  return [...names.values()].map(name => `- ${name}`).join('\n');
+}
 export type OvertimeAutomaticMailStatus = {
   state: string;
   localTest?: boolean;
