@@ -5,7 +5,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, no-store' };
 function failure(error: unknown) {
-  return NextResponse.json({ error: error instanceof PushError ? error.message : 'Mesai maili gönderimi doğrulanamadı. Onay kaydı korunuyor.' }, { status: error instanceof PushError ? error.status : 503, headers });
+  return NextResponse.json({ error: error instanceof PushError ? error.message : 'Mesai e-postasının gönderimi doğrulanamadı. Onay kaydı korunuyor.' }, { status: error instanceof PushError ? error.status : 503, headers });
 }
 export async function GET(request: Request) {
   try {

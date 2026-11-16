@@ -18,17 +18,17 @@ export type OvertimeAutomaticMailStatus = {
 };
 export function overtimeAutomaticMailLabel(state: string) {
   const labels: Record<string, string> = {
-    loading: 'Mail durumu kontrol ediliyor', preparing: 'Mail hazırlanıyor',
-    sending: 'Mail gönderiliyor', busy: 'Mail gönderimi devam ediyor',
-    sent: 'Mail gönderildi', failed: 'Mail gönderilemedi', unknown: 'Mail durumu doğrulanamadı',
-    unconfirmed: 'Mail gönderimi doğrulanamadı',
-    not_started: 'Otomatik mail henüz gönderilmedi',
-    disabled: 'Otomatik mail kapalı', not_final: 'Diğer satırların onayı bekleniyor',
-    no_approved: 'Onaylanan satır olmadığı için mail gönderilmedi',
-    skipped_local: 'Yerel test alıcısı olmadığı için mail gönderilmedi',
-    no_recipients: 'Alıcı ve CC boş olduğu için mail gönderilmedi',
+    loading: 'E-posta durumu kontrol ediliyor', preparing: 'E-posta hazırlanıyor',
+    sending: 'E-posta gönderiliyor', busy: 'E-posta gönderimi devam ediyor',
+    sent: 'E-posta gönderildi', failed: 'E-posta gönderilemedi', unknown: 'E-posta durumu doğrulanamadı',
+    unconfirmed: 'E-posta gönderimi doğrulanamadı',
+    not_started: 'Otomatik e-posta henüz gönderilmedi',
+    disabled: 'Otomatik e-posta kapalı', not_final: 'Onay sürecinin tamamlanması bekleniyor',
+    no_approved: 'Onaylı kayıt bulunmadığından e-posta gönderilmedi',
+    skipped_local: 'Yerel test alıcısı tanımlı değil; e-posta gönderilmedi',
+    no_recipients: 'Alıcı ve CC tanımlı değil; e-posta gönderilmedi',
   };
-  return labels[state] || 'Mail durumu doğrulanamadı';
+  return labels[state] || 'E-posta durumu doğrulanamadı';
 }
 export function overtimeMailAddresses(value: unknown): string[] {
   const entries = typeof value === 'string' ? value.split(/[;,\n]/).map(v => v.trim()).filter(Boolean) : value;

@@ -3,7 +3,7 @@ import { auth, db } from './firebase/config';
 import { overtimeMailSettings, type OvertimeMailSettings, type OvertimeAutomaticMailStatus } from './overtime-mail';
 export async function automaticOvertimeMailRequest(sourceId: string, send = false): Promise<OvertimeAutomaticMailStatus> {
   const user = auth.currentUser;
-  if (!user?.email) throw new Error('Mail durumunu doğrulamak için mevcut e-posta oturumu gerekli. Mesai onayı kaydedildi.');
+  if (!user?.email) throw new Error('E-posta işlemleri için mevcut e-posta hesabınızla oturum açık olmalı.');
   const token = await user.getIdToken();
   if (auth.currentUser !== user) throw new Error('Hesap değişti.');
   const response = await fetch(`/api/overtime/email/automatic${send ? '' : `?sourceId=${encodeURIComponent(sourceId)}`}`, {
@@ -11,7 +11,7 @@ export async function automaticOvertimeMailRequest(sourceId: string, send = fals
     ...(send ? { body: JSON.stringify({ sourceId }), keepalive: true } : {}), cache: 'no-store', signal: AbortSignal.timeout(60000),
   });
   const result = await response.json().catch(() => null);
-  if (!response.ok || !result || typeof result.state !== 'string') throw new Error(result?.error || 'Mail sunucusuna ulaşılamadı. Mesai onayı korunuyor; gönderim durumunu yenileyin.');
+  if (!response.ok || !result || typeof result.state !== 'string') throw new Error(result?.error || 'E-posta servisine ulaşılamadı. Mesai onayı korunuyor; gönderim durumunu yenileyin.');
   return result;
 }
 export async function loadOvertimeMailSettings() {
