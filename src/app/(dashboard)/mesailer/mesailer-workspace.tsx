@@ -24,6 +24,9 @@ import {
 import { db } from "@/lib/firebase/config";
 import { useStore } from "@/lib/store";
 import { OvertimeMailPanel } from '@/components/overtime-mail-panel';
+import { OvertimeAutomaticMailStatusPanel } from '@/components/overtime-automatic-mail-status';
+import { automaticOvertimeMailRequest } from '@/lib/overtime-mail-client';
+import type { OvertimeAutomaticMailStatus } from '@/lib/overtime-mail';
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1172,6 +1175,9 @@ function OvertimeManagement() {
     [reportMonth, setReportMonth] = React.useState(""),
     [reportPerson, setReportPerson] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [automaticMail, setAutomaticMail] = React.useState<Record<string, OvertimeAutomaticMailStatus>>({});
+  const mailLocks = React.useRef(new Set<string>());
+  React.useEffect(() => { setAutomaticMail({}); }, [currentUser?.id]);
   const [reportSearch, setReportSearch] = React.useState("");
   const [requestStatus, setRequestStatus] = React.useState("all");
   const lock = React.useRef(false),
@@ -1323,6 +1329,29 @@ function OvertimeManagement() {
     setApprovedMore(false);
     setLoading(false);
   };
+  const updateAutomaticMail = React.useCallback((id: string, value: OvertimeAutomaticMailStatus) => {
+    setAutomaticMail(old => ({ ...old, [id]: value }));
+  }, []);
+  const sendAutomaticMail = async (id: string) => {
+    if (!currentUser || mailLocks.current.has(id)) return;
+    const actor = currentUser.id;
+    mailLocks.current.add(id);
+    updateAutomaticMail(id, { state: 'sending' });
+    try {
+      const result = await automaticOvertimeMailRequest(id, true);
+      if (owner.current === actor) updateAutomaticMail(id, result);
+    } catch (error) {
+      // The approval has already committed. Never report it as a failed save or
+      // ask the user to approve twice because SMTP/network acknowledgement failed.
+      if (owner.current !== actor) return;
+      try {
+        const saved = await automaticOvertimeMailRequest(id);
+        if (owner.current === actor) updateAutomaticMail(id, saved.state === 'sent' ? saved : { ...saved, error: (error as Error).message });
+      } catch {
+        if (owner.current === actor) updateAutomaticMail(id, { state: 'unknown', error: (error as Error).message });
+      }
+    } finally { mailLocks.current.delete(id); }
+  };
   const mutate = (change: Parameters<typeof changeOvertime>[2]) => {
     if (!currentUser || !selected) return;
     const record = selected,
@@ -1330,12 +1359,16 @@ function OvertimeManagement() {
     void execute(async () => {
       await changeOvertime(actor, record, change);
       if (owner.current !== actor) return;
+      // Independent of push permissions, browser notification capabilities and
+      // the fire-and-forget notification outbox. Both paths share one mail key.
+      const mailDelivery = change.kind === 'review' ? sendAutomaticMail(record.id) : undefined;
       invalidateApprovedReport();
       if (change.kind === "delete") {
         setSelected(null);
       } else await refreshSelected(record.id);
       await load(range);
       toast({ title: "Mesai işlemi kaydedildi" });
+      await mailDelivery;
     }).catch(() => {});
   };
   const showHistory = async (append = false) => {
@@ -1768,6 +1801,7 @@ function OvertimeManagement() {
             </section>
             {selected ? (
               <div className="grid min-w-0 gap-3">
+                <OvertimeAutomaticMailStatusPanel key={`${currentUser?.id}-${selected.id}`} sourceId={selected.id} revision={selected.revision} status={automaticMail[selected.id]} onStatus={updateAutomaticMail} canRetry={can('approve_overtime') || can('send_overtime_email')} onRetry={() => void sendAutomaticMail(selected.id)} />
                 <section className={panel}>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
                     <div>

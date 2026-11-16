@@ -1,6 +1,25 @@
 export type OvertimeMailSettings = { autoSend: boolean; to: string[]; cc: string[]; revision: number; updatedAt?: string; updatedBy?: string };
 export const emptyOvertimeMail: OvertimeMailSettings = { autoSend: false, to: [], cc: [], revision: 0 };
 export const OVERTIME_MAIL_URL = 'https://medeferp.com/mesailer';
+export type OvertimeAutomaticMailStatus = {
+  state: string;
+  localTest?: boolean;
+  updatedAt?: string;
+  error?: string;
+};
+export function overtimeAutomaticMailLabel(state: string) {
+  const labels: Record<string, string> = {
+    loading: 'Mail durumu kontrol ediliyor', preparing: 'Mail hazırlanıyor',
+    sending: 'Mail gönderiliyor', busy: 'Mail gönderimi devam ediyor',
+    sent: 'Mail gönderildi', failed: 'Mail gönderilemedi', unknown: 'Mail durumu doğrulanamadı',
+    unconfirmed: 'Mail gönderimi doğrulanamadı',
+    not_started: 'Otomatik mail henüz gönderilmedi',
+    disabled: 'Otomatik mail kapalı', not_final: 'Diğer satırların onayı bekleniyor',
+    no_approved: 'Onaylanan satır olmadığı için mail gönderilmedi',
+    skipped_local: 'Yerel test alıcısı olmadığı için mail gönderilmedi',
+  };
+  return labels[state] || 'Mail durumu doğrulanamadı';
+}
 export function overtimeMailAddresses(value: unknown): string[] {
   const entries = typeof value === 'string' ? value.split(/[;,\n]/).map(v => v.trim()).filter(Boolean) : value;
   if (!Array.isArray(entries) || entries.length > 30) throw new Error('En fazla 30 e-posta adresi girilebilir.');

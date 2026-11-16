@@ -18,6 +18,9 @@
 
 ## Rapor e-postası
 
+- Mesai onayı kaydedildikten sonra otomatik rapor için ayrıca kimliği doğrulanmış `/api/overtime/email/automatic` isteği yapılır. Telefon bildirimi izni, tarayıcının bildirim kapasitesi veya bildirim olayının oluşması bu isteğin ön koşulu değildir. Sunucu güncel yetkileri, kayıtlı kararları ve son onay geçmişinin revizyonunu yeniden doğrular; istemciden gelen satır/adres verileriyle rapor üretmez.
+- Talep detayında otomatik mail durumu gösterilir ve tekrar açıldığında yalnız ilgili teslimat kaydı okunur. Gönderim sürüyorsa en fazla beş sınırlı durum kontrolü yapılır. Başlamayan veya SMTP öncesi hazırlıkta başarısız olan gönderim, onay/gönderim yetkisiyle yeniden denenebilir. `sending`/`unconfirmed` kayıtlarında otomatik tekrar yoktur; SMTP kabulü kesin teslimat anlamına gelmez. Ağ hatası, onay hatası olarak gösterilmez ve tekrar onay istenmez.
+- Doğrudan gönderim ve mevcut bildirim yolu aynı `auto-{talepId}` anahtarını paylaşır. Yerel test ayrı `local-auto-` anahtarı kullanır. Otomatik mail kapalıysa veya bekleyen satır varsa gönderim yapılmaz. Sunucuya ulaşmadan tarayıcı tamamen kapatılırsa bağımsız zamanlanmış bir iş olmadığı için arka planda teslim garantisi yoktur; talepte gönderilmeyen durum görünür ve güvenli tekrar seçeneği sunulur.
 - Mesai Talepleri → Onaylananlar / Raporlar → Rapor e-postası alanında Alıcı ve CC listeleri yönetilir. Toplam 30 adres sınırı vardır; yinelenen adresler kaldırılır.
 - `manage_overtime_email`: otomatik gönderimi ve dağıtım adreslerini yönetir. `send_overtime_email`: seçili aylık raporu elle gönderir. Her ikisinde de tüm mesaileri görme izni gerekir. Mevcut SMTP göndericisi kullanılır; parola veya giriş yöntemi değiştirilmez.
 - Otomatik gönderim varsayılan kapalıdır. Açıldığında talepte bekleyen satır kalmayınca yalnız onaylı satırlar PDF olarak gönderilir. Tümü reddedilen talep için rapor gönderilmez.

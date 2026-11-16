@@ -8,6 +8,47 @@ import { overtimeNameKey } from './overtime-personnel';
 import type { OvertimeRecord, OvertimeRow } from './overtime';
 import type { WorkflowEvent } from './workflow-notifications';
 const validId = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,128}$/.test(value);
+const automaticMailKey = (id: string) => `${process.env.NODE_ENV === 'development' ? 'local-' : ''}auto-${id}`;
+
+// The on-screen status endpoint requires full overtime access, not name matching.
+async function automaticMailAccess(db: Firestore, actorId: string, sourceId: unknown, send: boolean) {
+  if (!validId(sourceId)) throw new PushError('Mesai talebi geçersiz.');
+  const actor = (await db.collection('users').doc(actorId).get()).data();
+  const role = actor?.role && actor.role !== 'Admin' ? (await db.collection('roles').doc(actor.role).get()).data() : null;
+  const permissions = { ...role?.permissions, ...actor?.customPermissions };
+  if (!actor || actor.role !== 'Admin' && (permissions.view_overtime !== true || send && permissions.approve_overtime !== true && permissions.send_overtime_email !== true)) throw new PushError('Mesai e-posta işlemine erişim yetkiniz yok.', 403);
+  const snapshot = await db.collection('overtimeRequests').doc(sourceId).get();
+  const source = snapshot.data() as OvertimeRecord | undefined;
+  if (!source || source.deleted) throw new PushError('Mesai talebi bulunamadı.', 404);
+  if (!Array.isArray(source.rows) || !source.rows.length || source.rows.length > 100) throw new PushError('Mesai satırları geçersiz.');
+  return { ...source, id: sourceId };
+}
+
+export async function automaticOvertimeMailStatus(db: Firestore, actorId: string, sourceId: unknown) {
+  const source = await automaticMailAccess(db, actorId, sourceId, false);
+  const saved = (await db.collection('overtimeMailDeliveries').doc(automaticMailKey(source.id)).get()).data();
+  const localTest = process.env.NODE_ENV === 'development';
+  if (saved) {
+    const state = saved.state === 'preparing' && Number(saved.leaseUntil) <= Date.now() ? 'failed' : saved.state === 'sending' && Date.now() - Date.parse(saved.updatedAt) > 120000 ? 'unconfirmed' : saved.state;
+    return { state, localTest, ...(typeof saved.updatedAt === 'string' ? { updatedAt: saved.updatedAt } : {}) };
+  }
+  if (source.rows.some(row => row.decision === 'pending')) return { state: 'not_final', localTest };
+  if (!source.rows.some(row => row.decision === 'approved')) return { state: 'no_approved', localTest };
+  const settings = overtimeMailSettings((await db.doc('settings/overtime-email').get()).data());
+  return { state: settings.autoSend ? 'not_started' : 'disabled', localTest };
+}
+
+export async function requestAutomaticOvertimeMail(db: Firestore, actorId: string, sourceId: unknown) {
+  const source = await automaticMailAccess(db, actorId, sourceId, true);
+  // Works even when an old browser did not create a notification event. The
+  // immutable approval audit, not client-provided row data, is the authority.
+  const audit = await db.collection('overtimeRequests').doc(source.id).collection('events').orderBy('at', 'desc').limit(1).get();
+  const last = audit.docs[0]?.data();
+  if (!last || !['Mesai onaylandı', 'Mesai reddedildi'].includes(last.action) || last.revision !== source.revision) throw new PushError('Mesai onay kaydı doğrulanamadı.', 409);
+  const result = await automaticOvertimeMail(db, { sourceId: source.id, actorId } as WorkflowEvent, source);
+  if (result.state === 'skipped_local') return { ...result, localTest: true };
+  return automaticOvertimeMailStatus(db, actorId, source.id);
+}
 export async function overtimeEventSource(db: Firestore, eventId: string, event: WorkflowEvent, source: OvertimeRecord) {
   if (!validId(event.auditId) || !Number.isInteger(event.overtimeRevision) || !Array.isArray(event.overtimeRowIds) || !event.overtimeRowIds.length || event.overtimeRowIds.length > 100 || event.overtimeRowIds.some(id => !validId(id))) throw new PushError('Mesai bildirim kaydı geçersiz.', 403);
   const audit = (await db.collection('overtimeRequests').doc(event.sourceId).collection('events').doc(event.auditId).get()).data();
