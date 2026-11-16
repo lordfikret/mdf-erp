@@ -146,6 +146,8 @@ test('başlangıç komutu varsayılan salt okunur; önce özel yedek alır, geç
   assert(source.indexOf('fs.writeFileSync(backupPath') < source.indexOf('tx.create(ref, baseline)'));
   assert.doesNotMatch(source, /tx\.delete|\.collection\('chemicalLogs'\)\.add/);
   assert.match(source, /readOnly: true/);
+  assert.match(source, /if \(prepare\) return \{ mode: 'prepared-not-activated'/);
+  assert.match(source, /expectedHash !== hash/);
 });
 test('tam rapor yalnızca istekle, tarih filtreli ve imleçli alınır', async () => {
   const snapshots = [Array.from({ length: 250 }, (_, i) => ({ id: String(i), data: () => log(String(i), 1) })), [{ id: '250', data: () => log('250', 1) }]];
