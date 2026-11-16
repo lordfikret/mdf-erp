@@ -35,6 +35,7 @@ export async function automaticOvertimeMailStatus(db: Firestore, actorId: string
   if (source.rows.some(row => row.decision === 'pending')) return { state: 'not_final', localTest };
   if (!source.rows.some(row => row.decision === 'approved')) return { state: 'no_approved', localTest };
   const settings = overtimeMailSettings((await db.doc('settings/overtime-email').get()).data());
+  if (settings.autoSend && !settings.to.length && !settings.cc.length) return { state: 'no_recipients', localTest };
   return { state: settings.autoSend ? 'not_started' : 'disabled', localTest };
 }
 
@@ -81,7 +82,7 @@ async function deliver(db: Firestore, key: string, record: OvertimeRecord, actor
   const settings = overtimeMailSettings((await db.doc('settings/overtime-email').get()).data());
   if (key.startsWith('auto-') && !settings.autoSend) return { state: 'disabled' };
   if (expectedRevision !== undefined && settings.revision !== expectedRevision) throw new PushError('Alıcı / CC ayarları değişti. Sayfayı yenileyip yeni adresleri kontrol edin.', 409);
-  if (!settings.to.length) throw new PushError('Mesai raporu için Alıcı adresi tanımlayın.');
+  if (!settings.to.length && !settings.cc.length) return { state: 'no_recipients' };
   const to = taskSmtpRecipients(settings.to), cc = taskSmtpRecipients(settings.cc);
   if (!to.length && !cc.length) return { state: 'skipped_local' };
   // Local previews must never consume the production automatic-delivery key.

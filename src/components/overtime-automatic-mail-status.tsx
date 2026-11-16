@@ -36,7 +36,7 @@ export function OvertimeAutomaticMailStatusPanel({ sourceId, revision, status, c
     check(); return () => { cancelled = true; clearTimeout(timer); };
   }, [sourceId, inProgress, refresh]);
   const state = status?.state || 'loading';
-  const warning = ['failed', 'unconfirmed', 'unknown', 'not_started', 'skipped_local'].includes(state);
+  const warning = ['failed', 'unconfirmed', 'unknown', 'not_started', 'skipped_local', 'no_recipients'].includes(state);
   const retry = canRetry && ['failed', 'not_started'].includes(state);
   return <section aria-label="Otomatik mesai e-postası" className={`rounded-xl border p-3 ${state === 'sent' ? 'border-emerald-300 bg-emerald-50/60' : warning ? 'border-amber-300 bg-amber-50/60' : 'bg-muted/20'}`}>
     <div className="flex flex-wrap items-center gap-2 text-sm" role="status">

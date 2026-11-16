@@ -26,6 +26,7 @@ export function overtimeAutomaticMailLabel(state: string) {
     disabled: 'Otomatik mail kapalı', not_final: 'Diğer satırların onayı bekleniyor',
     no_approved: 'Onaylanan satır olmadığı için mail gönderilmedi',
     skipped_local: 'Yerel test alıcısı olmadığı için mail gönderilmedi',
+    no_recipients: 'Alıcı ve CC boş olduğu için mail gönderilmedi',
   };
   return labels[state] || 'Mail durumu doğrulanamadı';
 }
@@ -41,6 +42,6 @@ export function overtimeMailAddresses(value: unknown): string[] {
 export function overtimeMailSettings(value: unknown): OvertimeMailSettings {
   const raw = value as Partial<OvertimeMailSettings> | null;
   const to = overtimeMailAddresses(raw?.to || []), cc = overtimeMailAddresses(raw?.cc || []).filter(address => !to.includes(address));
-  if (to.length + cc.length > 30 || (raw?.autoSend === true && !to.length)) throw new Error('Otomatik gönderim için en az bir Alıcı adresi girin (toplam en fazla 30).');
+  if (to.length + cc.length > 30) throw new Error('Toplam en fazla 30 e-posta adresi girilebilir.');
   return { autoSend: raw?.autoSend === true, to, cc, revision: Number.isSafeInteger(raw?.revision) && Number(raw?.revision) >= 0 ? Number(raw?.revision) : 0 };
 }
