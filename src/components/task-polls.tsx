@@ -29,7 +29,7 @@ export function TaskPolls({ task, editing = false }: { task: Task; editing?: boo
   }, [task.id, currentUser?.id]);
   const perform = async (change: Parameters<typeof changeTaskPoll>[2]) => {
     if (!currentUser || lock.current) return false; lock.current = true; setBusy(true);
-    try { await changeTaskPoll(task.id, currentUser.id, change); if (change.kind === 'vote') setVotes(old => ({ ...old, [change.id]: change.option })); return true; }
+    try { await changeTaskPoll(task.id, currentUser.id, change); if (change.kind === 'vote') setVotes(old => ({ ...old, [change.id]: change.option })); window.dispatchEvent(new CustomEvent('medef:task-activity', { detail: task.id })); return true; }
     catch (e) { toast({ title: 'Anket kaydedilemedi', description: (e as Error).message, variant: 'destructive' }); return false; }
     finally { lock.current = false; setBusy(false); }
   };

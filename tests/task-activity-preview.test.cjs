@@ -11,7 +11,7 @@ function fixture(count) {
   const records = Array.from({ length: count }, (_, i) => ({ id: `r${i}`, data: () => ({ details: `İşlem ${i}` }) }));
   const state = { rows: [], busy: false, more: false, expanded: false, error: '' }, calls = [];
   let failOn = 0, stopOn = 0;
-  const deps = { allowed: true, lock: { current: false }, stop: { current: false }, cursor: { current: undefined }, version: { current: 1 }, db: {}, taskId: 't',
+  const deps = { allowed: true, lock: { current: false }, stop: { current: false }, pendingRefresh: { current: false }, load: (...args) => load(...args), cursor: { current: undefined }, version: { current: 1 }, db: {}, taskId: 't',
     setBusy: value => { state.busy = value; }, setMore: value => { state.more = value; }, setExpanded: value => { state.expanded = value; }, setError: value => { state.error = value; }, setRows: fn => { state.rows = fn(state.rows); },
     collection: () => 'activity', query: (...args) => args, orderBy: () => ({ order: true }), startAfter: doc => ({ after: doc.id }), limit: count => ({ count }),
     getDocs: async args => {
@@ -46,3 +46,4 @@ test('duraklatma ve görev değişikliği eski isteğin kayıtlarını yeni ekra
   const stale = Function(...Object.keys(g.deps), ts.transpileModule('return ' + expression, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText)(...Object.values(g.deps));
   await stale(true); assert.equal(g.state.rows.length, 0);
 });
+test('devam eden okumada anket değişikliği gelirse bitince yalnız son beş kayıt yeniden alınır',async()=>{const f=fixture(20);f.deps.pendingRefresh.current=true;await f.load(true);await new Promise(resolve=>setImmediate(resolve));assert.deepEqual(f.calls.map(item=>item.limit),[5,5]);assert.equal(f.state.rows.length,5);assert.equal(f.state.busy,false);assert.equal(f.deps.pendingRefresh.current,false);});

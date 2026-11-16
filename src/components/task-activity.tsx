@@ -18,6 +18,7 @@ export function TaskActivityLog({ taskId }: { taskId: string }) {
   const version = React.useRef(0);
   const lock = React.useRef(false);
   const stop = React.useRef(false);
+  const pendingRefresh = React.useRef(false);
   const load = async (reset = false) => {
     if (!allowed || lock.current) return; lock.current = true;
     const run = version.current; stop.current = false;
@@ -35,9 +36,14 @@ export function TaskActivityLog({ taskId }: { taskId: string }) {
         if (reset || snapshot.size < pageSize) break;
       } while (!stop.current);
     } catch { if (run === version.current) setError('İşlem geçmişi yüklenemedi.'); }
-    finally { if (run === version.current) { setBusy(false); lock.current = false; } }
+    finally { if (run === version.current) { setBusy(false); lock.current = false; if (pendingRefresh.current) { pendingRefresh.current = false; void load(true); } } }
   };
-  React.useEffect(() => { version.current++; lock.current = false; cursor.current = undefined; setRows([]); setMore(false); setExpanded(false); void load(true); return () => { version.current++; stop.current = true; }; }, [taskId, allowed]);
+  React.useEffect(() => {
+    version.current++; lock.current = false; pendingRefresh.current = false; cursor.current = undefined; setRows([]); setMore(false); setExpanded(false); void load(true);
+    const refresh = (event: Event) => { if (!allowed || (event as CustomEvent<string>).detail !== taskId) return; if (lock.current) { pendingRefresh.current = true; stop.current = true; } else void load(true); };
+    window.addEventListener('medef:task-activity', refresh);
+    return () => { version.current++; stop.current = true; pendingRefresh.current = false; window.removeEventListener('medef:task-activity', refresh); };
+  }, [taskId, allowed]);
   if (!allowed) return null;
   return <section className="space-y-3 rounded-xl border bg-muted/20 p-3 sm:p-4" aria-label="Görev işlem geçmişi">
     <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">İşlem Geçmişi</h3><Button size="sm" variant="ghost" disabled={busy} onClick={() => void load(true)}>Yenile</Button></div>
