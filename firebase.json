@@ -7,6 +7,7 @@
   },
   "apphosting": {
     "backendId": "studio",
-    "rootDir": "./"
+    "rootDir": "./",
+    "ignore": ["node_modules", ".git", ".next", ".env*", "google-service-account.json", ".backups", "firebase-debug.log", "firebase-debug.*.log"]
   }
 }

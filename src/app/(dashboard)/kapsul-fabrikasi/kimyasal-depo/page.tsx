@@ -2,9 +2,12 @@
 "use client"
 
 import * as React from "react"
-import { useStore, type ChemicalLog } from "@/lib/store"
+import { useStore, type ChemicalLog, type User } from "@/lib/store"
 import { db } from "@/lib/firebase/config"
-import { doc, getDoc, setDoc } from "firebase/firestore"
+import { collection, doc, getDoc, setDoc } from "firebase/firestore"
+import { useChemicalWarehouse } from "@/hooks/use-chemical-warehouse"
+import { chemicalWeeklyChart, emptyChemicalStock } from "@/lib/chemical-stock"
+import { chemicalHistoryForReport } from "@/lib/chemical-warehouse-client"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -49,7 +52,7 @@ import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts"
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
-import { subDays, format, startOfDay, isAfter, parseISO, endOfDay } from "date-fns"
+import { format } from "date-fns"
 import { tr } from 'date-fns/locale'
 import {
   DropdownMenu,
@@ -68,7 +71,7 @@ const WAREHOUSE_53_PRODUCTS = ['Kurşun Stifnat (Kova)', 'Tetrazen (Kova)'];
 const WAREHOUSE_54_PRODUCTS = ['9mm Ecza (Şarj)', '5.56mm Ecza (Şarj)', '7.62mm Ecza (Şarj)'];
 const ALL_PRODUCTS = [...WAREHOUSE_53_PRODUCTS, ...WAREHOUSE_54_PRODUCTS];
 
-const SummaryCard = ({ title, products, logs }: { title: string, products: Record<string, number>, logs: ChemicalLog[]}) => {
+const SummaryCard = ({ title, products }: { title: string, products: Record<string, number>}) => {
     return (
         <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -345,9 +348,8 @@ const ChemicalPersonnelHeader = () => {
   const { users, currentUser, fetchUsers, hasPermission } = useStore();
   const canManagePersonnel = hasPermission('manage_chemical_personnel') || hasPermission('manage_users');
 
-  React.useEffect(() => {
-    if (fetchUsers) fetchUsers();
-  }, [fetchUsers]);
+  const [responsibleUsers, setResponsibleUsers] = React.useState<User[]>([]);
+  const loadPersonnelOptions = (open: boolean) => { if (open && canManagePersonnel) fetchUsers(); };
 
   const [person1Id, setPerson1Id] = React.useState<string>(() => {
     if (typeof window !== "undefined") {
@@ -364,6 +366,18 @@ const ChemicalPersonnelHeader = () => {
     }
     return "";
   });
+
+  React.useEffect(() => {
+    let active = true;
+    const ids = [...new Set([person1Id, person2Id].filter(Boolean))];
+    Promise.all(ids.map(async id => {
+      const cached = users.find(user => user.id === id);
+      if (cached) return cached;
+      const snap = await getDoc(doc(db, 'users', id));
+      return snap.exists() ? { ...snap.data(), id: snap.id } as User : null;
+    })).then(values => { if (active) setResponsibleUsers(values.filter((u): u is User => !!u)); }).catch(() => { /* Keep already displayed responsible people on transient errors. */ });
+    return () => { active = false; };
+  }, [person1Id, person2Id, users]);
 
   React.useEffect(() => {
     async function loadGlobalPersonnel() {
@@ -404,13 +418,13 @@ const ChemicalPersonnelHeader = () => {
 
   const person1 = React.useMemo(() => {
     if (!person1Id && currentUser) return currentUser;
-    return users.find((u) => u.id === person1Id) || currentUser || users[0] || null;
-  }, [person1Id, users, currentUser]);
+    return users.find((u) => u.id === person1Id) || responsibleUsers.find(u => u.id === person1Id) || currentUser || null;
+  }, [person1Id, users, responsibleUsers, currentUser]);
 
   const person2 = React.useMemo(() => {
-    if (!person2Id) return users.find((u) => u.id !== person1?.id) || null;
-    return users.find((u) => u.id === person2Id) || null;
-  }, [person2Id, users, person1]);
+    if (!person2Id) return null;
+    return users.find((u) => u.id === person2Id) || responsibleUsers.find(u => u.id === person2Id) || null;
+  }, [person2Id, users, responsibleUsers]);
 
   const getInitials = (name?: string) => {
     if (!name) return "P";
@@ -435,7 +449,7 @@ const ChemicalPersonnelHeader = () => {
             </AvatarFallback>
           </Avatar>
           <div className="flex flex-col justify-center">
-            <Select value={person1?.id || person1Id} onValueChange={handleSelectPerson1} disabled={!canManagePersonnel}>
+            <Select value={person1?.id || person1Id} onValueChange={handleSelectPerson1} onOpenChange={loadPersonnelOptions} disabled={!canManagePersonnel}>
               <SelectTrigger className="h-5 p-0 border-0 bg-transparent text-xs font-bold text-slate-900 focus:ring-0 shadow-none gap-1 disabled:opacity-100">
                 <SelectValue placeholder="Personel Seçin">
                   <span className="truncate max-w-[130px] font-bold text-slate-900">{person1?.name || "Personel Seçin"}</span>
@@ -461,7 +475,7 @@ const ChemicalPersonnelHeader = () => {
             </AvatarFallback>
           </Avatar>
           <div className="flex flex-col justify-center">
-            <Select value={person2?.id || person2Id} onValueChange={handleSelectPerson2} disabled={!canManagePersonnel}>
+            <Select value={person2?.id || person2Id} onValueChange={handleSelectPerson2} onOpenChange={loadPersonnelOptions} disabled={!canManagePersonnel}>
               <SelectTrigger className="h-5 p-0 border-0 bg-transparent text-xs font-bold text-slate-900 focus:ring-0 shadow-none gap-1 disabled:opacity-100">
                 <SelectValue placeholder="Personel Seçin">
                   <span className="truncate max-w-[130px] font-bold text-slate-900">{person2?.name || "Personel Seçin"}</span>
@@ -484,7 +498,7 @@ const ChemicalPersonnelHeader = () => {
 };
 
 export default function KimyasalDepoPage() {
-  const { chemicalLogs, fetchChemicalLogs, addChemicalLog, updateChemicalLog, deleteChemicalLog, dataLoaded, hasPermission } = useStore();
+  const { addChemicalLog, updateChemicalLog, deleteChemicalLog, hasPermission } = useStore();
   const { toast } = useToast();
 
   const [isDialogOpen, setDialogOpen] = React.useState(false);
@@ -494,109 +508,33 @@ export default function KimyasalDepoPage() {
     productName: string;
     type: 'giriş' | 'çıkış';
     quantity: string;
+    expected?: ChemicalLog;
+    operationId: string;
   } | null>(null);
   
   const [isAlertOpen, setIsAlertOpen] = React.useState(false);
-  const [logToDelete, setLogToDelete] = React.useState<string | null>(null);
+  const [logToDelete, setLogToDelete] = React.useState<ChemicalLog | null>(null);
+  const deleteOperation = React.useRef('');
+  const mutationLock = React.useRef(false);
+  const [saving, setSaving] = React.useState(false);
   const [isPrintDialogOpen, setIsPrintDialogOpen] = React.useState(false);
+  const [printLogs, setPrintLogs] = React.useState<ChemicalLog[]>([]);
+  const [reportBusy, setReportBusy] = React.useState(false);
+  const reportLock = React.useRef(false);
   
   // Pagination and date filter state
-  const [currentPage, setCurrentPage] = React.useState(1);
-  const itemsPerPage = 10;
-  const [date, setDate] = React.useState<DateRange | undefined>({
-      from: subDays(new Date(), 30),
-      to: new Date(),
-  });
+  const [date, setDate] = React.useState<DateRange | undefined>();
+  const warehouse = useChemicalWarehouse(date);
+  const chemicalLogs = warehouse.logs;
 
   const canAdd = hasPermission('add_chemical_warehouse');
   const canRemove = hasPermission('remove_chemical_warehouse');
   const canManageFully = hasPermission('manage_users');
 
-  React.useEffect(() => {
-    fetchChemicalLogs();
-  }, [fetchChemicalLogs]);
-
-  const inventorySummary = React.useMemo(() => {
-    const inventory = {
-      '53': WAREHOUSE_53_PRODUCTS.reduce((acc, p) => ({ ...acc, [p]: 0 }), {} as Record<string, number>),
-      '54': WAREHOUSE_54_PRODUCTS.reduce((acc, p) => ({ ...acc, [p]: 0 }), {} as Record<string, number>),
-    };
-    chemicalLogs.forEach(log => {
-      const { warehouseId, productName, quantity, type } = log;
-      if (inventory[warehouseId] && inventory[warehouseId][productName] !== undefined) {
-        if (type === 'giriş') {
-          inventory[warehouseId][productName] += quantity;
-        } else {
-          inventory[warehouseId][productName] -= quantity;
-        }
-      }
-    });
-    return inventory;
-  }, [chemicalLogs]);
-
-  const sortedLogs = React.useMemo(() => {
-    return [...chemicalLogs].sort((a,b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-  }, [chemicalLogs]);
-  
-  const filteredLogs = React.useMemo(() => {
-      if (!date?.from) return sortedLogs;
-      
-      const fromDate = startOfDay(date.from);
-      const toDate = date.to ? endOfDay(date.to) : endOfDay(date.from);
-      
-      return sortedLogs.filter(log => {
-          const logDate = parseISO(log.timestamp);
-          return logDate >= fromDate && logDate <= toDate;
-      });
-  }, [sortedLogs, date]);
-  
-  const paginatedLogs = React.useMemo(() => {
-      const startIndex = (currentPage - 1) * itemsPerPage;
-      return filteredLogs.slice(startIndex, startIndex + itemsPerPage);
-  }, [filteredLogs, currentPage, itemsPerPage]);
-
-  const totalPages = Math.ceil(filteredLogs.length / itemsPerPage);
-
-
-  const weeklyChartData = React.useMemo(() => {
-    const today = new Date();
-    const weeklyData: any[] = [];
-    
-    // Calculate inventory status for the past 6 days and today by directly summing logs up to the end of each day
-    for (let i = 6; i >= 0; i--) {
-        const day = subDays(today, i);
-        const dayEnd = endOfDay(day);
-        
-        const dailyStock = {
-          'Kurşun Stifnat (Kova)': 0,
-          'Tetrazen (Kova)': 0,
-          '9mm Ecza (Şarj)': 0,
-          '5.56mm Ecza (Şarj)': 0,
-          '7.62mm Ecza (Şarj)': 0,
-        };
-        
-        chemicalLogs.forEach(log => {
-            const { warehouseId, productName, quantity, type, timestamp } = log;
-            const logDate = parseISO(timestamp);
-            if (!isAfter(logDate, dayEnd)) {
-                // Ensure only logs that affect the correct warehouse & product are computed
-                if (inventorySummary[warehouseId] && inventorySummary[warehouseId][productName] !== undefined) {
-                    if (type === 'giriş') {
-                        dailyStock[productName as keyof typeof dailyStock] += quantity;
-                    } else {
-                        dailyStock[productName as keyof typeof dailyStock] -= quantity;
-                    }
-                }
-            }
-        });
-        
-        weeklyData.push({
-            name: i === 0 ? 'Bugün' : format(day, 'EEE', { locale: tr }),
-            ...dailyStock
-        });
-    }
-    return weeklyData;
-  }, [chemicalLogs, inventorySummary]);
+  const inventorySummary = warehouse.stock?.balances || emptyChemicalStock().balances;
+  const filteredLogs = chemicalLogs;
+  const paginatedLogs = chemicalLogs;
+  const weeklyChartData = React.useMemo(() => warehouse.stock ? chemicalWeeklyChart(warehouse.stock) : [], [warehouse.stock]);
 
   const handleOpenDialog = (type: 'create' | 'edit', data: Partial<ChemicalLog> & { type: 'giriş' | 'çıkış' }) => {
     setDialogData({
@@ -605,31 +543,36 @@ export default function KimyasalDepoPage() {
         productName: data.productName!,
         type: data.type!,
         quantity: String(data.quantity || ""),
+        expected: type === 'edit' ? data as ChemicalLog : undefined,
+        operationId: doc(collection(db, 'chemicalOperations')).id,
     });
     setDialogOpen(true);
   };
   
   const handleDeleteClick = (logId: string) => {
-    setLogToDelete(logId);
+    setLogToDelete(chemicalLogs.find(log => log.id === logId) || null);
+    deleteOperation.current = doc(collection(db, 'chemicalOperations')).id;
     setIsAlertOpen(true);
   };
   
   const handleConfirmDelete = async () => {
-    if (!logToDelete) return;
+    if (!logToDelete || mutationLock.current) return;
+    mutationLock.current = true; setSaving(true);
     try {
-        await deleteChemicalLog(logToDelete);
+        await deleteChemicalLog(logToDelete.id, logToDelete, deleteOperation.current);
         toast({ title: "Başarılı", description: "Kayıt başarıyla silindi." });
     } catch (e) {
-        toast({ title: "Hata", description: "Kayıt silinirken bir hata oluştu.", variant: "destructive" });
+        toast({ title: "Hata", description: e instanceof Error ? e.message : "Kayıt silinirken bir hata oluştu.", variant: "destructive" });
     } finally {
         setIsAlertOpen(false);
         setLogToDelete(null);
+        mutationLock.current = false; setSaving(false);
     }
   };
 
   const handleConfirmAction = async () => {
-    if (!dialogData) return;
-    const quantity = parseFloat(dialogData.quantity);
+    if (!dialogData || mutationLock.current) return;
+    const quantity = Number(dialogData.quantity.replace(',', '.'));
     if (isNaN(quantity) || quantity <= 0) {
       toast({ title: "Geçersiz Miktar", description: "Lütfen geçerli bir miktar girin.", variant: "destructive" });
       return;
@@ -644,6 +587,7 @@ export default function KimyasalDepoPage() {
       }
     }
 
+    mutationLock.current = true; setSaving(true);
     try {
       if(dialogData.id) { // Editing
          await updateChemicalLog(dialogData.id, {
@@ -651,7 +595,7 @@ export default function KimyasalDepoPage() {
             productName: dialogData.productName,
             quantity: quantity,
             type: dialogData.type,
-         });
+         }, dialogData.expected, dialogData.operationId);
          toast({ title: "Başarılı", description: "Depo hareketi güncellendi." });
       } else { // Creating
          await addChemicalLog({
@@ -659,22 +603,29 @@ export default function KimyasalDepoPage() {
             productName: dialogData.productName,
             quantity: quantity,
             type: dialogData.type,
-         });
+         }, dialogData.operationId);
          toast({ title: "İşlem Başarılı", description: "Depo hareketi kaydedildi." });
       }
       setDialogOpen(false);
       setDialogData(null);
     } catch (error) {
-      toast({ title: "Hata", description: "İşlem sırasında bir hata oluştu.", variant: "destructive" });
+      toast({ title: "Hata", description: error instanceof Error ? error.message : "İşlem sırasında bir hata oluştu.", variant: "destructive" });
+    } finally {
+      mutationLock.current = false; setSaving(false);
     }
   };
   
-   const handleExport = () => {
-        if (filteredLogs.length === 0) {
+   const handleReport = async (kind: 'excel' | 'print') => {
+        if (reportLock.current) return;
+        reportLock.current = true; setReportBusy(true);
+        try {
+        const reportLogs = date?.from && date?.to ? await chemicalHistoryForReport(date.from, date.to) : filteredLogs;
+        if (reportLogs.length === 0) {
             toast({ title: "Veri Yok", description: "Dışa aktarılacak veri bulunamadı." });
             return;
         }
-        const dataToExport = filteredLogs.map(s => ({
+        if (kind === 'print') { setPrintLogs(reportLogs); setIsPrintDialogOpen(true); return; }
+        const dataToExport = reportLogs.map(s => ({
             'Tarih': new Date(s.timestamp).toLocaleString('tr-TR'),
             'Depo': `${s.warehouseId}. Depo`,
             'Ürün Adı': s.productName,
@@ -693,9 +644,11 @@ export default function KimyasalDepoPage() {
         worksheet["!cols"] = colWidths;
     
         XLSX.writeFile(workbook, `DepoHareketleri_${format(new Date(), 'yyyy-MM-dd')}.xlsx`);
+        } catch (error) { toast({ title: 'Rapor oluşturulamadı', description: error instanceof Error ? error.message : 'Hareketler alınamadı.', variant: 'destructive' }); }
+        finally { reportLock.current = false; setReportBusy(false); }
     };
 
-  if (!dataLoaded.chemicalLogs) {
+  if (warehouse.loading) {
     return (
       <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin" />
@@ -703,10 +656,13 @@ export default function KimyasalDepoPage() {
     );
   }
 
+  if (!warehouse.stock) return <div className="space-y-3 p-6"><p role="alert">{warehouse.error || 'Depo stok bilgisi alınamadı.'}</p><Button onClick={warehouse.refresh}>Yenile</Button></div>;
+
   return (
     <>
       <div className="space-y-8">
         <ChemicalPersonnelHeader />
+        {warehouse.error && <p role="alert" className="text-sm text-destructive">{warehouse.error} <Button variant="outline" size="sm" onClick={warehouse.refresh}>Yenile</Button></p>}
         {/* Charts section at the very top */}
         <div className="grid gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2 shadow-sm border-slate-200/80">
@@ -733,8 +689,8 @@ export default function KimyasalDepoPage() {
             <CardDescription className="text-xs">Depolardaki anlık kimyasal miktarları.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-4 md:grid-cols-2">
-            <SummaryCard title="53. Depo" products={inventorySummary['53']} logs={chemicalLogs} />
-            <SummaryCard title="54. Depo" products={inventorySummary['54']} logs={chemicalLogs} />
+            <SummaryCard title="53. Depo" products={inventorySummary['53']} />
+            <SummaryCard title="54. Depo" products={inventorySummary['54']} />
           </CardContent>
         </Card>
 
@@ -786,11 +742,11 @@ export default function KimyasalDepoPage() {
             <CardHeader>
                 <CardTitle>Depo Hareket Geçmişi</CardTitle>
                 <div className="flex items-center justify-between">
-                    <CardDescription>Yapılan tüm giriş ve çıkış işlemleri.</CardDescription>
+                    <CardDescription>{date?.to ? 'Seçilen tarih aralığı · sayfa başına 20 kayıt' : 'Son 20 hareket'}</CardDescription>
                     <div className="flex items-center justify-end gap-2">
                         <Popover>
                             <PopoverTrigger asChild>
-                                <Button id="date" variant={"outline"} className={cn("w-[260px] justify-start text-left font-normal",!date && "text-muted-foreground")}>
+                                <Button id="date" disabled={reportBusy} variant={"outline"} className={cn("w-[260px] justify-start text-left font-normal",!date && "text-muted-foreground")}>
                                     <CalendarIcon className="mr-2 h-4 w-4" />
                                     {date?.from ? ( date.to ? (<> {format(date.from, "d MMM, yyyy", { locale: tr })} - {format(date.to, "d MMM, yyyy", { locale: tr })} </>) : (format(date.from, "d MMM, yyyy", { locale: tr })) ) : ( <span>Tarih aralığı seçin</span> )}
                                 </Button>
@@ -799,12 +755,13 @@ export default function KimyasalDepoPage() {
                                 <Calendar initialFocus mode="range" defaultMonth={date?.from} selected={date} onSelect={setDate} numberOfMonths={2} locale={tr}/>
                             </PopoverContent>
                         </Popover>
-                        <Button onClick={() => setIsPrintDialogOpen(true)} variant="outline" disabled={filteredLogs.length === 0}>
+                        {date && <Button variant="outline" disabled={reportBusy} onClick={() => setDate(undefined)}>Son 20</Button>}
+                        <Button onClick={() => handleReport('print')} variant="outline" disabled={reportBusy || warehouse.historyLoading || filteredLogs.length === 0}>
                             <Printer className="mr-2 h-4 w-4" /> Yazdır
                         </Button>
-                        <Button onClick={handleExport} variant="outline" disabled={filteredLogs.length === 0}>
+                        <Button onClick={() => handleReport('excel')} variant="outline" disabled={reportBusy || warehouse.historyLoading || filteredLogs.length === 0}>
                             <Download className="mr-2 h-4 w-4" />
-                            Excel'e Aktar
+                            {reportBusy ? 'Hazırlanıyor…' : "Excel'e Aktar"}
                         </Button>
                     </div>
                 </div>
@@ -823,6 +780,8 @@ export default function KimyasalDepoPage() {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
+                        {warehouse.historyLoading && <TableRow><TableCell colSpan={7} className="text-center"><Loader2 className="inline h-4 w-4 animate-spin" /> Yükleniyor</TableCell></TableRow>}
+                        {!warehouse.historyLoading && chemicalLogs.length === 0 && <TableRow><TableCell colSpan={7} className="text-center">{date?.from && !date.to ? 'Bitiş tarihini seçin.' : 'Kayıt bulunamadı.'}</TableCell></TableRow>}
                         {paginatedLogs.map(log => (
                             <TableRow key={log.id}>
                                 <TableCell>{new Date(log.timestamp).toLocaleString('tr-TR')}</TableCell>
@@ -863,22 +822,22 @@ export default function KimyasalDepoPage() {
                 </Table>
                 <div className="flex items-center justify-end space-x-2 py-4">
                     <div className="flex-1 text-sm text-muted-foreground">
-                        Toplam {filteredLogs.length} kayıttan {((currentPage - 1) * itemsPerPage) + 1} - {Math.min(currentPage * itemsPerPage, filteredLogs.length)} arası gösteriliyor.
+                        Sayfa {warehouse.page + 1} · {filteredLogs.length} kayıt{date?.to ? ' · Yazdırma ve Excel seçilen tarih aralığını içerir.' : ' · Son 20 hareket.'}
                     </div>
                     <div className="space-x-2">
                         <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                            disabled={currentPage === 1}
+                            onClick={warehouse.previous}
+                            disabled={warehouse.page === 0 || warehouse.historyLoading}
                         >
                             Önceki
                         </Button>
                         <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                            disabled={currentPage === totalPages || totalPages === 0}
+                            onClick={warehouse.next}
+                            disabled={!warehouse.hasMore || warehouse.historyLoading || !date?.to}
                         >
                             Sonraki
                         </Button>
@@ -888,7 +847,7 @@ export default function KimyasalDepoPage() {
         </Card>
       </div>
 
-      <Dialog open={isDialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog open={isDialogOpen} onOpenChange={open => { if (!saving) setDialogOpen(open); }}>
         <DialogContent>
             <DialogHeader>
                 <DialogTitle>{dialogData?.id ? 'Hareketi Düzenle' : `${dialogData?.productName} - ${dialogData?.type === 'giriş' ? 'Depoya Ekle' : 'Depodan Çıkar'}`}</DialogTitle>
@@ -907,13 +866,13 @@ export default function KimyasalDepoPage() {
                 />
             </div>
             <DialogFooter>
-                <Button variant="outline" onClick={() => setDialogOpen(false)}>İptal</Button>
-                <Button onClick={handleConfirmAction}>{dialogData?.id ? 'Kaydet' : 'Onayla'}</Button>
+                <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={saving}>İptal</Button>
+                    <Button onClick={handleConfirmAction} disabled={saving}>{saving ? 'Kaydediliyor…' : dialogData?.id ? 'Kaydet' : 'Onayla'}</Button>
             </DialogFooter>
         </DialogContent>
       </Dialog>
       
-      <AlertDialog open={isAlertOpen} onOpenChange={setIsAlertOpen}>
+      <AlertDialog open={isAlertOpen} onOpenChange={open => { if (!saving) setIsAlertOpen(open); }}>
         <AlertDialogContent>
             <AlertDialogHeader>
             <AlertDialogTitle>Emin misiniz?</AlertDialogTitle>
@@ -923,7 +882,7 @@ export default function KimyasalDepoPage() {
             </AlertDialogHeader>
             <AlertDialogFooter>
             <AlertDialogCancel>İptal</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmDelete}>Sil</AlertDialogAction>
+            <AlertDialogAction onClick={handleConfirmDelete} disabled={saving}>Sil</AlertDialogAction>
             </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -932,10 +891,8 @@ export default function KimyasalDepoPage() {
         open={isPrintDialogOpen} 
         onOpenChange={setIsPrintDialogOpen}
       >
-        <PrintableTable logs={filteredLogs} />
+        <PrintableTable logs={printLogs} />
       </PrintDialog>
     </>
   );
 }
-
-    

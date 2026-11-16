@@ -3,6 +3,7 @@
 import { normalizeTaskPermissions, taskPermissionDefaults } from '@/lib/task-permissions';
 import { prepareWorkflowNotification, updateWorkflowRecord } from '@/lib/workflow-notification-client';
 import { canUseNotifications, normalizeNotificationPreferences, type NotificationPreferences } from '@/lib/notification-preferences';
+import { mutateChemicalWarehouse } from './chemical-warehouse-client';
 
 import * as React from 'react';
 import { changeQuarantineHistory, quarantineHistory, type QuarantineHistoryChange } from './quarantine-history';
@@ -431,9 +432,9 @@ type StoreActions = {
   manageQuarantineHistory: (itemId: string, entryId: string, change: QuarantineHistoryChange) => Promise<void>;
   addQuarantineAttachment: (itemId: string, attachment: QuarantineAttachment) => Promise<void>;
   removeQuarantineAttachment: (itemId: string, attachmentId: string) => Promise<void>;
-  addChemicalLog: (newItemData: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>) => Promise<void>;
-  updateChemicalLog: (logId: string, updates: Partial<Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>>) => Promise<void>;
-  deleteChemicalLog: (logId: string) => Promise<void>;
+  addChemicalLog: (newItemData: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>, operationId?: string) => Promise<void>;
+  updateChemicalLog: (logId: string, updates: Partial<Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>>, expected?: ChemicalLog, operationId?: string) => Promise<void>;
+  deleteChemicalLog: (logId: string, expected?: ChemicalLog, operationId?: string) => Promise<void>;
   addTask: (newTaskData: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars' | 'comments'>) => Promise<void>;
   updateTaskStatus: (taskId: string, newStatus: Task['status']) => Promise<void>;
   saveTaskAssigneeGroups: (groups: NonNullable<User['taskAssigneeGroups']>) => Promise<void>;
@@ -1577,23 +1578,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const fetchChemicalLogs = React.useCallback(async () => {
     if (state.dataLoaded.chemicalLogs) return;
-    const q = query(collection(db, 'chemicalLogs'), orderBy('timestamp', 'desc'), limit(2000));
-    const unsubscribe = onSnapshot(q, 
-      (snapshot) => {
+    // Compatibility accessor only. The warehouse page owns its scoped listeners.
+    const q = query(collection(db, 'chemicalLogs'), orderBy('timestamp', 'desc'), limit(20));
+    try {
+      const snapshot = await getDocs(q);
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ChemicalLog));
       setState(prev => ({
           ...prev,
           chemicalLogs: loadedLogs,
           dataLoaded: { ...prev.dataLoaded, chemicalLogs: true },
       }));
-    },
-      (error) => {
+    } catch (error) {
           errorEmitter.emit('permission-error', new FirestorePermissionError({
               path: 'chemicalLogs',
               operation: 'list',
           }));
       }
-    );
     
   }, [state.dataLoaded.chemicalLogs]);
 
@@ -4433,22 +4433,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [state.currentUser]);
 
-  const addChemicalLog = React.useCallback(async (data: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>) => {
+  const addChemicalLog = React.useCallback(async (data: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>, operationId?: string) => {
     const currentUser = state.currentUser;
-    if (!currentUser) return;
-    const newLogData = { ...data, userName: currentUser.name, timestamp: new Date().toISOString() };
-    await addItem<ChemicalLog>('chemicalLogs', newLogData);
-  }, [state.currentUser]);
+    if (!currentUser || !hasPermission(data.type === 'giriş' ? 'add_chemical_warehouse' : 'remove_chemical_warehouse')) throw new Error('Depo işlemi yetkiniz yok.');
+    await mutateChemicalWarehouse({ kind: 'create', data, operationId: operationId || doc(collection(db, 'chemicalOperations')).id }, currentUser);
+  }, [state.currentUser, hasPermission]);
   
-  const updateChemicalLog = React.useCallback(async (logId: string, updates: Partial<Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>>) => {
-      if (!hasPermission('manage_users')) return;
-      await updateItem('chemicalLogs', logId, updates);
-  }, [hasPermission]);
+  const updateChemicalLog = React.useCallback(async (logId: string, updates: Partial<Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>>, expected?: ChemicalLog, operationId?: string) => {
+      if (!state.currentUser || !hasPermission('manage_users')) throw new Error('Depo hareketi düzenleme yetkiniz yok.');
+      if (!expected) { const snap = await getDoc(doc(db, 'chemicalLogs', logId)); if (!snap.exists()) throw new Error('Depo hareketi bulunamadı.'); expected = { ...snap.data(), id: snap.id } as ChemicalLog; }
+      await mutateChemicalWarehouse({ kind: 'update', logId, expected, data: { ...expected, ...updates }, operationId: operationId || doc(collection(db, 'chemicalOperations')).id }, state.currentUser);
+  }, [hasPermission, state.currentUser]);
   
-  const deleteChemicalLog = React.useCallback(async (logId: string) => {
-      if (!hasPermission('manage_users')) return;
-      await deleteItem('chemicalLogs', logId);
-  }, [hasPermission]);
+  const deleteChemicalLog = React.useCallback(async (logId: string, expected?: ChemicalLog, operationId?: string) => {
+      if (!state.currentUser || !hasPermission('manage_users')) throw new Error('Depo hareketi silme yetkiniz yok.');
+      if (!expected) { const snap = await getDoc(doc(db, 'chemicalLogs', logId)); if (!snap.exists()) throw new Error('Depo hareketi bulunamadı.'); expected = { ...snap.data(), id: snap.id } as ChemicalLog; }
+      await mutateChemicalWarehouse({ kind: 'delete', logId, expected, operationId: operationId || doc(collection(db, 'chemicalOperations')).id }, state.currentUser);
+  }, [hasPermission, state.currentUser]);
 
   const addTask = React.useCallback(async (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars' | 'comments'>) => {
     const currentUser = state.currentUser;

@@ -46,3 +46,6 @@ firestore-debug.log
 
 # credentials
 google-service-account.json
+
+# Private operational backups (never package or commit)
+/.backups/
