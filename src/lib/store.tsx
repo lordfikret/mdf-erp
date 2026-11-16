@@ -1577,7 +1577,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const fetchChemicalLogs = React.useCallback(async () => {
     if (state.dataLoaded.chemicalLogs) return;
-    const q = query(collection(db, 'chemicalLogs'), orderBy('timestamp', 'desc'), limit(1000));
+    const q = query(collection(db, 'chemicalLogs'), orderBy('timestamp', 'desc'), limit(2000));
     const unsubscribe = onSnapshot(q, 
       (snapshot) => {
       const loadedLogs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ChemicalLog));
