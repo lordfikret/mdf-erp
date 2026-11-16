@@ -66,7 +66,7 @@ test('deploy/yenileme, yavaş profil ve çıkış aynı aboneliği korur; aynı 
   await client.synchronizePushAccount(undefined);
   await client.synchronizePushAccount(null);
   assert.equal(f.state.unsubscribes, 0); assert.equal(f.requests.length, 0);
-  assert.equal(f.bindings.at(-1), null);
+  assert.equal(f.bindings.at(-1), 'u');
   await client.synchronizePushAccount('u', 'u@example.test');
   assert.equal(f.bindings.at(-1), 'u'); assert.equal(f.requests.length, 1);
   const saved = JSON.parse(f.storage.get('medef.push.device.v1'));
@@ -125,15 +125,23 @@ test('ilk kayıtta yanıt kaybolsa bile abonelik korunur, sonraki eşitleme ayn�
   assert.equal(await client.devicePushEnabled('u'), true); assert.equal(f.state.subscribes, 1);
   assert.equal(JSON.parse(f.storage.get('medef.push.device.v1')).revokeSecret, pending.revokeSecret);
 }));
-test('kişisel cihaz seçeneği çıkıştan sonra bildirimi korur; varsayılan davranış değişmez', async () => withBrowser(async f => {
-  const client = f.fresh(); await client.synchronizePushAccount('u', 'u@example.test');
-  assert.equal(client.pushAfterLogoutEnabled('u'), false);
-  await client.setPushAfterLogout('u', true); f.auth.currentUser = null;
+test('bir kez açılan cihaz çıkıştan sonra da açık kalır; eski ek anahtar gerekmez', async () => withBrowser(async f => {
+  const old = JSON.parse(f.storage.get('medef.push.device.v1')); old.keepAfterLogout = false;
+  f.storage.set('medef.push.device.v1', JSON.stringify(old));
+  const client = f.fresh(); await client.synchronizePushAccount('u', 'u@example.test'); f.auth.currentUser = null;
   await client.synchronizePushAccount(null); assert.equal(f.bindings.at(-1), 'u');
-  assert.equal(f.state.unsubscribes, 0); assert.equal(client.pushAfterLogoutEnabled('u'), true);
-  await assert.rejects(client.setPushAfterLogout('other', true));
+  assert.equal(f.state.unsubscribes, 0);
+  assert.equal(await client.devicePushEnabled('u'), true);
   await client.synchronizePushAccount(undefined, undefined, true); assert.equal(f.bindings.at(-1), null);
   assert.equal(f.storage.has('medef.push.device.v1'), true);
+}));
+test('çıkış ekranı veya deploy yenilenmesi mevcut bağı korur; kapat düğmesi kesin olarak susturur', async () => withBrowser(async f => {
+  const client = f.fresh(); await client.synchronizePushAccount('u','u@example.test');
+  f.auth.currentUser = null;
+  const reloaded = f.fresh(); await reloaded.synchronizePushAccount(undefined); await reloaded.synchronizePushAccount(null);
+  assert.equal(f.bindings.at(-1),'u'); assert.equal(await reloaded.devicePushEnabled('u'),true);
+  await reloaded.disableDevicePush(); await reloaded.synchronizePushAccount(null);
+  assert.equal(f.bindings.at(-1),null); assert.equal(await reloaded.devicePushEnabled('u'),false);
 }));
 test('izinli ve daha önce etkin cihazda kaybolan abonelik otomatik onarılır; izin sorulmaz', async () => withBrowser(async f => {
   const client = f.fresh(); f.clearSubscription(); f.state.workerMissing = true;

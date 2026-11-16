@@ -2,7 +2,7 @@ import { auth } from './firebase/config';
 
 const DEVICE_KEY = 'medef.push.device.v1';
 const OUTBOX_KEY = 'medef.push.outbox.v1';
-type Device = { ownerId: string; deviceId: string; revokeSecret: string; syncedAt?: number; pending?: boolean; keepAfterLogout?: boolean; disabled?: boolean };
+type Device = { ownerId: string; deviceId: string; revokeSecret: string; syncedAt?: number; pending?: boolean; disabled?: boolean };
 let operation: Promise<unknown> = Promise.resolve();
 let desiredOwner: string | null | undefined;
 let lastRegistrationAttempt: { ownerId: string; at: number } | undefined;
@@ -38,12 +38,6 @@ async function disable() {
   }
 }
 export const disableDevicePush = () => serial(disable);
-export const pushAfterLogoutEnabled = (ownerId: string) => device()?.ownerId === ownerId && !device()?.disabled && device()?.keepAfterLogout === true;
-export const setPushAfterLogout = (ownerId: string, enabled: boolean) => serial(async () => {
-  const saved = device();
-  if (!saved || saved.disabled || saved.ownerId !== ownerId || desiredOwner !== ownerId) throw new Error('Önce bu hesapta cihaz bildirimlerini açın.');
-  localStorage.setItem(DEVICE_KEY, JSON.stringify({ ...saved, keepAfterLogout: enabled }));
-});
 export async function testDevicePush(ownerId: string) {
   const saved = device(), user = auth.currentUser;
   if (!saved || saved.ownerId !== ownerId || !user?.email) throw new Error('Önce bu cihazda bildirimleri açın.');
@@ -54,7 +48,7 @@ export async function testDevicePush(ownerId: string) {
 export function synchronizePushAccount(ownerId: string | null | undefined, ownerEmail?: string, forceSilence = false) {
   desiredOwner = ownerId;
   const remembered = device();
-  const silence = forceSilence || remembered?.disabled || ownerId !== undefined && (ownerId === null ? remembered?.keepAfterLogout !== true : remembered?.ownerId !== ownerId);
+  const silence = forceSilence || remembered?.disabled || ownerId !== undefined && ownerId !== null && remembered?.ownerId !== ownerId;
   if (silence && 'serviceWorker' in navigator) void registration().then(reg => desiredOwner === ownerId && reg ? bindWorker(reg, null) : undefined).catch(() => {});
   return serial(async () => {
     if (desiredOwner !== ownerId || !('serviceWorker' in navigator)) return;
@@ -64,8 +58,9 @@ export function synchronizePushAccount(ownerId: string | null | undefined, owner
     if (saved?.disabled) { if (reg) await bindWorker(reg, null); return; }
     // Session restoration is not a logout; do not erase a valid worker binding.
     if (ownerId === undefined) return;
-    // Personal-device retention is explicit. Shared devices remain silent on logout.
-    if (ownerId === null) { if (reg) await bindWorker(reg, saved?.keepAfterLogout ? saved.ownerId : null); return; }
+    // Enabling the device is the durable opt-in. Logout does not revoke or mute it.
+    // A different account (below) still silences/revokes the previous owner's binding.
+    if (ownerId === null) { if (reg) await bindWorker(reg, saved?.ownerId || null); return; }
     if (!saved) { if (reg) await bindWorker(reg, null); return; }
     if (saved.ownerId !== ownerId) { await disable(); return; }
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -123,7 +118,7 @@ async function activateGrantedDevice(owner: { id: string; email: string }, publi
     if (existingKey && (existingKey.byteLength !== key.byteLength || new Uint8Array(existingKey).some((value, index) => value !== key[index]))) throw new Error('Bildirim sunucusu anahtarı mevcut abonelikle uyuşmuyor. Aboneliğiniz korunuyor; yönetici kontrolü gerekli.');
     const subscription = previous || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     const deviceId = await hash(subscription.endpoint);
-    const record: Device = saved?.ownerId === owner.id && saved.deviceId === deviceId ? saved.disabled ? { ...saved, disabled: false } : saved : { ownerId: owner.id, deviceId, revokeSecret: secret(), pending: true, keepAfterLogout: saved?.ownerId === owner.id && saved.keepAfterLogout === true };
+    const record: Device = saved?.ownerId === owner.id && saved.deviceId === deviceId ? saved.disabled ? { ...saved, disabled: false } : saved : { ownerId: owner.id, deviceId, revokeSecret: secret(), pending: true };
     try {
       if (desiredOwner !== undefined && desiredOwner !== owner.id) throw new Error('Hesap değişti. Bildirimi mevcut hesabınızda yeniden açın.');
       localStorage.setItem(DEVICE_KEY, JSON.stringify(record));

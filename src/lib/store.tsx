@@ -1,6 +1,7 @@
 
 "use client";
 import { normalizeTaskPermissions, taskPermissionDefaults } from '@/lib/task-permissions';
+import { initialTaskPoll, type InitialTaskPoll } from './task-polls';
 import { prepareWorkflowNotification, updateWorkflowRecord } from '@/lib/workflow-notification-client';
 import { canUseNotifications, normalizeNotificationPreferences, type NotificationPreferences } from '@/lib/notification-preferences';
 import { mutateChemicalWarehouse } from './chemical-warehouse-client';
@@ -435,7 +436,7 @@ type StoreActions = {
   addChemicalLog: (newItemData: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>, operationId?: string) => Promise<void>;
   updateChemicalLog: (logId: string, updates: Partial<Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>>, expected?: ChemicalLog, operationId?: string) => Promise<void>;
   deleteChemicalLog: (logId: string, expected?: ChemicalLog, operationId?: string) => Promise<void>;
-  addTask: (newTaskData: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars' | 'comments'>) => Promise<void>;
+  addTask: (newTaskData: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars' | 'comments'> & { initialPoll?: InitialTaskPoll }) => Promise<void>;
   updateTaskStatus: (taskId: string, newStatus: Task['status']) => Promise<void>;
   saveTaskAssigneeGroups: (groups: NonNullable<User['taskAssigneeGroups']>) => Promise<void>;
   saveNotificationPreferences: (preferences: NotificationPreferences) => Promise<void>;
@@ -4451,16 +4452,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       await mutateChemicalWarehouse({ kind: 'delete', logId, expected, operationId: operationId || doc(collection(db, 'chemicalOperations')).id }, state.currentUser);
   }, [hasPermission, state.currentUser]);
 
-  const addTask = React.useCallback(async (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars' | 'comments'>) => {
+  const addTask = React.useCallback(async (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars' | 'comments'> & { initialPoll?: InitialTaskPoll }) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('create_tasks')) throw new Error('Görev oluşturma yetkiniz yok.');
+    const poll = data.initialPoll === undefined ? null : initialTaskPoll(data.initialPoll, hasPermission('manage_task_polls'));
+    const { initialPoll: _initialPoll, ...taskFields } = data;
     if (data.attachments?.length && !hasPermission('manage_task_attachments')) throw new Error('Dosya ekleme yetkiniz yok.');
     if (data.checklist?.length && !hasPermission('manage_task_checklist')) throw new Error('Yapılacaklar listesi oluşturma yetkiniz yok.');
     const checklist = initialTaskChecklist(data.checklist, currentUser, new Date().toISOString());
     if (!data.title.trim()) throw new Error('Görev başlığı gerekli.');
     const assignees = state.users.filter(u => data.assigneeIds.includes(u.id));
     const newTaskData = {
-      ...data,
+      ...taskFields,
+      pollCount: poll ? 1 : 0,
       ...(checklist.length ? { checklist } : {}),
       title: data.title.trim(),
       description: data.description?.trim() || '',
@@ -4478,6 +4482,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (recipients.length > 100) throw new Error('Bir görev en fazla 100 kişiye atanabilir.');
     const batch = writeBatch(db);
     batch.set(ref, removeUndefinedFields({ ...newTaskData, ...(capability ? { pushDispatchHash: capability.hash } : {}) }));
+    if (poll) {
+      batch.set(doc(ref, 'polls', 'initial'), { ...poll, closed: false, revision: 1, createdBy: currentUser.id, createdAt: newTaskData.createdAt });
+      batch.set(doc(collection(ref, 'activity')), { ...taskActivity(currentUser, 'Anket eklendi', poll.question), details: [poll.question, ...poll.options.map((option, index) => `${index + 1}. ${option.text}`)].join('\n') });
+    }
     batch.set(doc(collection(ref, 'activity')), taskActivity(currentUser, 'Görev oluşturuldu', `${newTaskData.title}${data.attachments?.length ? ` · ${data.attachments.length} dosya` : ''}`));
     recipients.forEach(id => batch.set(doc(db, 'users', id, 'taskNotifications', ref.id), taskNotification(task, id)));
     const emailAssignment = recipients.length && hasTaskEmailSession(currentUser) ? doc(collection(ref, 'emailAssignments')) : null;

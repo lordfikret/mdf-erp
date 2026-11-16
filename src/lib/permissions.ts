@@ -230,7 +230,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'view_task_history', label: 'İşlem Geçmişini Görüntüle' },
             { id: 'view_task_calendar', label: 'Takvimim Sayfasını Görüntüle' },
             { id: 'manage_task_groups', label: 'Kişisel Atama Gruplarını Yönet' },
-            { id: 'manage_task_polls', label: 'Kendi Görevine Anket Ekle / Aç / Kapat' },
+            { id: 'manage_task_polls', label: 'Kendi Görevinin Anketlerini Ekle / Aç / Kapat / Kaldır' },
             { id: 'vote_task_polls', label: 'Görev Anketlerinde Oy Kullan' },
         ]
     },

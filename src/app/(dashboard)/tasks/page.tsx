@@ -19,6 +19,7 @@ import { discardTaskFiles, uploadTaskFile } from '@/lib/task-file-upload';
 import { normalizeTaskAttachmentDescription, TASK_ATTACHMENT_DESCRIPTION_LIMIT } from '@/lib/task-attachment-description';
 import { TaskChecklist } from "@/components/task-checklist";
 import { TaskPolls } from "@/components/task-polls";
+import { initialTaskPoll, type InitialTaskPoll } from '@/lib/task-polls';
 import { TaskStatusSelect } from "@/components/task-status-select";
 import { TaskListRow } from "@/components/task-list-row";
 import { TaskPeopleMeta } from "@/components/task-people-meta";
@@ -362,7 +363,7 @@ type NewTaskDialogProps = {
     isOpen: boolean;
     setOpen: (isOpen: boolean) => void;
     task?: Task | null;
-    onSave: (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars'| 'comments' | 'completedAt'>) => Promise<void>;
+    onSave: (data: Omit<Task, 'id' | 'createdAt' | 'creatorId' | 'creatorName' | 'assigneeNames' | 'assigneeAvatars'| 'comments' | 'completedAt'> & { initialPoll?: InitialTaskPoll }) => Promise<void>;
     users: User[];
     currentUser: User;
     canAssignToAnyone: boolean;
@@ -385,6 +386,9 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
     const [editingGroups, setEditingGroups] = React.useState(false);
     const [draftChecklist, setDraftChecklist] = React.useState<{ id: string; text: string }[]>([]);
     const [checklistText, setChecklistText] = React.useState('');
+    const [pollEnabled, setPollEnabled] = React.useState(false);
+    const [pollQuestion, setPollQuestion] = React.useState('');
+    const [pollOptions, setPollOptions] = React.useState(['', '']);
     const groupLock = React.useRef(false);
     const groups = currentUser?.taskAssigneeGroups || [];
     const [userSearch, setUserSearch] = React.useState("");
@@ -399,6 +403,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
             setDueDate(task?.dueDate ? new Date(task.dueDate) : undefined);
             setAssigneeIds(task?.assigneeIds || []); setUserSearch(""); setOpenCombobox(false); setGroupName(""); setEditingGroupId(null);
             setFiles([]); setDraftChecklist([]); setChecklistText(''); setEditingGroups(false);
+            setPollEnabled(false); setPollQuestion(''); setPollOptions(['', '']);
         }
     }, [isOpen, task?.id]);
 
@@ -408,13 +413,14 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
         const attachments: NonNullable<Task['attachments']> = [];
         let taskWriteStarted = false;
         try {
+            const poll = !task && pollEnabled ? initialTaskPoll({ question: pollQuestion, options: pollOptions }, hasPermission('manage_task_polls')) : null;
             const checklistItems = checklistText.trim() ? [...draftChecklist, { id: crypto.randomUUID(), text: checklistText.trim() }] : draftChecklist;
             if (checklistItems.length > 100) throw new Error('En fazla 100 madde eklenebilir.');
             const folder = `draft-${crypto.randomUUID()}`;
             files.forEach(pending => normalizeTaskAttachmentDescription(pending.description));
             if (!task) for (const pending of files) attachments.push(await uploadTaskFile(pending.file, folder, currentUser.name, pending.description));
             taskWriteStarted = true;
-            await onSave({ title: title.trim(), description, status, priority, ...(dueDate ? { dueDate: dueDate.toISOString() } : {}), assigneeIds, ...(!task && attachments.length ? { attachments } : {}), ...(!task && checklistItems.length ? { checklist: checklistItems.map(item => ({ ...item, completed: false, createdAt: new Date().toISOString(), createdBy: currentUser.name })) } : {}) });
+            await onSave({ title: title.trim(), description, status, priority, ...(dueDate ? { dueDate: dueDate.toISOString() } : {}), assigneeIds, ...(poll ? { initialPoll: { question: poll.question, options: poll.options.map(option => option.text) } } : {}), ...(!task && attachments.length ? { attachments } : {}), ...(!task && checklistItems.length ? { checklist: checklistItems.map(item => ({ ...item, completed: false, createdAt: new Date().toISOString(), createdBy: currentUser.name })) } : {}) });
         } catch (error) {
             // A commit may succeed even when its response is lost. Never delete
             // files that could already belong to the saved task.
@@ -579,6 +585,8 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                     </div>
                     {!task && hasPermission('manage_task_checklist') && <section className="order-6 space-y-2 rounded-xl border p-3 sm:col-span-2" aria-label="Yeni görev yapılacakları"><Label>Yapılacaklar · To-do</Label><div className="flex gap-2"><Input aria-label="Yeni yapılacak madde" maxLength={300} value={checklistText} disabled={saving} onChange={event => setChecklistText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && checklistText.trim() && draftChecklist.length < 100) { event.preventDefault(); setDraftChecklist(previous => [...previous, { id: crypto.randomUUID(), text: checklistText.trim() }]); setChecklistText(''); } }} /><Button type="button" variant="outline" disabled={saving || !checklistText.trim() || draftChecklist.length >= 100} onClick={() => { setDraftChecklist(previous => [...previous, { id: crypto.randomUUID(), text: checklistText.trim() }]); setChecklistText(''); }}>Ekle</Button></div><ul className="max-h-48 space-y-1 overflow-y-auto">{draftChecklist.map(item => <li key={item.id} className="flex items-center gap-2"><span className="min-w-0 flex-1 break-words text-sm">☐ {item.text}</span><Button type="button" size="icon" variant="ghost" disabled={saving} aria-label={`${item.text} maddesini kaldır`} onClick={() => setDraftChecklist(previous => previous.filter(row => row.id !== item.id))}><X className="h-4 w-4" /></Button></li>)}</ul></section>}
                     {!task && hasPermission('manage_task_attachments') && <section className="order-7 space-y-2 rounded-xl border p-3 sm:col-span-2"><Label htmlFor="task-files">Dosyalar ve Görseller</Label><Input id="task-files" type="file" multiple accept={TASK_FILE_ACCEPT} disabled={saving} onChange={event => { try { const selected = Array.from(event.target.files || []); selected.forEach(taskFileType); if (files.length + selected.length > 10) throw Error('En fazla 10 dosya eklenebilir.'); setFiles(previous => [...previous, ...selected.map(file => ({ file, description: '' }))]); } catch (error) { toast({ title: 'Dosya eklenemedi', description: error instanceof Error ? error.message : '', variant: 'destructive' }); } event.target.value = ''; }} /><p className="text-xs text-muted-foreground">Dosya başına en fazla 20 MB. Görseller küçültülerek saklanır.</p><div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{files.map(({ file, description }, index) => <div key={`${file.name}-${index}`} className="min-w-0 space-y-2 rounded-lg border p-2"><div className="flex min-w-0 items-center gap-1 text-xs"><span className="min-w-0 flex-1 truncate" title={file.name}>{file.name}</span><Button size="icon" className="h-7 w-7 shrink-0" variant="ghost" aria-label={`${file.name} kaldır`} disabled={saving} onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}><X className="h-3 w-3" /></Button></div><Textarea rows={2} maxLength={TASK_ATTACHMENT_DESCRIPTION_LIMIT} value={description} disabled={saving} aria-label={`${file.name} açıklaması`} placeholder="Dosya açıklaması" onChange={event => setFiles(previous => previous.map((item, i) => i === index ? { ...item, description: event.target.value } : item))} /></div>)}</div></section>}
+                {!task && hasPermission('manage_task_polls') && <section className="order-8 space-y-2 rounded-xl border p-3 sm:col-span-2" aria-label="Yeni görev anketi"><label className="flex cursor-pointer items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-4 accent-primary" checked={pollEnabled} disabled={saving} onChange={e => setPollEnabled(e.target.checked)} />Anket ekle</label>{pollEnabled && <div className="mt-2 space-y-2"><Input aria-label="Yeni görev anket sorusu" placeholder="Anket sorusu" maxLength={300} value={pollQuestion} disabled={saving} onChange={e => setPollQuestion(e.target.value)} />{pollOptions.map((option, index) => <div key={index} className="flex gap-1"><Input aria-label={`Anket seçeneği ${index + 1}`} placeholder={`Seçenek ${index + 1}`} maxLength={150} value={option} disabled={saving} onChange={e => setPollOptions(old => old.map((v, i) => i === index ? e.target.value : v))} />{pollOptions.length > 2 && <Button type="button" size="icon" variant="ghost" disabled={saving} aria-label={`Seçenek ${index + 1} kaldır`} onClick={() => setPollOptions(old => old.filter((_, i) => i !== index))}><X className="size-4" /></Button>}</div>)}{pollOptions.length < 10 && <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setPollOptions(old => [...old, ''])}>Seçenek ekle</Button>}</div>}</section>}
+                {task && hasPermission('manage_task_polls') && task.creatorId === currentUser.id && <div className="order-8 sm:col-span-2"><TaskPolls key={`edit-polls-${task.id}`} task={task} editing /></div>}
                 </div>
                 <DialogFooter className="shrink-0 border-t bg-background px-4 py-3 sm:px-6">
                      <Button variant="outline" disabled={saving || groupSaving} onClick={() => setOpen(false)}>İptal</Button>

@@ -2,8 +2,9 @@
 
 ## Görev anketi
 
-- Görev bilgileri içindeki Anketler alanından 2–10 seçenekli bir anket eklenir. Görev başına en fazla 10 anket vardır.
-- Yalnızca görev sahibi ve `manage_task_polls` yetkisi olan kişi anket ekler/açar/kapatır. `vote_task_polls` yetkili görev katılımcısı tek oy kullanır ve oyunu değiştirebilir.
+- Yeni görev oluştururken **Anket ekle** seçilerek 2–10 seçenekli bir anket görevle aynı atomik kayıt içinde eklenebilir. Görev bilgileri içindeki Anketler alanından da ekleme yapılır. Görev başına en fazla 10 anket vardır.
+- Yalnızca görev sahibi ve `manage_task_polls` yetkisi olan kişi anket ekler/açar/kapatır/kaldırır. `vote_task_polls` yetkili görev katılımcısı tek oy kullanır ve oyunu değiştirebilir.
+- Görevi Düzenle ekranından anket kaldırılabilir. Bu işlem anketi gizleyip kapatır; soru, seçenekler ve oy belgeleri silinmez. Oy verme, oy değiştirme ve kaldırma da kişi/tarih bilgisiyle işlem geçmişine yazılır. Kaldırılan anket yeniden oylamaya açılamaz. Görev başına 10 anket sınırı kaldırılan geçmiş anketleri de içerir.
 - Oy, önceki oy ve sayaçlar transaction içinde birlikte güncellenir. Aynı oy tekrarı sayacı artırmaz. Başkalarının oy belgeleri indirilmez.
 - Eski görev yönetimi izinlerinin uyumluluk varsayılanları korunur. Kişisel açık ret üstün gelir; görevle ilgisi olmayan Admin bile o görevin anketini değiştiremez.
 
@@ -28,7 +29,7 @@
 
 - Kayıtlı, önceden etkin ve tarayıcı izni verilmiş cihazda kaybolmuş worker/abonelik oturumla otomatik onarılır. Beş dakikalık deneme sınırı ve günlük kayıt yenilemesi korunur.
 - Profil yükleniyor durumu artık çıkış kabul edilmez. Abonelikler yalnızca 90 gün geçti diye silinmez; sağlayıcı 404/410 ile iptal etmişse temizlenir.
-- Bildirimler alanındaki **Çıkış yaptıktan sonra da bildirim al** seçeneği kişisel cihaz içindir, varsayılan kapalıdır. Açılırsa aynı cihazın son hesabı çıkıştan sonra da bildirim alabilir. Başka hesaba geçişte eski bağ susturulur.
+- Bir kez etkinleştirilen cihaz, **Bildirimleri kapat** düğmesine basılana kadar çıkıştan ve deploy'dan sonra da açık kalır. Ayrı çıkış-sonrası anahtarı gerekmez. Paylaşılan cihazdan ayrılmadan önce bildirimler açıkça kapatılmalıdır. Başka hesaba geçişte önceki hesabın bağı güvenlik için susturulur/iptal edilir.
 - Bilerek kapatılan abonelik otomatik açılmaz. Kapatma isteği sunucuda başarısız olsa bile yerel kapalı tercihi önce saklanır.
 - Tarayıcı izni engellenmişse, cihaz/site verileri silinmişse, işletim sistemi uygulamayı sınırlandırmışsa veya abonelik sağlayıcı tarafından iptal edilmişse uygulama teslimatı mutlak garanti edemez. Daha önceki etkinleştirme kaydı olmayan cihazda sırf tarayıcı izni var diye kişisel tercih varsayılmaz.
 - Giriş/çıkış yöntemleri, Firebase güvenlik kuralları ve kullanıcıların mevcut bildirim seçimleri değiştirilmemiştir.

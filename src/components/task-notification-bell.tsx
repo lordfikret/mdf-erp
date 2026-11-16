@@ -17,7 +17,6 @@ import {
   deleteDoc,
 } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
-import { Switch } from '@/components/ui/switch';
 import {
   Popover,
   PopoverContent,
@@ -35,8 +34,6 @@ import {
   flushTaskPushOutbox,
   synchronizePushAccount,
   testDevicePush,
-  pushAfterLogoutEnabled,
-  setPushAfterLogout,
 } from "@/lib/push-client";
 import {
   notificationDeviceSupport,
@@ -44,7 +41,7 @@ import {
   type TaskNotification,
 } from "@/lib/task-notifications";
 
-/** Observe session restoration without changing login/persistence. Logout silences the worker. */
+/** Observe sessions without changing login; device opt-in survives logout. */
 export function PushAccountGuard() {
   const { currentUser, isLoading } = useStore();
   const [session, setSession] = React.useState<{ ready: boolean; email: string | null }>({ ready: false, email: null });
@@ -99,7 +96,6 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
     publicKey: string | null;
   } | null>(null);
   const [active, setActive] = React.useState(false);
-  const [keepAfterLogout, setKeepAfterLogout] = React.useState(false);
   const [browserPermission, setBrowserPermission] = React.useState('default');
   const [busy, setBusy] = React.useState(false);
   const [support, setSupport] =
@@ -111,7 +107,7 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
   const items = storedItems.filter(item => notificationVisible(notificationKind(item), hasPermission) && notificationAllowed(preferences, notificationKind(item), "site"));
   React.useEffect(() => {
     if (!currentUser) return;
-    const refresh = () => { void devicePushEnabled(currentUser.id).then(setActive).catch(() => {}); setKeepAfterLogout(pushAfterLogoutEnabled(currentUser.id)); };
+    const refresh = () => { void devicePushEnabled(currentUser.id).then(setActive).catch(() => {}); };
     refresh(); window.addEventListener('medef:push-state', refresh); window.addEventListener('focus', refresh);
     return () => { window.removeEventListener('medef:push-state', refresh); window.removeEventListener('focus', refresh); };
   }, [currentUser?.id]);
@@ -304,7 +300,7 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
             {active ? "Bu cihazda bildirimleri kapat" : "Bildirimleri aç"}
           </Button>
           <Button className="w-full" variant="outline" disabled={!active || busy} onClick={async () => { if (lock.current) return; lock.current = true; setBusy(true); try { await testDevicePush(currentUser.id); toast({ title: "Test bildirimi gönderim servisine iletildi" }); } catch (error) { toast({ title: "Test gönderilemedi", description: error instanceof Error ? error.message : "Tekrar deneyin.", variant: "destructive" }); } finally { lock.current = false; setBusy(false); } }}>Test bildirimi gönder</Button>
-          <label className="flex items-start justify-between gap-3 rounded-lg border p-2 text-xs"><span>Çıkış yaptıktan sonra da bildirim al<span className="mt-1 block text-muted-foreground">Yalnızca kişisel cihazınızda açın. Başka bir hesapla girişte önceki hesabın bildirimleri durur.</span></span><Switch checked={keepAfterLogout} disabled={!active || busy} aria-label="Çıkış yaptıktan sonra da bildirim al" onCheckedChange={async value => { if (lock.current) return; lock.current = true; setBusy(true); try { await setPushAfterLogout(currentUser.id, value); setKeepAfterLogout(value); } catch (error) { toast({ title: (error as Error).message, variant: 'destructive' }); } finally { lock.current = false; setBusy(false); } }} /></label>
+          <p className="text-xs text-muted-foreground">Bildirimleri kapatana kadar çıkış sonrasında da açık kalır. Paylaşılan cihazdan ayrılmadan önce kapatın.</p>
         </div>);
   if (settingsMode) return pushPanel;
   return (
