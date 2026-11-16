@@ -1,5 +1,6 @@
 export type OvertimeMailSettings = { autoSend: boolean; to: string[]; cc: string[]; revision: number; updatedAt?: string; updatedBy?: string };
 export const emptyOvertimeMail: OvertimeMailSettings = { autoSend: false, to: [], cc: [], revision: 0 };
+export const OVERTIME_MAIL_URL = 'https://medeferp.com/mesailer';
 export function overtimeMailAddresses(value: unknown): string[] {
   const entries = typeof value === 'string' ? value.split(/[;,\n]/).map(v => v.trim()).filter(Boolean) : value;
   if (!Array.isArray(entries) || entries.length > 30) throw new Error('En fazla 30 e-posta adresi girilebilir.');

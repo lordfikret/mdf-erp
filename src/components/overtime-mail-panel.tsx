@@ -35,7 +35,7 @@ export function OvertimeMailPanel({ month, personId, search, ready }: { month: s
         const result = await sendOvertimeMail({ operationId: operation.current.id, month, settingsRevision: settings.revision, personId: personId || undefined, search: search || undefined });
         if (result.state === 'unconfirmed' || result.state === 'sending') throw new Error('Gönderim sonucu kesinleşmedi. Çift e-posta olmaması için otomatik tekrarlanmadı; posta kutusunu kontrol edin.');
         if (result.state === 'busy') throw new Error('Aynı rapor hazırlanıyor. Biraz sonra tekrar kontrol edin.');
-        toast({ title: result.state === 'skipped_local' ? 'Yerel güvenlik sınırı: yalnızca test adresine gönderilebilir' : 'Mesai raporu e-postayla gönderildi' });
+        toast({ title: result.state === 'skipped_local' ? 'Yerel güvenlik sınırı: yalnızca test adresine gönderilebilir' : result.localTest ? 'Yerel test gönderildi; Alıcı/CC önizlemedir, teslimat yalnız test adresine yapılır' : 'Mesai raporu e-postayla gönderildi' });
       }
     } catch (e) { toast({ title: 'E-posta işlemi tamamlanamadı', description: (e as Error).message, variant: 'destructive' }); }
     finally { lock.current = false; setBusy(false); }

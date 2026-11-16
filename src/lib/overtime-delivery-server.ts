@@ -1,10 +1,9 @@
 import 'server-only';
 import type { Firestore } from 'firebase-admin/firestore';
 import { PushError, pushHash } from './push-server';
-import { overtimeMailSettings } from './overtime-mail';
+import { overtimeMailSettings, OVERTIME_MAIL_URL } from './overtime-mail';
 import { overtimeMailPdf } from './overtime-mail-pdf';
 import { sendOvertimeSmtp, taskSmtpPassword, taskSmtpRecipients } from './task-smtp';
-import { taskEmailPublicOrigin } from './task-assignment-email';
 import { overtimeNameKey } from './overtime-personnel';
 import type { OvertimeRecord, OvertimeRow } from './overtime';
 import type { WorkflowEvent } from './workflow-notifications';
@@ -44,7 +43,9 @@ async function deliver(db: Firestore, key: string, record: OvertimeRecord, actor
   if (!settings.to.length) throw new PushError('Mesai raporu için Alıcı adresi tanımlayın.');
   const to = taskSmtpRecipients(settings.to), cc = taskSmtpRecipients(settings.cc);
   if (!to.length && !cc.length) return { state: 'skipped_local' };
-  const password = taskSmtpPassword(), ref = db.collection('overtimeMailDeliveries').doc(key);
+  // Local previews must never consume the production automatic-delivery key.
+  const localTest = process.env.NODE_ENV === 'development';
+  const password = taskSmtpPassword(), ref = db.collection('overtimeMailDeliveries').doc(localTest ? `local-${key}` : key);
   const signature = pushHash(JSON.stringify([record.number, record.rows, settings.to, settings.cc]));
   const state = await db.runTransaction(async tx => {
     const old = (await tx.get(ref)).data();
@@ -52,19 +53,19 @@ async function deliver(db: Firestore, key: string, record: OvertimeRecord, actor
     if (old && old.signature !== signature) throw new PushError('Gönderim içeriği değişti. Yeni gönderim başlatın.', 409);
     if (old && ['sent', 'sending', 'unconfirmed'].includes(old.state)) return old.state as string;
     if (old?.leaseUntil > Date.now()) return 'busy';
-    tx.set(ref, { signature, state: 'preparing', leaseUntil: Date.now() + 120000, actorId, to: settings.to, cc: settings.cc, number: record.number, updatedAt: new Date().toISOString() });
+    tx.set(ref, { signature, state: 'preparing', leaseUntil: Date.now() + 120000, actorId, to: settings.to, cc: settings.cc, envelopeRecipients: [...to, ...cc], localTest: process.env.NODE_ENV === 'development', number: record.number, updatedAt: new Date().toISOString() });
     return 'claimed';
   });
-  if (state !== 'claimed') return { state };
+  if (state !== 'claimed') return { state, localTest };
   let pdf: Buffer;
   try { pdf = overtimeMailPdf(record); }
   catch { await ref.update({ state: 'failed', leaseUntil: 0 }); throw new PushError('Mesai PDF raporu oluşturulamadı.', 503); }
   // Mark before SMTP: a lost acknowledgement must not cause automatic duplicate mail.
   await ref.update({ state: 'sending', leaseUntil: 0 });
   try {
-    await sendOvertimeSmtp(password, to, cc, { subject: `MEDEF ERP · Onaylı Mesai Raporu · ${record.number}`.replace(/[\r\n\u0000-\u001f]/g, ' '), text: `Onaylanan mesai raporu ektedir.\n\nRapor: ${record.number}\nTarih: ${record.startDate.split('-').reverse().join('.')} – ${record.endDate.split('-').reverse().join('.')}\n\nAçıklama: ${record.reason || '—'}\n\nMesailer: ${taskEmailPublicOrigin(process.env.TASK_EMAIL_PUBLIC_URL)}/mesailer`, filename: `${record.number.replace(/[^\w\u00c0-\u024f-]/g, '_').slice(0, 100)}.pdf`, pdf });
+    await sendOvertimeSmtp(password, settings.to, settings.cc, { subject: `MEDEF ERP · Onaylı Mesai Raporu · ${record.number}`.replace(/[\r\n\u0000-\u001f]/g, ' '), text: `Onaylanan mesai raporu ektedir.\n\nRapor: ${record.number}\nTarih: ${record.startDate.split('-').reverse().join('.')} – ${record.endDate.split('-').reverse().join('.')}\n\nAçıklama: ${record.reason || '—'}\n\nMesailer: ${OVERTIME_MAIL_URL}`, filename: `${record.number.replace(/[^\w\u00c0-\u024f-]/g, '_').slice(0, 100)}.pdf`, pdf });
     await ref.update({ state: 'sent', updatedAt: new Date().toISOString() });
-    return { state: 'sent' };
+    return { state: 'sent', localTest: process.env.NODE_ENV === 'development' };
   } catch { await ref.update({ state: 'unconfirmed', updatedAt: new Date().toISOString() }); return { state: 'unconfirmed' }; }
 }
 export async function automaticOvertimeMail(db: Firestore, event: WorkflowEvent, source: OvertimeRecord) {

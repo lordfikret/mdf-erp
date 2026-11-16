@@ -234,7 +234,7 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
     try {
       // The permission request begins inside enableDevicePush before its first await.
       if (active) {
-        await disableDevicePush();
+        await disableDevicePush(currentUser.id);
         setActive(false);
       } else {
         await enableDevicePush(currentUser, config!.publicKey!);
@@ -242,8 +242,8 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
       }
       toast({
         title: active
-          ? "Bu cihazda telefon bildirimleri kapatıldı"
-          : "Bu cihazda telefon bildirimleri açıldı",
+          ? "Hesabınızın telefon bildirimleri kapatıldı"
+          : "Telefon bildirimleri açıldı",
       });
     } catch (cause) {
       toast({
@@ -297,10 +297,10 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
             ) : (
               <Bell className="mr-2 h-4 w-4" />
             )}
-            {active ? "Bu cihazda bildirimleri kapat" : "Bildirimleri aç"}
+            {active ? "Bildirimleri kapat" : "Bildirimleri aç"}
           </Button>
           <Button className="w-full" variant="outline" disabled={!active || busy} onClick={async () => { if (lock.current) return; lock.current = true; setBusy(true); try { await testDevicePush(currentUser.id); toast({ title: "Test bildirimi gönderim servisine iletildi" }); } catch (error) { toast({ title: "Test gönderilemedi", description: error instanceof Error ? error.message : "Tekrar deneyin.", variant: "destructive" }); } finally { lock.current = false; setBusy(false); } }}>Test bildirimi gönder</Button>
-          <p className="text-xs text-muted-foreground">Bildirimleri kapatana kadar çıkış sonrasında da açık kalır. Paylaşılan cihazdan ayrılmadan önce kapatın.</p>
+          <p className="text-xs text-muted-foreground">Tercihiniz hesabınızda saklanır; site verileri silinse de girişte tarayıcı izni varsa geri yüklenir. Paylaşılan cihazdan ayrılmadan önce kapatın.</p>
         </div>);
   if (settingsMode) return pushPanel;
   return (

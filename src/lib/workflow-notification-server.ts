@@ -83,7 +83,7 @@ export async function dispatchWorkflowNotification(eventId: unknown, secret: unk
         }
       });
       const delivery = (await ledger.get()).data() || {};
-      if (notificationAllowed(user.notificationPreferences, event.kind, 'push') && !delivery.pushDone) {
+      if (user.pushDevicePreference?.enabled !== false && notificationAllowed(user.notificationPreferences, event.kind, 'push') && !delivery.pushDone) {
         if (!pushSettings().enabled) recipientPending = true;
         else {
           const devices = await db.collection('privatePushDevices').where('ownerId', '==', id).limit(10).get();
@@ -113,7 +113,7 @@ export async function dispatchWorkflowNotification(eventId: unknown, secret: unk
           // SMTP sonucu belirsizse otomatik tekrar gönderilmez.
           await ledger.set({ smtpDelivery: 'sending' }, { merge: true });
           try {
-            await sendTaskSmtp(password, addresses, { subject: `MEDEF ERP · ${title.replace(/[\r\n\u0000-\u001f]/g, ' ')}`, text: `${title}\n\n${body}\n\nKaydı aç: ${taskEmailPublicOrigin(process.env.TASK_EMAIL_PUBLIC_URL)}${url}` });
+            await sendTaskSmtp(password, addresses, { subject: `MEDEF ERP · ${title.replace(/[\r\n\u0000-\u001f]/g, ' ')}`, text: `${title}\n\n${body}\n\nKaydı aç: ${event.module === 'overtime' ? 'https://medeferp.com' : taskEmailPublicOrigin(process.env.TASK_EMAIL_PUBLIC_URL)}${url}` });
             await ledger.set({ smtpDelivery: 'sent' }, { merge: true });
           } catch { await ledger.set({ smtpDelivery: 'unconfirmed' }, { merge: true }); }
         }

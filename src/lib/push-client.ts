@@ -6,6 +6,7 @@ type Device = { ownerId: string; deviceId: string; revokeSecret: string; syncedA
 let operation: Promise<unknown> = Promise.resolve();
 let desiredOwner: string | null | undefined;
 let lastRegistrationAttempt: { ownerId: string; at: number } | undefined;
+const accountChoices = new Map<string, { enabled: boolean; checkedAt: number }>();
 const serial = <T>(work: () => Promise<T>): Promise<T> => { const result = operation.then(work, work); operation = result.catch(() => {}); return result; };
 const secret = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), value => value.toString(16).padStart(2, '0')).join('');
 const hash = async (value: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -26,18 +27,33 @@ async function bindWorker(reg: ServiceWorkerRegistration, ownerId: string | null
     worker.postMessage({ type: 'PUSH_ACCOUNT', ownerId }, [channel.port2]);
   });
 }
-async function disable() {
+async function accountChoice(ownerId: string, enabled?: boolean) {
+  const cached = accountChoices.get(ownerId);
+  if (enabled === undefined && cached && Date.now() - cached.checkedAt < 300000) return cached.enabled;
+  const user = auth.currentUser;
+  if (!user?.email) throw new Error('Hesap bildirim tercihi için mevcut e-posta oturumu gerekli.');
+  const token = await user.getIdToken();
+  if (auth.currentUser !== user || desiredOwner !== undefined && desiredOwner !== ownerId) throw new Error('Hesap değişti.');
+  const response = await fetch('/api/notifications/push-preference', { method: enabled === undefined ? 'GET' : 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, ...(enabled === undefined ? {} : { body: JSON.stringify({ enabled, expectedOwnerId: ownerId }) }), cache: 'no-store', signal: AbortSignal.timeout(12000) });
+  const value = await response.json();
+  if (!response.ok || value.ownerId !== ownerId || typeof value.enabled !== 'boolean') throw new Error(value.error || 'Hesap bildirim tercihi doğrulanamadı.');
+  accountChoices.set(ownerId, { enabled: value.enabled, checkedAt: Date.now() });
+  return value.enabled as boolean;
+}
+async function disable(explicit = false, ownerId?: string) {
   const saved = device(), reg = 'serviceWorker' in navigator ? await registration() : undefined;
+  if (ownerId && saved && ownerId !== saved.ownerId) throw new Error('Hesap değişti.');
   // Persist explicit opt-out before any network call. Recovery must not undo it.
   if (saved) { localStorage.setItem(DEVICE_KEY, JSON.stringify({ ...saved, disabled: true })); window.dispatchEvent?.(new Event('medef:push-state')); }
   if (reg) { await bindWorker(reg, null).catch(() => {}); await (await reg.pushManager.getSubscription())?.unsubscribe(); }
+  if (explicit && (ownerId || saved?.ownerId)) await accountChoice(ownerId || saved!.ownerId, false);
   if (saved) {
     const response = await fetch('/api/notifications/push', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saved), signal: AbortSignal.timeout(12000) });
     if (!response.ok) throw new Error('Bu cihazın sunucu aboneliği kaldırılamadı. İnternet bağlantısında tekrar denenecek.');
     localStorage.removeItem(DEVICE_KEY);
   }
 }
-export const disableDevicePush = () => serial(disable);
+export const disableDevicePush = (ownerId?: string) => serial(() => disable(true, ownerId));
 export async function testDevicePush(ownerId: string) {
   const saved = device(), user = auth.currentUser;
   if (!saved || saved.ownerId !== ownerId || !user?.email) throw new Error('Önce bu cihazda bildirimleri açın.');
@@ -61,7 +77,19 @@ export function synchronizePushAccount(ownerId: string | null | undefined, owner
     // Enabling the device is the durable opt-in. Logout does not revoke or mute it.
     // A different account (below) still silences/revokes the previous owner's binding.
     if (ownerId === null) { if (reg) await bindWorker(reg, saved?.ownerId || null); return; }
-    if (!saved) { if (reg) await bindWorker(reg, null); return; }
+    if (!saved) {
+      if (reg) await bindWorker(reg, null);
+      const user = auth.currentUser;
+      if (!ownerEmail || user?.email?.toLowerCase() !== ownerEmail.toLowerCase() || !('Notification' in window) || Notification.permission !== 'granted') return;
+      if (lastRegistrationAttempt?.ownerId === ownerId && Date.now() - lastRegistrationAttempt.at < 300000) return;
+      lastRegistrationAttempt = { ownerId, at: Date.now() };
+      if (!await accountChoice(ownerId) || desiredOwner !== ownerId) return;
+      const response = await fetch('/api/notifications/push', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
+      if (!response.ok) return;
+      const settings = await response.json();
+      if (settings.enabled && settings.publicKey && desiredOwner === ownerId) await activateGrantedDevice({ id: ownerId, email: ownerEmail }, settings.publicKey, true);
+      return;
+    }
     if (saved.ownerId !== ownerId) { await disable(); return; }
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const subscription = reg ? await reg.pushManager.getSubscription() : null;
@@ -72,7 +100,7 @@ export function synchronizePushAccount(ownerId: string | null | undefined, owner
       const response = await fetch('/api/notifications/push', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
       if (!response.ok) return;
       const settings = await response.json();
-      if (settings.enabled && settings.publicKey && desiredOwner === ownerId) await activateGrantedDevice({ id: ownerId, email: ownerEmail }, settings.publicKey);
+      if (settings.enabled && settings.publicKey && desiredOwner === ownerId) await activateGrantedDevice({ id: ownerId, email: ownerEmail }, settings.publicKey, true);
       return;
     }
     if (!subscription || !reg || desiredOwner !== ownerId) return;
@@ -85,18 +113,19 @@ export function synchronizePushAccount(ownerId: string | null | undefined, owner
   });
 }
 export async function devicePushEnabled(ownerId: string) {
-  if (!('serviceWorker' in navigator) || !('Notification' in window) || Notification.permission !== 'granted' || device()?.ownerId !== ownerId || device()?.pending || device()?.disabled) return false;
+  if (!('serviceWorker' in navigator) || !('Notification' in window) || Notification.permission !== 'granted' || device()?.ownerId !== ownerId || device()?.pending || device()?.disabled || accountChoices.get(ownerId)?.enabled === false) return false;
   const reg = await registration(); return !!await reg?.pushManager.getSubscription();
 }
-async function saveSubscription(subscription: PushSubscription, record: Device, user: NonNullable<typeof auth.currentUser>) {
+async function saveSubscription(subscription: PushSubscription, record: Device, user: NonNullable<typeof auth.currentUser>, recovery = true) {
   if (desiredOwner !== undefined && desiredOwner !== record.ownerId) throw new Error('Hesap değişti.');
   const token = await user.getIdToken();
   if (auth.currentUser !== user || (desiredOwner !== undefined && desiredOwner !== record.ownerId)) throw new Error('Hesap değişti.');
-  const response = await fetch('/api/notifications/push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ subscription: subscription.toJSON(), revokeSecret: record.revokeSecret }), signal: AbortSignal.timeout(20000) });
+  const response = await fetch('/api/notifications/push', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ subscription: subscription.toJSON(), revokeSecret: record.revokeSecret, recovery, activate: !recovery, pendingActivation: record.pending === true, expectedOwnerId: record.ownerId }), signal: AbortSignal.timeout(20000) });
   const result = await response.json();
   if (!response.ok || result.ownerId !== record.ownerId || result.deviceId !== record.deviceId) throw new Error(result.error || 'Cihaz hesaba bağlanamadı.');
   if (desiredOwner !== undefined && desiredOwner !== record.ownerId) throw new Error('Hesap değişti.');
   localStorage.setItem(DEVICE_KEY, JSON.stringify({ ...record, pending: false, syncedAt: Date.now() }));
+  accountChoices.set(record.ownerId, { enabled: true, checkedAt: Date.now() });
   window.dispatchEvent?.(new Event('medef:push-state'));
 }
 export async function enableDevicePush(owner: { id: string; email: string }, publicKey: string) {
@@ -106,7 +135,7 @@ export async function enableDevicePush(owner: { id: string; email: string }, pub
   if (permission !== 'granted') throw new Error(permission === 'denied' ? 'Bildirim izni kapalı. Telefonun tarayıcı/bildirim ayarlarından izin verin.' : 'Bildirim izni verilmedi. İsterseniz daha sonra açabilirsiniz.');
   return serial(() => activateGrantedDevice(owner, publicKey));
 }
-async function activateGrantedDevice(owner: { id: string; email: string }, publicKey: string) {
+async function activateGrantedDevice(owner: { id: string; email: string }, publicKey: string, recovery = false) {
     const user = auth.currentUser;
     if (!user?.email || user.email.toLowerCase() !== owner.email.toLowerCase()) throw new Error('Telefon bildirimleri için mevcut e-posta hesabınızla oturum açık olmalı.');
     const saved = device(); if (saved && saved.ownerId !== owner.id) await disable();
@@ -124,7 +153,7 @@ async function activateGrantedDevice(owner: { id: string; email: string }, publi
       localStorage.setItem(DEVICE_KEY, JSON.stringify(record));
       await bindWorker(reg, owner.id);
       if (desiredOwner !== undefined && desiredOwner !== owner.id) throw new Error('Hesap değişti.');
-      await saveSubscription(subscription, record, user);
+      await saveSubscription(subscription, record, user, recovery);
       return true;
     } catch (error) {
       // A transient HTTP/deploy failure must never revoke a working browser subscription.

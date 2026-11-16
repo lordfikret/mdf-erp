@@ -54,7 +54,15 @@ async function withBrowser(work) {
     window: { Notification: native }, Notification: native,
     MessageChannel: class { constructor() { this.port1 = { onmessage: null, close() {} }; this.port2 = { reply: data => queueMicrotask(() => this.port1.onmessage?.({ data })) }; } },
     localStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
-    fetch: async (url, init) => { requests.push({ url, method: init.method }); return { ok: !state.fail, json: async () => state.fail ? { error: 'temporary failure' } : !init.method ? { enabled: true, publicKey } : { ownerId: 'u', deviceId, ok: true } }; },
+    fetch: async (url, init) => {
+      requests.push({ url, method: init.method });
+      if (url === '/api/notifications/push-preference') {
+        if (!state.fail && init.method === 'POST') state.accountEnabled = JSON.parse(init.body).enabled;
+        return { ok: !state.fail, json: async () => state.fail ? { error: 'temporary failure' } : { ownerId: 'u', enabled: state.accountEnabled !== false } };
+      }
+      if (!state.fail && init.method === 'POST' && url === '/api/notifications/push') state.accountEnabled = true;
+      return { ok: !state.fail, json: async () => state.fail ? { error: 'temporary failure' } : !init.method ? { enabled: true, publicKey } : { ownerId: 'u', deviceId, ok: true } };
+    },
   };
   names.forEach(name => Object.defineProperty(global, name, { configurable: true, writable: true, value: globals[name] }));
   try { await work({ state, storage, requests, bindings, publicKey, registration, auth, clearSubscription: () => { subscription = null; }, fresh: () => load('lib/push-client.ts', { './firebase/config': { auth } }) }); }
@@ -112,7 +120,7 @@ test('kullanıcı açıkça kapattığında odak/deploy eşitlemesi bildirimleri
   assert.equal(f.state.unsubscribes, 1); assert.equal(f.storage.has('medef.push.device.v1'), false);
   const calls = f.requests.length;
   await f.fresh().synchronizePushAccount('u', 'u@example.test');
-  assert.equal(f.requests.length, calls); assert.equal(f.state.subscribes, 0); assert.equal(await client.devicePushEnabled('u'), false);
+  assert.equal(f.requests.length, calls + 1); assert.equal(f.state.subscribes, 0); assert.equal(await client.devicePushEnabled('u'), false);
 }));
 test('ilk kayıtta yanıt kaybolsa bile abonelik korunur, sonraki eşitleme aynı cihazı tamamlar', async () => withBrowser(async f => {
   f.storage.clear(); f.clearSubscription(); f.state.fail = true;
@@ -140,7 +148,8 @@ test('çıkış ekranı veya deploy yenilenmesi mevcut bağı korur; kapat düğ
   f.auth.currentUser = null;
   const reloaded = f.fresh(); await reloaded.synchronizePushAccount(undefined); await reloaded.synchronizePushAccount(null);
   assert.equal(f.bindings.at(-1),'u'); assert.equal(await reloaded.devicePushEnabled('u'),true);
-  await reloaded.disableDevicePush(); await reloaded.synchronizePushAccount(null);
+  f.auth.currentUser = { email: 'u@example.test', getIdToken: async () => 'mock-session' };
+  await reloaded.synchronizePushAccount('u','u@example.test'); await reloaded.disableDevicePush(); await reloaded.synchronizePushAccount(null);
   assert.equal(f.bindings.at(-1),null); assert.equal(await reloaded.devicePushEnabled('u'),false);
 }));
 test('izinli ve daha önce etkin cihazda kaybolan abonelik otomatik onarılır; izin sorulmaz', async () => withBrowser(async f => {
@@ -162,3 +171,6 @@ test('kapatma sırasında sunucu hatası olsa bile otomatik onarım kullanıcı 
   f.state.fail = false; await client.synchronizePushAccount('u','u@example.test');
   assert.equal(f.state.subscribes,0); assert.equal(await client.devicePushEnabled('u'),false);
 }));
+test('site verileri silinse de hesap açık tercihi ve tarayıcı izni varsa abonelik kendiliğinden kurulur',async()=>withBrowser(async f=>{f.storage.clear();f.clearSubscription();f.state.workerMissing=true;f.state.accountEnabled=true;const client=f.fresh();await client.synchronizePushAccount('u','u@example.test');assert.equal(await client.devicePushEnabled('u'),true);assert.equal(f.state.prompts,0);assert.equal(f.state.subscribes,1);assert.equal(f.requests.filter(r=>r.url==='/api/notifications/push-preference').length,1);}));
+test('hesapta kapatılan tercih site verileri silinince veya deploy olunca geri açılmaz',async()=>withBrowser(async f=>{f.storage.clear();f.clearSubscription();f.state.accountEnabled=false;const client=f.fresh();await client.synchronizePushAccount('u','u@example.test');await client.synchronizePushAccount('u','u@example.test');assert.equal(f.state.subscribes,0);assert.equal(f.state.prompts,0);assert.equal(f.requests.length,1);await f.fresh().synchronizePushAccount('u','u@example.test');assert.equal(f.state.subscribes,0);}));
+test('hesap tercihi açık olsa bile silinen/engellenen tarayıcı izni sessizce aşılamaz',async()=>withBrowser(async f=>{for(const permission of['default','denied']){f.storage.clear();f.clearSubscription();f.state.accountEnabled=true;f.state.permission=permission;await f.fresh().synchronizePushAccount('u','u@example.test');assert.equal(f.state.subscribes,0);assert.equal(f.state.prompts,0);assert.equal(f.requests.length,0);}}));

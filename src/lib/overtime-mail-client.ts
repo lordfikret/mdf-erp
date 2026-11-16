@@ -25,5 +25,5 @@ export async function sendOvertimeMail(input: { operationId: string; month: stri
   const response = await fetch('/api/overtime/email', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` }, body: JSON.stringify(input), signal: AbortSignal.timeout(60000) });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Mesai raporu gönderilemedi.');
-  return result as { state: string };
+  return result as { state: string; localTest?: boolean };
 }

@@ -24,12 +24,15 @@
 - Elle gönderimde ay, personel ve ad-soyad filtresi sunucuda yeniden uygulanır. En fazla 1.000 satır; fazla olursa eksik rapor gönderilmez. Alıcı/CC ayar sürümü değişmişse eski onayla yeni adreslere gönderilmez.
 - SMTP sonucu belirsizse tekrar gönderip çift e-posta riski alınmaz; teslimat `unconfirmed` olarak saklanır. Başarılı gönderimler teslimat kaydıyla tekilleştirilir. SMTP kabulü, alıcının gelen kutusuna kesin ulaşım garantisi değildir.
 - Yerelde mevcut SMTP güvenlik filtresi korunur: yalnızca tanımlı test adresine gerçek gönderim yapılabilir. Geliştirme testleri SMTP'yi taklit eder ve canlı personele e-posta göndermez.
+- Mesai e-postası bağlantıları `https://medeferp.com` alan adını kullanır. Yerel testte Alıcı/CC başlıkları yapılandırılmış adresleri gösterir; SMTP zarfı yalnız test adresine teslim eder. Konu ve metin YEREL TEST olarak işaretlenir; yerel gönderim anahtarı canlı otomatik rapor anahtarından ayrıdır.
+- E-posta PDF'sinde giriş ekranı logosu sol üstte, gömülü Türkçe Noto Sans fontu, hafta içi/sonu ve toplam süre özeti bulunur. Kısa raporlar A5 yatay, uzun raporlar A4 yatay hazırlanır; açıklamalar kesilmeden devam sayfalarına aktarılır.
 
 ## Cihaz bildirimleri
 
 - Kayıtlı, önceden etkin ve tarayıcı izni verilmiş cihazda kaybolmuş worker/abonelik oturumla otomatik onarılır. Beş dakikalık deneme sınırı ve günlük kayıt yenilemesi korunur.
+- Telefon etkinliği kullanıcı belgesinin ayrı `pushDevicePreference` alanında saklanır. Bildirim türleri/kanalları değişmez. İlk geçişte mevcut kayıtlı cihaz eski etkinlik kanıtı sayılır; toplu profil güncellemesi yapılmaz. Site verileri silinince aynı e-posta hesabıyla oturum açıldıktan sonra yalnızca geçerli tarayıcı izni varsa cihaz tekrar kurulur. Sunucuda açıkça kapatılan hesap otomatik onarımla yeniden açılmaz.
 - Profil yükleniyor durumu artık çıkış kabul edilmez. Abonelikler yalnızca 90 gün geçti diye silinmez; sağlayıcı 404/410 ile iptal etmişse temizlenir.
 - Bir kez etkinleştirilen cihaz, **Bildirimleri kapat** düğmesine basılana kadar çıkıştan ve deploy'dan sonra da açık kalır. Ayrı çıkış-sonrası anahtarı gerekmez. Paylaşılan cihazdan ayrılmadan önce bildirimler açıkça kapatılmalıdır. Başka hesaba geçişte önceki hesabın bağı güvenlik için susturulur/iptal edilir.
-- Bilerek kapatılan abonelik otomatik açılmaz. Kapatma isteği sunucuda başarısız olsa bile yerel kapalı tercihi önce saklanır.
-- Tarayıcı izni engellenmişse, cihaz/site verileri silinmişse, işletim sistemi uygulamayı sınırlandırmışsa veya abonelik sağlayıcı tarafından iptal edilmişse uygulama teslimatı mutlak garanti edemez. Daha önceki etkinleştirme kaydı olmayan cihazda sırf tarayıcı izni var diye kişisel tercih varsayılmaz.
+- Bilerek kapatılan abonelik otomatik açılmaz. Kapat düğmesi hesabın telefon tercihini de kapatır; diğer cihazlara telefon gönderimi de sunucuda durur. E-posta ve bildirim ikonu etkilenmez. Kapatma isteği sunucuda başarısız olsa bile yerel kapalı tercihi önce saklanır; sunucuya kaydetme tamamlanmadı uyarısı dikkate alınmalıdır.
+- Tarayıcı izni silinmiş/engellenmişse, kullanıcı yeniden giriş yapmamışsa, işletim sistemi uygulamayı sınırlandırmışsa veya abonelik sağlayıcı tarafından iptal edilmişse uygulama teslimatı mutlak garanti edemez. Daha önce etkinlik kanıtı olmayan hesapta sırf tarayıcı izni var diye kişisel tercih varsayılmaz. Hesap başına 10 cihaz sınırı korunur.
 - Giriş/çıkış yöntemleri, Firebase güvenlik kuralları ve kullanıcıların mevcut bildirim seçimleri değiştirilmemiştir.

@@ -48,6 +48,8 @@ test('push gönderimi profil tercihini Admin için de kontrol eder; abonelik aç
   const db = { collection: () => ({ doc: () => ({ get }) }) };
   const check = Function('pushDatabase', 'notificationAllowed', ts.transpileModule(expression + '; return mayReceiveTasks;', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText)(() => db, prefs.notificationAllowed);
   assert.equal(await check('me', 'assignment'), false); assert.equal(await check('me', 'comment'), true); assert.equal(await check('me'), true);
+  profile.pushDevicePreference = { enabled: false };
+  assert.equal(await check('me', 'comment'), false); assert.equal(await check('me'), true);
 });
 test('test bildirimi yalnız bağlı cihaz sahibine gider, bir dakikada tekrarı engellenir', async () => {
   class PushError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }

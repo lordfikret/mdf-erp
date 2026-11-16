@@ -58,7 +58,7 @@ async function deliver(db: Firestore, taskId: string, recipientId: string, now: 
   if (!payload) return;
   const { key, ledger, previous, title, body, url, user, signal } = payload;
   let pushFailure: unknown;
-  if (!previous.pushDone && notificationAllowed(user.notificationPreferences, signal.kind, 'push')) {
+  if (user.pushDevicePreference?.enabled !== false && !previous.pushDone && notificationAllowed(user.notificationPreferences, signal.kind, 'push')) {
     try {
     if (!pushSettings().enabled) throw new Error('REMINDER_PUSH_NOT_CONFIGURED');
     const devices = await db.collection('privatePushDevices').where('ownerId', '==', recipientId).limit(10).get();

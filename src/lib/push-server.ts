@@ -72,6 +72,7 @@ export async function mayReceiveTasks(id: string, kind?: import('./notification-
   const db = pushDatabase(), user = await db.collection('users').doc(id).get();
   if (!user.exists) return false;
   const data = user.data()!;
+  if (kind && data.pushDevicePreference?.enabled === false) return false;
   if (kind && !notificationAllowed(data.notificationPreferences, kind, 'push')) return false;
   if (data.role === 'Admin') return true;
   const role = await db.collection('roles').doc(data.role).get();
