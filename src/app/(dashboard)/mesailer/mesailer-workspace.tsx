@@ -72,6 +72,10 @@ import {
 import { OvertimePersonnelRowEditor } from "@/components/overtime-personnel-row-editor";
 import { purgeOvertimePerson } from "@/lib/overtime-personnel-purge-client";
 import { overtimeMonthRange } from "@/lib/overtime-monthly-view";
+import {
+  recentOvertimeRange,
+  groupOvertimeRequests,
+} from "@/lib/overtime-request-list";
 
 const panel = "rounded-xl border bg-card shadow-sm";
 const control = "h-9 rounded-md border bg-background px-2 text-sm";
@@ -1136,6 +1140,7 @@ function OvertimeManagement() {
   const { toast } = useToast();
   const canView = hasPermission("view_overtime");
   const can = (p: Permission) => canView && hasPermission(p);
+  const [defaultRange] = React.useState(recentOvertimeRange);
   const [tab, setTab] = React.useState("new"),
     [edit, setEdit] = React.useState<OvertimeRecord | null>(null),
     [formKey, setFormKey] = React.useState(0);
@@ -1145,8 +1150,8 @@ function OvertimeManagement() {
     [error, setError] = React.useState("");
   const [records, setRecords] = React.useState<OvertimeRecord[]>([]),
     [selected, setSelected] = React.useState<OvertimeRecord | null>(null),
-    [from, setFrom] = React.useState(() => `${overtimeToday().slice(0, 7)}-01`),
-    [to, setTo] = React.useState(overtimeToday()),
+    [from, setFrom] = React.useState(defaultRange.from),
+    [to, setTo] = React.useState(defaultRange.to),
     [range, setRange] = React.useState({ from, to }),
     [cursor, setCursor] = React.useState<QueryDocumentSnapshot>(),
     [more, setMore] = React.useState(false),
@@ -1676,24 +1681,47 @@ function OvertimeManagement() {
           <div className="grid items-start gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
             <section className={cn(panel, "grid gap-2 p-2")}>
               <div className="grid max-h-64 gap-2 overflow-y-auto xl:max-h-[65dvh]">
-                {filteredRequests.map((record) => (
-                  <button
-                    key={record.id}
-                    type="button"
-                    disabled={busy}
+                {groupOvertimeRequests(filteredRequests).map((group, index) => (
+                  <section
+                    key={group.id}
+                    aria-label={group.label}
                     className={cn(
-                      "rounded-lg border p-3 text-left hover:bg-muted",
-                      selected?.id === record.id &&
-                        "border-primary bg-primary/5",
+                      "grid gap-2",
+                      index > 0 && "mt-2 border-t-2 border-border pt-3",
                     )}
-                    onClick={() => setSelected(record)}
                   >
-                    <p className="text-sm font-semibold">{record.number}</p>
-                    <p className="my-1 text-xs text-muted-foreground">
-                      {record.department} · {day(record.startDate)}
-                    </p>
-                    <Status rows={record.rows} />
-                  </button>
+                    <h3
+                      className={cn(
+                        "px-1 text-xs font-semibold",
+                        group.id === "pending"
+                          ? "text-amber-700"
+                          : group.id === "approved"
+                            ? "text-emerald-700"
+                            : "text-muted-foreground",
+                      )}
+                    >
+                      {group.label} ({group.rows.length})
+                    </h3>
+                    {group.rows.map((record) => (
+                      <button
+                        key={record.id}
+                        type="button"
+                        disabled={busy}
+                        className={cn(
+                          "rounded-lg border p-3 text-left hover:bg-muted",
+                          selected?.id === record.id &&
+                            "border-primary bg-primary/5",
+                        )}
+                        onClick={() => setSelected(record)}
+                      >
+                        <p className="text-sm font-semibold">{record.number}</p>
+                        <p className="my-1 text-xs text-muted-foreground">
+                          {record.department} · {day(record.startDate)}
+                        </p>
+                        <Status rows={record.rows} />
+                      </button>
+                    ))}
+                  </section>
                 ))}
               </div>
               {!filteredRequests.length && (
@@ -1704,14 +1732,19 @@ function OvertimeManagement() {
                 </p>
               )}
               {more && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={loading}
-                  onClick={() => void load(range, cursor)}
-                >
-                  Sonraki 50 Kayıt
-                </Button>
+                <div className="grid gap-1">
+                  <p className="text-xs text-muted-foreground">
+                    Gruplama yüklenen kayıtlara göredir.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={loading}
+                    onClick={() => void load(range, cursor)}
+                  >
+                    Sonraki 50 Kayıt
+                  </Button>
+                </div>
               )}
             </section>
             {selected ? (
