@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { db } from "@/lib/firebase/config";
 import { useStore } from "@/lib/store";
+import { OvertimeMailPanel } from '@/components/overtime-mail-panel';
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1286,6 +1287,24 @@ function OvertimeManagement() {
     setHistoryCursor(undefined);
     setMoreHistory(false);
   }, [selected?.id, selected?.revision]);
+  React.useEffect(() => {
+    if (!canView || !currentUser) return;
+    let active = true;
+    const open = async (id: string) => {
+      if (!/^[\w-]{1,128}$/.test(id)) return;
+      const actor = currentUser.id;
+      try {
+        const snap = await getDocFromServer(doc(db, 'overtimeRequests', id));
+        if (!active || owner.current !== actor) return;
+        if (!snap.exists() || snap.data().deleted) { setError('Bildirimdeki mesai talebi bulunamadı.'); return; }
+        setSelected({ ...snap.data(), id: snap.id } as OvertimeRecord); setTab('requests');
+      } catch { if (active) setError('Mesai bildiriminin kaydı açılamadı.'); }
+    };
+    const fromUrl = () => void open(new URLSearchParams(window.location.search).get('notificationRecord') || '');
+    const fromEvent = (event: Event) => void open((event as CustomEvent<string>).detail);
+    fromUrl(); window.addEventListener('popstate', fromUrl); window.addEventListener('medef:open-overtime', fromEvent);
+    return () => { active = false; window.removeEventListener('popstate', fromUrl); window.removeEventListener('medef:open-overtime', fromEvent); };
+  }, [canView, currentUser?.id]);
   const refreshSelected = async (id: string) => {
     const actor = owner.current;
     const snap = await getDocFromServer(doc(db, "overtimeRequests", id));
@@ -2051,6 +2070,7 @@ function OvertimeManagement() {
       )}
       {tab === "approved" && (
         <section className={cn(panel, "grid gap-4 p-3 sm:p-4")}>
+          <OvertimeMailPanel month={reportMonth || month} personId={reportPerson} search={reportSearch} ready={reportReady && monthlyRows.length > 0} />
           <div className="flex flex-wrap items-end gap-2">
             <Field label="Yıl / Ay">
               <Input

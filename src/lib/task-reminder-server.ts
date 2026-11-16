@@ -67,7 +67,7 @@ async function deliver(db: Firestore, taskId: string, recipientId: string, now: 
       if (previous.pushDevices?.includes(device.id)) continue;
       try {
         const value = device.data();
-        if (Date.now() - Date.parse(value.updatedAt) > 90 * 86400000) { await device.ref.delete(); continue; }
+        // A valid idle device remains subscribed; provider 404/410 revokes it.
         const subscription = openSubscription(value.encrypted, device.id);
         if (subscription.ownerId !== recipientId) throw new Error('REMINDER_DEVICE_OWNER');
         await sendDevicePush(subscription, { title, body, url, tag: key, ownerId: recipientId });

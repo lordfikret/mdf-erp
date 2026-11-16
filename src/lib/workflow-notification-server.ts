@@ -8,7 +8,12 @@ import { taskEmailPublicOrigin } from './task-assignment-email';
 const validId = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,128}$/.test(value);
 const profileFields = ['role', 'customPermissions', 'notificationPreferences', 'email', 'name'];
 const permissionsFor = (profile: FirebaseFirestore.DocumentData, roles: Map<string, any>) => ({ ...roles.get(profile.role), ...profile.customPermissions });
-export async function workflowTargets(db: Firestore, event: WorkflowEvent, roles: Map<string, any>) {
+export async function workflowTargets(db: Firestore, event: WorkflowEvent, roles: Map<string, any>, overtimeSource?: import('./overtime').OvertimeRecord) {
+  if (event.module === 'overtime') {
+    const { overtimeTargets } = await import('./overtime-delivery-server');
+    const source = overtimeSource || { ...(await db.collection('overtimeRequests').doc(event.sourceId).get()).data(), id: event.sourceId } as import('./overtime').OvertimeRecord;
+    return overtimeTargets(db, event, source);
+  }
   const roleIds = [...new Set(['Admin', ...[...roles].filter(([role, permissions]) => workflowRecipient(event, role, permissions)).map(([role]) => role)])];
   const candidates = new Map<string, FirebaseFirestore.DocumentData>();
   const collect = async (base: FirebaseFirestore.Query) => {
@@ -34,13 +39,18 @@ export async function dispatchWorkflowNotification(eventId: unknown, secret: unk
   const db = pushDatabase(), ref = db.collection('workflowNotificationEvents').doc(eventId);
   const snapshot = await ref.get(), event = snapshot.data() as WorkflowEvent | undefined;
   const age = event ? Date.now() - Date.parse(event.createdAt) : NaN;
-  const moduleKinds = { cup: ['cup_pending', 'cup_conditional', 'cup_result'], gkk: ['gkk_created', 'gkk_result'], quarantine: ['quarantine_created', 'quarantine_request', 'quarantine_result', 'quarantine_released'] };
+  const moduleKinds = { cup: ['cup_pending', 'cup_conditional', 'cup_result'], gkk: ['gkk_created', 'gkk_result'], quarantine: ['quarantine_created', 'quarantine_request', 'quarantine_result', 'quarantine_released'], overtime: ['overtime_result'] };
   if (!event || !Object.hasOwn(moduleKinds, event.module) || !moduleKinds[event.module].includes(event.kind) || typeof event.created !== 'boolean' || typeof event.previousStatus !== 'string' || !validId(event.sourceId) || !validId(event.actorId) || !Number.isFinite(age) || age < -60000 || age > 30 * 60000 || !equalPushSecret(secret, event.pushDispatchHash)) throw new PushError('Bildirim doğrulanamadı veya süresi doldu.', 403);
   if (snapshot.data()?.complete) return true;
   const [source, actor, roleSnapshot] = await Promise.all([db.collection(workflowCollections[event.module]).doc(event.sourceId).get(), db.collection('users').doc(event.actorId).get(), db.collection('roles').select('permissions').get()]);
   const roles = new Map(roleSnapshot.docs.map(doc => [doc.id, doc.data().permissions || {}]));
   const actorProfile = actor.data();
-  if (!source.exists || source.data()?.deletedAt || !actorProfile || !workflowPublisher(event, String(actorProfile.role || ''), permissionsFor(actorProfile, roles))) throw new PushError('Bildirim kaydına erişim yetkisi bulunmuyor.', 403);
+  if (!source.exists || source.data()?.deletedAt || source.data()?.deleted === true || !actorProfile || !workflowPublisher(event, String(actorProfile.role || ''), permissionsFor(actorProfile, roles))) throw new PushError('Bildirim kaydına erişim yetkisi bulunmuyor.', 403);
+  const overtimeSource = event.module === 'overtime' ? { ...source.data(), id: source.id } as import('./overtime').OvertimeRecord : undefined;
+  if (overtimeSource) {
+    const { overtimeEventSource } = await import('./overtime-delivery-server');
+    await overtimeEventSource(db, eventId, event, overtimeSource);
+  }
   const claim = await db.runTransaction(async tx => {
     const saved = await tx.get(ref), data = saved.data();
     if (data?.complete) return 'complete';
@@ -51,7 +61,7 @@ export async function dispatchWorkflowNotification(eventId: unknown, secret: unk
   if (claim === 'busy') return false;
   let pending = false;
   try {
-    const ids: string[] = Array.isArray(snapshot.data()?.recipientIds) ? snapshot.data()!.recipientIds : await workflowTargets(db, event, roles);
+    const ids: string[] = Array.isArray(snapshot.data()?.recipientIds) ? snapshot.data()!.recipientIds : await workflowTargets(db, event, roles, overtimeSource);
     await ref.update({ recipientIds: ids });
     const completed = new Set<string>(snapshot.data()?.completedRecipients || []), startedAt = Date.now();
     for (const id of ids) {
@@ -62,8 +72,9 @@ export async function dispatchWorkflowNotification(eventId: unknown, secret: unk
       if (!user || !workflowRecipient(event, String(user.role || ''), permissionsFor(user, roles))) continue;
       const ledger = ref.collection('deliveries').doc(id), notification = db.collection('users').doc(id).collection('taskNotifications').doc(`wf-${eventId}`);
       const path = event.module === 'cup' ? '/cup-ors-sevkiyat' : event.module === 'gkk' ? '/kalite-kontrol/gkk-takip' : '/karantina';
-      const url = `${path}?notificationRecord=${encodeURIComponent(event.sourceId)}`;
-      const title = String(event.title || 'ERP bildirimi').slice(0, 180), body = String(event.body || '').slice(0, 240);
+      const overtime = overtimeSource ? (await import('./overtime-delivery-server')).overtimeNotice(overtimeSource, overtimeSource.rows.filter(row => event.overtimeRowIds?.includes(row.id)), id, user.role === 'Admin' || permissionsFor(user, roles).view_overtime === true) : null;
+      const url = overtime?.url || `${path}?notificationRecord=${encodeURIComponent(event.sourceId)}`;
+      const title = String(overtime?.title || event.title || 'ERP bildirimi').slice(0, 180), body = String(overtime?.body || event.body || '').slice(0, 240);
       await db.runTransaction(async tx => {
         const state = (await tx.get(ledger)).data();
         if (!state?.siteDone) {
@@ -81,7 +92,7 @@ export async function dispatchWorkflowNotification(eventId: unknown, secret: unk
             if (delivery.pushDevices?.includes(device.id)) continue;
             try {
               const value = device.data();
-              if (Date.now() - Date.parse(value.updatedAt) > 90 * 86400000) { await device.ref.delete(); continue; }
+              // Remove only provider-revoked subscriptions, not valid idle devices.
               const subscription = openSubscription(value.encrypted, device.id);
               if (subscription.ownerId !== id) throw new Error('Cihaz hesabı uyuşmuyor.');
               await sendDevicePush(subscription, { title, body, url, tag: `workflow-${eventId}`, ownerId: id });
@@ -109,6 +120,12 @@ export async function dispatchWorkflowNotification(eventId: unknown, secret: unk
       }
       pending ||= recipientPending;
       await ref.update({ leaseUntil: Date.now() + 180000, ...(!recipientPending ? { completedRecipients: FieldValue.arrayUnion(id) } : {}) });
+    }
+    if (overtimeSource) {
+      const { automaticOvertimeMail } = await import('./overtime-delivery-server');
+      const mail = await automaticOvertimeMail(db, event, overtimeSource);
+      await ref.update({ overtimeMailState: mail.state });
+      pending ||= mail.state === 'busy';
     }
     await ref.update({ complete: !pending, leaseUntil: 0 });
     return !pending;

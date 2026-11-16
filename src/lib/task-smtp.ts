@@ -44,3 +44,13 @@ export async function sendTaskSmtp(password: string, addresses: string[], conten
     throw new PushError('Hostinger gönderimin tamamını doğrulamadı. Görev kaydı korunuyor.', 503);
   } finally { transport.close(); }
 }
+
+export async function sendOvertimeSmtp(password: string, to: string[], cc: string[], content: { subject: string; text: string; filename: string; pdf: Buffer }) {
+  if (!to.length && !cc.length) throw new PushError('E-posta alıcısı yok.');
+  if (content.pdf.length > 10 * 1024 * 1024) throw new PushError('Mesai raporu e-posta sınırını aşıyor.');
+  const transport = nodemailer.createTransport({ host: 'smtp.hostinger.com', port: 465, secure: true, auth: { user: TASK_SMTP_SENDER, pass: password }, connectionTimeout: 7000, greetingTimeout: 7000, socketTimeout: 15000, disableFileAccess: true, disableUrlAccess: true });
+  try {
+    const info = await transport.sendMail({ from: { name: 'MEDEF ERP', address: TASK_SMTP_SENDER }, to: to.map(address => ({ name: '', address })), cc: cc.map(address => ({ name: '', address })), subject: content.subject, text: content.text, attachments: [{ filename: content.filename, content: content.pdf, contentType: 'application/pdf' }] });
+    if (info.accepted.length !== to.length + cc.length || info.rejected.length) throw new Error('Gönderim doğrulanamadı.');
+  } finally { transport.close(); }
+}

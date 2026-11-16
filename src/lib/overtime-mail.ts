@@ -1,0 +1,17 @@
+export type OvertimeMailSettings = { autoSend: boolean; to: string[]; cc: string[]; revision: number; updatedAt?: string; updatedBy?: string };
+export const emptyOvertimeMail: OvertimeMailSettings = { autoSend: false, to: [], cc: [], revision: 0 };
+export function overtimeMailAddresses(value: unknown): string[] {
+  const entries = typeof value === 'string' ? value.split(/[;,\n]/).map(v => v.trim()).filter(Boolean) : value;
+  if (!Array.isArray(entries) || entries.length > 30) throw new Error('En fazla 30 e-posta adresi girilebilir.');
+  const addresses = entries.map(address => {
+    if (typeof address !== 'string' || address.length > 254 || /[\u0000-\u0020<>]/.test(address) || !/^[^@,;]+@[^@,;]+\.[^@,;]+$/.test(address)) throw new Error('Geçerli bir e-posta adresi girin.');
+    return address.toLowerCase();
+  });
+  return [...new Set(addresses)];
+}
+export function overtimeMailSettings(value: unknown): OvertimeMailSettings {
+  const raw = value as Partial<OvertimeMailSettings> | null;
+  const to = overtimeMailAddresses(raw?.to || []), cc = overtimeMailAddresses(raw?.cc || []).filter(address => !to.includes(address));
+  if (to.length + cc.length > 30 || (raw?.autoSend === true && !to.length)) throw new Error('Otomatik gönderim için en az bir Alıcı adresi girin (toplam en fazla 30).');
+  return { autoSend: raw?.autoSend === true, to, cc, revision: Number.isSafeInteger(raw?.revision) && Number(raw?.revision) >= 0 ? Number(raw?.revision) : 0 };
+}

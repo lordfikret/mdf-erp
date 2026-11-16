@@ -45,7 +45,7 @@ export async function POST(request: Request) {
           try {
             const saved = device.data();
             // Expire stale installations without downloading any task history.
-            if (Date.now() - Date.parse(saved.updatedAt) > 90 * 86400000) { await device.ref.delete(); continue; }
+            // A deployment or inactivity must not revoke a valid subscription.
             const subscription = openSubscription(saved.encrypted, device.id);
             if (subscription.ownerId !== recipientId) throw new Error('Owner mismatch');
             await sendDevicePush(subscription, { title: body.updateId ? 'Görev güncellendi' : body.commentId ? 'Göreve yorum eklendi' : 'Yeni görev', body: (body.updateId ? update!.changes.join(' · ') : `${body.commentId ? comment?.authorName : data.creatorName}: ${data.title}`).slice(0, 240), url: taskNotificationUrl(task.id), tag: `task-${notificationId}`, ownerId: recipientId });

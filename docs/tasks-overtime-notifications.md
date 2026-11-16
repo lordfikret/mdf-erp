@@ -1,0 +1,34 @@
+# Görev anketleri, mesai e-postaları ve cihaz bildirimleri
+
+## Görev anketi
+
+- Görev bilgileri içindeki Anketler alanından 2–10 seçenekli bir anket eklenir. Görev başına en fazla 10 anket vardır.
+- Yalnızca görev sahibi ve `manage_task_polls` yetkisi olan kişi anket ekler/açar/kapatır. `vote_task_polls` yetkili görev katılımcısı tek oy kullanır ve oyunu değiştirebilir.
+- Oy, önceki oy ve sayaçlar transaction içinde birlikte güncellenir. Aynı oy tekrarı sayacı artırmaz. Başkalarının oy belgeleri indirilmez.
+- Eski görev yönetimi izinlerinin uyumluluk varsayılanları korunur. Kişisel açık ret üstün gelir; görevle ilgisi olmayan Admin bile o görevin anketini değiştiremez.
+
+## Mesai bildirimleri
+
+- Bildirim Ayarları → Mesailer → Mesai onay/red sonucu: ikon, telefon ve e-posta ayrı ayrı seçilir.
+- Yeni bildirim türü varsayılan kapalıdır; mevcut kullanıcı tercihleri hiçbir geçişle değiştirilmez.
+- Talep sahibi ve kararı verilen satırlardaki ERP hesabı olan personel hedeflenir. Hesapsız personel yalnızca açık onaylı hesap eşleştirmesi varsa kişisel bildirim alır; ada göre eşleştirme yapılmaz.
+- Personelin bildirimi başka personellerin adlarını veya saatlerini içermez. Kendi kaydını Mesailerim üzerinden açar. Yetkili talep sahibi ayrıntıya gider.
+- Onay ve bildirim olayı aynı transaction içinde kaydolur. Mevcut gönderim kuyruğu 30 dakika boyunca çevrimiçi/odak olaylarında tekrar dener; alıcı cihazının açık oturumda olması gerekmez. Bu istemci kuyruğu, gönderen onaydan hemen sonra tamamen çevrimdışı kalırsa sınırsız süre teslim garantisi sağlamaz.
+
+## Rapor e-postası
+
+- Mesai Talepleri → Onaylananlar / Raporlar → Rapor e-postası alanında Alıcı ve CC listeleri yönetilir. Toplam 30 adres sınırı vardır; yinelenen adresler kaldırılır.
+- `manage_overtime_email`: otomatik gönderimi ve dağıtım adreslerini yönetir. `send_overtime_email`: seçili aylık raporu elle gönderir. Her ikisinde de tüm mesaileri görme izni gerekir. Mevcut SMTP göndericisi kullanılır; parola veya giriş yöntemi değiştirilmez.
+- Otomatik gönderim varsayılan kapalıdır. Açıldığında talepte bekleyen satır kalmayınca yalnız onaylı satırlar PDF olarak gönderilir. Tümü reddedilen talep için rapor gönderilmez.
+- Elle gönderimde ay, personel ve ad-soyad filtresi sunucuda yeniden uygulanır. En fazla 1.000 satır; fazla olursa eksik rapor gönderilmez. Alıcı/CC ayar sürümü değişmişse eski onayla yeni adreslere gönderilmez.
+- SMTP sonucu belirsizse tekrar gönderip çift e-posta riski alınmaz; teslimat `unconfirmed` olarak saklanır. Başarılı gönderimler teslimat kaydıyla tekilleştirilir. SMTP kabulü, alıcının gelen kutusuna kesin ulaşım garantisi değildir.
+- Yerelde mevcut SMTP güvenlik filtresi korunur: yalnızca tanımlı test adresine gerçek gönderim yapılabilir. Geliştirme testleri SMTP'yi taklit eder ve canlı personele e-posta göndermez.
+
+## Cihaz bildirimleri
+
+- Kayıtlı, önceden etkin ve tarayıcı izni verilmiş cihazda kaybolmuş worker/abonelik oturumla otomatik onarılır. Beş dakikalık deneme sınırı ve günlük kayıt yenilemesi korunur.
+- Profil yükleniyor durumu artık çıkış kabul edilmez. Abonelikler yalnızca 90 gün geçti diye silinmez; sağlayıcı 404/410 ile iptal etmişse temizlenir.
+- Bildirimler alanındaki **Çıkış yaptıktan sonra da bildirim al** seçeneği kişisel cihaz içindir, varsayılan kapalıdır. Açılırsa aynı cihazın son hesabı çıkıştan sonra da bildirim alabilir. Başka hesaba geçişte eski bağ susturulur.
+- Bilerek kapatılan abonelik otomatik açılmaz. Kapatma isteği sunucuda başarısız olsa bile yerel kapalı tercihi önce saklanır.
+- Tarayıcı izni engellenmişse, cihaz/site verileri silinmişse, işletim sistemi uygulamayı sınırlandırmışsa veya abonelik sağlayıcı tarafından iptal edilmişse uygulama teslimatı mutlak garanti edemez. Daha önceki etkinleştirme kaydı olmayan cihazda sırf tarayıcı izni var diye kişisel tercih varsayılmaz.
+- Giriş/çıkış yöntemleri, Firebase güvenlik kuralları ve kullanıcıların mevcut bildirim seçimleri değiştirilmemiştir.

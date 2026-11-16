@@ -260,7 +260,7 @@ function fixture(permissions = {}) {
       return result;
     },
   };
-  const api = load('lib/overtime-repository.ts', { 'firebase/firestore': sdk, '@/lib/firebase/config': { db: 'db' } });
+  const api = load('lib/overtime-repository.ts', { 'firebase/firestore': sdk, '@/lib/firebase/config': { db: 'db' }, './workflow-notification-client': { prepareWorkflowNotification: async () => ({ eventId: 'notice-test', write() {}, dispatch() {} }) } });
   return { api, data, writes, reads, queries };
 }
 test('oluşturma yetkisi yokken işlem reddedilir; rol adı tek başına onay vermez', async () => {
@@ -328,7 +328,7 @@ test('liste sorgusu tarih aralıklı, en fazla 50 kayıt ve imleçli; sayfa glob
 });
 test('Mesailer menüsü ve tüm ayrıntılı yetkiler yetki yönetiminde ayrı gruptadır', () => {
   const { permissionGroups } = load('lib/permissions.ts');
-  assert.deepEqual(permissionGroups.overtime.permissions.map(p => p.id), ['view_overtime', 'view_own_overtime', 'create_overtime', 'edit_overtime', 'delete_overtime', 'delete_approved_overtime', 'approve_overtime', 'manage_overtime_personnel', 'purge_overtime_personnel', 'export_overtime']);
+  assert.deepEqual(permissionGroups.overtime.permissions.map(p => p.id), ['view_overtime', 'view_own_overtime', 'create_overtime', 'edit_overtime', 'delete_overtime', 'delete_approved_overtime', 'approve_overtime', 'manage_overtime_personnel', 'purge_overtime_personnel', 'export_overtime', 'manage_overtime_email', 'send_overtime_email']);
   assert.match(fs.readFileSync(path.join(root, 'components/main-nav.tsx'), 'utf8'), /href: "\/mesailer",[\s\S]*?permission: 'view_overtime'/);
 });
 test('farklı taleplerde aynı personelin çakışan saati engellenir; red/silme rezervasyonu serbest bırakır',async()=>{

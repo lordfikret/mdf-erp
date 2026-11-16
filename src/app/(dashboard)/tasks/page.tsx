@@ -18,6 +18,7 @@ import { TASK_FILE_ACCEPT, taskFileType } from '@/lib/task-files';
 import { discardTaskFiles, uploadTaskFile } from '@/lib/task-file-upload';
 import { normalizeTaskAttachmentDescription, TASK_ATTACHMENT_DESCRIPTION_LIMIT } from '@/lib/task-attachment-description';
 import { TaskChecklist } from "@/components/task-checklist";
+import { TaskPolls } from "@/components/task-polls";
 import { TaskStatusSelect } from "@/components/task-status-select";
 import { TaskListRow } from "@/components/task-list-row";
 import { TaskPeopleMeta } from "@/components/task-people-meta";
@@ -627,6 +628,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
                     <TaskDetailInfo task={task} />
                     <TaskAttachments task={task} />
                     <TaskChecklist key={task.id} task={task} />
+                    <TaskPolls key={`polls-${task.id}`} task={task} />
                     <TaskStatusSelect task={task} />
                     <TaskFileLibrary key={task.id} task={task} />
 

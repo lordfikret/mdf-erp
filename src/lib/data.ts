@@ -556,6 +556,7 @@ export type Task = {
   comments: TaskComment[];
   commentCount?: number;
   commentAttachmentCount?: number;
+  pollCount?: number;
   checklist?: TaskChecklistItem[];
   attachments?: TaskAttachment[];
 };

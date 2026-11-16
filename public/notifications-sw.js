@@ -1,5 +1,5 @@
 /* Notifications only. Deliberately no fetch/cache handler: ERP data/chunks stay online. */
-const notificationPaths = new Set(['/tasks', '/notification-settings', '/cup-ors-sevkiyat', '/kalite-kontrol/gkk-takip', '/karantina']);
+const notificationPaths = new Set(['/tasks', '/notification-settings', '/cup-ors-sevkiyat', '/kalite-kontrol/gkk-takip', '/karantina', '/mesailer', '/mesailerim']);
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 const binding = (write, value) => new Promise((resolve, reject) => {

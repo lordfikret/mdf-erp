@@ -2,7 +2,7 @@ import { auth } from './firebase/config';
 
 const DEVICE_KEY = 'medef.push.device.v1';
 const OUTBOX_KEY = 'medef.push.outbox.v1';
-type Device = { ownerId: string; deviceId: string; revokeSecret: string; syncedAt?: number; pending?: boolean };
+type Device = { ownerId: string; deviceId: string; revokeSecret: string; syncedAt?: number; pending?: boolean; keepAfterLogout?: boolean; disabled?: boolean };
 let operation: Promise<unknown> = Promise.resolve();
 let desiredOwner: string | null | undefined;
 let lastRegistrationAttempt: { ownerId: string; at: number } | undefined;
@@ -28,6 +28,8 @@ async function bindWorker(reg: ServiceWorkerRegistration, ownerId: string | null
 }
 async function disable() {
   const saved = device(), reg = 'serviceWorker' in navigator ? await registration() : undefined;
+  // Persist explicit opt-out before any network call. Recovery must not undo it.
+  if (saved) { localStorage.setItem(DEVICE_KEY, JSON.stringify({ ...saved, disabled: true })); window.dispatchEvent?.(new Event('medef:push-state')); }
   if (reg) { await bindWorker(reg, null).catch(() => {}); await (await reg.pushManager.getSubscription())?.unsubscribe(); }
   if (saved) {
     const response = await fetch('/api/notifications/push', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saved), signal: AbortSignal.timeout(12000) });
@@ -36,6 +38,12 @@ async function disable() {
   }
 }
 export const disableDevicePush = () => serial(disable);
+export const pushAfterLogoutEnabled = (ownerId: string) => device()?.ownerId === ownerId && !device()?.disabled && device()?.keepAfterLogout === true;
+export const setPushAfterLogout = (ownerId: string, enabled: boolean) => serial(async () => {
+  const saved = device();
+  if (!saved || saved.disabled || saved.ownerId !== ownerId || desiredOwner !== ownerId) throw new Error('Önce bu hesapta cihaz bildirimlerini açın.');
+  localStorage.setItem(DEVICE_KEY, JSON.stringify({ ...saved, keepAfterLogout: enabled }));
+});
 export async function testDevicePush(ownerId: string) {
   const saved = device(), user = auth.currentUser;
   if (!saved || saved.ownerId !== ownerId || !user?.email) throw new Error('Önce bu cihazda bildirimleri açın.');
@@ -43,24 +51,38 @@ export async function testDevicePush(ownerId: string) {
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Test bildirimi gönderilemedi.');
 }
-export function synchronizePushAccount(ownerId: string | null | undefined, ownerEmail?: string) {
+export function synchronizePushAccount(ownerId: string | null | undefined, ownerEmail?: string, forceSilence = false) {
   desiredOwner = ownerId;
-  if ((!ownerId || device()?.ownerId !== ownerId) && 'serviceWorker' in navigator) void registration().then(reg => desiredOwner === ownerId && reg ? bindWorker(reg, null) : undefined).catch(() => {});
+  const remembered = device();
+  const silence = forceSilence || remembered?.disabled || ownerId !== undefined && (ownerId === null ? remembered?.keepAfterLogout !== true : remembered?.ownerId !== ownerId);
+  if (silence && 'serviceWorker' in navigator) void registration().then(reg => desiredOwner === ownerId && reg ? bindWorker(reg, null) : undefined).catch(() => {});
   return serial(async () => {
     if (desiredOwner !== ownerId || !('serviceWorker' in navigator)) return;
     const saved = device(), reg = await registration();
     if (desiredOwner !== ownerId) return;
-    // Unknown/loading and logged-out states silence delivery, not the saved opt-in.
-    // Re-opening the same account restores the existing worker/subscription.
-    if (!ownerId) { if (reg) await bindWorker(reg, null); return; }
+    if (forceSilence) { if (reg) await bindWorker(reg, null); return; }
+    if (saved?.disabled) { if (reg) await bindWorker(reg, null); return; }
+    // Session restoration is not a logout; do not erase a valid worker binding.
+    if (ownerId === undefined) return;
+    // Personal-device retention is explicit. Shared devices remain silent on logout.
+    if (ownerId === null) { if (reg) await bindWorker(reg, saved?.keepAfterLogout ? saved.ownerId : null); return; }
     if (!saved) { if (reg) await bindWorker(reg, null); return; }
     if (saved.ownerId !== ownerId) { await disable(); return; }
-    if (!reg || !('Notification' in window) || Notification.permission !== 'granted') return;
-    const subscription = await reg.pushManager.getSubscription();
-    if (!subscription || desiredOwner !== ownerId) return;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const subscription = reg ? await reg.pushManager.getSubscription() : null;
+    const user = auth.currentUser;
+    if ((!reg || !subscription) && ownerEmail && user?.email?.toLowerCase() === ownerEmail.toLowerCase()) {
+      if (lastRegistrationAttempt?.ownerId === ownerId && Date.now() - lastRegistrationAttempt.at < 300000) return;
+      lastRegistrationAttempt = { ownerId, at: Date.now() };
+      const response = await fetch('/api/notifications/push', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
+      if (!response.ok) return;
+      const settings = await response.json();
+      if (settings.enabled && settings.publicKey && desiredOwner === ownerId) await activateGrantedDevice({ id: ownerId, email: ownerEmail }, settings.publicKey);
+      return;
+    }
+    if (!subscription || !reg || desiredOwner !== ownerId) return;
     await bindWorker(reg, ownerId);
     // Keep server registrations alive without prompting, resubscribing or writing preferences.
-    const user = auth.currentUser;
     if (ownerEmail && user?.email?.toLowerCase() === ownerEmail.toLowerCase() && (saved.pending || !saved.syncedAt || Date.now() - saved.syncedAt >= 86400000) && (lastRegistrationAttempt?.ownerId !== ownerId || Date.now() - lastRegistrationAttempt.at >= 300000)) {
       lastRegistrationAttempt = { ownerId, at: Date.now() };
       await saveSubscription(subscription, saved, user);
@@ -68,7 +90,7 @@ export function synchronizePushAccount(ownerId: string | null | undefined, owner
   });
 }
 export async function devicePushEnabled(ownerId: string) {
-  if (!('serviceWorker' in navigator) || !('Notification' in window) || Notification.permission !== 'granted' || device()?.ownerId !== ownerId || device()?.pending) return false;
+  if (!('serviceWorker' in navigator) || !('Notification' in window) || Notification.permission !== 'granted' || device()?.ownerId !== ownerId || device()?.pending || device()?.disabled) return false;
   const reg = await registration(); return !!await reg?.pushManager.getSubscription();
 }
 async function saveSubscription(subscription: PushSubscription, record: Device, user: NonNullable<typeof auth.currentUser>) {
@@ -80,13 +102,16 @@ async function saveSubscription(subscription: PushSubscription, record: Device, 
   if (!response.ok || result.ownerId !== record.ownerId || result.deviceId !== record.deviceId) throw new Error(result.error || 'Cihaz hesaba bağlanamadı.');
   if (desiredOwner !== undefined && desiredOwner !== record.ownerId) throw new Error('Hesap değişti.');
   localStorage.setItem(DEVICE_KEY, JSON.stringify({ ...record, pending: false, syncedAt: Date.now() }));
+  window.dispatchEvent?.(new Event('medef:push-state'));
 }
 export async function enableDevicePush(owner: { id: string; email: string }, publicKey: string) {
   // Must be called before any await: iOS requires the permission prompt to originate from the tap.
   const permissionPromise = Notification.permission === 'default' ? Notification.requestPermission() : Promise.resolve(Notification.permission);
   const permission = await permissionPromise;
   if (permission !== 'granted') throw new Error(permission === 'denied' ? 'Bildirim izni kapalı. Telefonun tarayıcı/bildirim ayarlarından izin verin.' : 'Bildirim izni verilmedi. İsterseniz daha sonra açabilirsiniz.');
-  return serial(async () => {
+  return serial(() => activateGrantedDevice(owner, publicKey));
+}
+async function activateGrantedDevice(owner: { id: string; email: string }, publicKey: string) {
     const user = auth.currentUser;
     if (!user?.email || user.email.toLowerCase() !== owner.email.toLowerCase()) throw new Error('Telefon bildirimleri için mevcut e-posta hesabınızla oturum açık olmalı.');
     const saved = device(); if (saved && saved.ownerId !== owner.id) await disable();
@@ -98,7 +123,7 @@ export async function enableDevicePush(owner: { id: string; email: string }, pub
     if (existingKey && (existingKey.byteLength !== key.byteLength || new Uint8Array(existingKey).some((value, index) => value !== key[index]))) throw new Error('Bildirim sunucusu anahtarı mevcut abonelikle uyuşmuyor. Aboneliğiniz korunuyor; yönetici kontrolü gerekli.');
     const subscription = previous || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     const deviceId = await hash(subscription.endpoint);
-    const record: Device = saved?.ownerId === owner.id && saved.deviceId === deviceId ? saved : { ownerId: owner.id, deviceId, revokeSecret: secret(), pending: true };
+    const record: Device = saved?.ownerId === owner.id && saved.deviceId === deviceId ? saved.disabled ? { ...saved, disabled: false } : saved : { ownerId: owner.id, deviceId, revokeSecret: secret(), pending: true, keepAfterLogout: saved?.ownerId === owner.id && saved.keepAfterLogout === true };
     try {
       if (desiredOwner !== undefined && desiredOwner !== owner.id) throw new Error('Hesap değişti. Bildirimi mevcut hesabınızda yeniden açın.');
       localStorage.setItem(DEVICE_KEY, JSON.stringify(record));
@@ -112,7 +137,6 @@ export async function enableDevicePush(owner: { id: string; email: string }, pub
       if (desiredOwner !== undefined && desiredOwner !== owner.id) await bindWorker(reg, null).catch(() => {});
       throw error;
     }
-  });
 }
 type DispatchJob = { ownerId: string; taskId: string; secret: string; createdAt: number; commentId?: string; workflowEventId?: string; updateId?: string };
 const sameDispatchJob = (a: Pick<DispatchJob, 'taskId' | 'commentId' | 'updateId' | 'workflowEventId'>, b: Pick<DispatchJob, 'taskId' | 'commentId' | 'updateId' | 'workflowEventId'>) => a.taskId === b.taskId && a.commentId === b.commentId && a.updateId === b.updateId && a.workflowEventId === b.workflowEventId;

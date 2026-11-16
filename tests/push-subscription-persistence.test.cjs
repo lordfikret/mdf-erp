@@ -50,11 +50,11 @@ async function withBrowser(work) {
   const auth = { currentUser: { email: 'u@example.test', getIdToken: async () => 'mock-session' } };
   const native = { get permission() { return state.permission; }, requestPermission: async () => { state.prompts++; return state.permission; } };
   const globals = {
-    crypto: webcrypto, navigator: { serviceWorker: { getRegistration: async () => registration, register: async () => registration, ready: Promise.resolve(registration) } },
+    crypto: webcrypto, navigator: { serviceWorker: { getRegistration: async () => state.workerMissing ? undefined : registration, register: async () => { state.workerMissing = false; return registration; }, ready: Promise.resolve(registration) } },
     window: { Notification: native }, Notification: native,
     MessageChannel: class { constructor() { this.port1 = { onmessage: null, close() {} }; this.port2 = { reply: data => queueMicrotask(() => this.port1.onmessage?.({ data })) }; } },
     localStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
-    fetch: async (url, init) => { requests.push({ url, method: init.method }); return { ok: !state.fail, json: async () => state.fail ? { error: 'temporary failure' } : { ownerId: 'u', deviceId, ok: true } }; },
+    fetch: async (url, init) => { requests.push({ url, method: init.method }); return { ok: !state.fail, json: async () => state.fail ? { error: 'temporary failure' } : !init.method ? { enabled: true, publicKey } : { ownerId: 'u', deviceId, ok: true } }; },
   };
   names.forEach(name => Object.defineProperty(global, name, { configurable: true, writable: true, value: globals[name] }));
   try { await work({ state, storage, requests, bindings, publicKey, registration, auth, clearSubscription: () => { subscription = null; }, fresh: () => load('lib/push-client.ts', { './firebase/config': { auth } }) }); }
@@ -124,4 +124,33 @@ test('ilk kayıtta yanıt kaybolsa bile abonelik korunur, sonraki eşitleme ayn�
   f.state.fail = false; await client.synchronizePushAccount('u', 'u@example.test');
   assert.equal(await client.devicePushEnabled('u'), true); assert.equal(f.state.subscribes, 1);
   assert.equal(JSON.parse(f.storage.get('medef.push.device.v1')).revokeSecret, pending.revokeSecret);
+}));
+test('kişisel cihaz seçeneği çıkıştan sonra bildirimi korur; varsayılan davranış değişmez', async () => withBrowser(async f => {
+  const client = f.fresh(); await client.synchronizePushAccount('u', 'u@example.test');
+  assert.equal(client.pushAfterLogoutEnabled('u'), false);
+  await client.setPushAfterLogout('u', true); f.auth.currentUser = null;
+  await client.synchronizePushAccount(null); assert.equal(f.bindings.at(-1), 'u');
+  assert.equal(f.state.unsubscribes, 0); assert.equal(client.pushAfterLogoutEnabled('u'), true);
+  await assert.rejects(client.setPushAfterLogout('other', true));
+  await client.synchronizePushAccount(undefined, undefined, true); assert.equal(f.bindings.at(-1), null);
+  assert.equal(f.storage.has('medef.push.device.v1'), true);
+}));
+test('izinli ve daha önce etkin cihazda kaybolan abonelik otomatik onarılır; izin sorulmaz', async () => withBrowser(async f => {
+  const client = f.fresh(); f.clearSubscription(); f.state.workerMissing = true;
+  await client.synchronizePushAccount('u', 'u@example.test');
+  assert.equal(f.state.prompts, 0); assert.equal(f.state.subscribes, 1); assert.equal(await client.devicePushEnabled('u'), true);
+  assert.equal(f.requests.length, 2); assert.equal(f.state.unsubscribes, 0);
+}));
+test('oturum yüklenirken mevcut kişisel bağ susturulmaz; açık izin reddi otomatik değiştirilmez', async () => withBrowser(async f => {
+  const client = f.fresh(); await client.synchronizePushAccount('u', 'u@example.test');
+  const calls = f.bindings.length; await client.synchronizePushAccount(undefined); assert.equal(f.bindings.length, calls);
+  f.clearSubscription(); f.state.permission = 'denied'; await client.synchronizePushAccount('u','u@example.test');
+  assert.equal(f.state.subscribes,0); assert.equal(f.state.prompts,0);
+}));
+test('kapatma sırasında sunucu hatası olsa bile otomatik onarım kullanıcı tercihini geri açmaz', async () => withBrowser(async f => {
+  const client = f.fresh(); await client.synchronizePushAccount('u','u@example.test');
+  f.state.fail = true; await assert.rejects(client.disableDevicePush());
+  assert.equal(JSON.parse(f.storage.get('medef.push.device.v1')).disabled,true);
+  f.state.fail = false; await client.synchronizePushAccount('u','u@example.test');
+  assert.equal(f.state.subscribes,0); assert.equal(await client.devicePushEnabled('u'),false);
 }));

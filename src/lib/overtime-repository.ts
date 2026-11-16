@@ -13,6 +13,7 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
 import type { Permission } from "@/lib/permissions";
+import { prepareWorkflowNotification } from './workflow-notification-client';
 import {
   overtimeNameHash,
   overtimeNameKey,
@@ -643,6 +644,7 @@ export async function changeOvertime(
   };
   const ref = doc(records(), record.id),
     eventRef = doc(collection(ref, "events"));
+  const notice = change.kind === 'review' ? await prepareWorkflowNotification({ id: actorId, name: '' }, 'overtime', record.id) : null;
   await runTransaction(db, async (tx) => {
     const actor = await authorize(
       tx,
@@ -754,6 +756,7 @@ export async function changeOvertime(
       }
     }
     tx.update(ref, { ...update, revision: old.revision + 1, updatedAt: at });
+    if (notice) notice.write(tx, old, { ...old, ...update, revision: old.revision + 1, notificationAuditId: eventRef.id, notificationActorName: actor.name });
     tx.set(eventRef, {
       action,
       detail,
@@ -761,6 +764,7 @@ export async function changeOvertime(
       actorId: actor.id,
       at,
       revision: old.revision + 1,
+      ...(notice ? { notificationEventId: notice.eventId } : {}),
       ...(change.kind === "edit"
         ? {
             previous: {
@@ -772,6 +776,7 @@ export async function changeOvertime(
         : {}),
     });
   });
+  notice?.dispatch();
 }
 export async function listApprovedOvertime(
   from: string,

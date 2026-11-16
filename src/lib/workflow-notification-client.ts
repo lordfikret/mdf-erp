@@ -8,6 +8,7 @@ export async function prepareWorkflowNotification(actor: { id: string; name: str
   const eventRef = doc(collection(db, 'workflowNotificationEvents'));
   let written = false;
   return {
+    eventId: eventRef.id,
     write(transaction: { set(reference: DocumentReference, event: WorkflowEvent): unknown }, before: WorkflowRecord | null, after: WorkflowRecord) {
       written = false;
       if (!capability) return;

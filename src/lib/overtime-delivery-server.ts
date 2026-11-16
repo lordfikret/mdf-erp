@@ -1,0 +1,91 @@
+import 'server-only';
+import type { Firestore } from 'firebase-admin/firestore';
+import { PushError, pushHash } from './push-server';
+import { overtimeMailSettings } from './overtime-mail';
+import { overtimeMailPdf } from './overtime-mail-pdf';
+import { sendOvertimeSmtp, taskSmtpPassword, taskSmtpRecipients } from './task-smtp';
+import { taskEmailPublicOrigin } from './task-assignment-email';
+import { overtimeNameKey } from './overtime-personnel';
+import type { OvertimeRecord, OvertimeRow } from './overtime';
+import type { WorkflowEvent } from './workflow-notifications';
+const validId = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,128}$/.test(value);
+export async function overtimeEventSource(db: Firestore, eventId: string, event: WorkflowEvent, source: OvertimeRecord) {
+  if (!validId(event.auditId) || !Number.isInteger(event.overtimeRevision) || !Array.isArray(event.overtimeRowIds) || !event.overtimeRowIds.length || event.overtimeRowIds.length > 100 || event.overtimeRowIds.some(id => !validId(id))) throw new PushError('Mesai bildirim kaydı geçersiz.', 403);
+  const audit = (await db.collection('overtimeRequests').doc(event.sourceId).collection('events').doc(event.auditId).get()).data();
+  if (!audit || audit.actorId !== event.actorId || audit.revision !== event.overtimeRevision || audit.notificationEventId !== eventId || !['Mesai onaylandı', 'Mesai reddedildi'].includes(audit.action)) throw new PushError('Mesai onayı doğrulanamadı.', 403);
+  const rows = source.rows.filter(row => event.overtimeRowIds!.includes(row.id));
+  if (rows.length !== event.overtimeRowIds.length || rows.some(row => row.decision === 'pending')) throw new PushError('Mesai satırları doğrulanamadı.', 403);
+  return rows;
+}
+export async function overtimeTargets(db: Firestore, event: WorkflowEvent, source: OvertimeRecord) {
+  const ids = new Set<string>([source.createdBy]);
+  const seen = new Set<string>();
+  for (const row of source.rows.filter(row => event.overtimeRowIds?.includes(row.id))) {
+    if (seen.has(row.personId)) continue;
+    seen.add(row.personId);
+    if (row.personId.startsWith('user-')) { const id = row.personId.slice(5); if (validId(id)) ids.add(id); continue; }
+    const person = (await db.collection('overtimePersonnel').doc(row.personId).get()).data();
+    // Name equality is never identity. Only an explicitly confirmed binding is used.
+    if (validId(person?.userId)) {
+      const link = (await db.collection('overtimeAccountLinks').doc(person.userId).get()).data();
+      if (Array.isArray(link?.personIds) && link.personIds.includes(row.personId)) ids.add(person.userId);
+    }
+  }
+  return [...ids].filter(id => validId(id) && id !== event.actorId);
+}
+export function overtimeNotice(source: OvertimeRecord, changed: OvertimeRow[], userId: string, hasFullView: boolean) {
+  const creator = source.createdBy === userId;
+  return { title: 'Mesai onay / red sonucu', body: creator || hasFullView ? `${source.number} · ${changed.filter(r => r.decision === 'approved').length} onay · ${changed.filter(r => r.decision === 'rejected').length} red` : 'Mesai talebinizin sonucu güncellendi. Mesailerim sayfasından görüntüleyebilirsiniz.', url: creator && hasFullView ? `/mesailer?notificationRecord=${source.id}` : '/mesailerim' };
+}
+async function deliver(db: Firestore, key: string, record: OvertimeRecord, actorId: string, expectedRevision?: number) {
+  const settings = overtimeMailSettings((await db.doc('settings/overtime-email').get()).data());
+  if (key.startsWith('auto-') && !settings.autoSend) return { state: 'disabled' };
+  if (expectedRevision !== undefined && settings.revision !== expectedRevision) throw new PushError('Alıcı / CC ayarları değişti. Sayfayı yenileyip yeni adresleri kontrol edin.', 409);
+  if (!settings.to.length) throw new PushError('Mesai raporu için Alıcı adresi tanımlayın.');
+  const to = taskSmtpRecipients(settings.to), cc = taskSmtpRecipients(settings.cc);
+  if (!to.length && !cc.length) return { state: 'skipped_local' };
+  const password = taskSmtpPassword(), ref = db.collection('overtimeMailDeliveries').doc(key);
+  const signature = pushHash(JSON.stringify([record.number, record.rows, settings.to, settings.cc]));
+  const state = await db.runTransaction(async tx => {
+    const old = (await tx.get(ref)).data();
+    if (key.startsWith('auto-') && old && ['sent', 'sending', 'unconfirmed'].includes(old.state)) return old.state as string;
+    if (old && old.signature !== signature) throw new PushError('Gönderim içeriği değişti. Yeni gönderim başlatın.', 409);
+    if (old && ['sent', 'sending', 'unconfirmed'].includes(old.state)) return old.state as string;
+    if (old?.leaseUntil > Date.now()) return 'busy';
+    tx.set(ref, { signature, state: 'preparing', leaseUntil: Date.now() + 120000, actorId, to: settings.to, cc: settings.cc, number: record.number, updatedAt: new Date().toISOString() });
+    return 'claimed';
+  });
+  if (state !== 'claimed') return { state };
+  let pdf: Buffer;
+  try { pdf = overtimeMailPdf(record); }
+  catch { await ref.update({ state: 'failed', leaseUntil: 0 }); throw new PushError('Mesai PDF raporu oluşturulamadı.', 503); }
+  // Mark before SMTP: a lost acknowledgement must not cause automatic duplicate mail.
+  await ref.update({ state: 'sending', leaseUntil: 0 });
+  try {
+    await sendOvertimeSmtp(password, to, cc, { subject: `MEDEF ERP · Onaylı Mesai Raporu · ${record.number}`.replace(/[\r\n\u0000-\u001f]/g, ' '), text: `Onaylanan mesai raporu ektedir.\n\nRapor: ${record.number}\nTarih: ${record.startDate.split('-').reverse().join('.')} – ${record.endDate.split('-').reverse().join('.')}\n\nAçıklama: ${record.reason || '—'}\n\nMesailer: ${taskEmailPublicOrigin(process.env.TASK_EMAIL_PUBLIC_URL)}/mesailer`, filename: `${record.number.replace(/[^\w\u00c0-\u024f-]/g, '_').slice(0, 100)}.pdf`, pdf });
+    await ref.update({ state: 'sent', updatedAt: new Date().toISOString() });
+    return { state: 'sent' };
+  } catch { await ref.update({ state: 'unconfirmed', updatedAt: new Date().toISOString() }); return { state: 'unconfirmed' }; }
+}
+export async function automaticOvertimeMail(db: Firestore, event: WorkflowEvent, source: OvertimeRecord) {
+  if (source.rows.some(row => row.decision === 'pending') || !source.rows.some(row => row.decision === 'approved')) return { state: 'not_final' };
+  const settings = overtimeMailSettings((await db.doc('settings/overtime-email').get()).data());
+  if (!settings.autoSend) return { state: 'disabled' };
+  // One final report per immutable request, not one mail per approver click/retry.
+  return deliver(db, `auto-${event.sourceId}`, { ...source, rows: source.rows.filter(row => row.decision === 'approved') }, event.actorId);
+}
+export async function manualOvertimeMail(db: Firestore, actorId: string, input: any) {
+  if (!validId(input?.operationId) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month || '') || input.personId && !/^[\w-]{1,200}$/.test(input.personId) || input.search && (typeof input.search !== 'string' || input.search.length > 150)) throw new PushError('Rapor bilgileri geçersiz.');
+  if (!Number.isSafeInteger(input.settingsRevision) || input.settingsRevision < 0) throw new PushError('E-posta ayar sürümü gerekli.');
+  const actor = (await db.collection('users').doc(actorId).get()).data();
+  const role = actor?.role === 'Admin' ? null : actor?.role ? await db.collection('roles').doc(actor.role).get() : null;
+  const permissions = { ...role?.data()?.permissions, ...actor?.customPermissions };
+  if (!actor || actor.role !== 'Admin' && (permissions.view_overtime !== true || permissions.send_overtime_email !== true)) throw new PushError('Mesai raporu gönderme yetkiniz yok.', 403);
+  const from = input.month + '-01', [year, month] = input.month.split('-').map(Number), until = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
+  const page = await db.collection('overtimeApprovedRows').where('date', '>=', from).where('date', '<', until).orderBy('date').limit(1001).get();
+  if (page.size > 1000) throw new PushError('Aylık e-posta raporu 1.000 satırı aşıyor. Daha dar rapor kullanın.');
+  const rows = page.docs.map(doc => doc.data().row as OvertimeRow).filter(row => row?.decision === 'approved' && (!input.personId || row.personId === input.personId) && (!input.search || overtimeNameKey(row.name).includes(overtimeNameKey(input.search))));
+  if (!rows.length) throw new PushError('Gönderilecek onaylı mesai bulunamadı.');
+  const record: OvertimeRecord = { id: input.operationId, number: `MESAİ-${input.month}`, department: 'Aylık Mesai', reason: input.search ? `Personel filtresi: ${input.search}` : 'Onaylanan mesailer', rows, startDate: from, endDate: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10), createdBy: actorId, createdByName: actor.name, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), revision: 1, deleted: false };
+  return deliver(db, `manual-${actorId}-${input.operationId}`, record, actorId, input.settingsRevision);
+}

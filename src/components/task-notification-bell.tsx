@@ -17,6 +17,7 @@ import {
   deleteDoc,
 } from "firebase/firestore";
 import { Button } from "@/components/ui/button";
+import { Switch } from '@/components/ui/switch';
 import {
   Popover,
   PopoverContent,
@@ -34,6 +35,8 @@ import {
   flushTaskPushOutbox,
   synchronizePushAccount,
   testDevicePush,
+  pushAfterLogoutEnabled,
+  setPushAfterLogout,
 } from "@/lib/push-client";
 import {
   notificationDeviceSupport,
@@ -52,7 +55,8 @@ export function PushAccountGuard() {
   React.useEffect(() => {
     const owner = pushAccountOwner(currentUser, isLoading, session);
     const sync = () => {
-      void synchronizePushAccount(owner, currentUser?.email).catch(() => {});
+      const differentSession = !!(session.ready && session.email && currentUser?.email && session.email.toLowerCase() !== currentUser.email.toLowerCase());
+      void synchronizePushAccount(owner, currentUser?.email, differentSession).catch(() => {});
       if (owner) void flushTaskPushOutbox(owner);
     };
     sync();
@@ -76,6 +80,8 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
     { toast } = useToast();
   const router = {
     push: (url: string) => {
+      const destination = new URL(url, window.location.origin);
+      if (destination.pathname === '/mesailer') window.dispatchEvent(new CustomEvent('medef:open-overtime', { detail: destination.searchParams.get('notificationRecord') || '' }));
       window.dispatchEvent(
         new CustomEvent("medef:open-task", {
           detail:
@@ -93,6 +99,7 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
     publicKey: string | null;
   } | null>(null);
   const [active, setActive] = React.useState(false);
+  const [keepAfterLogout, setKeepAfterLogout] = React.useState(false);
   const [browserPermission, setBrowserPermission] = React.useState('default');
   const [busy, setBusy] = React.useState(false);
   const [support, setSupport] =
@@ -102,6 +109,12 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
   const preferences = normalizeNotificationPreferences(currentUser?.notificationPreferences);
   const listen = canView && !settingsMode && notificationKinds.some(kind => notificationVisible(kind, hasPermission) && preferences[kind].site);
   const items = storedItems.filter(item => notificationVisible(notificationKind(item), hasPermission) && notificationAllowed(preferences, notificationKind(item), "site"));
+  React.useEffect(() => {
+    if (!currentUser) return;
+    const refresh = () => { void devicePushEnabled(currentUser.id).then(setActive).catch(() => {}); setKeepAfterLogout(pushAfterLogoutEnabled(currentUser.id)); };
+    refresh(); window.addEventListener('medef:push-state', refresh); window.addEventListener('focus', refresh);
+    return () => { window.removeEventListener('medef:push-state', refresh); window.removeEventListener('focus', refresh); };
+  }, [currentUser?.id]);
   React.useEffect(() => {
     setItems([]);
     setError("");
@@ -291,6 +304,7 @@ export function TaskNotificationBell({ settingsMode = false }: { settingsMode?: 
             {active ? "Bu cihazda bildirimleri kapat" : "Bildirimleri aç"}
           </Button>
           <Button className="w-full" variant="outline" disabled={!active || busy} onClick={async () => { if (lock.current) return; lock.current = true; setBusy(true); try { await testDevicePush(currentUser.id); toast({ title: "Test bildirimi gönderim servisine iletildi" }); } catch (error) { toast({ title: "Test gönderilemedi", description: error instanceof Error ? error.message : "Tekrar deneyin.", variant: "destructive" }); } finally { lock.current = false; setBusy(false); } }}>Test bildirimi gönder</Button>
+          <label className="flex items-start justify-between gap-3 rounded-lg border p-2 text-xs"><span>Çıkış yaptıktan sonra da bildirim al<span className="mt-1 block text-muted-foreground">Yalnızca kişisel cihazınızda açın. Başka bir hesapla girişte önceki hesabın bildirimleri durur.</span></span><Switch checked={keepAfterLogout} disabled={!active || busy} aria-label="Çıkış yaptıktan sonra da bildirim al" onCheckedChange={async value => { if (lock.current) return; lock.current = true; setBusy(true); try { await setPushAfterLogout(currentUser.id, value); setKeepAfterLogout(value); } catch (error) { toast({ title: (error as Error).message, variant: 'destructive' }); } finally { lock.current = false; setBusy(false); } }} /></label>
         </div>);
   if (settingsMode) return pushPanel;
   return (

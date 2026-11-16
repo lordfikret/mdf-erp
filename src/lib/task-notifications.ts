@@ -3,6 +3,7 @@ import type { Task } from './data';
 export type TaskNotification = { id: string; taskId?: string; recipientId: string; title: string; body: string; url: string; createdAt: string; read: boolean; kind?: import('./notification-preferences').NotificationKind };
 export const taskNotificationUrl = (taskId: string) => `/tasks?task=${encodeURIComponent(taskId)}`;
 export function notificationDestination(item: TaskNotification) {
+  if (item.kind === 'overtime_result' && (item.url === '/mesailerim' || /^\/mesailer\?notificationRecord=[\w-]{1,128}$/.test(item.url))) return item.url;
   if (typeof item.url === 'string' && /^\/(tasks\?task=|cup-ors-sevkiyat\?notificationRecord=|kalite-kontrol\/gkk-takip\?notificationRecord=|karantina\?notificationRecord=)/.test(item.url)) return item.url;
   return item.taskId ? taskNotificationUrl(item.taskId) : '/notification-settings';
 }

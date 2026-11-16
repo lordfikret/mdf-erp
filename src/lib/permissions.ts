@@ -131,6 +131,8 @@ export type Permission =
   | 'view_task_history'
   | 'view_task_calendar'
   | 'manage_task_groups'
+  | 'manage_task_polls'
+  | 'vote_task_polls'
   // Mesailer
   | 'view_overtime'
   | 'view_own_overtime'
@@ -142,6 +144,8 @@ export type Permission =
   | 'manage_overtime_personnel'
   | 'purge_overtime_personnel'
   | 'export_overtime'
+  | 'manage_overtime_email'
+  | 'send_overtime_email'
   // Admin
   | 'view_permissions'
   | 'view_registration_requests'
@@ -226,6 +230,8 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'view_task_history', label: 'İşlem Geçmişini Görüntüle' },
             { id: 'view_task_calendar', label: 'Takvimim Sayfasını Görüntüle' },
             { id: 'manage_task_groups', label: 'Kişisel Atama Gruplarını Yönet' },
+            { id: 'manage_task_polls', label: 'Kendi Görevine Anket Ekle / Aç / Kapat' },
+            { id: 'vote_task_polls', label: 'Görev Anketlerinde Oy Kullan' },
         ]
     },
     overtime: {
@@ -241,6 +247,8 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'manage_overtime_personnel', label: 'Hesapsız Mesai Personeli Ekle / Düzenle' },
             { id: 'purge_overtime_personnel', label: 'Geçmişi Olmayan Silinmiş Mesai Personelini Kalıcı Sil' },
             { id: 'export_overtime', label: 'Mesai PDF İndir ve Yazdır' },
+            { id: 'manage_overtime_email', label: 'Mesai Otomatik E-posta ve Alıcı / CC Ayarlarını Yönet' },
+            { id: 'send_overtime_email', label: 'Onaylı Mesai Raporunu E-postayla Gönder' },
         ]
     },
     registration: {
