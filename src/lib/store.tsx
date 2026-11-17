@@ -102,7 +102,7 @@ import { taskNotification, taskNotificationRecipients } from '@/lib/task-notific
 import { enqueueTaskPush, taskPushCapability } from '@/lib/push-client';
 import { newTaskEmailRecipients, taskMailDate } from '@/lib/task-assignment-email';
 import { TASK_STATUS_LABELS } from '@/lib/task-presentation';
-import { hasTaskEmailSession, sendTaskAssignmentEmail } from '@/lib/task-assignment-email-client';
+import { hasTaskEmailSession, sendTaskAssignmentEmail, authorizeTaskDelivery } from '@/lib/task-assignment-email-client';
 import { canEditTask, canParticipateInTask } from '@/lib/task-access';
 import { taskActivity } from '@/lib/task-activity';
 import { validateTaskCommentFiles, type TaskCommentSubmission } from '@/lib/task-comment-files';
@@ -4481,6 +4481,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const recipients = taskNotificationRecipients(task).filter(id => assignees.some(user => user.id === id));
     if (recipients.length > 100) throw new Error('Bir görev en fazla 100 kişiye atanabilir.');
     const deliveryJobId = `${ref.id}--assignment`;
+    const emailAssignment = recipients.length && hasTaskEmailSession(currentUser) ? doc(collection(ref, 'emailAssignments')) : null;
+    const mailPermit = emailAssignment ? await authorizeTaskDelivery(currentUser,{taskId:ref.id,kind:'assignment',sourceId:ref.id,assignmentId:emailAssignment.id,recipientIds:recipients}) : null;
     const batch = writeBatch(db);
     batch.set(ref, removeUndefinedFields({ ...newTaskData, ...(recipients.length ? { deliveryJobId } : {}), ...(capability ? { pushDispatchHash: capability.hash } : {}) }));
     if (poll) {
@@ -4489,9 +4491,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     batch.set(doc(collection(ref, 'activity')), taskActivity(currentUser, 'Görev oluşturuldu', `${newTaskData.title}${data.attachments?.length ? ` · ${data.attachments.length} dosya` : ''}`));
     recipients.forEach(id => batch.set(doc(db, 'users', id, 'taskNotifications', ref.id), taskNotification(task, id)));
-    const emailAssignment = recipients.length && hasTaskEmailSession(currentUser) ? doc(collection(ref, 'emailAssignments')) : null;
     if (emailAssignment) batch.set(emailAssignment, { actorId: currentUser.id, recipientIds: recipients, assignedAt: Date.now(), deliveryJobId });
-    if (recipients.length) batch.set(doc(db, process.env.NODE_ENV === 'development' ? 'taskDeliveryOutboxLocal' : 'taskDeliveryOutbox', deliveryJobId), { version: 1, taskId: ref.id, kind: 'assignment', sourceId: ref.id, actorId: currentUser.id, recipientIds: recipients, assignmentId: emailAssignment?.id || '', mailRequested: !!emailAssignment, createdAt: Date.now(), nextAttemptAt: Date.now(), attempts: 0, state: 'pending' });
+    if (recipients.length) batch.set(doc(db, process.env.NODE_ENV === 'development' ? 'taskDeliveryOutboxLocal' : 'taskDeliveryOutbox', deliveryJobId), { version: 1, taskId: ref.id, kind: 'assignment', sourceId: ref.id, actorId: currentUser.id, recipientIds: recipients, assignmentId: emailAssignment?.id || '', mailRequested: !!emailAssignment, mailPermit, createdAt: Date.now(), nextAttemptAt: Date.now(), attempts: 0, state: 'pending' });
     await batch.commit();
     if (capability && recipients.length) void enqueueTaskPush({ ownerId: currentUser.id, taskId: ref.id, secret: capability.secret });
     if (emailAssignment) void sendTaskAssignmentEmail(currentUser, ref.id, emailAssignment.id);
@@ -4527,6 +4528,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const ref = doc(db, 'tasks', taskId);
     const emailAssignment = doc(collection(ref, 'emailAssignments'));
     const capability = await taskPushCapability().catch(() => null);
+    const permittedRecipients = [...new Set(assignees.map(user=>user.id))].filter(id=>id!==currentUser.id);
+    const mailPermit = permittedRecipients.length&&hasTaskEmailSession(currentUser)?await authorizeTaskDelivery(currentUser,{taskId,kind:'update',sourceId:emailAssignment.id,assignmentId:emailAssignment.id,recipientIds:permittedRecipients}):null;
     let updateEventCreated = false;
     const hasNewRecipients = await runTransaction(db, async transaction => {
       const existing = await transaction.get(ref);
@@ -4548,7 +4551,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (updateEventCreated) {
         const deliveryJobId = `${taskId}--update--${emailAssignment.id}`;
         transaction.set(emailAssignment, { actorId: currentUser.id, recipientIds: updateRecipients, assignedAt: Date.now(), kind: 'update', changes: changed, deliveryJobId, ...(capability ? { pushDispatchHash: capability.hash } : {}) });
-        transaction.set(doc(db, process.env.NODE_ENV === 'development' ? 'taskDeliveryOutboxLocal' : 'taskDeliveryOutbox', deliveryJobId), { version: 1, taskId, kind: 'update', sourceId: emailAssignment.id, actorId: currentUser.id, recipientIds: updateRecipients, assignmentId: emailAssignment.id, mailRequested: hasTaskEmailSession(currentUser), createdAt: Date.now(), nextAttemptAt: Date.now(), attempts: 0, state: 'pending' });
+        transaction.set(doc(db, process.env.NODE_ENV === 'development' ? 'taskDeliveryOutboxLocal' : 'taskDeliveryOutbox', deliveryJobId), { version: 1, taskId, kind: 'update', sourceId: emailAssignment.id, actorId: currentUser.id, recipientIds: updateRecipients, assignmentId: emailAssignment.id, mailRequested: hasTaskEmailSession(currentUser), mailPermit, createdAt: Date.now(), nextAttemptAt: Date.now(), attempts: 0, state: 'pending' });
         const savedTask = { ...existing.data(), ...patch, id: taskId } as Task;
         updateRecipients.forEach(id => transaction.set(doc(db, 'users', id, 'taskNotifications', taskId + '--update--' + emailAssignment.id), { ...taskNotification(savedTask, id), id: taskId + '--update--' + emailAssignment.id, kind: 'assignment', title: 'Görev güncellendi', body: `${currentUser.name}: ${changed.join(' · ')}`.slice(0, 240), createdAt: new Date().toISOString() }));
       }
@@ -4601,6 +4604,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     };
     const commentRef = doc(db, 'tasks', taskId, 'comments', commentId);
     const emailAssignment = doc(collection(db, 'tasks', taskId, 'emailAssignments'));
+    let mailPermit = null;
+    if(hasTaskEmailSession(currentUser)) {
+      const before=await getDoc(doc(db,'tasks',taskId));if(!before.exists())throw new Error('Görev bulunamadı.');
+      const recipients=[...new Set<string>([before.data().creatorId,...(before.data().assigneeIds||[])])].filter(id=>id&&id!==currentUser.id);
+      if(recipients.length)mailPermit=await authorizeTaskDelivery(currentUser,{taskId,kind:'comment',sourceId:commentId,assignmentId:emailAssignment.id,recipientIds:recipients});
+    }
     const result = await runTransaction(db, async transaction => {
       const target = doc(db, 'tasks', taskId), snapshot = await transaction.get(target);
       if (!snapshot.exists()) throw new Error('Görev bulunamadı.');
@@ -4618,8 +4627,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const recipients = [...new Set([task.creatorId, ...task.assigneeIds])].filter(id => id && id !== currentUser.id);
       if (recipients.length > 100) throw new Error('Çok fazla bildirim alıcısı.');
       const sendEmail = recipients.length > 0 && hasTaskEmailSession(currentUser);
+      if(sendEmail&&(!mailPermit||JSON.stringify(mailPermit.recipients.map(person=>person.id).sort())!==JSON.stringify([...recipients].sort())))throw new Error('Görevin atanan kişileri değişti. Yorumu yeniden gönderin.');
       if (sendEmail) transaction.set(emailAssignment, { actorId: currentUser.id, recipientIds: recipients, assignedAt: Date.now(), kind: 'comment', commentId, deliveryJobId });
-      if (recipients.length) transaction.set(doc(db, process.env.NODE_ENV === 'development' ? 'taskDeliveryOutboxLocal' : 'taskDeliveryOutbox', deliveryJobId), { version: 1, taskId, kind: 'comment', sourceId: commentId, actorId: currentUser.id, recipientIds: recipients, assignmentId: sendEmail ? emailAssignment.id : '', mailRequested: sendEmail, createdAt: Date.now(), nextAttemptAt: Date.now(), attempts: 0, state: 'pending' });
+      if (recipients.length) transaction.set(doc(db, process.env.NODE_ENV === 'development' ? 'taskDeliveryOutboxLocal' : 'taskDeliveryOutbox', deliveryJobId), { version: 1, taskId, kind: 'comment', sourceId: commentId, actorId: currentUser.id, recipientIds: recipients, assignmentId: sendEmail ? emailAssignment.id : '', mailRequested: sendEmail, mailPermit, createdAt: Date.now(), nextAttemptAt: Date.now(), attempts: 0, state: 'pending' });
       recipients.forEach(id => transaction.set(doc(db, 'users', id, 'taskNotifications', taskId + '--' + commentId), { ...taskNotification(task, id), id: taskId + '--' + commentId, kind: 'comment', title: 'Göreve yorum eklendi', body: (currentUser.name + ': ' + task.title).slice(0, 240), createdAt: newComment.timestamp }));
       return { created: true, sendEmail };
     });

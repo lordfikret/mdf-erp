@@ -2,6 +2,19 @@ import { auth } from '@/lib/firebase/config';
 import { toast } from '@/hooks/use-toast';
 import type { User } from './data';
 import { taskEmailWarning, type TaskEmailIssue } from './task-assignment-email';
+import type { TaskMailScope, TaskMailPermit } from './task-delivery-permit';
+
+export async function authorizeTaskDelivery(owner: Pick<User,'email'>, scope: Omit<TaskMailScope,'actorId'>): Promise<TaskMailPermit> {
+  const user=auth.currentUser;
+  if(!user||!hasTaskEmailSession(owner)) throw new Error('Mevcut e-posta oturumu doğrulanamadı.');
+  const token=await user.getIdToken();if(auth.currentUser!==user||!hasTaskEmailSession(owner))throw new Error('Hesap değişti; görev henüz kaydedilmedi.');
+  const response=await fetch('/api/tasks/delivery-permit',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`},body:JSON.stringify(scope),signal:AbortSignal.timeout(15000)});
+  if(!(response.headers.get('content-type')||'').includes('application/json')) throw new Error('Görev henüz kaydedilmedi: gönderim servisine ulaşılamadı.');
+  const value=await response.json();if(!response.ok)throw new Error(value.error||'Görev gönderim onayı alınamadı.');
+  if(auth.currentUser!==user||!hasTaskEmailSession(owner))throw new Error('Hesap değişti; görev henüz kaydedilmedi.');
+  if(!Number.isFinite(value.issuedAt)||!['development','production'].includes(value.environment)||!/^[a-f0-9]{64}$/.test(value.signature)||!Array.isArray(value.recipients)||value.recipients.some((person:any)=>!person||typeof person.id!=='string'||typeof person.email!=='string')||JSON.stringify(value.recipients.map((person:any)=>person.id).sort())!==JSON.stringify([...scope.recipientIds].sort()))throw new Error('Sunucu gönderim onayı geçersiz; görev henüz kaydedilmedi.');
+  return value as TaskMailPermit;
+}
 
 export function hasTaskEmailSession(owner: Pick<User, 'email'>) {
   const email = auth.currentUser?.email;

@@ -3,9 +3,9 @@ export function newTaskEmailRecipients(before: string[], after: string[], actorI
   return [...new Set(after)].filter(id => /^[\w-]{1,128}$/.test(id) && id !== actorId && !existing.has(id));
 }
 
-export type TaskEmailIssue = { id: string; name: string; email: string; reason: 'invalid_email' | 'no_task_access' | 'missing_account' | 'smtp_rejected' };
+export type TaskEmailIssue = { id: string; name: string; email: string; reason: 'invalid_email' | 'no_task_access' | 'missing_account' | 'smtp_rejected' | 'email_changed' };
 export function taskEmailWarning(issues: TaskEmailIssue[]) {
-  const reasons = { invalid_email: 'e-posta adresi geçersiz', no_task_access: 'görev görüntüleme yetkisi yok', missing_account: 'kullanıcı kaydı bulunamadı', smtp_rejected: 'posta sunucusu adresi reddetti' };
+  const reasons = { invalid_email: 'e-posta adresi geçersiz', no_task_access: 'görev görüntüleme yetkisi yok', missing_account: 'kullanıcı kaydı bulunamadı', smtp_rejected: 'posta sunucusu adresi reddetti', email_changed: 'e-posta adresi gönderim onayından sonra değişmiş; yeni bir bildirim gerekli' };
   return issues.map(issue => `${issue.name || issue.id} (${issue.email || 'e-posta adresi yok'}): ${reasons[issue.reason] || 'gönderilemedi'}`).join('\n');
 }
 

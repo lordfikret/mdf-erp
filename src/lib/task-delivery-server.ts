@@ -6,13 +6,14 @@ import { notificationAllowed } from './notification-preferences';
 import { taskAssignmentMailText, taskEmailPublicOrigin, type TaskEmailIssue } from './task-assignment-email';
 import { taskSmtpPassword, taskSmtpRecipients, sendTaskSmtp } from './task-smtp';
 import { taskNotificationUrl } from './task-notifications';
+import { verifyTaskMail, type TaskMailPermit } from './task-delivery-permit';
 
 const validId = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,128}$/.test(value);
 const validProfileId = (value: unknown): value is string => typeof value === 'string' && !!value && value !== '.' && value !== '..' && !/[\/\u0000-\u001f]/.test(value) && Buffer.byteLength(value, 'utf8') <= 1500;
 const terminal = new Set(['complete', 'attention', 'cancelled', 'failed']);
 const MAX_AGE = 7 * 86400000;
 const queueCollection = () => process.env.NODE_ENV === 'development' ? 'taskDeliveryOutboxLocal' : 'taskDeliveryOutbox';
-type Job = { version: number; taskId: string; kind: 'assignment' | 'comment' | 'update'; sourceId: string; actorId: string; recipientIds: string[]; assignmentId: string; mailRequested: boolean; createdAt: number; attempts: number; state: string; leaseUntil?: number; lease?: string; nextAttemptAt?: number; completedRecipients?: string[]; acceptedTargets?: string[]; finishedTargets?: string[]; uncertainTargets?: string[]; issues?: TaskEmailIssue[]; cursor?: number; recipientAttempts?: Record<string,number> };
+type Job = { version: number; taskId: string; kind: 'assignment' | 'comment' | 'update'; sourceId: string; actorId: string; recipientIds: string[]; assignmentId: string; mailRequested: boolean; mailPermit?: TaskMailPermit; createdAt: number; attempts: number; state: string; leaseUntil?: number; lease?: string; nextAttemptAt?: number; completedRecipients?: string[]; acceptedTargets?: string[]; finishedTargets?: string[]; uncertainTargets?: string[]; issues?: TaskEmailIssue[]; cursor?: number; recipientAttempts?: Record<string,number> };
 type Result = { state: string; queued: boolean; sent: number; pushSent: number; issues: TaskEmailIssue[]; uncertain: number };
 const result = (state: string, data: any = {}): Result => ({ state, queued: !terminal.has(state), sent: Number(data.sent) || 0, pushSent: Number(data.pushSent) || 0, issues: Array.isArray(data.issues) ? data.issues : [], uncertain: Number(data.uncertain) || 0 });
 
@@ -61,6 +62,7 @@ export async function runTaskDeliveryJob(id: string, db: Firestore = pushDatabas
     const expectedId = job.kind === 'assignment' ? `${job.taskId}--assignment` : `${job.taskId}--${job.kind}--${job.sourceId}`;
     if (job.version !== 1 || expectedId !== id || !validId(job.taskId) || !validProfileId(job.actorId) || !validId(job.sourceId) || !['assignment','comment','update'].includes(job.kind) || typeof job.mailRequested !== 'boolean' || !Array.isArray(job.recipientIds) || job.recipientIds.length > 100 || !job.recipientIds.every(validProfileId) || new Set(job.recipientIds).size !== job.recipientIds.length || !Number.isFinite(job.createdAt) || job.createdAt > now() + 60000) return finish('cancelled');
     if (now() - job.createdAt > MAX_AGE) return finish('failed');
+    if (job.mailRequested && !verifyTaskMail(job,job.mailPermit,pushSettings().privateKey,now())) return finish('cancelled');
     const taskRef = db.collection('tasks').doc(job.taskId);
     const sourceRef = job.kind === 'assignment' ? taskRef : taskRef.collection(job.kind === 'comment' ? 'comments' : 'emailAssignments').doc(job.sourceId);
     const [taskDoc, sourceDoc, actorDoc] = await db.getAll(taskRef, sourceRef, db.collection('users').doc(job.actorId));
@@ -153,6 +155,7 @@ export async function runTaskDeliveryJob(id: string, db: Firestore = pushDatabas
         if (mailUnavailable) { retry(); return; }
         const email = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
         if (email.length > 254 || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email)) issue(recipientId, user, 'invalid_email');
+        else if (job.mailPermit && !job.mailPermit.recipients.some(person=>person.id===recipientId&&person.email===email)) issue(recipientId,user,'email_changed');
         else if (taskSmtpRecipients([email]).length) {
           // Resolve configuration BEFORE reserving an irreversible SMTP attempt.
           let password: string | undefined;

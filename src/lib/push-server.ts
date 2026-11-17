@@ -89,11 +89,11 @@ export async function mayReceiveTasks(id: string, kind?: import('./notification-
   const permissions = { ...role.data()?.permissions, ...data.customPermissions };
   return kind ? permissions.view_tasks === true : hasNotificationAccess(data.role, permissions);
 }
-export async function readPushBody(request: Request) {
-  if (Number(request.headers.get('content-length')) > 12000) throw new PushError('İstek çok büyük.', 413);
+export async function readPushBody(request: Request, maxBytes = 12000) {
+  if (Number(request.headers.get('content-length')) > maxBytes) throw new PushError('İstek çok büyük.', 413);
   const reader = request.body?.getReader(); if (!reader) throw new PushError('İstek boş.');
   const chunks: Uint8Array[] = []; let size = 0;
-  try { while (true) { const part = await reader.read(); if (part.done) break; size += part.value.length; if (size > 12000) { await reader.cancel(); throw new PushError('İstek çok büyük.', 413); } chunks.push(part.value); } }
+  try { while (true) { const part = await reader.read(); if (part.done) break; size += part.value.length; if (size > maxBytes) { await reader.cancel(); throw new PushError('İstek çok büyük.', 413); } chunks.push(part.value); } }
   finally { reader.releaseLock(); }
   try { const value = JSON.parse(Buffer.concat(chunks).toString('utf8')); if (!value || typeof value !== 'object') throw new Error(); return value; }
   catch { throw new PushError('Geçersiz istek.'); }
