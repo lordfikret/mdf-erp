@@ -1,0 +1,81 @@
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), Module = require('node:module'), ts = require('typescript');
+function load(file, mocks = {}) {
+  const full = path.resolve(__dirname, '../src/lib', file + '.ts'), m = new Module(full, module);
+  m.paths = module.paths;
+  m.require = id => Object.hasOwn(mocks, id) ? mocks[id] : require(id);
+  m._compile(ts.transpileModule(fs.readFileSync(full, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, full);
+  return m.exports;
+}
+const overtime = load('overtime'), core = load('attendance', { './overtime': overtime });
+const input = { date: '2026-11-17', personId: 'person-1', status: 'present', note: ' Test ', revision: 0 };
+test('yoklama kimliği kişi ve güne bağlı; tüm durumlar ve açıklama doğrulanır', () => {
+  assert.equal(core.attendanceKey(input.date, input.personId), '2026-11-17--person-1');
+  for (const status of ['', 'present', 'leave', 'sick', 'late']) assert.equal(core.validateAttendance({ ...input, status }).status, status);
+  assert.equal(core.validateAttendance(input).note, 'Test');
+  for (const invalid of [{ date: '2026-02-30' }, { personId: '../users/a' }, { status: 'toString' }, { status: 'absent' }, { note: 'x'.repeat(1001) }, { revision: -1 }, { revision: 1.5 }]) assert.throws(() => core.validateAttendance({ ...input, ...invalid }));
+});
+function fixture({ role = 'Admin', customPermissions, previous, active = true, deleted = false, personId = 'person-1', rolePermissions = {}, size = 0 } = {}) {
+  const data = new Map([
+    ['users/actor', { name: 'Yetkili', role, customPermissions }],
+    ['roles/Engineer', { permissions: rolePermissions }],
+    ['overtimePersonnel/person-1', { name: 'Personel', department: '9mm', active, deleted }],
+    ['users/account', { name: 'ERP Personeli' }],
+  ]);
+  if (previous) data.set(`attendanceRecords/2026-11-17--${personId}`, previous);
+  const writes = [], reads = [], queries = [];
+  const ref = (...args) => args.map(value => typeof value === 'string' ? value : value.path).filter(Boolean).join('/');
+  const sdk = {
+    collection: (...args) => ({ path: ref(...args) }), doc: (...args) => ({ path: ref(...args) || 'event' }),
+    serverTimestamp: () => 'SERVER_TIME',
+    where: (...args) => ({ where: args }), limit: n => ({ limit: n }), query: (...args) => args,
+    getDocs: async q => { queries.push(q); return { size, docs: [] }; },
+    runTransaction: async (_db, callback) => callback({
+      get: async r => { assert.equal(writes.length, 0, 'tüm okumalar yazmalardan önce'); reads.push(r.path); return { exists: () => data.has(r.path), data: () => data.get(r.path) }; },
+      set: (r, value) => writes.push([r.path, value]),
+    }),
+  };
+  const api = load('attendance-repository', { 'firebase/firestore': sdk, '@/lib/firebase/config': { db: { path: '' } }, './attendance': core, './overtime': overtime });
+  return { api, writes, reads, queries };
+}
+test('hesapsız personelin yoklaması ve işlem geçmişi atomik kaydedilir; personel/mesai hesabına yazılmaz', async () => {
+  const f = fixture(); const row = await f.api.saveAttendance('actor', input);
+  assert.equal(row.revision, 1); assert.equal(row.name, 'Personel'); assert.equal(row.department, '9mm'); assert.equal(row.note, 'Test');
+  assert.equal(f.writes.length, 2);
+  assert(f.writes.every(([key]) => key.startsWith('attendanceRecords/')));
+  assert.equal(f.writes[1][1].actorId, 'actor'); assert.equal(f.writes[1][1].before, null);
+});
+test('farklı sürümün üzerine yazılmaz ve onaylanmamış yetkiyle kayıt girilmez', async () => {
+  const f = fixture({ previous: { revision: 2 } });
+  await assert.rejects(f.api.saveAttendance('actor', input), /başka bir kullanıcı/); assert.equal(f.writes.length, 0);
+  for (const customPermissions of [{ view_attendance: true }, { manage_attendance: true }, { view_attendance: true, manage_attendance: false }, { view_attendance: false, manage_attendance: true }]) {
+    const x = fixture({ role: 'Engineer', customPermissions, rolePermissions: { view_attendance: true, manage_attendance: true } });
+    // Missing custom permissions inherit role; explicit false overrides it.
+    if (customPermissions.manage_attendance === false || customPermissions.view_attendance === false) { await assert.rejects(x.api.saveAttendance('actor', input), /yetkiniz yok/); assert.equal(x.writes.length, 0); }
+    else { const saved = await x.api.saveAttendance('actor', input); assert.equal(saved.revision, 1); assert.equal(x.writes.length, 2); }
+  }
+  const denied = fixture({ role: 'Engineer' }); await assert.rejects(denied.api.saveAttendance('actor', input), /yetkiniz yok/);
+  assert.equal(denied.writes.length, 0);
+});
+test('silinmiş/pasif kişiye yeni kayıt açılmaz; geçmiş kimliği korunur ve aynı değer tekrar yazılmaz', async () => {
+  for (const extra of [{ active: false }, { deleted: true }]) { const f = fixture(extra); await assert.rejects(f.api.saveAttendance('actor', input), /listeden çıkarılmış/); assert.equal(f.writes.length, 0); }
+  const previous = { ...input, note: 'Test', name: 'Eski Ad', department: 'Eski Birim', revision: 4 };
+  const noChange = fixture({ previous }); await noChange.api.saveAttendance('actor', { ...input, revision: 4 }); assert.equal(noChange.writes.length, 0);
+  const f = fixture({ previous, active: false }); const row = await f.api.saveAttendance('actor', { ...input, revision: 4, status: 'late' });
+  assert.equal(row.name, 'Eski Ad'); assert.equal(row.department, 'Eski Birim'); assert.equal(row.revision, 5);
+});
+test('yalnız seçilen gün sorgulanır; geçmişin tamamı okunmaz', async () => {
+  const f = fixture(); await f.api.listAttendance('2026-11-17');
+  assert.deepEqual(f.queries[0].slice(1), [{ where: ['date', '==', '2026-11-17'] }, { limit: 2001 }]);
+  await assert.rejects(f.api.listAttendance('2026-02-30'), /Tarihi/);
+  const capped = fixture({ size: 2001 }); await assert.rejects(capped.api.listAttendance(input.date), /liste eksik gösterilmedi/);
+});
+test('mesai listesindeki ERP kaynaklı kişi de mevcut kimliğiyle işlenebilir', async () => {
+  const f = fixture(); const saved = await f.api.saveAttendance('actor', { ...input, personId: 'user-account' });
+  assert.equal(saved.name, 'ERP Personeli'); assert.equal(saved.personId, 'user-account');
+  assert(f.reads.includes('users/account')); assert(f.writes.every(([key]) => !key.startsWith('users/')));
+});
+test('ayrı yetkiler, renkli durumlar ve otomatik kayıt geri bildirimi ekranda bulunur', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/yoklama/page.tsx'), 'utf8');
+  for (const value of ['view_attendance', 'manage_attendance', 'Kaydediliyor', 'Kaydedildi', 'İşaretlenmedi', 'beforeunload', 'aria-pressed', 'Yenile', 'Tekrar Dene']) assert(source.includes(value));
+  assert(!source.includes('onSnapshot')); assert(source.includes('visible.slice(page * 50'));
+});

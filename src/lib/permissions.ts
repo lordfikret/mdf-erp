@@ -133,6 +133,9 @@ export type Permission =
   | 'manage_task_groups'
   | 'manage_task_polls'
   | 'vote_task_polls'
+  // Yoklama
+  | 'view_attendance'
+  | 'manage_attendance'
   // Mesailer
   | 'view_overtime'
   | 'view_own_overtime'
@@ -233,6 +236,13 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'manage_task_polls', label: 'Kendi Görevinin Anketlerini Ekle / Aç / Kapat / Kaldır' },
             { id: 'vote_task_polls', label: 'Görev Anketlerinde Oy Kullan' },
         ]
+    },
+    attendance: {
+        label: 'Yoklama',
+        permissions: [
+            { id: 'view_attendance', label: 'Yoklama Listesini Görüntüle' },
+            { id: 'manage_attendance', label: 'Yoklama Girişi Yap ve Düzenle' },
+        ],
     },
     overtime: {
         label: "Mesailer",

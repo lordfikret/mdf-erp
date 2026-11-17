@@ -82,6 +82,12 @@ const mainFactoryLinks: NavLink[] = [
     ],
   },
   {
+    name: "Yoklama",
+    href: "/yoklama",
+    icon: ClipboardCheck,
+    permission: 'view_attendance',
+  },
+  {
     name: "Operatör Ekranı",
     href: "/operator-view",
     icon: PersonStanding,
