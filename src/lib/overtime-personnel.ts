@@ -1,4 +1,17 @@
-import type { OvertimePerson } from "./overtime";
+import type { OvertimePerson, OvertimeRow } from "./overtime";
+
+export function overtimeDepartmentFromRows(rows: Pick<OvertimeRow, 'department'>[]) {
+  const departments = [...new Set(rows.map(row => (row.department || '').trim()).filter(Boolean))];
+  return departments.length === 1 ? departments[0] : departments.length > 1 ? 'Birden Fazla Hat/Departman' : 'Belirtilmemiş';
+}
+export function selectVisibleOvertimePersonnel(rows: OvertimeRow[], visible: OvertimePerson[], checked: boolean, makeRow: (person: OvertimePerson) => OvertimeRow) {
+  const people = new Map(selectableOvertimePersonnel(visible).map(person => [person.id, person]));
+  if (!checked) return rows.filter(row => !people.has(row.personId));
+  const selected = new Set(rows.map(row => row.personId));
+  const additions = [...people.values()].filter(person => !selected.has(person.id));
+  if (rows.length + additions.length > 100) throw new Error('Bir talepte en fazla 100 personel olabilir. Hat/Departman veya Kısım filtresini daraltın.');
+  return [...rows, ...additions.map(makeRow)];
+}
 
 export const overtimeNameKey = (value: string) =>
   value

@@ -74,6 +74,8 @@ import {
   activeOvertimeDepartments,
   activeOvertimeSections,
   compareOvertimePersonnel,
+  overtimeDepartmentFromRows,
+  selectVisibleOvertimePersonnel,
   type OvertimeRosterPerson,
 } from "@/lib/overtime-personnel";
 import { OvertimePersonnelRowEditor } from "@/components/overtime-personnel-row-editor";
@@ -173,7 +175,6 @@ function MesaiEditor({
 }) {
   const [id] = React.useState(() => record?.id || newOvertimeId());
   const [date, setDate] = React.useState(record?.startDate || overtimeToday());
-  const [department, setDepartment] = React.useState(record?.department || "");
   const [reason, setReason] = React.useState(record?.reason || "");
   const [rows, setRows] = React.useState<OvertimeRow[]>(
     record?.rows.map((row) => ({ ...row })) || [],
@@ -188,6 +189,13 @@ function MesaiEditor({
   const availablePeople = selectableOvertimePersonnel(people).sort(compareOvertimePersonnel);
   const departments = activeOvertimeDepartments(people);
   const sections = activeOvertimeSections(people, personDepartment);
+  const visiblePeople = availablePeople.filter(person => (!personDepartment || (person.department || '').trim() === personDepartment) && (!personSection || (person.section || '').trim() === personSection) && normalized(`${person.name} ${person.section || ''} ${person.job || ''}`).includes(normalized(search)));
+  const selectedIds = new Set(rows.map(row => row.personId));
+  const allSelected = visiblePeople.length > 0 && visiblePeople.every(person => selectedIds.has(person.id));
+  const someSelected = !allSelected && visiblePeople.some(person => selectedIds.has(person.id));
+  const selectAllRef = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => { if (selectAllRef.current) selectAllRef.current.indeterminate = someSelected; }, [someSelected]);
+  const department = overtimeDepartmentFromRows(rows);
   const applyHours = (nextStart: string, nextEnd: string) => {
     setStart(nextStart); setEnd(nextEnd);
     if (!date) return;
@@ -198,23 +206,7 @@ function MesaiEditor({
     if (personDepartment && !departments.includes(personDepartment))
       setPersonDepartment("");
   }, [personDepartment, departments.join("\0")]);
-  const selectPerson = (person: OvertimePerson, checked: boolean) => {
-    if (busy) return;
-    if (!checked) {
-      setRows((old) => old.filter((row) => row.personId !== person.id));
-      return;
-    }
-    if (rows.length >= 100) {
-      setError("Bir talepte en fazla 100 personel olabilir.");
-      return;
-    }
-    if (person.deleted || person.active === false) return;
-    setRows((old) =>
-      old.some((row) => row.personId === person.id) || old.length >= 100
-        ? old
-        : [
-            ...old,
-            {
+  const makePersonRow = (person: OvertimePerson): OvertimeRow => ({
               id: crypto.randomUUID(),
               personId: person.id,
               name: person.name,
@@ -234,10 +226,13 @@ function MesaiEditor({
               reviewedBy: "",
               reviewedAt: "",
               actualMinutes: null,
-            },
-          ],
-    );
+  });
+  const selectPeople = (people: OvertimePerson[], checked: boolean) => {
+    if (busy) return;
+    try { setRows(selectVisibleOvertimePersonnel(rows, people, checked, makePersonRow)); setError(''); }
+    catch (error) { setError(message(error)); }
   };
+  const selectPerson = (person: OvertimePerson, checked: boolean) => selectPeople([person], checked);
   const update = (id: string, patch: Partial<OvertimeRow>) =>
     setRows((old) =>
       old.map((row) => (row.id === id ? { ...row, ...patch } : row)),
@@ -275,7 +270,7 @@ function MesaiEditor({
           {record ? "Mesai Talebini Düzenle" : "Mesai Talebi Oluştur"}
         </h2>
         <div className="grid gap-2.5 p-3">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Tarih">
               <Input
                 type="date"
@@ -296,21 +291,6 @@ function MesaiEditor({
                     );
                 }}
               />
-            </Field>
-            <Field label="Hat/Departman">
-              <Input
-                required
-                maxLength={120}
-                list="mesai-departments"
-                value={department}
-                onChange={(e) => { setDepartment(e.target.value); setPersonDepartment(departments.includes(e.target.value) ? e.target.value : ''); setPersonSection(''); }}
-                placeholder="Hat/Departman seçin veya yazın"
-              />
-              <datalist id="mesai-departments">
-                {departments.map((value) => (
-                  <option key={value} value={value} />
-                ))}
-              </datalist>
             </Field>
             <Field label="Mesai Türü">
               <select
@@ -391,7 +371,7 @@ function MesaiEditor({
                 className={control}
                 aria-label="Personel hat veya departmanı"
                 value={personDepartment}
-                onChange={(e) => { setPersonDepartment(e.target.value); setPersonSection(''); if (e.target.value) setDepartment(e.target.value); }}
+                onChange={(e) => { setPersonDepartment(e.target.value); setPersonSection(''); }}
               >
                 <option value="">Tüm Hat/Departmanlar</option>
                 {departments.map((value) => (
@@ -407,7 +387,8 @@ function MesaiEditor({
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 bg-muted">
                   <tr>
-                    {["", "Ad Soyad", "Hat/Departman", "Kısım", "Görev"].map((x, i) => (
+                    <th className="px-2 py-2"><input ref={selectAllRef} type="checkbox" aria-label="Görünen tüm personelleri seç" title="Tümünü seç" aria-checked={someSelected ? 'mixed' : allSelected} checked={allSelected} disabled={busy || !visiblePeople.length} onChange={event => selectPeople(visiblePeople, event.target.checked)} /></th>
+                    {["Ad Soyad", "Hat/Departman", "Kısım", "Görev"].map((x, i) => (
                       <th key={i} className="px-2 py-2">
                         {x}
                       </th>
@@ -415,17 +396,7 @@ function MesaiEditor({
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {availablePeople
-                    .filter(
-                      (person) =>
-                        (!personDepartment ||
-                          (person.department || "").trim() ===
-                            personDepartment) &&
-                        (!personSection || (person.section || '').trim() === personSection) &&
-                        normalized(`${person.name} ${person.section || ''} ${person.job}`).includes(
-                          normalized(search),
-                        ),
-                    )
+                  {visiblePeople
                     .map((person) => (
                       <tr
                         key={person.id}
