@@ -36,6 +36,16 @@ function adminApp() {
   return initializeApp({ projectId: 'retim-takip', credential: credentials ? cert(credentials) : applicationDefault() }, 'medef-notifications');
 }
 export const pushDatabase = () => getFirestore(adminApp());
+/** Retire one unusable endpoint, not the account's durable opt-in. */
+export async function retirePushDevice(deviceId: string, ownerId: string, db = pushDatabase()) {
+  const device = db.collection('privatePushDevices').doc(deviceId), user = db.collection('users').doc(ownerId);
+  await db.runTransaction(async tx => {
+    const [saved, profile] = await tx.getAll(device, user);
+    if (!saved.exists || saved.data()?.ownerId !== ownerId) return;
+    if (profile.exists && typeof profile.data()?.pushDevicePreference?.enabled !== 'boolean') tx.update(user, { pushDevicePreference: { enabled: true, updatedAt: new Date().toISOString() } });
+    tx.delete(device);
+  });
+}
 export const pushHash = (value: string) => createHash('sha256').update(value).digest('hex');
 export function equalPushSecret(secret: unknown, hash: unknown) {
   if (typeof secret !== 'string' || !/^[a-f0-9]{64}$/.test(secret) || typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) return false;

@@ -167,7 +167,7 @@ test('görev ve alıcı bildirimleri tek batch ile yazılır; başarısızlıkta
     const add = Function(...Object.keys(deps), code)(...Object.values(deps));
     const input = { title: '  Kontrol  ', assigneeIds: ['creator', 'u', 'u', 'v'], status: 'To-do', priority: 'Orta' };
     if (fail) { await assert.rejects(add(input), /Denied/); assert.equal(applied.length, 0); assert.equal(queued.length, 0); }
-    else { await add(input); assert.equal(applied.length, 5); assert.equal(applied[0][1].title, 'Kontrol'); assert.equal(applied[0][1].pushDispatchHash, 'HASH'); assert.ok(!JSON.stringify(applied).includes('a'.repeat(64))); assert.equal(queued.length, 2); assert.equal(applied[2][0], 'users/u/taskNotifications/t1'); assert.deepEqual(applied[4][1].recipientIds, ['u', 'v']); }
+    else { await add(input); assert.equal(applied.length, 6); assert.equal(applied[0][1].title, 'Kontrol'); assert.equal(applied[0][1].pushDispatchHash, 'HASH'); assert.ok(!JSON.stringify(applied).includes('a'.repeat(64))); assert.equal(queued.length, 2); assert.equal(applied[2][0], 'users/u/taskNotifications/t1'); assert.deepEqual(applied[4][1].recipientIds, ['u', 'v']); assert.equal(applied[5][0], 'taskDeliveryOutbox/t1--assignment'); assert.equal(applied[5][1].state, 'pending'); }
   }
 });
 

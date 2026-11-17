@@ -21,7 +21,8 @@ export async function sendTaskAssignmentEmail(owner: Pick<User, 'email'>, taskId
     if (!response.ok) throw new Error(result.error || 'E-posta gönderilemedi.');
     // Opt-outs, duplicate addresses and local test restrictions are not errors.
     if (Array.isArray(result.issues) && result.issues.length) toast({ title: 'Görev kaydedildi · E-posta bilgisi', description: taskEmailWarning(result.issues as TaskEmailIssue[]) });
+    else if (result.uncertain) toast({ title: 'Görev kaydedildi', description: 'Bazı gönderimlerin sonucu doğrulanamadı. Çift mesajı önlemek için otomatik tekrar gönderilmeyecek; gönderim kontrolü gerekli.' });
   } catch (error) {
-    toast({ title: 'Görev kaydedildi, e-posta doğrulanamadı', description: error instanceof Error ? error.message : 'Görevi tekrar oluşturmanız gerekmez.' });
+    toast({ title: 'Görev kaydedildi · Gönderim durumu doğrulanamadı', description: 'Yeni gönderimler sunucu kuyruğunda izlenir. Görevi tekrar oluşturmayın. ' + (error instanceof Error ? error.message : '') });
   }
 }

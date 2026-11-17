@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
-import { PushError, equalPushSecret, mayReceiveTasks, openSubscription, pushDatabase, pushSettings, readPushBody, sendDevicePush } from '@/lib/push-server';
+import { PushError, equalPushSecret, mayReceiveTasks, openSubscription, pushDatabase, pushSettings, readPushBody, sendDevicePush, retirePushDevice } from '@/lib/push-server';
 import { taskNotificationRecipients, taskNotificationUrl } from '@/lib/task-notifications';
 import type { Task } from '@/lib/data';
 import { readTaskComments } from '@/lib/task-comments-data';
@@ -9,7 +9,6 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
   try {
-    if (!pushSettings().enabled) throw new PushError('Telefon bildirimleri henüz yapılandırılmadı.', 503);
     const body = await readPushBody(request);
     if (typeof body.taskId !== 'string' || !/^[\w-]{1,128}$/.test(body.taskId)) throw new PushError('Görev geçersiz.');
     if (body.commentId !== undefined && (typeof body.commentId !== 'string' || !/^[\w-]{1,128}$/.test(body.commentId))) throw new PushError('Yorum geçersiz.');
@@ -19,6 +18,16 @@ export async function POST(request: Request) {
     const storedComment = body.commentId && data ? (await db.collection('tasks').doc(body.taskId).collection('comments').doc(body.commentId).get()).data() : null;
     const comment = body.commentId ? storedComment || readTaskComments(data?.comments).find(item => item.id === body.commentId) : null;
     const update = body.updateId ? (await db.collection('tasks').doc(body.taskId).collection('emailAssignments').doc(body.updateId).get()).data() : null;
+    const source = (body.updateId ? update : body.commentId ? comment : data) as FirebaseFirestore.DocumentData | undefined;
+    if (typeof source?.deliveryJobId === 'string') {
+      const expected = body.updateId ? `${body.taskId}--update--${body.updateId}` : body.commentId ? `${body.taskId}--comment--${body.commentId}` : `${body.taskId}--assignment`;
+      if (source.deliveryJobId !== expected) throw new PushError('Gönderim işi eşleşmiyor.', 403);
+      if (!equalPushSecret(body.secret, source.pushDispatchHash)) throw new PushError('Gönderim doğrulanamadı.', 403);
+      const { runTaskDeliveryJob } = await import('@/lib/task-delivery-server');
+      const outcome = await runTaskDeliveryJob(source.deliveryJobId, db, { budgetMs: 12000 });
+      return NextResponse.json({ ok: !outcome.queued }, { status: outcome.queued ? 202 : 200 });
+    }
+    if (!pushSettings().enabled) throw new PushError('Telefon bildirimleri henüz yapılandırılmadı.', 503);
     if (body.updateId && (!update || update.kind !== 'update' || update.actorId !== data?.creatorId || !Array.isArray(update.changes) || !update.changes.length || update.changes.length > 6 || !update.changes.every((line: unknown) => typeof line === 'string' && line.length <= 1000) || !Array.isArray(update.recipientIds))) throw new PushError('Düzenleme doğrulanamadı.', 403);
     const createdAt = body.updateId ? Number(update?.assignedAt) : Date.parse(body.commentId ? comment?.timestamp : data?.createdAt);
     if (!data || !Number.isFinite(createdAt) || !equalPushSecret(body.secret, body.updateId ? update?.pushDispatchHash : body.commentId ? comment?.pushDispatchHash : data.pushDispatchHash) || Date.now() - createdAt > 30 * 60 * 1000 || createdAt > Date.now() + 60000) throw new PushError('Gönderim doğrulanamadı veya süresi doldu.', 403);
@@ -52,7 +61,7 @@ export async function POST(request: Request) {
             await ref.update({ pushDeliveredDevices: FieldValue.arrayUnion(device.id) });
           } catch (error) {
             const status = (error as { statusCode?: number }).statusCode;
-            if (status === 404 || status === 410) await device.ref.delete();
+            if (status === 404 || status === 410) await retirePushDevice(device.id, recipientId, db);
             else failed = true;
           }
         }

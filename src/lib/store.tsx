@@ -4480,8 +4480,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const task = { ...newTaskData, id: ref.id } as Task;
     const recipients = taskNotificationRecipients(task).filter(id => assignees.some(user => user.id === id));
     if (recipients.length > 100) throw new Error('Bir görev en fazla 100 kişiye atanabilir.');
+    const deliveryJobId = `${ref.id}--assignment`;
     const batch = writeBatch(db);
-    batch.set(ref, removeUndefinedFields({ ...newTaskData, ...(capability ? { pushDispatchHash: capability.hash } : {}) }));
+    batch.set(ref, removeUndefinedFields({ ...newTaskData, ...(recipients.length ? { deliveryJobId } : {}), ...(capability ? { pushDispatchHash: capability.hash } : {}) }));
     if (poll) {
       batch.set(doc(ref, 'polls', 'initial'), { ...poll, closed: false, revision: 1, createdBy: currentUser.id, createdAt: newTaskData.createdAt });
       batch.set(doc(collection(ref, 'activity')), { ...taskActivity(currentUser, 'Anket eklendi', poll.question), details: [poll.question, ...poll.options.map((option, index) => `${index + 1}. ${option.text}`)].join('\n') });
@@ -4489,7 +4490,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     batch.set(doc(collection(ref, 'activity')), taskActivity(currentUser, 'Görev oluşturuldu', `${newTaskData.title}${data.attachments?.length ? ` · ${data.attachments.length} dosya` : ''}`));
     recipients.forEach(id => batch.set(doc(db, 'users', id, 'taskNotifications', ref.id), taskNotification(task, id)));
     const emailAssignment = recipients.length && hasTaskEmailSession(currentUser) ? doc(collection(ref, 'emailAssignments')) : null;
-    if (emailAssignment) batch.set(emailAssignment, { actorId: currentUser.id, recipientIds: recipients, assignedAt: Date.now() });
+    if (emailAssignment) batch.set(emailAssignment, { actorId: currentUser.id, recipientIds: recipients, assignedAt: Date.now(), deliveryJobId });
+    if (recipients.length) batch.set(doc(db, process.env.NODE_ENV === 'development' ? 'taskDeliveryOutboxLocal' : 'taskDeliveryOutbox', deliveryJobId), { version: 1, taskId: ref.id, kind: 'assignment', sourceId: ref.id, actorId: currentUser.id, recipientIds: recipients, assignmentId: emailAssignment?.id || '', mailRequested: !!emailAssignment, createdAt: Date.now(), nextAttemptAt: Date.now(), attempts: 0, state: 'pending' });
     await batch.commit();
     if (capability && recipients.length) void enqueueTaskPush({ ownerId: currentUser.id, taskId: ref.id, secret: capability.secret });
     if (emailAssignment) void sendTaskAssignmentEmail(currentUser, ref.id, emailAssignment.id);
@@ -4544,7 +4546,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (updateRecipients.length > 100) throw new Error('Bir görev en fazla 100 kişiye atanabilir.');
       updateEventCreated = updateRecipients.length > 0;
       if (updateEventCreated) {
-        transaction.set(emailAssignment, { actorId: currentUser.id, recipientIds: updateRecipients, assignedAt: Date.now(), kind: 'update', changes: changed, ...(capability ? { pushDispatchHash: capability.hash } : {}) });
+        const deliveryJobId = `${taskId}--update--${emailAssignment.id}`;
+        transaction.set(emailAssignment, { actorId: currentUser.id, recipientIds: updateRecipients, assignedAt: Date.now(), kind: 'update', changes: changed, deliveryJobId, ...(capability ? { pushDispatchHash: capability.hash } : {}) });
+        transaction.set(doc(db, process.env.NODE_ENV === 'development' ? 'taskDeliveryOutboxLocal' : 'taskDeliveryOutbox', deliveryJobId), { version: 1, taskId, kind: 'update', sourceId: emailAssignment.id, actorId: currentUser.id, recipientIds: updateRecipients, assignmentId: emailAssignment.id, mailRequested: hasTaskEmailSession(currentUser), createdAt: Date.now(), nextAttemptAt: Date.now(), attempts: 0, state: 'pending' });
         const savedTask = { ...existing.data(), ...patch, id: taskId } as Task;
         updateRecipients.forEach(id => transaction.set(doc(db, 'users', id, 'taskNotifications', taskId + '--update--' + emailAssignment.id), { ...taskNotification(savedTask, id), id: taskId + '--update--' + emailAssignment.id, kind: 'assignment', title: 'Görev güncellendi', body: `${currentUser.name}: ${changed.join(' · ')}`.slice(0, 240), createdAt: new Date().toISOString() }));
       }
@@ -4587,11 +4591,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (files.length && (!hasPermission('attach_task_comment_files') || !hasPermission('view_task_attachments'))) throw new Error('Yoruma dosya ekleme yetkiniz yok.');
     if (!commentText.trim() && !files.length) throw new Error('Yorum yazın veya dosya ekleyin.');
     const capability = await taskPushCapability().catch(() => null);
+    const deliveryJobId = `${taskId}--comment--${commentId}`;
     const newComment = {
       id: commentId, text: commentText.trim(), authorId: currentUser.id, authorName: currentUser.name,
       authorAvatar: currentUser.avatar, timestamp: new Date().toISOString(),
       ...(files.length ? { attachments: files } : {}),
       ...(capability ? { pushDispatchHash: capability.hash } : {}),
+      deliveryJobId,
     };
     const commentRef = doc(db, 'tasks', taskId, 'comments', commentId);
     const emailAssignment = doc(collection(db, 'tasks', taskId, 'emailAssignments'));
@@ -4612,7 +4618,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const recipients = [...new Set([task.creatorId, ...task.assigneeIds])].filter(id => id && id !== currentUser.id);
       if (recipients.length > 100) throw new Error('Çok fazla bildirim alıcısı.');
       const sendEmail = recipients.length > 0 && hasTaskEmailSession(currentUser);
-      if (sendEmail) transaction.set(emailAssignment, { actorId: currentUser.id, recipientIds: recipients, assignedAt: Date.now(), kind: 'comment', commentId });
+      if (sendEmail) transaction.set(emailAssignment, { actorId: currentUser.id, recipientIds: recipients, assignedAt: Date.now(), kind: 'comment', commentId, deliveryJobId });
+      if (recipients.length) transaction.set(doc(db, process.env.NODE_ENV === 'development' ? 'taskDeliveryOutboxLocal' : 'taskDeliveryOutbox', deliveryJobId), { version: 1, taskId, kind: 'comment', sourceId: commentId, actorId: currentUser.id, recipientIds: recipients, assignmentId: sendEmail ? emailAssignment.id : '', mailRequested: sendEmail, createdAt: Date.now(), nextAttemptAt: Date.now(), attempts: 0, state: 'pending' });
       recipients.forEach(id => transaction.set(doc(db, 'users', id, 'taskNotifications', taskId + '--' + commentId), { ...taskNotification(task, id), id: taskId + '--' + commentId, kind: 'comment', title: 'Göreve yorum eklendi', body: (currentUser.name + ': ' + task.title).slice(0, 240), createdAt: newComment.timestamp }));
       return { created: true, sendEmail };
     });

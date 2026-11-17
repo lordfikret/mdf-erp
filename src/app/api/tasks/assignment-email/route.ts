@@ -38,6 +38,13 @@ export async function POST(request: Request) {
     const comment = isComment ? (await commentRef!.get()).data() || readTaskComments(task?.comments).find(item => item.id === assignment.commentId) : null;
     const isParticipant = (data: FirebaseFirestore.DocumentData | undefined) => !!data && (data.creatorId === actor.id || data.assigneeIds?.includes(actor.id));
     if (isComment ? actorPermissions.comment_tasks !== true || comment?.authorId !== actor.id || !isParticipant(task) : task?.creatorId !== actor.id || (actorPermissions.create_tasks !== true && actorPermissions.edit_own_tasks !== true)) throw new PushError('Görev bildirimini gönderme yetkiniz yok.', 403);
+    if (typeof assignment?.deliveryJobId === 'string') {
+      const expected = isComment ? `${taskId}--comment--${assignment.commentId}` : isUpdate ? `${taskId}--update--${assignmentId}` : `${taskId}--assignment`;
+      if (assignment.deliveryJobId !== expected || assignment.actorId !== actor.id) throw new PushError('Gönderim işi atamayla eşleşmiyor.', 403);
+      const { runTaskDeliveryJob } = await import('@/lib/task-delivery-server');
+      const outcome = await runTaskDeliveryJob(assignment.deliveryJobId, db, { budgetMs: 12000 });
+      return NextResponse.json(outcome, { headers: { 'Cache-Control': 'private, no-store' } });
+    }
     const age = Date.now() - Number(assignment?.assignedAt);
     if (!task || !assignment || assignment.actorId !== actor.id || !Number.isFinite(age) || age < -60000 || age > 30 * 60000) throw new PushError('Görev ataması doğrulanamadı veya süresi doldu.', 403);
     if (assignment.smtpDelivery === 'sent' || assignment.gmailDelivery === 'sent') return NextResponse.json({ sent: 0, skipped: 0, alreadySent: true });

@@ -2,10 +2,11 @@ import { auth } from './firebase/config';
 
 const DEVICE_KEY = 'medef.push.device.v1';
 const OUTBOX_KEY = 'medef.push.outbox.v1';
-type Device = { ownerId: string; deviceId: string; revokeSecret: string; syncedAt?: number; pending?: boolean; disabled?: boolean };
+type Device = { ownerId: string; deviceId: string; revokeSecret: string; syncedAt?: number; pending?: boolean; disabled?: boolean; disableRequested?: boolean };
 let operation: Promise<unknown> = Promise.resolve();
 let desiredOwner: string | null | undefined;
 let lastRegistrationAttempt: { ownerId: string; at: number } | undefined;
+let lastDisableAttempt: { ownerId: string; at: number } | undefined;
 const accountChoices = new Map<string, { enabled: boolean; checkedAt: number }>();
 const serial = <T>(work: () => Promise<T>): Promise<T> => { const result = operation.then(work, work); operation = result.catch(() => {}); return result; };
 const secret = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), value => value.toString(16).padStart(2, '0')).join('');
@@ -44,7 +45,7 @@ async function disable(explicit = false, ownerId?: string) {
   const saved = device(), reg = 'serviceWorker' in navigator ? await registration() : undefined;
   if (ownerId && saved && ownerId !== saved.ownerId) throw new Error('Hesap değişti.');
   // Persist explicit opt-out before any network call. Recovery must not undo it.
-  if (saved) { localStorage.setItem(DEVICE_KEY, JSON.stringify({ ...saved, disabled: true })); window.dispatchEvent?.(new Event('medef:push-state')); }
+  if (saved) { localStorage.setItem(DEVICE_KEY, JSON.stringify({ ...saved, disabled: true, disableRequested: explicit || saved.disableRequested === true })); window.dispatchEvent?.(new Event('medef:push-state')); }
   if (reg) { await bindWorker(reg, null).catch(() => {}); await (await reg.pushManager.getSubscription())?.unsubscribe(); }
   if (explicit && (ownerId || saved?.ownerId)) await accountChoice(ownerId || saved!.ownerId, false);
   if (saved) {
@@ -71,7 +72,16 @@ export function synchronizePushAccount(ownerId: string | null | undefined, owner
     const saved = device(), reg = await registration();
     if (desiredOwner !== ownerId) return;
     if (forceSilence) { if (reg) await bindWorker(reg, null); return; }
-    if (saved?.disabled) { if (reg) await bindWorker(reg, null); return; }
+    if (saved?.disabled) {
+      if (reg) await bindWorker(reg, null);
+      // An offline explicit opt-out must eventually reach the account too. A
+      // device/account switch is not an instruction to disable that account.
+      if (saved.disableRequested && ownerId === saved.ownerId && ownerEmail && auth.currentUser?.email?.toLowerCase() === ownerEmail.toLowerCase() && (lastDisableAttempt?.ownerId !== ownerId || Date.now() - lastDisableAttempt.at >= 300000)) {
+        lastDisableAttempt = { ownerId, at: Date.now() };
+        await disable(true, ownerId);
+      }
+      return;
+    }
     // Session restoration is not a logout; do not erase a valid worker binding.
     if (ownerId === undefined) return;
     // Enabling the device is the durable opt-in. Logout does not revoke or mute it.
@@ -147,7 +157,7 @@ async function activateGrantedDevice(owner: { id: string; email: string }, publi
     if (existingKey && (existingKey.byteLength !== key.byteLength || new Uint8Array(existingKey).some((value, index) => value !== key[index]))) throw new Error('Bildirim sunucusu anahtarı mevcut abonelikle uyuşmuyor. Aboneliğiniz korunuyor; yönetici kontrolü gerekli.');
     const subscription = previous || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
     const deviceId = await hash(subscription.endpoint);
-    const record: Device = saved?.ownerId === owner.id && saved.deviceId === deviceId ? saved.disabled ? { ...saved, disabled: false } : saved : { ownerId: owner.id, deviceId, revokeSecret: secret(), pending: true };
+    const record: Device = saved?.ownerId === owner.id && saved.deviceId === deviceId ? saved.disabled ? { ...saved, disabled: false, disableRequested: false } : saved : { ownerId: owner.id, deviceId, revokeSecret: secret(), pending: true };
     try {
       if (desiredOwner !== undefined && desiredOwner !== owner.id) throw new Error('Hesap değişti. Bildirimi mevcut hesabınızda yeniden açın.');
       localStorage.setItem(DEVICE_KEY, JSON.stringify(record));

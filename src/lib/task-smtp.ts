@@ -25,7 +25,7 @@ export function taskSmtpRecipients(addresses: string[], local = process.env.NODE
   return local ? addresses.filter(address => address === LOCAL_TEST_RECIPIENT) : addresses;
 }
 
-export async function sendTaskSmtp(password: string, addresses: string[], content: { subject: string; text: string }, reportRecipients = false) {
+export async function sendTaskSmtp(password: string, addresses: string[], content: { subject: string; text: string; messageId?: string }, reportRecipients = false) {
   const transport = nodemailer.createTransport({
     host: 'smtp.hostinger.com', port: 465, secure: true,
     auth: { user: TASK_SMTP_SENDER, pass: password },
@@ -45,9 +45,10 @@ export async function sendTaskSmtp(password: string, addresses: string[], conten
     if (info.accepted.length !== targets.length || info.rejected.length) throw new Error();
     return { accepted, rejected };
   } catch (error) {
-    const failure = error as { code?: string; rejected?: string[] };
-    if (reportRecipients && failure.code === 'EENVELOPE' && Array.isArray(failure.rejected) && addresses.every(value => failure.rejected!.includes(value))) return { accepted: [] as string[], rejected: addresses };
-    throw new PushError('Hostinger gönderimin tamamını doğrulamadı. Görev kaydı korunuyor.', 503);
+    const failure = error as { code?: string; command?: string; responseCode?: number; rejected?: string[] };
+    if (reportRecipients && failure.code === 'EENVELOPE' && !(Number(failure.responseCode) >= 400 && Number(failure.responseCode) < 500) && Array.isArray(failure.rejected) && addresses.every(value => failure.rejected!.includes(value))) return { accepted: [] as string[], rejected: addresses };
+    const safeToRetry = ['EAUTH','EDNS','ECONNECTION','ECONNREFUSED'].includes(failure.code || '') || ['CONN','CONNECT','GREETING','AUTH'].includes(failure.command || '') || Number(failure.responseCode) >= 400 && Number(failure.responseCode) < 500;
+    throw Object.assign(new PushError('Hostinger gönderimin tamamını doğrulamadı. Görev kaydı korunuyor.', 503), { safeToRetry });
   } finally { transport.close(); }
 }
 

@@ -1,7 +1,7 @@
 import { FieldPath, FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { notificationAllowed } from './notification-preferences';
 import { workflowCandidatePermissions, workflowCollections, workflowPublisher, workflowRecipient, type WorkflowEvent } from './workflow-notifications';
-import { equalPushSecret, openSubscription, PushError, pushDatabase, pushSettings, sendDevicePush } from './push-server';
+import { equalPushSecret, openSubscription, PushError, pushDatabase, pushSettings, sendDevicePush, retirePushDevice } from './push-server';
 import { sendTaskSmtp, taskSmtpPassword, taskSmtpRecipients } from './task-smtp';
 import { taskEmailPublicOrigin } from './task-assignment-email';
 
@@ -98,7 +98,7 @@ export async function dispatchWorkflowNotification(eventId: unknown, secret: unk
               await sendDevicePush(subscription, { title, body, url, tag: `workflow-${eventId}`, ownerId: id });
               await ledger.set({ pushDevices: FieldValue.arrayUnion(device.id) }, { merge: true });
             } catch (error) {
-              if ([404, 410].includes(Number((error as any).statusCode))) await device.ref.delete(); else failed = true;
+              if ([404, 410].includes(Number((error as any).statusCode))) await retirePushDevice(device.id, id, db); else failed = true;
             }
           }
           if (!failed) await ledger.set({ pushDone: true }, { merge: true });

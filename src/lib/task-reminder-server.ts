@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { FieldPath, FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { notificationAllowed } from './notification-preferences';
-import { openSubscription, pushDatabase, pushHash, pushSettings, sendDevicePush } from './push-server';
+import { openSubscription, pushDatabase, pushHash, pushSettings, sendDevicePush, retirePushDevice } from './push-server';
 import { taskNotificationUrl } from './task-notifications';
 import { reminderDay, reminderIdentity, reminderRecipients, taskReminder, TASK_REMINDER_STATUSES, type ReminderTask } from './task-reminders';
 import { sendTaskSmtp, taskSmtpPassword, taskSmtpRecipients } from './task-smtp';
@@ -73,7 +73,7 @@ async function deliver(db: Firestore, taskId: string, recipientId: string, now: 
         await sendDevicePush(subscription, { title, body, url, tag: key, ownerId: recipientId });
         await ledger.set({ pushDevices: FieldValue.arrayUnion(device.id) }, { merge: true });
       } catch (error) {
-        if ([404, 410].includes(Number((error as any).statusCode))) await device.ref.delete(); else throw error;
+        if ([404, 410].includes(Number((error as any).statusCode))) await retirePushDevice(device.id, recipientId, db); else throw error;
       }
     }
     await ledger.set({ pushDone: true }, { merge: true });
