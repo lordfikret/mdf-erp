@@ -1,28 +1,30 @@
 "use client";
 
 import * as React from 'react';
-import Link from 'next/link';
 import { RefreshCw, Search, Check, Loader2, Users } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { listOvertimePersonnel } from '@/lib/overtime-repository';
-import { overtimeToday, type OvertimePerson } from '@/lib/overtime';
+import { overtimeToday } from '@/lib/overtime';
 import { compareOvertimePersonnel, overtimeNameKey, selectableOvertimePersonnel } from '@/lib/overtime-personnel';
 import { attendanceStatuses, type AttendanceRecord, type AttendanceStatus } from '@/lib/attendance';
 import { listAttendance, saveAttendance } from '@/lib/attendance-repository';
+import { loadAttendanceRoster, saveAttendanceRoster } from '@/lib/attendance-roster-repository';
+import type { AttendancePerson, AttendanceRoster } from '@/lib/attendance-roster';
 
 const colors: Record<AttendanceStatus | '', string> = {
   '': 'bg-background border-border', present: 'bg-emerald-50 border-emerald-200 dark:bg-emerald-950/30',
   leave: 'bg-blue-50 border-blue-200 dark:bg-blue-950/30', sick: 'bg-rose-50 border-rose-200 dark:bg-rose-950/30',
   late: 'bg-amber-50 border-amber-200 dark:bg-amber-950/30',
 };
-type Person = Pick<OvertimePerson, 'id' | 'name' | 'department' | 'section'>;
+type Person = AttendancePerson;
 
-function AttendanceRow({ person, initial, date, actorId, editable, onSaved, onDirty, onSaving }: {
+function AttendanceRow({ person, initial, date, actorId, editable, onSaved, onDirty, onSaving, onToggle }: {
   person: Person; initial?: AttendanceRecord; date: string; actorId: string; editable: boolean;
   onSaved: (record: AttendanceRecord) => void; onDirty: (id: string, dirty: boolean) => void;
   onSaving: (id: string, saving: boolean) => void;
+  onToggle?: () => void;
 }) {
   const [status, setStatus] = React.useState<AttendanceStatus | ''>(initial?.status || '');
   const [note, setNote] = React.useState(initial?.note || '');
@@ -62,6 +64,7 @@ function AttendanceRow({ person, initial, date, actorId, editable, onSaved, onDi
       {saving ? <><Loader2 className="h-3 w-3 animate-spin" />Kaydediliyor</> : error ? <span className="text-destructive">{error}</span> : dirty ? 'Kaydedilmeyi bekliyor' : saved ? <><Check className="h-3 w-3" />Kaydedildi · {saved.updatedByName}</> : 'İşaretlenmedi'}
       {error && <button type="button" disabled={saving} onClick={() => void persist()} className="font-medium underline">Tekrar Dene</button>}
       {editable && status && !saving && <button type="button" onClick={() => { setError(''); setStatus(''); }} className="ml-auto underline">İşareti kaldır</button>}
+      {onToggle && <button type="button" disabled={saving || dirty} onClick={onToggle} className="ml-auto underline">{person.active ? 'Listeden çıkar' : 'Geri ekle'}</button>}
     </div>
   </div>;
 }
@@ -70,14 +73,18 @@ export default function AttendancePage() {
   const { currentUser, hasPermission } = useStore();
   const canView = hasPermission('view_attendance');
   if (!currentUser || !canView) return <p className="p-6">Yoklamayı görüntüleme yetkiniz bulunmuyor.</p>;
-  return <AttendanceWorkspace key={currentUser.id} actorId={currentUser.id} editable={hasPermission('manage_attendance')} managePeople={hasPermission('view_overtime') && hasPermission('manage_overtime_personnel')} />;
+  return <AttendanceWorkspace key={currentUser.id} actorId={currentUser.id} editable={hasPermission('manage_attendance')} canManagePeople={hasPermission('manage_attendance_personnel')} />;
 }
 
-function AttendanceWorkspace({ actorId, editable, managePeople }: { actorId: string; editable: boolean; managePeople: boolean }) {
+function AttendanceWorkspace({ actorId, editable, canManagePeople }: { actorId: string; editable: boolean; canManagePeople: boolean }) {
   const [date, setDate] = React.useState(overtimeToday), [search, setSearch] = React.useState(''), [department, setDepartment] = React.useState('');
   const [people, setPeople] = React.useState<Person[]>([]), [records, setRecords] = React.useState<AttendanceRecord[]>([]);
   const [peopleReady, setPeopleReady] = React.useState(false), [ready, setReady] = React.useState(false), [error, setError] = React.useState('');
   const [reload, setReload] = React.useState(0);
+  const [rosterState, setRosterState] = React.useState<AttendanceRoster | null>(null), [managePeople, setManagePeople] = React.useState(false), [showRemoved, setShowRemoved] = React.useState(false);
+  const [personName, setPersonName] = React.useState(''), [personDepartment, setPersonDepartment] = React.useState(''), [rosterBusy, setRosterBusy] = React.useState(false);
+  const mounted = React.useRef(true);
+  React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const dirtyRows = React.useRef(new Set<string>());
   const savingRows = React.useRef(new Set<string>());
   const onSaving = React.useCallback((id: string, saving: boolean) => { if (saving) savingRows.current.add(id); else savingRows.current.delete(id); }, []);
@@ -89,10 +96,9 @@ function AttendanceWorkspace({ actorId, editable, managePeople }: { actorId: str
   React.useEffect(() => {
     let active = true;
     setPeopleReady(false);
-    listOvertimePersonnel().then(result => {
+    loadAttendanceRoster().then(result => {
       if (!active) return;
-      if (result.capped) throw new Error('Personel listesi sınırı aşıldı; eksik yoklama oluşturmamak için liste açılmadı.');
-      setPeople(selectableOvertimePersonnel(result.rows)); setPeopleReady(true);
+      setRosterState(result); setPeople(result?.people || []); setPeopleReady(true);
     }).catch(cause => { if (active) setError(cause.message || 'Personeller yüklenemedi.'); });
     return () => { active = false; };
   }, [actorId, reload]);
@@ -105,34 +111,60 @@ function AttendanceWorkspace({ actorId, editable, managePeople }: { actorId: str
   const onSaved = React.useCallback((record: AttendanceRecord) => setRecords(old => [...old.filter(row => row.personId !== record.personId), record]), []);
   const recordMap = new Map(records.map(row => [row.personId, row]));
   const roster = new Map(people.map(person => [person.id, person]));
-  for (const record of records) roster.set(record.personId, { id: record.personId, name: record.name, department: record.department });
+  for (const record of records) if (!roster.has(record.personId)) roster.set(record.personId, { id: record.personId, name: record.name, department: record.department, active: false });
   const all = [...roster.values()].sort(compareOvertimePersonnel);
-  const departments = [...new Set(all.map(person => person.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
-  const visible = all.filter(person => (!department || person.department === department) && overtimeNameKey(`${person.name} ${person.department}`).includes(overtimeNameKey(search)));
+  const listed = all.filter(person => showRemoved ? !person.active : person.active);
+  const departments = [...new Set(listed.map(person => person.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
+  const visible = listed.filter(person => (!department || person.department === department) && overtimeNameKey(`${person.name} ${person.department}`).includes(overtimeNameKey(search)));
   const counts = visible.reduce((result, person) => { const status = recordMap.get(person.id)?.status || ''; result[status] = (result[status] || 0) + 1; return result; }, {} as Record<string, number>);
   const safeChange = (change: () => void) => {
     if (dirtyRows.current.size) { alert('Kaydedilmemiş satırlar var. Önce kaydı tamamlayın; hata varsa Tekrar Dene veya Yenile ile kontrol edin.'); return; }
     change();
   };
   const loaded = ready && peopleReady;
+  const updatePeople = async (job: () => Promise<AttendancePerson[]> | AttendancePerson[]) => {
+    if (rosterBusy || !canManagePeople || !peopleReady) return;
+    if (dirtyRows.current.size || savingRows.current.size) { alert('Önce yoklama kayıtlarının tamamlanmasını bekleyin.'); return; }
+    setRosterBusy(true); setError('');
+    try {
+      const result = await saveAttendanceRoster(actorId, await job(), rosterState?.revision || 0);
+      if (mounted.current) { setRosterState(result); setPeople(result.people); setPersonName(''); setPersonDepartment(''); }
+    } catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : 'Personel listesi kaydedilemedi.'); }
+    finally { if (mounted.current) setRosterBusy(false); }
+  };
   return <div className="space-y-3 p-0">
-    <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">Yoklama</h1><div className="flex flex-wrap gap-2">{managePeople && <Button variant="outline" size="sm" asChild><Link href="/mesailer?tab=personnel" onClick={event => {
-      if (dirtyRows.current.size || savingRows.current.size) { event.preventDefault(); alert('Personel yönetimine geçmeden önce yoklama kayıtlarının tamamlanmasını bekleyin.'); }
-    }}><Users className="mr-2 h-4 w-4" />Personel Ekle / Çıkar</Link></Button>}<Button variant="outline" size="sm" onClick={() => {
+    <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">Yoklama</h1><div className="flex flex-wrap gap-2">{canManagePeople && <Button variant="outline" size="sm" onClick={() => setManagePeople(value => !value)}><Users className="mr-2 h-4 w-4" />Personel Yönetimi</Button>}<Button variant="outline" size="sm" disabled={rosterBusy} onClick={() => {
       if (savingRows.current.size) { alert('Devam eden kayıt işleminin bitmesini bekleyin.'); return; }
       if (dirtyRows.current.size && !confirm('Kaydedilmemiş satırlar var. Yenileme bu değişiklikleri kaldırır. Devam edilsin mi?')) return;
       dirtyRows.current.clear(); setReload(value => value + 1);
     }}><RefreshCw className="mr-2 h-4 w-4" />Yenile</Button></div></header>
+    {canManagePeople && managePeople && <section className="space-y-2 rounded-lg border p-3">
+      <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); void updatePeople(() => [...people, { id: `att-${crypto.randomUUID()}`, name: personName, department: personDepartment, active: true }]); }}>
+        <label className="text-xs">Ad Soyad<Input required maxLength={150} value={personName} onChange={event => setPersonName(event.target.value)} disabled={rosterBusy} /></label>
+        <label className="text-xs">Birim<Input maxLength={120} value={personDepartment} onChange={event => setPersonDepartment(event.target.value)} disabled={rosterBusy} /></label>
+        <Button size="sm" disabled={rosterBusy || !peopleReady}>Personel Ekle</Button>
+      </form>
+      {!rosterState && <Button variant="outline" size="sm" disabled={rosterBusy || !peopleReady} onClick={() => {
+        if (!confirm('Mesai personelleri bir kez yoklamaya kopyalansın mı? Sonraki ekleme ve çıkarmalar mesai listesini etkilemez.')) return;
+        void updatePeople(async () => { const result = await listOvertimePersonnel(); if (result.capped) throw new Error('Personel listesi eksik; kopyalama yapılmadı.'); return selectableOvertimePersonnel(result.rows).map(person => ({ id: person.id, name: person.name, department: person.department || '', active: true })); });
+      }}>Mesai Listesini Bir Kez Kopyala</Button>}
+      <p className="text-xs text-muted-foreground">Bu listedeki değişiklikler mesai listesini ve ERP hesaplarını etkilemez.</p>
+    </section>}
+    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showRemoved} onChange={event => safeChange(() => { setShowRemoved(event.target.checked); setDepartment(''); })} />Çıkarılanları göster</label>
     <div className="grid gap-2 sm:grid-cols-[170px_220px_1fr]">
       <label className="text-xs font-medium">Tarih<Input type="date" value={date} onChange={e => { if (e.target.value) safeChange(() => setDate(e.target.value)); }} className="mt-1" /></label>
       <label className="text-xs font-medium">Birim<select className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm" value={department} onChange={e => safeChange(() => setDepartment(e.target.value))}><option value="">Tüm birimler</option>{departments.map(value => <option key={value}>{value}</option>)}</select></label>
       <label className="text-xs font-medium">Personel ara<div className="relative mt-1"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" placeholder="Ad soyad" value={search} onChange={e => safeChange(() => setSearch(e.target.value))} /></div></label>
     </div>
     {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+    {peopleReady && !rosterState && <p className="rounded-lg border p-3 text-sm">{canManagePeople ? 'Bağımsız listeyi başlatmak için Personel Yönetimi bölümünden mesai listesini bir kez kopyalayabilir veya personel ekleyebilirsiniz.' : 'Yoklama personel listesi henüz oluşturulmadı. Personel yönetimi yetkilisine başvurun.'}</p>}
     {loaded ? <>
       <div className="flex flex-wrap gap-2">{[['', 'İşaretlenmedi'], ...Object.entries(attendanceStatuses)].map(([key, label]) => <div key={key} className={`rounded-lg border px-3 py-2 text-sm ${colors[key as AttendanceStatus | '']}`}>{label} <b className="ml-2">{counts[key] || 0}</b></div>)}</div>
       <div className="hidden grid-cols-[minmax(160px,1fr)_minmax(110px,.7fr)_minmax(340px,1.5fr)_minmax(160px,1fr)] gap-2 px-3 text-xs font-semibold text-muted-foreground lg:grid"><span>Ad Soyad</span><span>Birim</span><span>Durum</span><span>Açıklama</span></div>
-      <div key={`${date}-${reload}`} className="space-y-2">{visible.map(person => <AttendanceRow key={person.id} person={person} initial={recordMap.get(person.id)} date={date} actorId={actorId} editable={editable} onSaved={onSaved} onDirty={onDirty} onSaving={onSaving} />)}</div>
+      <div key={`${date}-${reload}`} className="space-y-2">{visible.map(person => <AttendanceRow key={person.id} person={person} initial={recordMap.get(person.id)} date={date} actorId={actorId} editable={editable && person.active && !rosterBusy} onSaved={onSaved} onDirty={onDirty} onSaving={onSaving} onToggle={canManagePeople && !rosterBusy ? () => {
+        if (!confirm(`${person.name} ${person.active ? 'yalnızca yoklama listesinden çıkarılsın' : 'yoklama listesine geri eklensin'} mı? Geçmiş kayıtları korunur.`)) return;
+        void updatePeople(() => [...people.filter(item => item.id !== person.id), { ...person, active: !person.active }]);
+      } : undefined} />)}</div>
       {!visible.length && <p className="p-6 text-center text-sm text-muted-foreground">Personel bulunamadı.</p>}
       <footer className="text-sm text-muted-foreground">{visible.length} personel</footer>
     </> : !error && <p className="py-8 text-center text-sm text-muted-foreground">Yoklama yükleniyor…</p>}

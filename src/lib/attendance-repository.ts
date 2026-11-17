@@ -26,19 +26,14 @@ export async function saveAttendance(actorId: string, input: Parameters<typeof v
     const old = await tx.get(ref);
     const previous = old.data();
     if ((previous?.revision ?? 0) !== value.revision) throw new Error('Bu satır başka bir kullanıcı tarafından değiştirildi. Yenileyip tekrar deneyin.');
+    const roster = await tx.get(doc(db, 'settings', 'attendance-roster'));
+    if (!roster.exists()) throw new Error('Önce yoklama personel listesini oluşturun.');
+    const member = (roster.data()?.people || []).find((person: { id: string }) => person.id === value.personId);
+    if (!member || member.active === false) throw new Error('Personel yoklama listesinden çıkarılmış. Listeyi yenileyin.');
     // A historical row keeps its identity if the directory was later changed.
     let identity = previous;
-    if (!identity) {
-      const person = await tx.get(doc(db, 'overtimePersonnel', value.personId));
-      if (person.exists()) {
-        if (person.data().deleted || person.data().active === false) throw new Error('Personel listeden çıkarılmış. Listeyi yenileyin.');
-        identity = person.data();
-      } else if (value.personId.startsWith('user-')) {
-        const personAccount = await tx.get(doc(db, 'users', value.personId.slice(5)));
-        if (!personAccount.exists()) throw new Error('Personel bulunamadı.');
-        identity = { name: personAccount.data().name, department: '' };
-      } else throw new Error('Personel bulunamadı.');
-    }
+    if (!identity && member) identity = member;
+    if (!identity) throw new Error('Yoklama personeli bulunamadı.');
     if (previous && previous.status === value.status && previous.note === value.note) return { ...previous, id: ref.id } as AttendanceRecord;
     const record: AttendanceRecord = {
       ...value, id: ref.id, name: String(identity.name || ''), department: String(identity.department || ''),

@@ -136,6 +136,7 @@ export type Permission =
   // Yoklama
   | 'view_attendance'
   | 'manage_attendance'
+  | 'manage_attendance_personnel'
   // Mesailer
   | 'view_overtime'
   | 'view_own_overtime'
@@ -242,6 +243,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         permissions: [
             { id: 'view_attendance', label: 'Yoklama Listesini Görüntüle' },
             { id: 'manage_attendance', label: 'Yoklama Girişi Yap ve Düzenle' },
+            { id: 'manage_attendance_personnel', label: 'Yalnız Yoklama Personel Listesini Yönet (Ekle / Çıkar / Geri Al)' },
         ],
     },
     overtime: {

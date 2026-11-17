@@ -18,6 +18,7 @@ function fixture({ role = 'Admin', customPermissions, previous, active = true, d
   const data = new Map([
     ['users/actor', { name: 'Yetkili', role, customPermissions }],
     ['roles/Engineer', { permissions: rolePermissions }],
+    ['settings/attendance-roster', { people: [{ id: 'person-1', name: 'Personel', department: '9mm', active: active && !deleted }, { id: 'user-account', name: 'ERP Personeli', department: '', active: true }], revision: 1 }],
     ['overtimePersonnel/person-1', { name: 'Personel', department: '9mm', active, deleted }],
     ['users/account', { name: 'ERP Personeli' }],
   ]);
@@ -57,10 +58,10 @@ test('farklı sürümün üzerine yazılmaz ve onaylanmamış yetkiyle kayıt gi
   assert.equal(denied.writes.length, 0);
 });
 test('silinmiş/pasif kişiye yeni kayıt açılmaz; geçmiş kimliği korunur ve aynı değer tekrar yazılmaz', async () => {
-  for (const extra of [{ active: false }, { deleted: true }]) { const f = fixture(extra); await assert.rejects(f.api.saveAttendance('actor', input), /listeden çıkarılmış/); assert.equal(f.writes.length, 0); }
+  for (const extra of [{ active: false }, { deleted: true }]) { const f = fixture(extra); await assert.rejects(f.api.saveAttendance('actor', input), /listesinden çıkarılmış/); assert.equal(f.writes.length, 0); }
   const previous = { ...input, note: 'Test', name: 'Eski Ad', department: 'Eski Birim', revision: 4 };
   const noChange = fixture({ previous }); await noChange.api.saveAttendance('actor', { ...input, revision: 4 }); assert.equal(noChange.writes.length, 0);
-  const f = fixture({ previous, active: false }); const row = await f.api.saveAttendance('actor', { ...input, revision: 4, status: 'late' });
+  const f = fixture({ previous }); const row = await f.api.saveAttendance('actor', { ...input, revision: 4, status: 'late' });
   assert.equal(row.name, 'Eski Ad'); assert.equal(row.department, 'Eski Birim'); assert.equal(row.revision, 5);
 });
 test('yalnız seçilen gün sorgulanır; geçmişin tamamı okunmaz', async () => {
@@ -72,7 +73,7 @@ test('yalnız seçilen gün sorgulanır; geçmişin tamamı okunmaz', async () =
 test('mesai listesindeki ERP kaynaklı kişi de mevcut kimliğiyle işlenebilir', async () => {
   const f = fixture(); const saved = await f.api.saveAttendance('actor', { ...input, personId: 'user-account' });
   assert.equal(saved.name, 'ERP Personeli'); assert.equal(saved.personId, 'user-account');
-  assert(f.reads.includes('users/account')); assert(f.writes.every(([key]) => !key.startsWith('users/')));
+  assert(!f.reads.includes('users/account')); assert(f.reads.includes('settings/attendance-roster')); assert(f.writes.every(([key]) => !key.startsWith('users/')));
 });
 test('ayrı yetkiler, renkli durumlar ve otomatik kayıt geri bildirimi ekranda bulunur', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/yoklama/page.tsx'), 'utf8');
@@ -80,11 +81,12 @@ test('ayrı yetkiler, renkli durumlar ve otomatik kayıt geri bildirimi ekranda 
   assert(!source.includes('onSnapshot')); assert(source.includes('visible.map(person'));
   assert(!source.includes('visible.slice(')); assert(!source.includes('setPage'));
 });
-test('personel yönetimi ortak listeye yetkili kısayolla gider; yalnız yoklama sayfasının kenar boşluğu kaldırılır', () => {
+test('personel yönetimi yoklamadan bağımsız yapılır; yalnız yoklama sayfasının kenar boşluğu kaldırılır', () => {
   const read = file => fs.readFileSync(path.resolve(__dirname, '../src', file), 'utf8');
   const page = read('app/(dashboard)/yoklama/page.tsx');
-  assert(page.includes('href="/mesailer?tab=personnel"'));
-  assert(page.includes("hasPermission('view_overtime') && hasPermission('manage_overtime_personnel')"));
+  assert(!page.includes('href="/mesailer?tab=personnel"'));
+  assert(page.includes('loadAttendanceRoster()'));
+  assert(page.includes('Listeden çıkar')); assert(page.includes('Geri ekle')); assert(page.includes('Çıkarılanları göster'));
   assert(page.includes('event.preventDefault()')); assert(page.includes('space-y-3 p-0'));
   assert(read('app/(dashboard)/layout.tsx').includes("pathname === '/yoklama' ? 'p-0'"));
   assert(read('app/(dashboard)/mesailer/mesailer-workspace.tsx').includes("setTab(personnelShortcut ? 'personnel'"));
