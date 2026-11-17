@@ -24,13 +24,6 @@
 - Mesai Talepleri → Onaylananlar / Raporlar → Rapor e-postası alanında Alıcı ve CC listeleri yönetilir. Toplam 30 adres sınırı vardır; yinelenen adresler kaldırılır.
 - Alıcı ve CC ayrı ayrı veya birlikte boş kaydedilebilir; otomatik gönderim tercihi zorla değiştirilmez. İki alan da boşsa PDF/SMTP işlemi başlatılmaz, `no_recipients` durumu gösterilir. Yalnız CC adresiyle de rapor gönderilebilir; yerel test teslimat kısıtlaması aynen korunur.
 
-## Personel grupları ve çalışma saatleri
-
-- Mesai personel dizini Hat/Departman (`department`), Kısım (`section`) ve Görev (`job`) alanlarını saklar. Kısım eski kayıtlarda boş kabul edilir; personel düzenleme/import eski mesai anlık görüntülerini değiştirmez. Kısım, mevcut kişi revizyon korumalarına da dahildir. Boş personel şablonu dört sütunludur; eski Birim/Görev dosyaları da kabul edilir.
-- Yeni satırlar iş başlangıcı ve iş bitişini saklar. `regularMinutes: 480` alanı ile sekiz saat normal çalışma ve satırdaki mola düşülür; sonuç negatif olmaz. Sabah 08:00-20:00 ve akşam 20:00-08:00, 30 dakika mola ile 210 dakika fazla mesaidir. Alanı olmayan geçmiş satırlar önceki hesapla okunur. Kişisel görünüm, aylık toplamlar, Excel, tarayıcı PDF ve e-posta PDF aynı hesap fonksiyonunu kullanır.
-- Yeni talep numaraları, oluşturma gününe göre `overtimeNumberCounters/{YYYYMMDD}` belgesinden kayıtla aynı transaction içinde alınır: `MS-YYYYMMDD-01`. Ağ tekrarı yeni numara tüketmez. Geçmiş talep numaraları ve belge kimlikleri değiştirilmez.
-- Talep listesi, durum grubu içinde tarih ve hazırlayanın hesap kimliğine göre günlük kümelenir; aynı isimli iki hazırlayan birleştirilmez. Bu yalnızca görünüm/rapor birleştirmesidir. Her talebin onayı, silme yetkisi, revizyonu ve e-postası ayrı kalır. Günlük PDF için sayfalamanın tamamı yüklenmelidir.
-- PDF indirme ve e-posta ekleri tek `overtime-pdf` düzeninden üretilir. Liste Hat/Departman, Kısım, Ad Soyad sırasındadır. A4 yatay standart sayfada 20 kişi bulunur. Uzun hücreler okunabilirliği korumak için daha erken sayfa bölebilir; uzun not ve farklı onay zamanları kesilmeden açıklama sayfasına aktarılır.
 - `manage_overtime_email`: otomatik gönderimi ve dağıtım adreslerini yönetir. `send_overtime_email`: seçili aylık raporu elle gönderir. Her ikisinde de tüm mesaileri görme izni gerekir. Mevcut SMTP göndericisi kullanılır; parola veya giriş yöntemi değiştirilmez.
 - Otomatik gönderim varsayılan kapalıdır. Açıldığında talepte bekleyen satır kalmayınca yalnız onaylı satırlar PDF olarak gönderilir. Tümü reddedilen talep için rapor gönderilmez.
 - Elle gönderimde ay, personel ve ad-soyad filtresi sunucuda yeniden uygulanır. En fazla 1.000 satır; fazla olursa eksik rapor gönderilmez. Alıcı/CC ayar sürümü değişmişse eski onayla yeni adreslere gönderilmez.
@@ -39,6 +32,13 @@
 - Mesai e-postası bağlantıları `https://medeferp.com` alan adını kullanır. Yerel testte Alıcı/CC başlıkları yapılandırılmış adresleri gösterir; SMTP zarfı yalnız test adresine teslim eder. Konu ve metin YEREL TEST olarak işaretlenir; yerel gönderim anahtarı canlı otomatik rapor anahtarından ayrıdır.
 - E-posta PDF'sinde giriş ekranı logosu sol üstte, gömülü Türkçe Noto Sans fontu, hafta içi/sonu ve toplam süre özeti bulunur. Personel listeleri A4 yatay hazırlanır; açıklamalar kesilmeden devam sayfalarına aktarılır.
 
+## Personel grupları ve çalışma saatleri
+
+- Mesai personel dizini Hat/Departman (`department`), Kısım (`section`) ve Görev (`job`) alanlarını saklar. Kısım eski kayıtlarda boş kabul edilir; personel düzenleme/import eski mesai anlık görüntülerini değiştirmez. Kısım, mevcut kişi revizyon korumalarına da dahildir. Boş personel şablonu dört sütunludur; eski Birim/Görev dosyaları da kabul edilir.
+- Yeni satırlar iş başlangıcı ve iş bitişini saklar. `regularMinutes: 480` alanı ile sekiz saat normal çalışma ve satırdaki mola düşülür; sonuç negatif olmaz. Sabah 08:00-20:00 ve akşam 20:00-08:00, 30 dakika mola ile 210 dakika fazla mesaidir. Alanı olmayan geçmiş satırlar önceki hesapla okunur. Kişisel görünüm, aylık toplamlar, Excel, tarayıcı PDF ve e-posta PDF aynı hesap fonksiyonunu kullanır.
+- Yeni talep numaraları, oluşturma gününe göre `overtimeNumberCounters/{YYYYMMDD}` belgesinden kayıtla aynı transaction içinde alınır: `MS-YYYYMMDD-01`. Ağ tekrarı yeni numara tüketmez. Geçmiş talep numaraları ve belge kimlikleri değiştirilmez.
+- Talep listesi, durum grubu içinde tarih ve hazırlayanın hesap kimliğine göre günlük kümelenir; aynı isimli iki hazırlayan birleştirilmez. Bu yalnızca görünüm/rapor birleştirmesidir. Her talebin onayı, silme yetkisi, revizyonu ve e-postası ayrı kalır. Günlük PDF için sayfalamanın tamamı yüklenmelidir.
+- PDF indirme ve e-posta ekleri tek `overtime-pdf` düzeninden üretilir. Liste Hat/Departman, Kısım, Ad Soyad sırasındadır. A4 yatay standart sayfada 20 kişi bulunur. Uzun hücreler okunabilirliği korumak için daha erken sayfa bölebilir; uzun not ve farklı onay zamanları kesilmeden açıklama sayfasına aktarılır.
 ## Cihaz bildirimleri
 
 - Kayıtlı, önceden etkin ve tarayıcı izni verilmiş cihazda kaybolmuş worker/abonelik oturumla otomatik onarılır. Beş dakikalık deneme sınırı ve günlük kayıt yenilemesi korunur.
