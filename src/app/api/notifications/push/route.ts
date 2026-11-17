@@ -42,7 +42,7 @@ export async function DELETE(request: Request) {
       if (!saved.exists) return;
       if (!equalPushSecret(body.revokeSecret, saved.data()?.revokeHash)) throw new PushError('Cihaz doğrulanamadı.', 403);
       const ownerId = saved.data()?.ownerId;
-      if (typeof ownerId !== 'string' || !/^[\w-]{1,128}$/.test(ownerId)) throw new PushError('Cihaz sahibi doğrulanamadı.', 403);
+      if (typeof ownerId !== 'string' || !ownerId || ownerId.includes('/') || Buffer.byteLength(ownerId, 'utf8') > 1500) throw new PushError('Cihaz sahibi doğrulanamadı.', 403);
       const userRef = db.collection('users').doc(ownerId), user = await transaction.get(userRef);
       if (user.exists && typeof user.data()?.pushDevicePreference?.enabled !== 'boolean') transaction.update(userRef, { pushDevicePreference: { enabled: true, updatedAt: new Date().toISOString() } });
       transaction.delete(ref);

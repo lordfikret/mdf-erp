@@ -8,10 +8,11 @@ import { taskSmtpPassword, taskSmtpRecipients, sendTaskSmtp } from './task-smtp'
 import { taskNotificationUrl } from './task-notifications';
 
 const validId = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,128}$/.test(value);
+const validProfileId = (value: unknown): value is string => typeof value === 'string' && !!value && value !== '.' && value !== '..' && !/[\/\u0000-\u001f]/.test(value) && Buffer.byteLength(value, 'utf8') <= 1500;
 const terminal = new Set(['complete', 'attention', 'cancelled', 'failed']);
 const MAX_AGE = 7 * 86400000;
 const queueCollection = () => process.env.NODE_ENV === 'development' ? 'taskDeliveryOutboxLocal' : 'taskDeliveryOutbox';
-type Job = { version: number; taskId: string; kind: 'assignment' | 'comment' | 'update'; sourceId: string; actorId: string; recipientIds: string[]; assignmentId: string; mailRequested: boolean; createdAt: number; attempts: number; state: string; leaseUntil?: number; lease?: string; nextAttemptAt?: number };
+type Job = { version: number; taskId: string; kind: 'assignment' | 'comment' | 'update'; sourceId: string; actorId: string; recipientIds: string[]; assignmentId: string; mailRequested: boolean; createdAt: number; attempts: number; state: string; leaseUntil?: number; lease?: string; nextAttemptAt?: number; completedRecipients?: string[]; acceptedTargets?: string[]; finishedTargets?: string[]; uncertainTargets?: string[]; issues?: TaskEmailIssue[]; cursor?: number; recipientAttempts?: Record<string,number> };
 type Result = { state: string; queued: boolean; sent: number; pushSent: number; issues: TaskEmailIssue[]; uncertain: number };
 const result = (state: string, data: any = {}): Result => ({ state, queued: !terminal.has(state), sent: Number(data.sent) || 0, pushSent: Number(data.pushSent) || 0, issues: Array.isArray(data.issues) ? data.issues : [], uncertain: Number(data.uncertain) || 0 });
 
@@ -36,23 +37,29 @@ export async function runTaskDeliveryJob(id: string, db: Firestore = pushDatabas
   });
   if (claim.done) return claim.done;
   const job = claim.job!;
-  let pending = false, sent = 0, pushSent = 0, uncertain = 0;
-  const issues: TaskEmailIssue[] = [];
+  let pending = false, recipientPending = false, continueSoon = false, mailUnavailable = false;
+  const targetSet = (value: unknown) => new Set<string>(Array.isArray(value) ? value.filter(key => typeof key === 'string' && /^(mail|push)-[a-f0-9]{64}$/.test(key)).slice(0,1100) : []);
+  const counted = targetSet(job.acceptedTargets), finished = targetSet(job.finishedTargets), unknown = targetSet(job.uncertainTargets);
+  const completed = new Set(Array.isArray(job.completedRecipients) ? job.completedRecipients.filter(validProfileId).slice(0,100) : []);
+  const recipientAttempts = new Map(Object.entries(job.recipientAttempts || {}).filter(([id,value]) => validProfileId(id) && Number.isSafeInteger(value) && value >= 0).slice(0,100));
+  let cursor = Number.isSafeInteger(job.cursor) && Number(job.cursor) >= 0 && Number(job.cursor) < (job.recipientIds?.length || 0) ? job.cursor! : 0;
+  const issues: TaskEmailIssue[] = Array.isArray(job.issues) ? job.issues.slice(0,100) : [];
   const recipientProfiles = new Map<string, FirebaseFirestore.DocumentData>();
-  const counted = new Set<string>();
-  const count = (key: string, channel: 'email' | 'push') => { if (!counted.has(key)) { counted.add(key); if (channel === 'email') sent++; else pushSent++; } };
+  const retry = () => { pending = true; recipientPending = true; };
+  const count = (key: string) => { counted.add(key); finished.add(key); };
   const finish = async (state: string) => {
+    const sent = [...counted].filter(key => key.startsWith('mail-')).length, pushSent = counted.size - sent, uncertain = unknown.size;
     await db.runTransaction(async tx => {
       const saved = (await tx.get(ref)).data();
       if (saved?.lease !== lease) return;
-      const retryAt = now() + Math.min(3600000, 60000 * 2 ** Math.min(Number(job.attempts) || 0, 6));
-      tx.update(ref, { state, leaseUntil: 0, nextAttemptAt: terminal.has(state) ? FieldValue.delete() : retryAt, updatedAt: now(), sent, pushSent, uncertain, issues });
+      const retryAt = now() + (continueSoon ? 60000 : Math.min(3600000, 60000 * 2 ** Math.min(Number(job.attempts) || 0, 6)));
+      tx.update(ref, { state, leaseUntil: 0, nextAttemptAt: terminal.has(state) ? FieldValue.delete() : retryAt, updatedAt: now(), sent, pushSent, uncertain, issues, acceptedTargets: [...counted], finishedTargets: [...finished], uncertainTargets: [...unknown], completedRecipients: [...completed], cursor, recipientAttempts: Object.fromEntries(recipientAttempts) });
     });
     return result(state, { sent, pushSent, uncertain, issues });
   };
   try {
     const expectedId = job.kind === 'assignment' ? `${job.taskId}--assignment` : `${job.taskId}--${job.kind}--${job.sourceId}`;
-    if (job.version !== 1 || expectedId !== id || !validId(job.taskId) || !validId(job.actorId) || !validId(job.sourceId) || !['assignment','comment','update'].includes(job.kind) || typeof job.mailRequested !== 'boolean' || !Array.isArray(job.recipientIds) || job.recipientIds.length > 100 || !job.recipientIds.every(validId) || new Set(job.recipientIds).size !== job.recipientIds.length || !Number.isFinite(job.createdAt) || job.createdAt > now() + 60000) return finish('cancelled');
+    if (job.version !== 1 || expectedId !== id || !validId(job.taskId) || !validProfileId(job.actorId) || !validId(job.sourceId) || !['assignment','comment','update'].includes(job.kind) || typeof job.mailRequested !== 'boolean' || !Array.isArray(job.recipientIds) || job.recipientIds.length > 100 || !job.recipientIds.every(validProfileId) || new Set(job.recipientIds).size !== job.recipientIds.length || !Number.isFinite(job.createdAt) || job.createdAt > now() + 60000) return finish('cancelled');
     if (now() - job.createdAt > MAX_AGE) return finish('failed');
     const taskRef = db.collection('tasks').doc(job.taskId);
     const sourceRef = job.kind === 'assignment' ? taskRef : taskRef.collection(job.kind === 'comment' ? 'comments' : 'emailAssignments').doc(job.sourceId);
@@ -81,10 +88,11 @@ export async function runTaskDeliveryJob(id: string, db: Firestore = pushDatabas
       if (job.kind === 'comment' && source.attachments?.length) content.text += `\n\nBu yoruma ${source.attachments.length} dosya eklenmiştir.`;
     }
     const kind = job.kind === 'comment' ? 'comment' : 'assignment';
-    const issue = (recipientId: string, user: any, reason: TaskEmailIssue['reason']) => issues.push({ id: recipientId, name: String(user?.name || recipientId).slice(0,150), email: String(user?.email || '').slice(0,254), reason });
+    const issue = (recipientId: string, user: any, reason: TaskEmailIssue['reason']) => { if (!issues.some(item => item.id === recipientId && item.reason === reason)) issues.push({ id: recipientId, name: String(user?.name || recipientId).slice(0,150), email: String(user?.email || '').slice(0,254), reason }); };
 
     const deliver = async (key: string, recipientId: string, channel: 'email' | 'push', address: string, provider: () => Promise<'sent' | 'rejected'>) => {
-      if (now() >= deadline) { pending = true; return; }
+      if (finished.has(key)) return;
+      if (now() >= deadline) { continueSoon = true; retry(); return; }
       const ledger = ref.collection('targets').doc(key);
       const reservation = await db.runTransaction(async tx => {
         const [lockedJob, targetDoc, profileDoc, currentTask] = await tx.getAll(ref, ledger, db.collection('users').doc(recipientId), taskRef);
@@ -100,9 +108,9 @@ export async function runTaskDeliveryJob(id: string, db: Firestore = pushDatabas
         return 'claimed';
       });
       if (reservation !== 'claimed') {
-        if (reservation === 'sent') count(key, channel);
-        if (reservation === 'unconfirmed') uncertain++;
-        if (reservation === 'retry') pending = true;
+        if (reservation === 'sent') count(key);
+        if (reservation === 'unconfirmed') unknown.add(key);
+        if (reservation === 'retry') retry(); else finished.add(key);
         if (reservation === 'rejected' && channel === 'email') issue(recipientId, recipientProfiles.get(recipientId) || { email: address }, 'smtp_rejected');
         return;
       }
@@ -111,53 +119,75 @@ export async function runTaskDeliveryJob(id: string, db: Firestore = pushDatabas
       catch (error) {
         const status = Number((error as any)?.statusCode);
         state = (error as any)?.safeToRetry === true || channel === 'push' && (status === 429 || status >= 500 && status < 600) ? 'retry' : 'unconfirmed';
+        if (channel === 'email' && state === 'retry') mailUnavailable = true;
       }
       // If recording an accepted provider response fails, the durable 'sending'
       // record is NOT resent on recovery; it becomes 'unconfirmed' for review.
       await ledger.update({ state, updatedAt: now() });
-      if (state === 'sent') count(key, channel);
-      if (state === 'retry') pending = true;
-      if (state === 'unconfirmed') uncertain++;
+      if (state === 'sent') count(key);
+      if (state === 'retry') retry(); else finished.add(key);
+      if (state === 'unconfirmed') unknown.add(key);
       if (state === 'rejected' && channel === 'email') issue(recipientId, recipientProfiles.get(recipientId) || { email: address }, 'smtp_rejected');
     };
 
-    for (const recipientId of job.recipientIds) {
-      if (now() >= deadline) { pending = true; break; }
-      if (recipientId === job.actorId || !participant(recipientId) || job.kind !== 'comment' && !task.assigneeIds.includes(recipientId)) continue;
+    const startCursor = cursor;
+    for (let offset = 0; offset < job.recipientIds.length; offset++) {
+      const index = (startCursor + offset) % job.recipientIds.length, recipientId = job.recipientIds[index];
+      if (completed.has(recipientId)) continue;
+      if (now() >= deadline) { pending = true; continueSoon = true; break; }
+      cursor = (index + 1) % job.recipientIds.length;
+      const attempt = recipientAttempts.get(recipientId) || 0;
+      recipientAttempts.set(recipientId, attempt + 1);
+      recipientPending = false;
+      // Re-check profile/permission problems for unfinished recipients; keep
+      // definitive provider rejections as historical delivery evidence.
+      for (let i = issues.length - 1; i >= 0; i--) if (issues[i].id === recipientId && issues[i].reason !== 'smtp_rejected') issues.splice(i, 1);
+      if (recipientId === job.actorId || !participant(recipientId) || job.kind !== 'comment' && !task.assigneeIds.includes(recipientId)) { completed.add(recipientId); continue; }
       const user = (await db.collection('users').doc(recipientId).get()).data();
-      if (!user) { if (job.mailRequested) issue(recipientId, user, 'missing_account'); continue; }
+      if (!user) { if (job.mailRequested) issue(recipientId, user, 'missing_account'); completed.add(recipientId); continue; }
       recipientProfiles.set(recipientId, user);
       const allowed = await permissions(db, user);
-      if (!allowed.view_tasks) { if (job.mailRequested && notificationAllowed(user.notificationPreferences, kind, 'email')) issue(recipientId, user, 'no_task_access'); continue; }
+      if (!allowed.view_tasks) { if (job.mailRequested && notificationAllowed(user.notificationPreferences, kind, 'email')) issue(recipientId, user, 'no_task_access'); completed.add(recipientId); continue; }
+      const mail = async () => {
       if (job.mailRequested && notificationAllowed(user.notificationPreferences, kind, 'email')) {
+        if (mailUnavailable) { retry(); return; }
         const email = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
         if (email.length > 254 || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email)) issue(recipientId, user, 'invalid_email');
         else if (taskSmtpRecipients([email]).length) {
           // Resolve configuration BEFORE reserving an irreversible SMTP attempt.
           let password: string | undefined;
-          try { password = taskSmtpPassword(); } catch { pending = true; }
+          try { password = taskSmtpPassword(); } catch { mailUnavailable = true; retry(); }
           if (password) await deliver(`mail-${pushHash(email)}`, recipientId, 'email', email, async () => {
             const delivery = await sendTaskSmtp(password!, [email], { ...content, messageId: `<task-${pushHash(id+'|'+email)}@medeferp.com>` }, true);
             return delivery.rejected.includes(email) ? 'rejected' : 'sent';
           });
         }
       }
+      };
+      const push = async () => {
       if (user.pushDevicePreference?.enabled !== false && notificationAllowed(user.notificationPreferences, kind, 'push')) {
-        if (!pushSettings().enabled) { pending = true; continue; }
+        if (!pushSettings().enabled) { retry(); return; }
         const devices = await db.collection('privatePushDevices').where('ownerId','==',recipientId).limit(10).get();
         for (const device of devices.docs) {
-          if (now() >= deadline) { pending = true; break; }
+          const key = `push-${pushHash(recipientId+'|'+device.id)}`;
+          if (finished.has(key)) continue;
+          if (now() >= deadline) { continueSoon = true; retry(); break; }
           let subscription: ReturnType<typeof openSubscription>;
           try { subscription = openSubscription(device.data().encrypted, device.id); if (subscription.ownerId !== recipientId) throw new Error(); }
-          catch { pending = true; continue; }
-          await deliver(`push-${pushHash(recipientId+'|'+device.id)}`, recipientId, 'push', '', async () => {
+          catch { retry(); continue; }
+          await deliver(key, recipientId, 'push', '', async () => {
             try { await sendDevicePush(subscription, { title, body: `${actor.name || 'Personel'}: ${job.kind === 'update' ? source.changes.join(' · ') : task.title}`.slice(0,240), url: taskNotificationUrl(job.taskId), tag: `task-delivery-${id}`, ownerId: recipientId }); return 'sent'; }
             catch (error) { if ([404,410].includes(Number((error as any)?.statusCode))) { await retirePushDevice(device.id, recipientId, db); return 'rejected'; } throw error; }
           });
         }
       }
+      };
+      // Slow/retrying mail cannot permanently starve phone delivery (or vice
+      // versa). Rotate the first channel and recipient between server runs.
+      for (const send of attempt % 2 ? [mail, push] : [push, mail]) await send();
+      if (!recipientPending) completed.add(recipientId);
     }
-    return finish(pending ? 'pending' : uncertain || issues.length ? 'attention' : 'complete');
+    return finish(pending ? 'pending' : unknown.size || issues.length ? 'attention' : 'complete');
   } catch {
     // No authentication tokens, SMTP credentials or subscription data are logged.
     return finish('pending');
