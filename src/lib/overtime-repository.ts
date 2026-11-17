@@ -146,6 +146,7 @@ async function snapshotPersonnel(
         ...row,
         name: person.name,
         department: person.department,
+        section: person.section || '',
         code: person.code,
         job: person.job || "",
       };
@@ -232,11 +233,13 @@ export async function saveOvertimePerson(
 ) {
   const name = person.name.trim(),
     department = person.department.trim(),
+    section = (person.section || '').trim(),
     job = (person.job || "").trim();
   if (
     !overtimeNameKey(name) ||
     name.length > 150 ||
     department.length > 120 ||
+    section.length > 120 ||
     job.length > 120
   )
     throw new Error("Personel bilgilerini kontrol edin.");
@@ -276,6 +279,7 @@ export async function saveOvertimePerson(
       const same = (a: OvertimePerson, b: OvertimePerson) =>
         overtimeNameKey(a.name) === overtimeNameKey(b.name) &&
         (a.department || "") === b.department &&
+        (a.section || '') === (b.section || '') &&
         (a.job || "") === (b.job || "") &&
         (a.active !== false) === (b.active !== false);
       const current = existing.exists()
@@ -315,6 +319,7 @@ export async function saveOvertimePerson(
     tx.set(ref, {
       name,
       department,
+      section,
       job,
       code: existing.data()?.code || "",
       active: person.active !== false,
@@ -353,6 +358,7 @@ export async function setOvertimePersonDeleted(
     JSON.stringify([
       overtimeNameKey(item.name),
       item.department || "",
+      item.section || '',
       item.job || "",
       item.active !== false,
       item.deleted === true,
@@ -498,12 +504,14 @@ export async function importOvertimePersonnel(
   for (const person of people) {
     const name = person.name.trim(),
       department = person.department.trim(),
+      section = (person.section || '').trim(),
       job = (person.job || "").trim(),
       key = overtimeNameKey(name);
     if (
       !key ||
       name.length > 150 ||
       department.length > 120 ||
+      section.length > 120 ||
       job.length > 120
     )
       throw new Error("Geçersiz personel bilgisi.");
@@ -518,6 +526,7 @@ export async function importOvertimePersonnel(
       value: {
         name,
         department,
+        section,
         job,
         code: "",
         active: true,
@@ -586,6 +595,7 @@ export async function createOvertime(
             end: row.end,
             endDate: row.endDate,
             breakMinutes: row.breakMinutes,
+            regularMinutes: row.regularMinutes ?? 0,
             note: row.note,
           })),
         });
@@ -597,11 +607,18 @@ export async function createOvertime(
     }
     const clean = await snapshotPersonnel(tx, input);
     const commitSlots = await reserveOvertime(tx, id, [], clean.rows);
+    const numberDay = overtimeToday().replaceAll('-', '');
+    const counterRef = doc(db, 'overtimeNumberCounters', numberDay);
+    const counter = await tx.get(counterRef);
+    const previousNumber = counter.data()?.value ?? 0;
+    if (!Number.isSafeInteger(previousNumber) || previousNumber < 0 || previousNumber >= 1000000) throw new Error('Mesai numara sayacı kontrol edilmeli.');
+    const sequence = previousNumber + 1;
     const at = new Date().toISOString();
     commitSlots();
+    tx.set(counterRef, { value: sequence, date: numberDay });
     tx.set(ref, {
       ...clean,
-      number: `MS-${overtimeToday().replaceAll("-", "")}-${id.slice(-6).toUpperCase()}`,
+      number: `MS-${numberDay}-${String(sequence).padStart(2, '0')}`,
       revision: 1,
       startDate: [...clean.rows].sort((a, b) => a.date.localeCompare(b.date))[0]
         .date,

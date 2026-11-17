@@ -31,7 +31,7 @@ export async function buildPersonalOvertimeWorkbook(
       views: [{ state: "frozen", ySplit: 7, showGridLines: false }],
     });
     sheet.columns = [
-      24, 13, 13, 11, 13, 11, 12, 13, 18, 22, 22, 50, 40, 40,
+      24, 13, 13, 11, 13, 11, 12, 13, 18, 22, 22, 22, 22, 50, 40, 40,
     ].map((width) => ({ width }));
     sheet.getCell("A2").value = `Mesailerim · ${month} · ${title}`;
     sheet.getCell("A2").font = { name: "Arial", size: 14, bold: true };
@@ -57,9 +57,11 @@ export async function buildPersonalOvertimeWorkbook(
       "Bitiş Tarihi",
       "Bitiş",
       "Mola (dk)",
-      "Net Süre",
+      "Fazla Mesai",
       "Durum",
-      "Birim",
+      "Hat/Departman",
+      "Kısım",
+      "Görev",
       "Talep No",
       "Açıklama",
       "Personel Notu",
@@ -100,6 +102,8 @@ export async function buildPersonalOvertimeWorkbook(
             ? "Reddedildi"
             : "Onay Bekliyor",
         department,
+        row.section || '',
+        row.job || '',
         number,
         reason || "",
         row.note || "",

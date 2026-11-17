@@ -86,7 +86,7 @@ test('Excel hafta içi ve hafta sonu sayfalarında yazılıp okunur; tüm alanla
   // ExcelJS reads time-formatted numeric Excel cells back as Date objects.
   const cellMinutes = (cell) => cell.value instanceof Date ? (cell.value.getTime() - Date.UTC(1899, 11, 30)) / 60000 : cell.value * 1440;
   assert.ok(Math.abs(cellMinutes(weekday.getCell('H8')) - 690) < 1e-8);
-  assert.equal(weekday.getCell('M8').value, '=1+2'); assert.equal(weekday.getCell('M8').type, ExcelJS.ValueType.String);
+  assert.equal(weekday.getCell('O8').value, '=1+2'); assert.equal(weekday.getCell('O8').type, ExcelJS.ValueType.String);
   assert.equal(weekend.getCell('C8').value, 'Cumartesi'); assert.equal(weekend.getCell('C9').value, 'Pazar');
   assert.equal(weekend.getCell('I8').value, 'Onay Bekliyor'); assert.equal(weekend.getCell('I9').value, 'Reddedildi');
   assert.ok(Math.abs(cellMinutes(weekend.getCell('B5')) - 210) < 1e-8);

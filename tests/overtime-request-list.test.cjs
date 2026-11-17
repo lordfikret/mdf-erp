@@ -36,3 +36,9 @@ test('talep sayfası son dört günü varsayılan alır, gruplar arasına çizgi
   assert.match(source, /groupOvertimeRequests\(filteredRequests\)/); assert.match(source, /index > 0 && "mt-2 border-t-2 border-border pt-3"/);
   assert.match(source, /Gruplama yüklenen kayıtlara göredir/);
 });
+test('aynı gün aynı hazırlayan tek listede görünür; farklı kişilerin kayıtları karışmaz',()=>{
+  const {dailyOvertimeGroups,dailyOvertimeReport}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));
+  const records=[record('a',['pending'],{createdBy:'u1',createdByName:'Ali',number:'MS-01',rows:[{id:'r1',department:'9mm',section:'Paketleme',name:'Zeki',decision:'pending'}]}),record('b',['pending'],{createdBy:'u1',createdByName:'Ali',number:'MS-02',rows:[{id:'r1',department:'9mm',section:'Dolum',name:'Ayşe',decision:'pending'}]}),record('c',['pending'],{createdBy:'u2',createdByName:'Ali',number:'MS-03',rows:[{id:'r1',department:'9mm',section:'Dolum',name:'Diğer',decision:'pending'}]})];
+  const before=structuredClone(records),groups=dailyOvertimeGroups(records);assert.equal(groups.length,2);assert.equal(groups[0].records.length,2);
+  const report=dailyOvertimeReport(groups[0]);assert.deepEqual(report.rows.map(row=>row.name),['Ayşe','Zeki']);assert.equal(new Set(report.rows.map(row=>row.id)).size,2);assert.deepEqual(records,before);
+});

@@ -2,6 +2,7 @@ export type OvertimePerson = {
   id: string;
   name: string;
   department: string;
+  section?: string;
   code: string;
   job?: string;
   active: boolean;
@@ -18,6 +19,9 @@ export type OvertimeRow = {
   personId: string;
   name: string;
   department: string;
+  section?: string;
+  /** Absent on historical rows, whose entered hours already represented overtime. */
+  regularMinutes?: number;
   code: string;
   job?: string;
   date: string;
@@ -85,7 +89,7 @@ export function nextOvertimeDay(value: string) {
     .slice(0, 10);
 }
 export function overtimeMinutes(
-  row: Pick<OvertimeRow, "date" | "endDate" | "start" | "end" | "breakMinutes">,
+  row: Pick<OvertimeRow, "date" | "endDate" | "start" | "end" | "breakMinutes" | "regularMinutes">,
 ) {
   if (
     !validOvertimeDate(row.date) ||
@@ -108,7 +112,9 @@ export function overtimeMinutes(
     throw new Error(
       "Mesai süresi 0–24 saat arasında, mola süresi mesaiden kısa olmalıdır.",
     );
-  return minutes - row.breakMinutes;
+  const regular = row.regularMinutes ?? 0;
+  if (!Number.isInteger(regular) || regular < 0 || regular > 1440) throw new Error('Normal çalışma süresini kontrol edin.');
+  return Math.max(0, minutes - row.breakMinutes - regular);
 }
 export function overtimeDuration(minutes: number) {
   return `${Math.floor(minutes / 60)} sa${minutes % 60 ? ` ${minutes % 60} dk` : ""}`;
@@ -160,6 +166,7 @@ export function validateOvertimeDraft(draft: OvertimeDraft): OvertimeDraft {
       !/^[\w-]{1,200}$/.test(row.personId) ||
       !row.name.trim() ||
       row.name.length > 150 ||
+      (row.section || '').length > 120 ||
       row.note.length > 500
     )
       throw new Error("Personel veya satır bilgileri geçersiz.");
@@ -170,6 +177,8 @@ export function validateOvertimeDraft(draft: OvertimeDraft): OvertimeDraft {
       personId: row.personId,
       name: row.name.trim(),
       department: row.department,
+      section: (row.section || '').trim(),
+      ...(row.regularMinutes !== undefined ? { regularMinutes: row.regularMinutes } : {}),
       code: row.code,
       job: row.job || "",
       date: row.date,

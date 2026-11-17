@@ -21,7 +21,7 @@ export function OvertimePersonnelRowEditor({
   return (
     <form
       aria-label={`${person.name} satırını düzenle`}
-      className="grid gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3 sm:grid-cols-2 xl:grid-cols-4"
+      className="grid gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3 sm:grid-cols-2 xl:grid-cols-5"
       onSubmit={async (event) => {
         event.preventDefault();
         if (locked.current || busy) return;
@@ -33,6 +33,7 @@ export function OvertimePersonnelRowEditor({
               ...person,
               name: draft.name.trim(),
               department: draft.department.trim(),
+              section: (draft.section || '').trim(),
               job: (draft.job || "").trim(),
             },
             person,
@@ -60,7 +61,7 @@ export function OvertimePersonnelRowEditor({
         />
       </label>
       <label className="grid gap-1 text-xs font-medium">
-        Birim
+        Hat/Departman
         <Input
           maxLength={120}
           disabled={busy}
@@ -69,6 +70,10 @@ export function OvertimePersonnelRowEditor({
             setDraft((old) => ({ ...old, department: event.target.value }))
           }
         />
+      </label>
+      <label className="grid gap-1 text-xs font-medium">
+        Kısım
+        <Input maxLength={120} disabled={busy} value={draft.section || ''} onChange={event => setDraft(old => ({ ...old, section: event.target.value }))} />
       </label>
       <label className="grid gap-1 text-xs font-medium">
         Görev

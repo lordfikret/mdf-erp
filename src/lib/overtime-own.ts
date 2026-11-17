@@ -31,6 +31,8 @@ export function ownOvertimeRecords(
             personId: row.personId,
             name: row.name,
             department: row.department,
+            section: row.section || '',
+            ...(row.regularMinutes !== undefined ? { regularMinutes: row.regularMinutes } : {}),
             job: row.job || "",
             code: "",
             date: row.date,

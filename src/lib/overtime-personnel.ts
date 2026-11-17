@@ -26,6 +26,14 @@ export function activeOvertimeDepartments(people: OvertimePerson[]) {
     ),
   ].sort((a, b) => a.localeCompare(b, "tr"));
 }
+export function activeOvertimeSections(people: OvertimePerson[], department = '') {
+  return [...new Set(selectableOvertimePersonnel(people)
+    .filter(person => !department || (person.department || '').trim() === department)
+    .map(person => (person.section || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
+}
+export function compareOvertimePersonnel(a: Pick<OvertimePerson, 'department' | 'section' | 'name'>, b: Pick<OvertimePerson, 'department' | 'section' | 'name'>) {
+  return (a.department || '').localeCompare(b.department || '', 'tr') || (a.section || '').localeCompare(b.section || '', 'tr') || a.name.localeCompare(b.name, 'tr');
+}
 
 /** Read-only consolidation. Accounts and historical request snapshots are never changed. */
 export function uniqueOvertimePersonnel(

@@ -23,12 +23,13 @@ export function parseOvertimePersonnel(
     name: index(["adsoyad", "adisoyadi", "personeladisoyadi", "personel"]),
     firstName: index(["ad", "adi", "isim", "name", "firstname"]),
     lastName: index(["soyad", "soyadi", "surname", "lastname"]),
-    department: index(["birim", "departman", "bolum", "birimdepartman"]),
+    department: index(["birim", "departman", "bolum", "birimdepartman", "hatdepartman", "hat"]),
+    section: index(['kisim', 'altbolum', 'section']),
     job: index(["gorev", "unvan", "pozisyon"]),
   };
   if (columns.name < 0 && columns.firstName < 0)
     throw new Error(
-      "İlk satırda Ad Soyad başlığı bulunmalı. Diğer başlıklar: Birim, Görev.",
+      "İlk satırda Ad Soyad başlığı bulunmalı. Diğer başlıklar: Hat/Departman, Kısım, Görev.",
     );
   const known = new Map(
     existing.map((person) => [overtimeNameKey(person.name), person]),
@@ -53,12 +54,14 @@ export function parseOvertimePersonnel(
           ? cell("name")
           : [cell("firstName"), cell("lastName")].filter(Boolean).join(" "),
       department = cell("department"),
+      section = cell('section'),
       job = cell("job"),
       key = overtimeNameKey(name);
     if (
       !key ||
       name.length > 150 ||
       department.length > 120 ||
+      section.length > 120 ||
       job.length > 120
     ) {
       warnings.push(i + 2 + ". satır: eksik veya uzun bilgi; alınmadı.");
@@ -75,7 +78,7 @@ export function parseOvertimePersonnel(
       continue;
     }
     inFile.add(key);
-    const incoming = { id: "", name, department, job, code: "", active: true };
+    const incoming = { id: "", name, department, section, job, code: "", active: true };
     const found = known.get(key);
     if (found) matches.push({ existing: found, incoming, sourceRow: i + 2 });
     else rows.push(incoming);
