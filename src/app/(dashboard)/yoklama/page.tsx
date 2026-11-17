@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from 'react';
-import { RefreshCw, Search, Check, Loader2, Users } from 'lucide-react';
+import { RefreshCw, Search, Check, Loader2, Users, Trash2, UserRoundPlus } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,7 +10,7 @@ import { overtimeToday } from '@/lib/overtime';
 import { compareOvertimePersonnel, overtimeNameKey, selectableOvertimePersonnel } from '@/lib/overtime-personnel';
 import { attendanceStatuses, type AttendanceRecord, type AttendanceStatus } from '@/lib/attendance';
 import { listAttendance, saveAttendance } from '@/lib/attendance-repository';
-import { loadAttendanceRoster, saveAttendanceRoster } from '@/lib/attendance-roster-repository';
+import { loadAttendanceRoster, saveAttendanceRoster, purgeAttendancePerson } from '@/lib/attendance-roster-repository';
 import type { AttendancePerson, AttendanceRoster } from '@/lib/attendance-roster';
 
 const colors: Record<AttendanceStatus | '', string> = {
@@ -20,11 +20,12 @@ const colors: Record<AttendanceStatus | '', string> = {
 };
 type Person = AttendancePerson;
 
-function AttendanceRow({ person, initial, date, actorId, editable, onSaved, onDirty, onSaving, onToggle }: {
+function AttendanceRow({ person, initial, date, actorId, editable, onSaved, onDirty, onSaving, onToggle, onPurge }: {
   person: Person; initial?: AttendanceRecord; date: string; actorId: string; editable: boolean;
   onSaved: (record: AttendanceRecord) => void; onDirty: (id: string, dirty: boolean) => void;
   onSaving: (id: string, saving: boolean) => void;
   onToggle?: () => void;
+  onPurge?: () => void;
 }) {
   const [status, setStatus] = React.useState<AttendanceStatus | ''>(initial?.status || '');
   const [note, setNote] = React.useState(initial?.note || '');
@@ -51,7 +52,16 @@ function AttendanceRow({ person, initial, date, actorId, editable, onSaved, onDi
   }, [dirty, error, saving, persist, status, saved?.status]);
   return <div className={`rounded-lg border px-3 py-2 transition-colors ${colors[status]}`}>
     <div className="grid gap-2 lg:grid-cols-[minmax(160px,1fr)_minmax(110px,.7fr)_minmax(340px,1.5fr)_minmax(160px,1fr)] lg:items-center">
-      <div className="min-w-0"><p className="font-medium text-sm">{person.name}</p><p className="text-xs text-muted-foreground lg:hidden">{person.department || 'Birim belirtilmemiş'}</p></div>
+      <div className="flex min-w-0 items-start justify-between gap-2">
+        <div className="min-w-0"><p className="font-medium text-sm">{person.name}</p><p className="text-xs text-muted-foreground lg:hidden">{person.department || 'Birim belirtilmemiş'}</p></div>
+        <div className="flex shrink-0 gap-1">{onToggle && <Button type="button" variant="outline" size="icon" disabled={saving || dirty} onClick={onToggle}
+          aria-label={`${person.name}: ${person.active ? 'yalnızca yoklama listesinden çıkar' : 'yoklama listesine geri ekle'}`}
+          title={`${person.name} · ${person.active ? 'Yalnız yoklama listesinden çıkar; mesai listesi ve ERP hesabı korunur' : 'Yoklama listesine geri ekle'}`}
+          className={`h-7 w-7 shrink-0 ${person.active ? 'border-red-300 bg-red-50 text-red-700 hover:border-red-400 hover:bg-red-100 hover:text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300' : 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'}`}>
+          {person.active ? <Trash2 className="h-3.5 w-3.5" /> : <UserRoundPlus className="h-3.5 w-3.5" />}
+        </Button>}
+        {onPurge && <Button type="button" variant="outline" size="icon" disabled={saving || dirty} onClick={onPurge} aria-label={`${person.name}: kalıcı sil`} title={`${person.name} · Kalıcı sil (yalnız geçmiş yoklama kaydı yoksa)`} className="h-7 w-7 border-red-300 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"><Trash2 className="h-3.5 w-3.5" /></Button>}</div>
+      </div>
       <p className="hidden text-sm text-muted-foreground lg:block">{person.department || '—'}</p>
       <div className="grid grid-cols-4 gap-1" role="group" aria-label={`${person.name} yoklama durumu`}>
         {Object.entries(attendanceStatuses).map(([key, label]) => <button key={key} type="button" disabled={!editable || saving} aria-pressed={status === key}
@@ -63,8 +73,7 @@ function AttendanceRow({ person, initial, date, actorId, editable, onSaved, onDi
     <div className="mt-1 flex min-h-4 items-center gap-2 text-[11px] text-muted-foreground" aria-live="polite">
       {saving ? <><Loader2 className="h-3 w-3 animate-spin" />Kaydediliyor</> : error ? <span className="text-destructive">{error}</span> : dirty ? 'Kaydedilmeyi bekliyor' : saved ? <><Check className="h-3 w-3" />Kaydedildi · {saved.updatedByName}</> : 'İşaretlenmedi'}
       {error && <button type="button" disabled={saving} onClick={() => void persist()} className="font-medium underline">Tekrar Dene</button>}
-      {editable && status && !saving && <button type="button" onClick={() => { setError(''); setStatus(''); }} className="ml-auto underline">İşareti kaldır</button>}
-      {onToggle && <button type="button" disabled={saving || dirty} onClick={onToggle} className="ml-auto underline">{person.active ? 'Listeden çıkar' : 'Geri ekle'}</button>}
+      {editable && status && !saving && <button type="button" title={`${person.name} için yalnızca Geldi / İzinli / Raporlu / Geç Geldi seçimini temizler`} onClick={() => { setError(''); setStatus(''); }} className="ml-auto underline">Yoklama işaretini temizle</button>}
     </div>
   </div>;
 }
@@ -73,10 +82,10 @@ export default function AttendancePage() {
   const { currentUser, hasPermission } = useStore();
   const canView = hasPermission('view_attendance');
   if (!currentUser || !canView) return <p className="p-6">Yoklamayı görüntüleme yetkiniz bulunmuyor.</p>;
-  return <AttendanceWorkspace key={currentUser.id} actorId={currentUser.id} editable={hasPermission('manage_attendance')} canManagePeople={hasPermission('manage_attendance_personnel')} />;
+  return <AttendanceWorkspace key={currentUser.id} actorId={currentUser.id} editable={hasPermission('manage_attendance')} canManagePeople={hasPermission('manage_attendance_personnel')} canPurge={hasPermission('purge_attendance_personnel')} />;
 }
 
-function AttendanceWorkspace({ actorId, editable, canManagePeople }: { actorId: string; editable: boolean; canManagePeople: boolean }) {
+function AttendanceWorkspace({ actorId, editable, canManagePeople, canPurge }: { actorId: string; editable: boolean; canManagePeople: boolean; canPurge: boolean }) {
   const [date, setDate] = React.useState(overtimeToday), [search, setSearch] = React.useState(''), [department, setDepartment] = React.useState('');
   const [people, setPeople] = React.useState<Person[]>([]), [records, setRecords] = React.useState<AttendanceRecord[]>([]);
   const [peopleReady, setPeopleReady] = React.useState(false), [ready, setReady] = React.useState(false), [error, setError] = React.useState('');
@@ -122,12 +131,12 @@ function AttendanceWorkspace({ actorId, editable, canManagePeople }: { actorId: 
     change();
   };
   const loaded = ready && peopleReady;
-  const updatePeople = async (job: () => Promise<AttendancePerson[]> | AttendancePerson[]) => {
+  const updatePeople = async (job: () => Promise<AttendancePerson[]> | AttendancePerson[], purgeId?: string) => {
     if (rosterBusy || !canManagePeople || !peopleReady) return;
     if (dirtyRows.current.size || savingRows.current.size) { alert('Önce yoklama kayıtlarının tamamlanmasını bekleyin.'); return; }
     setRosterBusy(true); setError('');
     try {
-      const result = await saveAttendanceRoster(actorId, await job(), rosterState?.revision || 0);
+      const result = purgeId ? await purgeAttendancePerson(actorId, { people, revision: rosterState?.revision || 0 }, purgeId) : await saveAttendanceRoster(actorId, await job(), rosterState?.revision || 0);
       if (mounted.current) { setRosterState(result); setPeople(result.people); setPersonName(''); setPersonDepartment(''); }
     } catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : 'Personel listesi kaydedilemedi.'); }
     finally { if (mounted.current) setRosterBusy(false); }
@@ -164,6 +173,9 @@ function AttendanceWorkspace({ actorId, editable, canManagePeople }: { actorId: 
       <div key={`${date}-${reload}`} className="space-y-2">{visible.map(person => <AttendanceRow key={person.id} person={person} initial={recordMap.get(person.id)} date={date} actorId={actorId} editable={editable && person.active && !rosterBusy} onSaved={onSaved} onDirty={onDirty} onSaving={onSaving} onToggle={canManagePeople && !rosterBusy ? () => {
         if (!confirm(`${person.name} ${person.active ? 'yalnızca yoklama listesinden çıkarılsın' : 'yoklama listesine geri eklensin'} mı? Geçmiş kayıtları korunur.`)) return;
         void updatePeople(() => [...people.filter(item => item.id !== person.id), { ...person, active: !person.active }]);
+      } : undefined} onPurge={canManagePeople && canPurge && !person.active && !rosterBusy && people.some(item => item.id === person.id) ? () => {
+        if (!confirm(`${person.name} yoklama personel listesinden KALICI olarak silinsin mi? Bu işlem geri alınamaz. Geçmiş yoklama kaydı varsa silinmez. Mesai listesi ve ERP hesabı etkilenmez.`)) return;
+        void updatePeople(() => people, person.id);
       } : undefined} />)}</div>
       {!visible.length && <p className="p-6 text-center text-sm text-muted-foreground">Personel bulunamadı.</p>}
       <footer className="text-sm text-muted-foreground">{visible.length} personel</footer>

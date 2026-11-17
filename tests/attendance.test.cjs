@@ -86,8 +86,18 @@ test('personel yönetimi yoklamadan bağımsız yapılır; yalnız yoklama sayfa
   const page = read('app/(dashboard)/yoklama/page.tsx');
   assert(!page.includes('href="/mesailer?tab=personnel"'));
   assert(page.includes('loadAttendanceRoster()'));
-  assert(page.includes('Listeden çıkar')); assert(page.includes('Geri ekle')); assert(page.includes('Çıkarılanları göster'));
+  assert(page.includes('yalnızca yoklama listesinden çıkar')); assert(page.includes('yoklama listesine geri ekle')); assert(page.includes('Çıkarılanları göster'));
   assert(page.includes('event.preventDefault()')); assert(page.includes('space-y-3 p-0'));
   assert(read('app/(dashboard)/layout.tsx').includes("pathname === '/yoklama' ? 'p-0'"));
   assert(read('app/(dashboard)/mesailer/mesailer-workspace.tsx').includes("setTab(personnelShortcut ? 'personnel'"));
+});
+test('personel çıkarma küçük kırmızı simgedir; kişi adı erişilebilir etikette ve onayda açıktır', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/yoklama/page.tsx'), 'utf8');
+  const row = page.slice(page.indexOf('function AttendanceRow('), page.indexOf('export default function AttendancePage'));
+  assert(row.includes('Trash2')); assert(row.includes('border-red-300 bg-red-50 text-red-700'));
+  assert(row.includes('aria-label={`${person.name}:'));
+  assert(row.indexOf('yalnızca yoklama listesinden çıkar') < row.indexOf('yoklama durumu'));
+  assert(row.includes('h-7 w-7')); assert(!row.includes("'Personeli çıkar'"));
+  assert(row.includes('Yoklama işaretini temizle'));
+  assert(row.includes('mesai listesi ve ERP hesabı korunur'));
 });
