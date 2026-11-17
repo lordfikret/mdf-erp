@@ -1283,7 +1283,8 @@ function OvertimeManagement() {
     setApprovedCursor(undefined);
     setApprovedMore(false);
     setEdit(null);
-    setTab(hasPermission("create_overtime") ? "new" : "requests");
+    const personnelShortcut = new URLSearchParams(window.location.search).get('tab') === 'personnel' && hasPermission('manage_overtime_personnel');
+    setTab(personnelShortcut ? 'personnel' : hasPermission("create_overtime") ? "new" : "requests");
     setFormKey((x) => x + 1);
     if (canView) {
       void loadPeople();

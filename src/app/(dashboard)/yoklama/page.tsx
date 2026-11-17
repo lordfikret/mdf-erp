@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from 'react';
-import { RefreshCw, Search, Check, Loader2 } from 'lucide-react';
+import Link from 'next/link';
+import { RefreshCw, Search, Check, Loader2, Users } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -69,14 +70,14 @@ export default function AttendancePage() {
   const { currentUser, hasPermission } = useStore();
   const canView = hasPermission('view_attendance');
   if (!currentUser || !canView) return <p className="p-6">Yoklamayı görüntüleme yetkiniz bulunmuyor.</p>;
-  return <AttendanceWorkspace key={currentUser.id} actorId={currentUser.id} editable={hasPermission('manage_attendance')} />;
+  return <AttendanceWorkspace key={currentUser.id} actorId={currentUser.id} editable={hasPermission('manage_attendance')} managePeople={hasPermission('view_overtime') && hasPermission('manage_overtime_personnel')} />;
 }
 
-function AttendanceWorkspace({ actorId, editable }: { actorId: string; editable: boolean }) {
+function AttendanceWorkspace({ actorId, editable, managePeople }: { actorId: string; editable: boolean; managePeople: boolean }) {
   const [date, setDate] = React.useState(overtimeToday), [search, setSearch] = React.useState(''), [department, setDepartment] = React.useState('');
   const [people, setPeople] = React.useState<Person[]>([]), [records, setRecords] = React.useState<AttendanceRecord[]>([]);
   const [peopleReady, setPeopleReady] = React.useState(false), [ready, setReady] = React.useState(false), [error, setError] = React.useState('');
-  const [reload, setReload] = React.useState(0), [page, setPage] = React.useState(0);
+  const [reload, setReload] = React.useState(0);
   const dirtyRows = React.useRef(new Set<string>());
   const savingRows = React.useRef(new Set<string>());
   const onSaving = React.useCallback((id: string, saving: boolean) => { if (saving) savingRows.current.add(id); else savingRows.current.delete(id); }, []);
@@ -109,17 +110,19 @@ function AttendanceWorkspace({ actorId, editable }: { actorId: string; editable:
   const departments = [...new Set(all.map(person => person.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr'));
   const visible = all.filter(person => (!department || person.department === department) && overtimeNameKey(`${person.name} ${person.department}`).includes(overtimeNameKey(search)));
   const counts = visible.reduce((result, person) => { const status = recordMap.get(person.id)?.status || ''; result[status] = (result[status] || 0) + 1; return result; }, {} as Record<string, number>);
-  const safeChange = (change: () => void, resetPage = true) => {
+  const safeChange = (change: () => void) => {
     if (dirtyRows.current.size) { alert('Kaydedilmemiş satırlar var. Önce kaydı tamamlayın; hata varsa Tekrar Dene veya Yenile ile kontrol edin.'); return; }
-    change(); if (resetPage) setPage(0);
+    change();
   };
   const loaded = ready && peopleReady;
-  return <div className="space-y-4 p-2 sm:p-4">
-    <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">Yoklama</h1><Button variant="outline" size="sm" onClick={() => {
+  return <div className="space-y-3 p-0">
+    <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">Yoklama</h1><div className="flex flex-wrap gap-2">{managePeople && <Button variant="outline" size="sm" asChild><Link href="/mesailer?tab=personnel" onClick={event => {
+      if (dirtyRows.current.size || savingRows.current.size) { event.preventDefault(); alert('Personel yönetimine geçmeden önce yoklama kayıtlarının tamamlanmasını bekleyin.'); }
+    }}><Users className="mr-2 h-4 w-4" />Personel Ekle / Çıkar</Link></Button>}<Button variant="outline" size="sm" onClick={() => {
       if (savingRows.current.size) { alert('Devam eden kayıt işleminin bitmesini bekleyin.'); return; }
       if (dirtyRows.current.size && !confirm('Kaydedilmemiş satırlar var. Yenileme bu değişiklikleri kaldırır. Devam edilsin mi?')) return;
       dirtyRows.current.clear(); setReload(value => value + 1);
-    }}><RefreshCw className="mr-2 h-4 w-4" />Yenile</Button></header>
+    }}><RefreshCw className="mr-2 h-4 w-4" />Yenile</Button></div></header>
     <div className="grid gap-2 sm:grid-cols-[170px_220px_1fr]">
       <label className="text-xs font-medium">Tarih<Input type="date" value={date} onChange={e => { if (e.target.value) safeChange(() => setDate(e.target.value)); }} className="mt-1" /></label>
       <label className="text-xs font-medium">Birim<select className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm" value={department} onChange={e => safeChange(() => setDepartment(e.target.value))}><option value="">Tüm birimler</option>{departments.map(value => <option key={value}>{value}</option>)}</select></label>
@@ -129,9 +132,9 @@ function AttendanceWorkspace({ actorId, editable }: { actorId: string; editable:
     {loaded ? <>
       <div className="flex flex-wrap gap-2">{[['', 'İşaretlenmedi'], ...Object.entries(attendanceStatuses)].map(([key, label]) => <div key={key} className={`rounded-lg border px-3 py-2 text-sm ${colors[key as AttendanceStatus | '']}`}>{label} <b className="ml-2">{counts[key] || 0}</b></div>)}</div>
       <div className="hidden grid-cols-[minmax(160px,1fr)_minmax(110px,.7fr)_minmax(340px,1.5fr)_minmax(160px,1fr)] gap-2 px-3 text-xs font-semibold text-muted-foreground lg:grid"><span>Ad Soyad</span><span>Birim</span><span>Durum</span><span>Açıklama</span></div>
-      <div key={`${date}-${reload}`} className="space-y-2">{visible.slice(page * 50, (page + 1) * 50).map(person => <AttendanceRow key={person.id} person={person} initial={recordMap.get(person.id)} date={date} actorId={actorId} editable={editable} onSaved={onSaved} onDirty={onDirty} onSaving={onSaving} />)}</div>
+      <div key={`${date}-${reload}`} className="space-y-2">{visible.map(person => <AttendanceRow key={person.id} person={person} initial={recordMap.get(person.id)} date={date} actorId={actorId} editable={editable} onSaved={onSaved} onDirty={onDirty} onSaving={onSaving} />)}</div>
       {!visible.length && <p className="p-6 text-center text-sm text-muted-foreground">Personel bulunamadı.</p>}
-      <footer className="flex items-center justify-between gap-2 text-sm"><span>{visible.length} personel · Sayfa {page + 1} / {Math.max(1, Math.ceil(visible.length / 50))}</span><div className="flex gap-2"><Button variant="outline" size="sm" disabled={!page} onClick={() => safeChange(() => setPage(Math.max(0, page - 1)), false)}>Önceki</Button><Button variant="outline" size="sm" disabled={(page + 1) * 50 >= visible.length} onClick={() => safeChange(() => setPage(page + 1), false)}>Sonraki</Button></div></footer>
+      <footer className="text-sm text-muted-foreground">{visible.length} personel</footer>
     </> : !error && <p className="py-8 text-center text-sm text-muted-foreground">Yoklama yükleniyor…</p>}
   </div>;
 }

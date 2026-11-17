@@ -77,5 +77,15 @@ test('mesai listesindeki ERP kaynaklı kişi de mevcut kimliğiyle işlenebilir'
 test('ayrı yetkiler, renkli durumlar ve otomatik kayıt geri bildirimi ekranda bulunur', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/yoklama/page.tsx'), 'utf8');
   for (const value of ['view_attendance', 'manage_attendance', 'Kaydediliyor', 'Kaydedildi', 'İşaretlenmedi', 'beforeunload', 'aria-pressed', 'Yenile', 'Tekrar Dene']) assert(source.includes(value));
-  assert(!source.includes('onSnapshot')); assert(source.includes('visible.slice(page * 50'));
+  assert(!source.includes('onSnapshot')); assert(source.includes('visible.map(person'));
+  assert(!source.includes('visible.slice(')); assert(!source.includes('setPage'));
+});
+test('personel yönetimi ortak listeye yetkili kısayolla gider; yalnız yoklama sayfasının kenar boşluğu kaldırılır', () => {
+  const read = file => fs.readFileSync(path.resolve(__dirname, '../src', file), 'utf8');
+  const page = read('app/(dashboard)/yoklama/page.tsx');
+  assert(page.includes('href="/mesailer?tab=personnel"'));
+  assert(page.includes("hasPermission('view_overtime') && hasPermission('manage_overtime_personnel')"));
+  assert(page.includes('event.preventDefault()')); assert(page.includes('space-y-3 p-0'));
+  assert(read('app/(dashboard)/layout.tsx').includes("pathname === '/yoklama' ? 'p-0'"));
+  assert(read('app/(dashboard)/mesailer/mesailer-workspace.tsx').includes("setTab(personnelShortcut ? 'personnel'"));
 });

@@ -112,7 +112,7 @@ export default function DashboardLayout({
             </div>
           </div>
         </header>
-        <main className={cn("flex-1", ['/mesailer', '/mesailerim'].includes(pathname) ? 'p-2 md:p-3' : 'p-4 md:p-8')}>{children}</main>
+        <main className={cn("flex-1", pathname === '/yoklama' ? 'p-0' : ['/mesailer', '/mesailerim'].includes(pathname) ? 'p-2 md:p-3' : 'p-4 md:p-8')}>{children}</main>
       </SidebarInset>
     </SidebarProvider>
   );
