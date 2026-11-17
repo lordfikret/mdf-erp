@@ -1,6 +1,7 @@
 import { auth } from '@/lib/firebase/config';
 import { toast } from '@/hooks/use-toast';
 import type { User } from './data';
+import { taskEmailWarning, type TaskEmailIssue } from './task-assignment-email';
 
 export function hasTaskEmailSession(owner: Pick<User, 'email'>) {
   const email = auth.currentUser?.email;
@@ -18,7 +19,8 @@ export async function sendTaskAssignmentEmail(owner: Pick<User, 'email'>, taskId
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'E-posta gönderilemedi.');
-    if (result.skipped) toast({ title: 'Görev kaydedildi', description: 'Bazı alıcıların geçerli e-posta adresi veya görev görüntüleme yetkisi yok.' });
+    // Opt-outs, duplicate addresses and local test restrictions are not errors.
+    if (Array.isArray(result.issues) && result.issues.length) toast({ title: 'Görev kaydedildi · E-posta bilgisi', description: taskEmailWarning(result.issues as TaskEmailIssue[]) });
   } catch (error) {
     toast({ title: 'Görev kaydedildi, e-posta doğrulanamadı', description: error instanceof Error ? error.message : 'Görevi tekrar oluşturmanız gerekmez.' });
   }

@@ -25,7 +25,7 @@ export function taskSmtpRecipients(addresses: string[], local = process.env.NODE
   return local ? addresses.filter(address => address === LOCAL_TEST_RECIPIENT) : addresses;
 }
 
-export async function sendTaskSmtp(password: string, addresses: string[], content: { subject: string; text: string }) {
+export async function sendTaskSmtp(password: string, addresses: string[], content: { subject: string; text: string }, reportRecipients = false) {
   const transport = nodemailer.createTransport({
     host: 'smtp.hostinger.com', port: 465, secure: true,
     auth: { user: TASK_SMTP_SENDER, pass: password },
@@ -39,8 +39,14 @@ export async function sendTaskSmtp(password: string, addresses: string[], conten
       ...(targets.length === 1 ? { to: targets } : { bcc: targets }),
       ...content,
     });
+    const normalize = (value: unknown) => typeof value === 'string' ? value.toLowerCase() : (value as { address?: string })?.address?.toLowerCase() || '';
+    const accepted = info.accepted.map(normalize).filter(value => addresses.includes(value)), rejected = info.rejected.map(normalize).filter(value => addresses.includes(value));
+    if (reportRecipients && addresses.every(value => accepted.includes(value) || rejected.includes(value))) return { accepted, rejected };
     if (info.accepted.length !== targets.length || info.rejected.length) throw new Error();
-  } catch {
+    return { accepted, rejected };
+  } catch (error) {
+    const failure = error as { code?: string; rejected?: string[] };
+    if (reportRecipients && failure.code === 'EENVELOPE' && Array.isArray(failure.rejected) && addresses.every(value => failure.rejected!.includes(value))) return { accepted: [] as string[], rejected: addresses };
     throw new PushError('Hostinger gönderimin tamamını doğrulamadı. Görev kaydı korunuyor.', 503);
   } finally { transport.close(); }
 }

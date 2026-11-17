@@ -56,7 +56,7 @@ test('e-posta sunucusu güncel atamayı, gönderen yetkisini ve alıcı kaydın�
   });
   const request = () => new Request('https://erp.example/api', { method: 'POST', body: JSON.stringify({ taskId: 't1', assignmentId: 'event', to: 'ignored@example.test' }) });
   const result = await route.POST(request());
-  assert.equal(result.status, 200); assert.deepEqual(await result.json(), { sent: 1, skipped: 1 });
+  assert.equal(result.status, 200); assert.deepEqual(await result.json(), { sent: 1, skipped: 1, issues: [{ id: 'v', name: 'v', email: 'v@example.test', reason: 'no_task_access' }] });
   assert.equal(calls[0][0].host, 'smtp.hostinger.com'); assert.equal(calls[0][0].port, 465); assert.equal(calls[0][0].secure, true);
   assert.equal(calls[0][1].from.address, 'info@medeferp.com');
   assert.deepEqual(calls[0][1].to.map(item => item.address), ['u@example.test']);

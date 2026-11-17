@@ -3,7 +3,7 @@ import { notificationAllowed } from '@/lib/notification-preferences';
 import { readTaskComments } from '@/lib/task-comments-data';
 import { NextResponse } from 'next/server';
 import { PushError, pushActor, pushDatabase, readPushBody } from '@/lib/push-server';
-import { taskAssignmentMailText, taskEmailPublicOrigin } from '@/lib/task-assignment-email';
+import { taskAssignmentMailText, taskEmailPublicOrigin, type TaskEmailIssue } from '@/lib/task-assignment-email';
 import { taskNotificationUrl } from '@/lib/task-notifications';
 import { sendTaskSmtp, taskSmtpPassword, taskSmtpRecipients } from '@/lib/task-smtp';
 
@@ -13,7 +13,6 @@ const validId = (value: unknown): value is string => typeof value === 'string' &
 
 export async function POST(request: Request) {
   try {
-    const password = taskSmtpPassword();
     const actor = await pushActor(request);
     const { taskId, assignmentId } = await readPushBody(request);
     if (!validId(taskId) || !validId(assignmentId)) throw new PushError('Atama bilgisi geçersiz.');
@@ -42,20 +41,29 @@ export async function POST(request: Request) {
     const age = Date.now() - Number(assignment?.assignedAt);
     if (!task || !assignment || assignment.actorId !== actor.id || !Number.isFinite(age) || age < -60000 || age > 30 * 60000) throw new PushError('Görev ataması doğrulanamadı veya süresi doldu.', 403);
     if (assignment.smtpDelivery === 'sent' || assignment.gmailDelivery === 'sent') return NextResponse.json({ sent: 0, skipped: 0, alreadySent: true });
+    if (assignment.smtpDelivery === 'partial' || assignment.smtpDelivery === 'rejected') return NextResponse.json({ sent: 0, skipped: 0, alreadyProcessed: true, issues: assignment.smtpIssues || [] });
     if (assignment.smtpDelivery || assignment.gmailDelivery) throw new PushError('Bu atamanın e-postası zaten işleme alınmış; çift maili önlemek için tekrar gönderilmeyecek.', 409);
     if (!Array.isArray(assignment.recipientIds) || assignment.recipientIds.length > 100 || !Array.isArray(task.assigneeIds)) throw new PushError('Görev alıcıları geçersiz.');
     const ids = [...new Set<unknown>(assignment.recipientIds)].filter(validId).filter(id => id !== actor.id && (task.assigneeIds.includes(id) || (isComment && task.creatorId === id))).sort();
     if (!ids.length) return NextResponse.json({ sent: 0, skipped: 0 });
     const profiles = await db.getAll(...ids.map(id => db.collection('users').doc(id)));
-    const addresses = await Promise.all(profiles.map(async snapshot => {
+    const issues: TaskEmailIssue[] = [];
+    const addresses = await Promise.all(profiles.map(async (snapshot, index) => {
       const profile = snapshot.data();
       const email = typeof profile?.email === 'string' ? profile.email.trim().toLowerCase() : '';
-      if (!profile || email.length > 254 || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email)) return null;
+      const issue = (reason: TaskEmailIssue['reason']) => { issues.push({ id: ids[index], name: String(profile?.name || ids[index]).slice(0, 150), email: email.slice(0, 254), reason }); return null; };
+      if (!profile) return issue('missing_account');
+      if (!notificationAllowed(profile.notificationPreferences, isComment ? 'comment' : 'assignment', 'email')) return null;
       const allowed = await permissions(profile);
-      return allowed.view_tasks === true && notificationAllowed(profile.notificationPreferences, isComment ? 'comment' : 'assignment', 'email') ? email : null;
+      if (allowed.view_tasks !== true) return issue('no_task_access');
+      if (email.length > 254 || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email)) return issue('invalid_email');
+      return email;
     }));
+    issues.sort((a, b) => a.id.localeCompare(b.id));
+    const summary = (sent: number) => ({ sent, skipped: ids.length - sent, ...(issues.length ? { issues } : {}) });
     const unique = taskSmtpRecipients([...new Set(addresses.filter((email): email is string => !!email))]);
-    if (!unique.length) return NextResponse.json({ sent: 0, skipped: ids.length });
+    if (!unique.length) return NextResponse.json(summary(0));
+    const password = taskSmtpPassword();
     const url = `${taskEmailPublicOrigin(process.env.TASK_EMAIL_PUBLIC_URL)}${taskNotificationUrl(taskId)}`;
     const content = taskAssignmentMailText(task.title, actor.data.name, task.dueDate, url, task.description);
     if (isUpdate) {
@@ -80,10 +88,22 @@ export async function POST(request: Request) {
       return true;
     });
     if (!claimed) throw new PushError('Atama değişti veya e-posta zaten işleme alındı.', 409);
-    try { await sendTaskSmtp(password, unique, content); }
+    let accepted = unique;
+    try {
+      const delivery = await sendTaskSmtp(password, unique, content, true);
+      if (delivery && Array.isArray(delivery.accepted)) {
+        accepted = delivery.accepted;
+        profiles.forEach((snapshot, index) => {
+          const profile = snapshot.data(), email = typeof profile?.email === 'string' ? profile.email.trim().toLowerCase() : '';
+          if (delivery.rejected.includes(email)) issues.push({ id: ids[index], name: String(profile?.name || ids[index]).slice(0, 150), email, reason: 'smtp_rejected' });
+        });
+      }
+    }
     catch (error) { await assignmentRef.update({ smtpDelivery: 'unconfirmed' }).catch(() => {}); throw error; }
-    await assignmentRef.update({ smtpDelivery: 'sent' });
-    return NextResponse.json({ sent: unique.length, skipped: ids.length - unique.length });
+    // A definitive rejected address is recorded, not retried with the already
+    // accepted recipients. Network uncertainty still follows the old lock.
+    await assignmentRef.update({ smtpDelivery: accepted.length === unique.length ? 'sent' : accepted.length ? 'partial' : 'rejected', smtpAccepted: accepted, smtpRejected: issues.filter(issue => issue.reason === 'smtp_rejected').map(issue => issue.email), smtpIssues: issues });
+    return NextResponse.json(summary(accepted.length));
   } catch (error) {
     return NextResponse.json({ error: error instanceof PushError ? error.message : 'Görev e-postası gönderilemedi.' }, { status: error instanceof PushError ? error.status : 503 });
   }
