@@ -14,6 +14,7 @@ import {
 import { db } from "@/lib/firebase/config";
 import type { Permission } from "@/lib/permissions";
 import { prepareWorkflowNotification } from './workflow-notification-client';
+import { overtimeCreationRange } from './overtime-request-list';
 import {
   overtimeNameHash,
   overtimeNameKey,
@@ -186,12 +187,13 @@ export async function listOvertime(
 ) {
   if (!validOvertimeDate(from) || !validOvertimeDate(to) || from > to)
     throw new Error("Tarih aralığını kontrol edin.");
+  const bounds = overtimeCreationRange(from, to);
   const snap = await getDocs(
     query(
       records(),
-      where("startDate", ">=", from),
-      where("startDate", "<=", to),
-      orderBy("startDate", "desc"),
+      where("createdAt", ">=", bounds.from),
+      where("createdAt", "<", bounds.until),
+      orderBy("createdAt", "desc"),
       ...(cursor ? [startAfter(cursor)] : []),
       limit(50),
     ),

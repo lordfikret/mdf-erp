@@ -33,8 +33,30 @@ test('talep sayfası son dört günü varsayılan alır, gruplar arasına çizgi
   const source = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/mesailer/mesailer-workspace.tsx'), 'utf8');
   assert.match(source, /React\.useState\(recentOvertimeRange\)/);
   assert.match(source, /React\.useState\(defaultRange.from\)/); assert.match(source, /React\.useState\(defaultRange.to\)/);
-  assert.match(source, /groupOvertimeRequests\(filteredRequests\)/); assert.match(source, /index > 0 && "mt-2 border-t-2 border-border pt-3"/);
+  assert.match(source, /groupDailyOvertimeRequests\(dailyGroups, requestStatus, search\)/); assert.match(source, /index > 0 && "mt-2 border-t-2 border-border pt-3"/);
   assert.match(source, /Gruplama yüklenen kayıtlara göredir/);
+});
+test('günlük liste oluşturma gününü baz alır; farklı mesai tarihleri aynı hazırlayan altında kalır',()=>{
+  const {dailyOvertimeGroups,dailyOvertimeReport}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));
+  const records=[record('a',['pending'],{createdBy:'u1',createdByName:'Ali',createdAt:'2026-11-17T08:00:00Z',startDate:'2026-11-18',endDate:'2026-11-18'}),record('b',['approved'],{createdBy:'u1',createdByName:'Ali',createdAt:'2026-11-17T18:00:00Z',startDate:'2026-11-20',endDate:'2026-11-20'})];
+  records.forEach((record,i)=>record.rows[0].name='Personel '+i);
+  const groups=dailyOvertimeGroups(records);assert.equal(groups.length,1);assert.equal(groups[0].date,'2026-11-17');assert.equal(groups[0].records.length,2);const report=dailyOvertimeReport(groups[0]);assert.equal(report.startDate,'2026-11-18');assert.equal(report.endDate,'2026-11-20');
+});
+test('bekleyen, onaylı ve reddedilen talepler aynı günlük kutuda kalır; arama günü eksiltmez',()=>{
+  const {dailyOvertimeGroups,groupDailyOvertimeRequests}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));
+  const records=[record('pending',['pending'],{createdBy:'u1',createdByName:'Ali',number:'MS-01',rows:[{decision:'pending',name:'Bekleyen'}]}),record('approved',['approved'],{createdBy:'u1',createdByName:'Ali',number:'MS-02',rows:[{decision:'approved',name:'Onaylı Personel'}]}),record('rejected',['rejected'],{createdBy:'u1',createdByName:'Ali',number:'MS-03',rows:[{decision:'rejected',name:'Red'}]})];
+  const groups=dailyOvertimeGroups(records);for(const [status,search]of[['all',''],['approved',''],['all','Onaylı Personel']]){const result=groupDailyOvertimeRequests(groups,status,search);assert.equal(result.length,1);assert.equal(result[0].id,'pending');assert.equal(result[0].rows[0].records.length,3);}assert.equal(groupDailyOvertimeRequests(groups,'all','Olmayan').length,0);
+});
+test('KKTC gece yarısı ve yaz/kış saati sınırları oluşturma sorgusunda doğru çevrilir',()=>{
+  const {overtimeCreationRange,dailyOvertimeGroups}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));
+  assert.deepEqual(overtimeCreationRange('2026-11-17','2026-11-17'),{from:'2026-11-16T22:00:00.000Z',until:'2026-11-17T22:00:00.000Z'});
+  const spring=overtimeCreationRange('2026-03-29','2026-03-29'),fall=overtimeCreationRange('2026-10-25','2026-10-25');assert.equal((Date.parse(spring.until)-Date.parse(spring.from))/3600000,23);assert.equal((Date.parse(fall.until)-Date.parse(fall.from))/3600000,25);
+  assert.equal(dailyOvertimeGroups([record('a',['pending'],{createdBy:'u1',createdAt:'2026-11-17T22:30:00Z'})])[0].date,'2026-11-18');assert.throws(()=>overtimeCreationRange('2026-11-20','2026-11-17'));
+});
+test('birleşik satırların gerçek talep bağlantıları, özel açıklamaları ve saatleri korunur',()=>{
+  const {dailyOvertimeGroups,dailyOvertimeEntries}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));
+  const records=[record('late',['pending'],{createdBy:'u',rows:[{id:'same',name:'Ali',department:'9mm',section:'Dolum',date:'2026-11-17',start:'20:00',note:'Gece'}]}),record('early',['approved'],{createdBy:'u',rows:[{id:'same',name:'Ali',department:'9mm',section:'Dolum',date:'2026-11-17',start:'08:00',note:'Sabah'}]})];
+  const before=structuredClone(records),entries=dailyOvertimeEntries(dailyOvertimeGroups(records)[0]);assert.equal(entries[0].record,records[1]);assert.equal(entries[0].row.note,'Sabah');assert.equal(new Set(entries.map(row=>row.key)).size,2);assert.deepEqual(records,before);
 });
 test('aynı gün aynı hazırlayan tek listede görünür; farklı kişilerin kayıtları karışmaz',()=>{
   const {dailyOvertimeGroups,dailyOvertimeReport}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));

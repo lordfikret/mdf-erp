@@ -363,7 +363,7 @@ test('personel oluşturmak kullanıcı hesabı üretmez, eski mesaiyi değiştir
 });
 test('liste sorgusu tarih aralıklı, en fazla 50 kayıt ve imleçli; sayfa global dinleyici açmaz', async () => {
   const f = fixture(); await f.api.listOvertime('2026-11-01', '2026-11-13', 'cursor');
-  assert.deepEqual(f.queries[0].slice(1), [['where', 'startDate', '>=', '2026-11-01'], ['where', 'startDate', '<=', '2026-11-13'], ['orderBy', 'startDate', 'desc'], ['startAfter', 'cursor'], ['limit', 50]]);
+  assert.deepEqual(f.queries[0].slice(1), [['where', 'createdAt', '>=', '2026-10-31T22:00:00.000Z'], ['where', 'createdAt', '<', '2026-11-13T22:00:00.000Z'], ['orderBy', 'createdAt', 'desc'], ['startAfter', 'cursor'], ['limit', 50]]);
   await assert.rejects(f.api.listOvertime('2026-11-20', '2026-11-01'), /Tarih/);
   const page = fs.readFileSync(path.join(root, 'app/(dashboard)/mesailer/mesailer-workspace.tsx'), 'utf8');
   assert.doesNotMatch(page, /onSnapshot|fetchUsers|saveNotificationPreferences/);
