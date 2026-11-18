@@ -9,6 +9,8 @@ export const workflowCollections = { cup: 'cupShipments', gkk: 'gkkItems', quara
 export const workflowViews: Record<WorkflowModule, Permission> = { cup: 'view_shipments', gkk: 'view_gkk_tracking', quarantine: 'view_quarantine', overtime: 'view_overtime' };
 export function workflowSignal(module: WorkflowModule, before: WorkflowRecord | null, after: WorkflowRecord): { kind: NotificationKind; status: string; label: string } | null {
   if (module === 'overtime') {
+    if (!before && Array.isArray(after.rows) && after.rows.some((row: any) => row.decision === 'pending'))
+      return { kind: 'overtime_pending', status: 'pending', label: 'Onay bekleyen mesai' };
     if (!before || !Array.isArray(before.rows) || !Array.isArray(after.rows)) return null;
     const changed = after.rows.filter((row: any) => before.rows.some((old: any) => old.id === row.id && old.decision === 'pending') && ['approved', 'rejected'].includes(row.decision));
     if (!changed.length) return null;
@@ -35,9 +37,9 @@ export function workflowSignal(module: WorkflowModule, before: WorkflowRecord | 
 export function workflowEvent(module: WorkflowModule, sourceId: string, before: WorkflowRecord | null, after: WorkflowRecord, actor: { id: string; name: string }, hash: string): WorkflowEvent | null {
   const signal = workflowSignal(module, before, after); if (!signal) return null;
   if (module === 'overtime') {
-    const rows = after.rows.filter((row: any) => before!.rows.some((old: any) => old.id === row.id && old.decision === 'pending') && ['approved', 'rejected'].includes(row.decision));
+    const rows = after.rows.filter((row: any) => before ? before.rows.some((old: any) => old.id === row.id && old.decision === 'pending') && ['approved', 'rejected'].includes(row.decision) : row.decision === 'pending');
     const actorName = String(after.notificationActorName || actor.name);
-    return { module, sourceId, kind: signal.kind, status: signal.status, created: false, previousStatus: '', title: signal.label, body: `${after.number || 'Mesai talebi'} · ${rows.length} satır · ${actorName}`.slice(0, 240), url: '/mesailerim', actorId: actor.id, actorName, createdAt: new Date().toISOString(), pushDispatchHash: hash, overtimeRevision: after.revision, overtimeRowIds: rows.map((row: any) => row.id), auditId: after.notificationAuditId };
+    return { module, sourceId, kind: signal.kind, status: signal.status, created: !before, previousStatus: '', title: signal.label, body: `${after.number || 'Mesai talebi'} · ${rows.length} satır · ${actorName}`.slice(0, 240), url: '/mesailerim', actorId: actor.id, actorName, createdAt: new Date().toISOString(), pushDispatchHash: hash, overtimeRevision: after.revision, overtimeRowIds: rows.map((row: any) => row.id), auditId: after.notificationAuditId };
   }
   const text = module === 'cup' ? `${after.productName || 'Ürün'} · Lot ${after.lotNumber || '—'}` : module === 'gkk' ? `${after.product || 'Ürün'} · Lot ${after.rawMaterialLot || '—'}` : `${after.quarantineCode || 'Karantina'} · Lot ${after.lotNumber || '—'}`;
   const path = module === 'cup' ? '/cup-ors-sevkiyat' : module === 'gkk' ? '/kalite-kontrol/gkk-takip' : '/karantina';
@@ -63,7 +65,7 @@ export function workflowRecipient(event: Pick<WorkflowEvent, 'module' | 'kind' |
 }
 export function workflowPublisher(event: WorkflowEvent, role: string, permissions: Partial<Record<Permission, boolean>>) {
   const has = workflowPermissions(role, permissions);
-  if (event.module === 'overtime') return has('view_overtime') && has('approve_overtime');
+  if (event.module === 'overtime') return has('view_overtime') && has(event.kind === 'overtime_pending' ? 'create_overtime' : 'approve_overtime');
   if (event.module === 'cup') {
     if (event.created) return has('create_cup_shipment');
     if (has('edit_cup_shipment') || has('revert_cup_shipment_status') || has('override_cup_shipment_status')) return true;

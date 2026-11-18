@@ -53,8 +53,11 @@ export async function requestAutomaticOvertimeMail(db: Firestore, actorId: strin
 export async function overtimeEventSource(db: Firestore, eventId: string, event: WorkflowEvent, source: OvertimeRecord) {
   if (!validId(event.auditId) || !Number.isInteger(event.overtimeRevision) || !Array.isArray(event.overtimeRowIds) || !event.overtimeRowIds.length || event.overtimeRowIds.length > 100 || event.overtimeRowIds.some(id => !validId(id))) throw new PushError('Mesai bildirim kaydı geçersiz.', 403);
   const audit = (await db.collection('overtimeRequests').doc(event.sourceId).collection('events').doc(event.auditId).get()).data();
-  if (!audit || audit.actorId !== event.actorId || audit.revision !== event.overtimeRevision || audit.notificationEventId !== eventId || !['Mesai onaylandı', 'Mesai reddedildi'].includes(audit.action)) throw new PushError('Mesai onayı doğrulanamadı.', 403);
+  const pending = event.kind === 'overtime_pending';
+  if (!audit || audit.actorId !== event.actorId || audit.revision !== event.overtimeRevision || audit.notificationEventId !== eventId ||
+    (pending ? audit.action !== 'Talep oluşturuldu' || event.created !== true || event.overtimeRevision !== 1 || source.createdBy !== event.actorId : !['Mesai onaylandı', 'Mesai reddedildi'].includes(audit.action))) throw new PushError('Mesai işlemi doğrulanamadı.', 403);
   const rows = source.rows.filter(row => event.overtimeRowIds!.includes(row.id));
+  if (pending) return rows.filter(row => row.decision === 'pending');
   if (rows.length !== event.overtimeRowIds.length || rows.some(row => row.decision === 'pending')) throw new PushError('Mesai satırları doğrulanamadı.', 403);
   return rows;
 }
@@ -74,7 +77,8 @@ export async function overtimeTargets(db: Firestore, event: WorkflowEvent, sourc
   }
   return [...ids].filter(id => validId(id) && id !== event.actorId);
 }
-export function overtimeNotice(source: OvertimeRecord, changed: OvertimeRow[], userId: string, hasFullView: boolean) {
+export function overtimeNotice(source: OvertimeRecord, changed: OvertimeRow[], userId: string, hasFullView: boolean, pending = false, canApprove = false) {
+  if (pending) return { title: 'Onay bekleyen mesai', body: canApprove ? `${source.number} · ${changed.length} personel satırı onay bekliyor.` : 'Mesai talebiniz onay bekliyor. Mesailerim sayfasından görüntüleyebilirsiniz.', url: canApprove ? `/mesailer?notificationRecord=${source.id}` : '/mesailerim' };
   const creator = source.createdBy === userId;
   return { title: 'Mesai onay / red sonucu', body: creator || hasFullView ? `${source.number} · ${changed.filter(r => r.decision === 'approved').length} onay · ${changed.filter(r => r.decision === 'rejected').length} red` : 'Mesai talebinizin sonucu güncellendi. Mesailerim sayfasından görüntüleyebilirsiniz.', url: creator && hasFullView ? `/mesailer?notificationRecord=${source.id}` : '/mesailerim' };
 }

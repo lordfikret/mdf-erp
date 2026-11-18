@@ -35,11 +35,12 @@ export function overtimeMonthRange(month: string) {
 export function ownOvertimeMonthlyView(
   records: OwnOvertimeRecord[],
   month: string,
+  range?: { from: string; to: string },
 ) {
   const entries = records
     .flatMap((record) =>
       record.rows
-        .filter((row) => row.date.slice(0, 7) === month)
+        .filter((row) => range ? row.date >= range.from && row.date <= range.to : row.date.slice(0, 7) === month)
         .map((row) => ({
           key: `${record.id}-${row.id}`,
           number: record.number,

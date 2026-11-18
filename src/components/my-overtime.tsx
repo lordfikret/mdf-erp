@@ -16,6 +16,7 @@ import {
   overtimeClock,
 } from "@/lib/overtime-monthly-view";
 import type { OwnOvertimeRecord } from "@/lib/overtime-own";
+import { defaultOvertimeWeek, overtimeDateLabel, overtimeReportRange } from "@/lib/overtime-sheet";
 
 function OvertimeDayGroup({
   entries,
@@ -66,9 +67,6 @@ function OvertimeDayGroup({
                 Gün
               </th>
               <th className="px-2 py-1.5 font-medium">Saat</th>
-              <th className="hidden px-2 py-1.5 font-medium sm:table-cell">
-                Mola
-              </th>
               <th className="px-2 py-1.5 font-medium">Net</th>
               <th className="px-2 py-1.5 font-medium">Durum</th>
               <th className="w-8">
@@ -91,7 +89,8 @@ function OvertimeDayGroup({
                       className="px-2 py-1.5 font-medium"
                       title={overtimeDayName(row.date)}
                     >
-                      {date(row.date)}
+                      <time dateTime={row.date} className="sm:hidden">{overtimeDateLabel(row.date, true)}</time>
+                      <time dateTime={row.date} className="hidden sm:inline">{date(row.date)}</time>
                     </td>
                     <td className="hidden px-2 py-1.5 sm:table-cell">
                       {overtimeDayName(row.date)}
@@ -110,9 +109,6 @@ function OvertimeDayGroup({
                           +1
                         </span>
                       )}
-                    </td>
-                    <td className="hidden px-2 py-1.5 text-muted-foreground sm:table-cell">
-                      {row.breakMinutes} dk
                     </td>
                     <td className="px-2 py-1.5 font-semibold tabular-nums">
                       {net}
@@ -147,12 +143,11 @@ function OvertimeDayGroup({
                   </tr>
                   {expanded === key && (
                     <tr>
-                      <td colSpan={7} className="bg-muted/20 px-3 py-2 text-xs">
+                      <td colSpan={6} className="bg-muted/20 px-3 py-2 text-xs">
                         <div className="grid gap-1 whitespace-pre-wrap break-words">
                           <p className="text-muted-foreground">
                             {number} · {department} ·{" "}
-                            {overtimeDayName(row.date)} · {row.breakMinutes} dk
-                            mola
+                            {overtimeDayName(row.date)}
                           </p>
                           {row.endDate !== row.date && (
                             <p>
@@ -160,8 +155,7 @@ function OvertimeDayGroup({
                             </p>
                           )}
                           <p>
-                            {[reason, row.note].filter(Boolean).join(" · ") ||
-                              "Açıklama yok."}
+                            {reason || "Açıklama yok."}
                           </p>
                           {!!row.decisionNote && (
                             <p>Onaycı notu: {row.decisionNote}</p>
@@ -185,6 +179,10 @@ function OvertimeDayGroup({
 
 export function MyOvertime({ ownerId }: { ownerId: string }) {
   const [month, setMonth] = React.useState(() => overtimeToday().slice(0, 7));
+  const [mode, setMode] = React.useState<"month" | "week">("month");
+  const [week, setWeek] = React.useState(defaultOvertimeWeek);
+  const period = mode === "month" ? month : `${week.from}/${week.to}`;
+  const [loadedPeriod, setLoadedPeriod] = React.useState("");
   const [rows, setRows] = React.useState<OwnOvertimeRecord[]>([]);
   const [cursor, setCursor] = React.useState<string | null>(null),
     [more, setMore] = React.useState(false);
@@ -201,7 +199,7 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
     setError("");
     const version = ++generation.current;
     try {
-      const range = overtimeMonthRange(month),
+      const range = mode === "month" ? overtimeMonthRange(month) : overtimeReportRange(week.from, week.to),
         user = auth.currentUser;
       if (!user || user.isAnonymous)
         throw new Error(
@@ -236,6 +234,7 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
       );
       setMore(result.more);
       setCursor(result.cursor);
+      setLoadedPeriod(period);
     } catch (error) {
       if (generation.current === version)
         setError(
@@ -252,16 +251,35 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
     setRows([]);
     setMore(false);
     setCursor(null);
-    void load();
+    setLoadedPeriod("");
+    setBusy(false);
+    setError("");
+    if (mode === "month") void load();
     return () => {
       generation.current++;
       locked.current = false;
     };
-  }, [ownerId, month]);
-  const view = ownOvertimeMonthlyView(rows, month);
+  }, [ownerId, period, mode]);
+  const view = ownOvertimeMonthlyView(rows, month, mode === "week" ? week : undefined);
+  const downloadWeeklyPdf = async () => {
+    if (mode !== "week" || loadedPeriod !== period || more || busy || exportLock.current || view.invalidCount || !view.entries.length) return;
+    exportLock.current = true;
+    setExporting(true);
+    try {
+      const { exportOvertimeReport } = await import("@/lib/overtime-report");
+      const now = new Date().toISOString();
+      await exportOvertimeReport({
+        id: "personal-weekly", number: `MESAİLERİM-${week.from}_${week.to}`, reason: "Kişisel haftalık mesai raporu",
+        department: "", rows: view.entries.map(e => ({ ...e.row, id: e.key })),
+        startDate: week.from, endDate: week.to, createdBy: ownerId, createdByName: view.entries[0].row.name,
+        createdAt: now, updatedAt: now, deleted: false, revision: 1,
+      }, "pdf");
+    } catch (error) { setError(error instanceof Error ? error.message : "PDF indirilemedi."); }
+    finally { exportLock.current = false; setExporting(false); }
+  };
   const downloadExcel = async () => {
     if (
-      busy ||
+      mode !== "month" || loadedPeriod !== period || busy ||
       more ||
       error ||
       view.invalidCount ||
@@ -309,8 +327,14 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
             {view.entries.length} mesai kaydı
           </p>
         </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="grid gap-1 text-xs font-medium">
+        <div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+          <div className="flex w-full gap-1.5">
+            {(["month", "week"] as const).map(key => <Button key={key} size="sm" disabled={busy || exporting} aria-pressed={mode === key} variant={mode === key ? "default" : "outline"} onClick={() => setMode(key)}>{key === "month" ? "Aylık" : "Haftalık Rapor"}</Button>)}
+          </div>
+          {mode === "week" ? (["from", "to"] as const).map(key => <label key={key} className="grid min-w-0 gap-1 text-xs font-medium">
+            {key === "from" ? "İlk Tarih" : "Son Tarih"}
+            <Input className="h-9 w-[135px] min-w-0 px-2 text-xs sm:text-sm" type="date" disabled={busy || exporting} value={week[key]} onChange={event => setWeek({ ...week, [key]: event.target.value })} />
+          </label>) : <label className="grid gap-1 text-xs font-medium">
             Ay
             <Input
               aria-label="Mesai ayı"
@@ -320,14 +344,14 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
               value={month}
               onChange={(event) => setMonth(event.target.value)}
             />
-          </label>
+          </label>}
           <Button
             variant="outline"
             size="sm"
             disabled={busy || exporting}
             onClick={() => void load()}
           >
-            {busy ? "Yükleniyor…" : "Yenile"}
+            {busy ? "Yükleniyor…" : mode === "week" ? "Getir" : "Yenile"}
           </Button>
           <Button
             size="sm"
@@ -336,19 +360,20 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
               busy ||
               exporting ||
               more ||
+              loadedPeriod !== period ||
               !!error ||
               !!view.invalidCount ||
               !view.entries.length
             }
             title={
               more
-                ? "Excel için önce sonraki kayıtların tamamını yükleyin."
-                : "Seçili ayı hafta içi ve hafta sonu ayrı sayfalarda indir"
+                ? "Rapor için kalan kayıtları yükleyin."
+                : mode === "month" ? "Aylık Excel indir" : "Haftalık PDF indir"
             }
-            onClick={() => void downloadExcel()}
+            onClick={() => void (mode === "month" ? downloadExcel() : downloadWeeklyPdf())}
           >
             <Download className="mr-1 size-3.5" />
-            {exporting ? "Hazırlanıyor…" : "Excel"}
+            {exporting ? "Hazırlanıyor…" : mode === "month" ? "Excel" : "PDF"}
           </Button>
         </div>
       </header>
@@ -402,10 +427,10 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
           dahil edilmedi.
         </p>
       )}
-      <div className="grid min-w-0 gap-3" aria-label="Aylık mesai listesi">
+      <div className="grid min-w-0 gap-3" aria-label="Mesai listesi">
         {(["weekday", "weekend"] as const).map((kind) => (
           <OvertimeDayGroup
-            key={month + kind}
+            key={period + kind}
             title={
               kind === "weekday"
                 ? "Hafta İçi"
@@ -418,7 +443,7 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
         ))}
         {view.entries.some((entry) => entry.dayType === "unknown") && (
           <OvertimeDayGroup
-            key={month + "unknown"}
+            key={period + "unknown"}
             title="Tarihi Kontrol Edilecekler"
             entries={view.entries.filter(
               (entry) => entry.dayType === "unknown",
@@ -432,10 +457,10 @@ export function MyOvertime({ ownerId }: { ownerId: string }) {
             {busy
               ? "Yükleniyor…"
               : more
-                ? "Yüklenen sayfada bu aya ait mesainiz yok. Sonraki kayıtları getirebilirsiniz."
+                ? "Sonraki kayıtları getirebilirsiniz."
                 : error
                   ? "Mesai listesi yüklenemedi."
-                  : "Bu ay için hesabınıza bağlı mesai bulunamadı."}
+                  : mode === "week" && loadedPeriod !== period ? "Rapor için tarih aralığını seçip Getir’e basın." : "Bu dönem için hesabınıza bağlı mesai bulunamadı."}
           </p>
         )}
       </div>

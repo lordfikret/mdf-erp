@@ -31,7 +31,7 @@ export async function buildPersonalOvertimeWorkbook(
       views: [{ state: "frozen", ySplit: 7, showGridLines: false }],
     });
     sheet.columns = [
-      24, 13, 13, 11, 13, 11, 12, 13, 18, 22, 22, 22, 22, 50, 40, 40,
+      24, 13, 13, 11, 13, 11, 13, 18, 22, 22, 22, 50, 40,
     ].map((width) => ({ width }));
     sheet.getCell("A2").value = `Mesailerim · ${month} · ${title}`;
     sheet.getCell("A2").font = { name: "Arial", size: 14, bold: true };
@@ -56,15 +56,12 @@ export async function buildPersonalOvertimeWorkbook(
       "Başlangıç",
       "Bitiş Tarihi",
       "Bitiş",
-      "Mola (dk)",
       "Fazla Mesai",
       "Durum",
       "Hat/Departman",
-      "Kısım",
       "Görev",
       "Talep No",
       "Açıklama",
-      "Personel Notu",
       "Onaycı Notu",
     ];
     sheet.getRow(7).values = headers;
@@ -94,7 +91,6 @@ export async function buildPersonalOvertimeWorkbook(
         time(row.start),
         new Date(`${row.endDate}T00:00:00Z`),
         time(row.end),
-        row.breakMinutes,
         overtimeMinutes(row) / 1440,
         row.decision === "approved"
           ? "Onaylandı"
@@ -102,11 +98,9 @@ export async function buildPersonalOvertimeWorkbook(
             ? "Reddedildi"
             : "Onay Bekliyor",
         department,
-        row.section || '',
         row.job || '',
         number,
         reason || "",
-        row.note || "",
         row.decisionNote || "",
       ]);
       line.height = 20;
@@ -116,8 +110,7 @@ export async function buildPersonalOvertimeWorkbook(
       });
       for (const column of [2, 5]) line.getCell(column).numFmt = "dd.mm.yyyy";
       for (const column of [4, 6]) line.getCell(column).numFmt = "hh:mm";
-      line.getCell(8).numFmt = "[h]:mm";
-      line.getCell(7).numFmt = "0";
+      line.getCell(7).numFmt = "[h]:mm";
     }
     sheet.autoFilter = {
       from: { row: 7, column: 1 },

@@ -33,8 +33,9 @@ test('talep sayfası son dört günü varsayılan alır, gruplar arasına çizgi
   const source = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/mesailer/mesailer-workspace.tsx'), 'utf8');
   assert.match(source, /React\.useState\(recentOvertimeRange\)/);
   assert.match(source, /React\.useState\(defaultRange.from\)/); assert.match(source, /React\.useState\(defaultRange.to\)/);
-  assert.match(source, /groupDailyOvertimeRequests\(dailyGroups, requestStatus, search\)/); assert.match(source, /index > 0 && "mt-2 border-t-2 border-border pt-3"/);
-  assert.match(source, /Gruplama yüklenen kayıtlara göredir/);
+  assert.match(source, /groupDailyOvertimeRequests\(dailyGroups, requestStatus, search\)/); assert.match(source, /border-b pb-3/);
+  assert.match(source, /Sonraki 50 Kayıt/);
+  assert.doesNotMatch(source, /selectedDailyKey|Talebi Aç/);
 });
 test('günlük liste oluşturma gününü baz alır; farklı mesai tarihleri aynı hazırlayan altında kalır',()=>{
   const {dailyOvertimeGroups,dailyOvertimeReport}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));

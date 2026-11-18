@@ -75,6 +75,7 @@ function fixture() {
   const db = { collection, runTransaction: async fn => fn({ get: async ref => snapshot(ref), update: (ref, data) => apply(ref, data), set: (ref, data, options) => apply(ref, data, !!options?.merge) }) };
   class PushError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
   const server = load('lib/workflow-notification-server.ts', {
+    'server-only': {},
     'firebase-admin/firestore': { FieldPath: { documentId: () => '__name__' }, FieldValue: { arrayUnion: value => ({ union: [value] }) } },
     './push-server': { PushError, pushDatabase: () => db, pushSettings: () => ({ enabled: true }), equalPushSecret: (secret, hash) => secret === 'secret' && hash === 'hash', openSubscription: () => ({ ownerId: 'qc' }), sendDevicePush: async (_, content) => pushed.push(content) },
     './task-smtp': { taskSmtpPassword: () => 'mock', taskSmtpRecipients: value => value, sendTaskSmtp: async (_, recipients, content) => mails.push({ recipients, content }) },
@@ -100,6 +101,47 @@ test('kanallar kapatıldığında gönderim ve cihaz okuması yapılmaz; sahte a
   assert.equal(f.queries.some(([key]) => key === 'privatePushDevices'), false);
   const denied = fixture(); denied.records.get('users/creator').role = 'KF';
   await assert.rejects(denied.server.dispatchWorkflowNotification('event1', 'secret'), /yetkisi/);
+});
+
+function pendingOvertimeFixture() {
+  const f = fixture();
+  const source = { id: 'request', number: 'MS-20261118-01', createdBy: 'creator', revision: 1, rows: [{ id: 'row', personId: 'user-person', name: 'Kişisel İsim', decision: 'pending' }] };
+  const event = workflow.workflowEvent('overtime', source.id, null, { ...source, notificationAuditId: 'audit' }, { id: 'creator', name: 'Talep Eden' }, 'hash');
+  f.records.set('workflowNotificationEvents/overtime1', event);
+  f.records.set('overtimeRequests/request', source);
+  f.records.set('overtimeRequests/request/events/audit', { actorId: 'creator', revision: 1, notificationEventId: 'overtime1', action: 'Talep oluşturuldu' });
+  f.records.get('roles/Operator').permissions = { view_overtime: true, create_overtime: true };
+  f.records.get('roles/QC').permissions = { view_overtime: true, approve_overtime: true };
+  f.records.get('users/qc').notificationPreferences = { overtime_pending: { site: true, push: true, email: true } };
+  f.records.get('users/denied').customPermissions = { approve_overtime: false };
+  f.records.get('users/denied').notificationPreferences = { overtime_pending: { site: true } };
+  f.records.set('roles/Staff', { permissions: { view_own_overtime: true } });
+  for (const id of ['person', 'other']) f.records.set('users/' + id, { role: 'Staff', email: id + '@example.test', notificationPreferences: { overtime_pending: { site: true, push: false, email: true } } });
+  return { ...f, event, source };
+}
+test('bekleyen mesai yalnız yetkili onaycı ve ilgili ERP personeline tercihlerine göre bir kez gönderilir', async () => {
+  const f = pendingOvertimeFixture();
+  assert.deepEqual(preferences.normalizeNotificationPreferences({ assignment: { push: false } }).overtime_pending, { site: false, push: false, email: false });
+  assert.equal(preferences.notificationVisible('overtime_pending', key => key === 'view_own_overtime'), true);
+  assert.equal(await f.server.dispatchWorkflowNotification('overtime1', 'secret'), true);
+  assert.equal(f.records.get('users/person/taskNotifications/wf-overtime1').url, '/mesailerim');
+  assert.equal(f.records.get('users/qc/taskNotifications/wf-overtime1').url, '/mesailer?notificationRecord=request');
+  for (const id of ['creator', 'other', 'denied']) assert.equal(f.records.has(`users/${id}/taskNotifications/wf-overtime1`), false);
+  assert.equal(f.pushed.length, 1);
+  assert.deepEqual(f.mails.flatMap(mail => mail.recipients).sort(), ['person@example.test', 'qc@example.test']);
+  assert.doesNotMatch(f.mails.find(mail => mail.recipients.includes('person@example.test')).content.text, /Kişisel İsim|MS-20261118-01/);
+  await f.server.dispatchWorkflowNotification('overtime1', 'secret');
+  assert.equal(f.mails.length, 2); assert.equal(f.pushed.length, 1);
+});
+test('talep beklemede değilse ya da oluşturma geçmişi eşleşmiyorsa bekleyen bildirimi gitmez', async () => {
+  const changed = pendingOvertimeFixture();
+  changed.source.rows[0].decision = 'approved';
+  assert.equal(await changed.server.dispatchWorkflowNotification('overtime1', 'secret'), true);
+  assert.equal(changed.mails.length, 0);
+  const bad = pendingOvertimeFixture();
+  bad.records.get('overtimeRequests/request/events/audit').actorId = 'another';
+  await assert.rejects(bad.server.dispatchWorkflowNotification('overtime1', 'secret'), /doğrulanamadı/);
+  assert.equal(bad.mails.length, 0);
 });
 
 test('transaction başarısızsa kuyruk çalışmaz; aynı durum ve tekrar denemesi yeni olay üretmez', async () => {

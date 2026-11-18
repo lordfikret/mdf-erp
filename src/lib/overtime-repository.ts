@@ -576,7 +576,8 @@ export async function createOvertime(
   const input = validateOvertimeDraft(draft),
     ref = doc(records(), id),
     eventRef = doc(collection(ref, "events"));
-  await runTransaction(db, async (tx) => {
+  const notice = await prepareWorkflowNotification({ id: actorId, name: '' }, 'overtime', id);
+  const created = await runTransaction(db, async (tx) => {
     const actor = await authorize(tx, actorId, "create_overtime");
     const existing = await tx.get(ref);
     // Same form submit/retry keeps its ID: it cannot create a second request.
@@ -618,7 +619,7 @@ export async function createOvertime(
     const at = new Date().toISOString();
     commitSlots();
     tx.set(counterRef, { value: sequence, date: numberDay });
-    tx.set(ref, {
+    const record = {
       ...clean,
       number: `MS-${numberDay}-${String(sequence).padStart(2, '0')}`,
       revision: 1,
@@ -632,15 +633,21 @@ export async function createOvertime(
       createdAt: at,
       updatedAt: at,
       deleted: false,
-    });
+    };
+    tx.set(ref, record);
+    notice.write(tx, null, { ...record, notificationAuditId: eventRef.id, notificationActorName: actor.name });
     tx.set(eventRef, {
       action: "Talep oluşturuldu",
       actorName: actor.name,
       actorId: actor.id,
       at,
       detail: `${clean.rows.length} satır mesai talebi`,
+      revision: 1,
+      notificationEventId: notice.eventId,
     });
+    return true;
   });
+  if (created) notice.dispatch();
 }
 type Change =
   | { kind: "edit"; draft: OvertimeDraft }
@@ -664,7 +671,7 @@ export async function changeOvertime(
   const ref = doc(records(), record.id),
     eventRef = doc(collection(ref, "events"));
   const notice = change.kind === 'review' ? await prepareWorkflowNotification({ id: actorId, name: '' }, 'overtime', record.id) : null;
-  await runTransaction(db, async (tx) => {
+  const saved = await runTransaction(db, async (tx) => {
     const actor = await authorize(
       tx,
       actorId,
@@ -794,8 +801,10 @@ export async function changeOvertime(
           }
         : {}),
     });
+    return { ...old, ...update, id: record.id, revision: old.revision + 1, updatedAt: at } as OvertimeRecord;
   });
   notice?.dispatch();
+  return saved;
 }
 export async function listApprovedOvertime(
   from: string,

@@ -4,8 +4,36 @@ function load(file,mocks={}){const p=path.join(root,file),m=new Module(p,module)
 const logic=load('lib/overtime.ts'),groups=load('lib/overtime-request-list.ts');
 const row=(id,name,decision)=>({id,personId:id,name,department:'9mm',section:'Paketleme',job:'Operatör',date:'2026-11-18',endDate:'2026-11-18',start:'08:00',end:'20:00',regularMinutes:480,breakMinutes:30,decision,note:'',decisionNote:''});
 const record=(id,r)=>({id,number:'MS-'+id,startDate:'2026-11-18',endDate:'2026-11-18',createdAt:'2026-11-17T10:00:00Z',createdBy:'u',createdByName:'Hazırlayan',rows:[r]});
-function fixture(complete=true){const Button=()=>null,records=[record('1',row('r','Zeki','pending')),record('2',row('r','Ali','approved')),record('3',row('r','Ayşe','rejected'))];const group=groups.dailyOvertimeGroups(records)[0],events=[];const component=load('components/overtime-daily-list.tsx',{'lucide-react':{Download:()=>null,Printer:()=>null,ArrowUpRight:()=>null},'@/components/ui/button':{Button},'@/lib/overtime-request-list':groups,'@/lib/overtime':logic}).OvertimeDailyList;const props={group,busy:false,canExport:true,complete,onOpen:r=>events.push(r),onReport:mode=>events.push(mode)};return{Button,records,component,props,events};}
+function fixture(complete=true,canApprove=false){
+  const Button=()=>null, componentStub=()=>null;
+  const records=[record('1',row('r','Zeki','pending')),record('2',row('r','Ali','approved')),record('3',row('r','Ayşe','rejected'))];
+  const group=groups.dailyOvertimeGroups(records)[0], events=[];
+  const state=()=>[undefined,()=>{}], localReact={useState(initial){return initial===undefined?state():[initial,()=>{}]},useRef:()=>({current:null}),useEffect(){}};
+  const report=load('lib/overtime-report.ts'),sheet=load('lib/overtime-sheet.ts');
+  const component=load('components/overtime-daily-list.tsx',{'react':localReact,'lucide-react':{},'@/components/ui/button':{Button},'@/components/ui/dialog':Object.fromEntries(['Dialog','DialogContent','DialogDescription','DialogTitle'].map(n=>[n,componentStub])),'@/components/ui/textarea':{Textarea:componentStub},'@/lib/overtime-request-list':groups,'@/lib/overtime':logic,'@/lib/overtime-report':report,'@/lib/overtime-sheet':sheet}).OvertimeDailyList;
+  return {Button,records,component,props:{group,busy:false,canExport:true,canApprove,complete,onManage:r=>events.push(r),onReport:mode=>events.push(mode)},events};
+}
 function flatten(node){if(!node||typeof node!=='object')return[];return[node,...[node.props?.children].flat(Infinity).flatMap(flatten)];}
-test('günlük tabloda tüm durumlar birlikte görünür; satır gerçek talebi açar',()=>{const f=fixture(),tree=f.component(f.props),nodes=flatten(tree);const first=nodes.find(n=>n.type===f.Button&&String(n.props['aria-label']||'').includes('MS-2'));assert(first);first.props.onClick();assert.equal(f.events[0],f.records[1]);assert.equal(nodes.filter(n=>n.type==='input').length,0);const text=nodes.filter(n=>n.type==='strong').map(n=>n.props.children).flat().join(' ');assert(text.includes('Bekliyor'));assert(text.includes('Onaylandı'));assert(text.includes('Reddedildi'));});
-test('eksik sayfalama günlük PDF üretimini engeller; salt görünüm kayıtları değiştirmez',()=>{const f=fixture(false),before=structuredClone(f.records),nodes=flatten(f.component(f.props)),pdf=nodes.find(n=>n.type===f.Button&&[n.props.children].flat().includes('Günlük PDF'));assert.equal(pdf.props.disabled,true);assert.deepEqual(f.records,before);});
-test('PDF ve çıktı aynı birleşik günlük listeyi kullanır; kişisel onay yetkisi eklenmez',()=>{const f=fixture(),nodes=flatten(f.component(f.props)),pdf=nodes.find(n=>n.type===f.Button&&[n.props.children].flat().includes('Günlük PDF'));pdf.props.onClick();assert.equal(f.events[0],'pdf');const source=fs.readFileSync(path.join(root,'components/overtime-daily-list.tsx'),'utf8');assert(!source.includes('changeOvertime'));assert(!source.includes('firebase'));});
+test('günlük rapor doğrudan görünür, işlemler düğmesi gerçek talebi açar',()=>{
+  const f=fixture(), nodes=flatten(f.component(f.props));
+  const action=nodes.find(n=>n.type===f.Button&&n.props['aria-label']==='MS-2 işlemleri');
+  action.props.onClick(); assert.equal(f.events[0],f.records[1]); assert.equal(nodes.filter(n=>n.type==='input').length,0);
+  const labels=nodes.flatMap(n=>[n.props.children].flat().filter(x=>typeof x==='string')).join(' ');
+  for (const label of ['Ad Soyad','Bekliyor','Onaylandı','Reddedildi']) assert(labels.includes(label));
+  assert.doesNotMatch(labels,/Talebi Aç|Kısım|Mola/);
+});
+test('günlük PDF eksik sayfalarda engellenir; tam liste için çağrılır',()=>{
+  for (const complete of [false,true]) {
+    const f=fixture(complete), before=structuredClone(f.records), nodes=flatten(f.component(f.props));
+    const pdf=nodes.find(n=>n.type===f.Button&&n.props['aria-label']==='Günlük PDF');
+    assert.equal(pdf.props.disabled,!complete); if(complete){ pdf.props.onClick(); assert.deepEqual(f.events,['pdf']); }
+    assert.deepEqual(f.records,before);
+  }
+});
+test('yalnız onaycı, bekleyen satırlar için tümünü seçme ve tekli karar kontrollerini görür',()=>{
+  const f=fixture(true,true), nodes=flatten(f.component(f.props));
+  const inputs=nodes.filter(n=>n.type==='input');
+  assert.deepEqual(inputs.map(n=>n.props['aria-label']),['Bekleyenlerin tümünü seç','Zeki seç']);
+  const actions=nodes.filter(n=>n.type===f.Button&&/^(Onayla|Reddet)$/.test(n.props.title));
+  assert.deepEqual(actions.map(n=>n.props['aria-label']),['Zeki onayla','Zeki reddet']);
+});

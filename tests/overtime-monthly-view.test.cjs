@@ -28,10 +28,10 @@ test('geçersiz süre toplamları bozmaz; ay sonu gecesi başlangıç ayında ka
   assert.equal(view.invalidCount, 1); assert.equal(view.minutes.approved, 690);
   assert.equal(ownOvertimeMonthlyView(records, '2026-12').entries.length, 0);
 });
-test('kişisel görünüm aylık liste kullanır; ay değişimi eski sayfalamayı sıfırlar', () => {
+test('kişisel görünüm aylık veya haftalık liste kullanır; dönem değişimi sayfalamayı sıfırlar', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/components/my-overtime.tsx'), 'utf8');
-  assert.match(source, /type="month"/); assert.doesNotMatch(source, /type="date"/);
-  assert.match(source, /aria-label="Aylık mesai listesi"/); assert.match(source, /\[ownerId, month\]/);
+  assert.match(source, /type="month"/); assert.match(source, /type="date"/);
+  assert.match(source, /aria-label="Mesai listesi"/); assert.match(source, /\[ownerId, period, mode\]/);
   assert.match(source, /setCursor\(null\)/); assert.match(source, /\(Yüklenen\)/);
 });
 test('üstteki onaylı süre özeti hafta içi ve hafta sonu için ayrı değerleri gösterir', () => {
@@ -39,6 +39,15 @@ test('üstteki onaylı süre özeti hafta içi ve hafta sonu için ayrı değerl
   assert.match(source, /view\.byDay\.weekday\.approved,\s*"Hafta İçi Onaylı"/);
   assert.match(source, /view\.byDay\.weekend\.approved,\s*"Hafta Sonu Onaylı"/);
   assert.match(source, /overtimeDuration\(minutes\)/);
+});
+test('kişisel tarih aralığı ay sınırını geçer, başlangıç ve bitiş gününü dahil eder', () => {
+  const { ownOvertimeMonthlyView } = load(path.resolve(__dirname, '../src/lib/overtime-monthly-view.ts'));
+  const dates = ['2026-11-27','2026-11-28','2026-12-02','2026-12-03'];
+  const records = [record(dates.map((date, i) => row({ id: 'r'+i, date, endDate: date })))];
+  const result = ownOvertimeMonthlyView(records, '2026-11', { from: '2026-11-28', to: '2026-12-02' });
+  assert.deepEqual(result.entries.map(e => e.row.date), ['2026-11-28','2026-12-02']);
+  assert.equal(result.byDay.weekend.approved, 210);
+  assert.equal(result.byDay.weekday.approved, 210);
 });
 test('yalnızca cumartesi ve pazar hafta sonudur; gün hesabı cihaz saat diliminden etkilenmez', () => {
   const old = process.env.TZ;
@@ -70,7 +79,7 @@ test('kompakt liste açıklamaları isteğe bağlı açar; Excel eksik sayfada v
   assert.match(source, /expanded === key &&/); assert.match(source, /if \([\s\S]*?more[\s\S]*?view.invalidCount[\s\S]*?exportLock.current[\s\S]*?return;/);
   assert.match(source, /generation.current !== version/);
 });
-test('Excel hafta içi ve hafta sonu sayfalarında yazılıp okunur; tüm alanlar ve sayısal süreler korunur', async () => {
+test('Excel hafta içi ve hafta sonu sayfalarını ve sayısal süreyi korur, kaldırılan alanları dışa aktarmaz', async () => {
   const { buildPersonalOvertimeWorkbook } = load(path.resolve(__dirname, '../src/lib/overtime-personal-excel.ts'));
   const ExcelJS = require('exceljs');
   const records = [record([row({ id: 'fri', date: '2026-11-13', endDate: '2026-11-14', start: '20:00', end: '08:00', name: 'Örnek Personel', note: '=1+2' }), row({ id: 'sat', name: 'Örnek Personel', decision: 'pending', decisionNote: 'Açıklama' }), row({ id: 'sun', date: '2026-11-15', endDate: '2026-11-15', name: 'Örnek Personel', decision: 'rejected' })])];
@@ -82,13 +91,14 @@ test('Excel hafta içi ve hafta sonu sayfalarında yazılıp okunur; tüm alanla
   assert.equal(weekday.rowCount, 8); assert.equal(weekend.rowCount, 9);
   assert.equal(weekday.getCell('A8').value, 'Örnek Personel'); assert.equal(weekday.getCell('C8').value, 'Cuma');
   assert.ok(weekday.getCell('B8').value instanceof Date); assert.equal(weekday.getCell('B8').value.toISOString().slice(0, 10), '2026-11-13');
-  assert.equal(weekday.getCell('B8').numFmt, 'dd.mm.yyyy'); assert.equal(weekday.getCell('H8').numFmt, '[h]:mm');
+  assert.equal(weekday.getCell('B8').numFmt, 'dd.mm.yyyy'); assert.equal(weekday.getCell('G8').numFmt, '[h]:mm');
   // ExcelJS reads time-formatted numeric Excel cells back as Date objects.
   const cellMinutes = (cell) => cell.value instanceof Date ? (cell.value.getTime() - Date.UTC(1899, 11, 30)) / 60000 : cell.value * 1440;
-  assert.ok(Math.abs(cellMinutes(weekday.getCell('H8')) - 690) < 1e-8);
-  assert.equal(weekday.getCell('O8').value, '=1+2'); assert.equal(weekday.getCell('O8').type, ExcelJS.ValueType.String);
+  assert.ok(Math.abs(cellMinutes(weekday.getCell('G8')) - 690) < 1e-8);
+  assert.doesNotMatch(JSON.stringify(weekday.getRow(7).values), /Mola|Kısım|Personel Notu/);
+  assert.doesNotMatch(JSON.stringify(weekday.getRow(8).values), /=1\+2/);
   assert.equal(weekend.getCell('C8').value, 'Cumartesi'); assert.equal(weekend.getCell('C9').value, 'Pazar');
-  assert.equal(weekend.getCell('I8').value, 'Onay Bekliyor'); assert.equal(weekend.getCell('I9').value, 'Reddedildi');
+  assert.equal(weekend.getCell('H8').value, 'Onay Bekliyor'); assert.equal(weekend.getCell('H9').value, 'Reddedildi');
   assert.ok(Math.abs(cellMinutes(weekend.getCell('B5')) - 210) < 1e-8);
   assert.ok(weekend.autoFilter); assert.equal(weekend.views[0].ySplit, 7); assert.deepEqual(records, original);
 });

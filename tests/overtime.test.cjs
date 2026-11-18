@@ -72,7 +72,7 @@ test('onay sonrası rapor önbelleği ve ay değişiminde PDF hazır durumu doğ
   const sequence = { current: 5 }, writes = {};
   const fn = new Function('approvedSequence', 'setApproved', 'setReportMonth', 'setApprovedCursor', 'setApprovedMore', 'setLoading', `return (${callback});`)(sequence, (v) => writes.rows = v, (v) => writes.month = v, (v) => writes.cursor = v, (v) => writes.more = v, (v) => writes.loading = v);
   fn(); assert.equal(sequence.current, 6); assert.deepEqual(writes, { rows: [], month: '', cursor: undefined, more: false, loading: false });
-  const ready = new Function('reportMonth', 'month', 'loading', 'approvedMore', 'monthlySummary', 'error', `return (${readiness});`);
+  const ready = new Function('reportMonth', 'reportSelection', 'loading', 'approvedMore', 'monthlySummary', 'error', `return (${readiness});`);
   assert.equal(ready('2026-11', '2026-11', false, false, { invalidCount: 0 }), true);
   assert.equal(ready('2026-11', '2026-11', false, false, { invalidCount: 0 }, 'Yükleme başarısız'), false);
   for (const args of [['2026-10','2026-11',false,false,{invalidCount:0}],['2026-11','2026-11',true,false,{invalidCount:0}],['2026-11','2026-11',false,true,{invalidCount:0}],['2026-11','2026-11',false,false,{invalidCount:1}]]) assert.equal(ready(...args), false);
@@ -245,7 +245,10 @@ test('ortak PDF düzeni yirmi kişiyi tek sayfaya, yirmi bir kişiyi iki sayfaya
   const assets={font:fs.readFileSync(path.join(root,'../public/fonts/NotoSans-Regular.ttf')).toString('base64'),logo:fs.readFileSync(path.join(root,'../public/MEDEF_LOGO.png')).toString('base64')};
   const {buildOvertimePdf}=load('lib/overtime-pdf.ts');const input={...draft(),id:'test',number:'MS-20261117-01',revision:1,startDate:'2026-11-17',endDate:'2026-11-17',createdByName:'Hazırlayan',rows:Array.from({length:20},(_,i)=>row({id:'r'+i,personId:'p'+i,name:'Personel '+i,section:'Paketleme',job:'Operatör',start:'08:00',end:'20:00',breakMinutes:30,regularMinutes:480,decision:'approved',reviewedBy:'Direktör',reviewedAt:'2026-11-17T15:00:00Z'}))};
   const before=structuredClone(input);assert.equal(buildOvertimePdf(input,assets).getNumberOfPages(),1);assert.equal(buildOvertimePdf({...input,rows:[...input.rows,{...input.rows[0],id:'extra',personId:'extra'}]},assets).getNumberOfPages(),2);assert.deepEqual(input,before);
-  const report=load('lib/overtime-report.ts');assert.equal(report.overtimeReportPages(input).length,1);assert(report.overtimeReportPages(input)[0].includes('Kısım'));
+  const report=load('lib/overtime-report.ts');assert.equal(report.overtimeReportPages(input).length,1);assert.doesNotMatch(report.overtimeReportPages(input)[0], /Kısım|Mola/);
+  const pdf = buildOvertimePdf(input, assets); assert.ok(pdf.internal.pageSize.getWidth() < pdf.internal.pageSize.getHeight());
+  assert.match(report.overtimeReportHtml(report.overtimeReportPages(input)), /A4 portrait/);
+  if (process.env.OVERTIME_PDF_SAMPLE_PATH) fs.writeFileSync(process.env.OVERTIME_PDF_SAMPLE_PATH, Buffer.from(pdf.output('arraybuffer')));
 });
 test('mesai süresi, yarım saat mola ve ertesi güne geçen saatler doğru hesaplanır', () => {
   assert.equal(logic.overtimeMinutes(row()), 240);
@@ -367,8 +370,8 @@ test('liste sorgusu tarih aralıklı, en fazla 50 kayıt ve imleçli; sayfa glob
   await assert.rejects(f.api.listOvertime('2026-11-20', '2026-11-01'), /Tarih/);
   const page = fs.readFileSync(path.join(root, 'app/(dashboard)/mesailer/mesailer-workspace.tsx'), 'utf8');
   assert.doesNotMatch(page, /onSnapshot|fetchUsers|saveNotificationPreferences/);
-  assert.match(page, /xl:grid-cols-/); assert.match(page, /max-h-\[380px\]/); assert.match(page, /lock\.current/);
-  assert.match(page, /breakMinutes:\s*30/); assert.match(page, /Mola \(30 dk\)/);
+  assert.match(page, /lg:grid-cols-/); assert.match(page, /max-h-\[380px\]/); assert.match(page, /lock\.current/);
+  assert.match(page, /breakMinutes:\s*30/); assert.doesNotMatch(page, /Mola \(30 dk\)|Kişiye özel açıklama/);
 });
 test('Mesailer menüsü ve tüm ayrıntılı yetkiler yetki yönetiminde ayrı gruptadır', () => {
   const { permissionGroups } = load('lib/permissions.ts');
@@ -396,7 +399,7 @@ test('aylık onay raporu tarih indeksinden en fazla100 satır alır; kaynak tale
 test('personel importu tekrar denenirse çoğalmaz; hesapsız listede görev bilgisi korunur',async()=>{const f=fixture({manage_overtime_personnel:true});const people=[{id:'',name:'Yeni Personel',department:'Kalite',job:'Teknisyen',code:'002',active:true}];assert.equal(await f.api.importOvertimePersonnel('actor',people),1);assert.equal(await f.api.importOvertimePersonnel('actor',people),0);const item=[...f.data.entries()].find(([key])=>key.startsWith('overtimePersonnel/named-'));assert.equal(item[1].job,'Teknisyen');assert.equal(f.writes.some(([,key])=>key.startsWith('users/')),false);});
 test('PDF / çıktı sayfaları tüm personeli korur, Türkçe ve özel karakterler güvenli yazılır',()=>{
   const report=load('lib/overtime-report.ts');const record={...draft(),id:'r',number:'MS-1',revision:1,startDate:'2026-11-13',endDate:'2026-11-13',createdBy:'a',createdByName:'Hazırlayan',createdAt:'2026-11-13T10:00:00Z',updatedAt:'',deleted:false,reason:'<script>alert(1)</script>',rows:Array.from({length:30},(_,i)=>row({id:`r${i}`,personId:`p${i}`,name:`Personel ${i}`,job:'Teknisyen',decision:'approved',reviewedBy:'Direktör',reviewedAt:'2026-11-13T10:00:00Z'}))};
-  const pages=report.overtimeReportPages(record);assert.equal(pages.length,2);const html=pages.join('');assert.ok(html.includes('Personel 29'));assert.ok(html.includes('&lt;script&gt;'));assert.ok(!html.includes('<script>'));assert.ok(html.includes('Teknisyen'));assert.ok(!html.includes('Fiili:'));assert.equal(report.overtimeReportPages(record,'p5').length,1);assert.ok(report.overtimeReportPages(record,'p5')[0].includes('Personel 5'));
+  const pages=report.overtimeReportPages(record);assert.equal(pages.length,2);const html=pages.join('');assert.ok(html.includes('Personel 29'));assert.ok(html.includes('&lt;script&gt;'));assert.ok(!html.includes('<script>'));assert.ok(!html.includes('Teknisyen'));assert.ok(!html.includes('Fiili:'));assert.equal(report.overtimeReportPages(record,'p5').length,1);assert.ok(report.overtimeReportPages(record,'p5')[0].includes('Personel 5'));
 });
 test('aynı isim farklı birim ve eski sicille de ikinci kez oluşturulamaz',async()=>{
   const f=fixture({manage_overtime_personnel:true});const person={id:'',name:'Çağrı IŞIK',department:'Kalite',job:'Teknisyen',code:'',active:true};

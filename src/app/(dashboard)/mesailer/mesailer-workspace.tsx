@@ -24,16 +24,17 @@ import {
 import { db } from "@/lib/firebase/config";
 import { useStore } from "@/lib/store";
 import { OvertimeMailPanel } from '@/components/overtime-mail-panel';
-import { OvertimeRequestRows } from '@/components/overtime-request-rows';
-import { OvertimeDailyList } from '@/components/overtime-daily-list';
+import { OvertimeDailyList, type OvertimeReviewItem } from '@/components/overtime-daily-list';
+import { defaultOvertimeWeek, overtimeDateLabel, overtimeHalfHours, overtimeReportRange } from '@/lib/overtime-sheet';
 import { OvertimeAutomaticMailStatusPanel } from '@/components/overtime-automatic-mail-status';
 import { automaticOvertimeMailRequest } from '@/lib/overtime-mail-client';
-import type { OvertimeAutomaticMailStatus } from '@/lib/overtime-mail';
+import { overtimeAutomaticMailLabel, type OvertimeAutomaticMailStatus } from '@/lib/overtime-mail';
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import type { Permission } from "@/lib/permissions";
 import {
@@ -73,7 +74,6 @@ import {
   overtimeNameKey,
   selectableOvertimePersonnel,
   activeOvertimeDepartments,
-  activeOvertimeSections,
   compareOvertimePersonnel,
   overtimeDepartmentFromRows,
   selectVisibleOvertimePersonnel,
@@ -159,6 +159,13 @@ function safeDuration(row: OvertimeRow) {
   }
 }
 
+function HalfHourSelect({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
+  return <select className={cn(control, 'w-full min-w-0 tabular-nums')} value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
+    {!overtimeHalfHours.includes(value) && <option value={value}>{value} (mevcut)</option>}
+    {overtimeHalfHours.map(time => <option key={time}>{time}</option>)}
+  </select>;
+}
+
 function MesaiEditor({
   record,
   people,
@@ -180,17 +187,15 @@ function MesaiEditor({
   const [rows, setRows] = React.useState<OvertimeRow[]>(
     record?.rows.map((row) => ({ ...row })) || [],
   );
-  const [start, setStart] = React.useState("08:00"),
-    [end, setEnd] = React.useState("20:00");
+  const [start, setStart] = React.useState(record?.rows[0]?.start || "08:00"),
+    [end, setEnd] = React.useState(record?.rows[0]?.end || "20:00");
   const [search, setSearch] = React.useState(""),
-    [personDepartment, setPersonDepartment] = React.useState(""),
-    [personSection, setPersonSection] = React.useState('');
+    [personDepartment, setPersonDepartment] = React.useState("");
   const [error, setError] = React.useState("");
   const locked = React.useRef(false);
   const availablePeople = selectableOvertimePersonnel(people).sort(compareOvertimePersonnel);
   const departments = activeOvertimeDepartments(people);
-  const sections = activeOvertimeSections(people, personDepartment);
-  const visiblePeople = availablePeople.filter(person => (!personDepartment || (person.department || '').trim() === personDepartment) && (!personSection || (person.section || '').trim() === personSection) && normalized(`${person.name} ${person.section || ''} ${person.job || ''}`).includes(normalized(search)));
+  const visiblePeople = availablePeople.filter(person => (!personDepartment || (person.department || '').trim() === personDepartment) && normalized(`${person.name} ${person.job || ''}`).includes(normalized(search)));
   const selectedIds = new Set(rows.map(row => row.personId));
   const allSelected = visiblePeople.length > 0 && visiblePeople.every(person => selectedIds.has(person.id));
   const someSelected = !allSelected && visiblePeople.some(person => selectedIds.has(person.id));
@@ -202,7 +207,6 @@ function MesaiEditor({
     if (!date) return;
     setRows(old => old.map(row => ({ ...row, date, start: nextStart, end: nextEnd, regularMinutes: 480, endDate: nextEnd <= nextStart ? nextOvertimeDay(date) : date })));
   };
-  React.useEffect(() => { if (personSection && !sections.includes(personSection)) setPersonSection(''); }, [personSection, sections.join('\0')]);
   React.useEffect(() => {
     if (personDepartment && !departments.includes(personDepartment))
       setPersonDepartment("");
@@ -250,7 +254,7 @@ function MesaiEditor({
   }
   return (
     <form
-      className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]"
+      className="min-w-0"
       onSubmit={async (e) => {
         e.preventDefault();
         if (locked.current) return;
@@ -271,9 +275,10 @@ function MesaiEditor({
           {record ? "Mesai Talebini Düzenle" : "Mesai Talebi Oluştur"}
         </h2>
         <div className="grid gap-2.5 p-3">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid max-w-[180px] gap-2">
             <Field label="Tarih">
               <Input
+                className="h-9 min-w-0 px-2 text-sm"
                 type="date"
                 required
                 value={date}
@@ -293,15 +298,6 @@ function MesaiEditor({
                 }}
               />
             </Field>
-            <Field label="Mesai Türü">
-              <select
-                className={control}
-                aria-label="Mesai türü"
-                defaultValue="Fazla Mesai"
-              >
-                <option>Fazla Mesai</option>
-              </select>
-            </Field>
           </div>
           <Field label="Açıklama">
             <Textarea
@@ -313,22 +309,8 @@ function MesaiEditor({
             />
           </Field>
           <div className="flex flex-wrap items-end gap-2 rounded-lg bg-muted/40 p-2">
-            <Field label="İş Başlangıç Saati">
-              <Input
-                type="time"
-                required
-                value={start}
-                onChange={(e) => setStart(e.target.value)}
-              />
-            </Field>
-            <Field label="İş Bitiş Saati">
-              <Input
-                type="time"
-                required
-                value={end}
-                onChange={(e) => setEnd(e.target.value)}
-              />
-            </Field>
+            <Field label="Başlangıç"><HalfHourSelect value={start} onChange={setStart} disabled={busy} /></Field>
+            <Field label="Bitiş"><HalfHourSelect value={end} onChange={setEnd} disabled={busy} /></Field>
             <Button
               type="button"
               variant="outline"
@@ -349,10 +331,9 @@ function MesaiEditor({
             >
               Saatleri Tümüne Uygula
             </Button>
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => applyHours('08:00', '20:00')}>Sabah Mesai</Button>
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => applyHours('20:00', '08:00')}>Akşam Mesai</Button>
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => applyHours('08:00', '20:00')}>08:00 - 20:00</Button>
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => applyHours('20:00', '08:00')}>20:00 - 08:00</Button>
           </div>
-          <p className="text-xs text-muted-foreground">Yeni kayıtlarda iş süresinden 8 saat normal çalışma ve seçili mola düşülür.</p>
         </div>
         <div className="grid border-t lg:grid-cols-2">
           <section className="min-w-0 border-b p-3 lg:border-b-0 lg:border-r">
@@ -363,7 +344,7 @@ function MesaiEditor({
             <div className="mb-2 grid gap-2 sm:grid-cols-2">
               <Input
                 aria-label="Personel ara"
-                placeholder="Ad, kısım veya görev ara…"
+                placeholder="Ad veya görev ara…"
                 className="sm:col-span-2"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -372,16 +353,12 @@ function MesaiEditor({
                 className={control}
                 aria-label="Personel hat veya departmanı"
                 value={personDepartment}
-                onChange={(e) => { setPersonDepartment(e.target.value); setPersonSection(''); }}
+                onChange={(e) => setPersonDepartment(e.target.value)}
               >
                 <option value="">Tüm Hat/Departmanlar</option>
                 {departments.map((value) => (
                   <option key={value}>{value}</option>
                 ))}
-              </select>
-              <select className={control} aria-label="Personel kısmı" value={personSection} onChange={event => setPersonSection(event.target.value)}>
-                <option value="">Tüm Kısımlar</option>
-                {sections.map(value => <option key={value}>{value}</option>)}
               </select>
             </div>
             <div className="max-h-[380px] overflow-auto rounded-lg border">
@@ -389,8 +366,8 @@ function MesaiEditor({
                 <thead className="sticky top-0 bg-muted">
                   <tr>
                     <th className="px-2 py-2"><input ref={selectAllRef} type="checkbox" aria-label="Görünen tüm personelleri seç" title="Tümünü seç" aria-checked={someSelected ? 'mixed' : allSelected} checked={allSelected} disabled={busy || !visiblePeople.length} onChange={event => selectPeople(visiblePeople, event.target.checked)} /></th>
-                    {["Ad Soyad", "Hat/Departman", "Kısım", "Görev"].map((x, i) => (
-                      <th key={i} className="px-2 py-2">
+                    {["Ad Soyad", "Hat/Departman", "Görev"].map((x, i) => (
+                      <th key={i} className={cn("px-2 py-2", i === 2 && "hidden sm:table-cell")}>
                         {x}
                       </th>
                     ))}
@@ -440,8 +417,7 @@ function MesaiEditor({
                         <td className="px-2 py-2">
                           {person.department || "—"}
                         </td>
-                        <td className="px-2 py-2">{person.section || '—'}</td>
-                        <td className="px-2 py-2">{person.job || "—"}</td>
+                        <td className="hidden px-2 py-2 sm:table-cell">{person.job || "—"}</td>
                       </tr>
                     ))}
                 </tbody>
@@ -459,12 +435,12 @@ function MesaiEditor({
             </h3>
             <div className="grid max-h-[520px] gap-2 overflow-y-auto">
               {[...rows].sort(compareOvertimePersonnel).map((row) => (
-                <article key={row.id} className="rounded-lg border p-2">
+                <article key={row.id} className="rounded-lg border px-2 py-1">
                   <div className="flex items-center justify-between gap-1">
                     <div className="min-w-0">
                       <p className="text-sm font-semibold">{row.name}</p>
                       <p className="text-[11px] text-muted-foreground">
-                        {[row.department, row.section, row.job].filter(Boolean).join(' · ')}
+                        {row.department}
                       </p>
                     </div>
                     <Button
@@ -482,17 +458,16 @@ function MesaiEditor({
                       <X className="size-4" />
                     </Button>
                   </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-1.5">
                     <Field label="İş Başlangıcı">
-                      <Input
-                        type="time"
-                        required
+                      <HalfHourSelect
+                        disabled={busy}
                         value={row.start}
-                        onChange={(e) =>
+                        onChange={(value) =>
                           update(row.id, {
-                            start: e.target.value,
+                            start: value,
                             endDate:
-                              row.end <= e.target.value
+                              row.end <= value
                                 ? nextOvertimeDay(row.date)
                                 : row.date,
                           })
@@ -500,51 +475,27 @@ function MesaiEditor({
                       />
                     </Field>
                     <Field label="İş Bitişi">
-                      <Input
-                        type="time"
-                        required
+                      <HalfHourSelect
+                        disabled={busy}
                         value={row.end}
-                        onChange={(e) =>
+                        onChange={(value) =>
                           update(row.id, {
-                            end: e.target.value,
+                            end: value,
                             endDate:
-                              e.target.value <= row.start
+                              value <= row.start
                                 ? nextOvertimeDay(row.date)
                                 : row.date,
                           })
                         }
                       />
                     </Field>
-                  </div>
-                  <div className="mt-2 flex items-center justify-between gap-2 text-xs">
-                    <label className="flex cursor-pointer items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={row.breakMinutes > 0}
-                        disabled={busy}
-                        onChange={(e) =>
-                          update(row.id, {
-                            breakMinutes: e.target.checked ? 30 : 0,
-                          })
-                        }
-                      />
-                      Mola (30 dk)
-                    </label>
-                    <strong>{safeDuration(row)}</strong>
+                    <strong className="pb-2 text-xs">{safeDuration(row)}</strong>
                   </div>
                   {row.endDate !== row.date && (
                     <p className="mt-1 text-[11px] text-muted-foreground">
                       Bitiş: {day(row.endDate)}
                     </p>
                   )}
-                  <Input
-                    className="mt-2 h-8 text-xs"
-                    aria-label={`${row.name} açıklama`}
-                    placeholder="Kişiye özel açıklama"
-                    maxLength={500}
-                    value={row.note}
-                    onChange={(e) => update(row.id, { note: e.target.value })}
-                  />
                 </article>
               ))}
             </div>
@@ -587,48 +538,6 @@ function MesaiEditor({
           </Button>
         </div>
       </section>
-      <aside className="grid gap-3">
-        <section className={panel}>
-          <h3 className="border-b p-3 text-sm font-semibold">
-            Form Önizlemesi
-          </h3>
-          <div className="p-3 text-xs">
-            <div className="mb-3 flex items-center gap-2">
-              <img
-                src="/MEDEF_LOGO.png"
-                alt="Medef"
-                className="h-10 w-20 object-contain"
-              />
-              <strong>FAZLA MESAİ ONAY FORMU</strong>
-            </div>
-            <p>Tarih: {day(date)}</p>
-            <p className="mt-1">Hat/Departman: {department || "—"}</p>
-            <p className="mt-1">Tür: Fazla Mesai</p>
-            <p className="my-2 whitespace-pre-wrap break-words">{reason}</p>
-            <div className="divide-y rounded border">
-              {rows.slice(0, 8).map((row) => (
-                <div key={row.id} className="flex justify-between gap-2 p-2">
-                  <span>{row.name}</span>
-                  <span className="whitespace-nowrap">{safeDuration(row)}</span>
-                </div>
-              ))}
-            </div>
-            {rows.length > 8 && (
-              <p className="mt-1">+{rows.length - 8} personel</p>
-            )}
-            <p className="mt-3 font-semibold">
-              Toplam: {valid ? overtimeDuration(total) : "—"}
-            </p>
-          </div>
-        </section>
-        <section className={cn(panel, "p-3 text-xs")}>
-          <h3 className="mb-2 font-semibold">Onay Akışı</h3>
-          <p>Hazırlayan → Üretim Direktörü / Yetkili Onaycı</p>
-          <p className="mt-2 text-muted-foreground">
-            Onaylanmış mesai düzenlenemez. Silmek için özel yetki gerekir.
-          </p>
-        </section>
-      </aside>
     </form>
   );
 }
@@ -670,14 +579,14 @@ function Personnel({
   const [showDeleted, setShowDeleted] = React.useState(false);
   const locked = React.useRef(false);
   return (
-    <section className={cn(panel, "grid gap-4 p-3 sm:p-4")}>
+    <section className={cn(panel, "grid min-w-0 gap-3 p-3 sm:gap-4 sm:p-4")}>
       <h2 className="font-semibold">Personel Listesi</h2>
       <p className="text-xs text-muted-foreground">
         Buradan çıkarılan kişi yalnızca mesai listesinde pasife alınır; ERP
         kullanıcı hesabı silinmez. Aynı isim listede bir kez gösterilir.
       </p>
       <form
-        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5"
+        className="grid grid-cols-2 gap-2 xl:grid-cols-5"
         onSubmit={async (e) => {
           e.preventDefault();
           if (locked.current) return;
@@ -936,11 +845,11 @@ function Personnel({
         Silinenleri Göster
       </label>
       <div className="max-h-[55dvh] overflow-auto rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="w-full table-fixed text-left text-xs sm:table-auto sm:text-sm">
           <thead className="sticky top-0 bg-muted">
             <tr>
-              {["Ad Soyad", "Hat/Departman", "Kısım", "Görev", "Durum", "İşlem"].map((x) => (
-                <th key={x} className="p-2">
+              {["Ad Soyad", "Hat/Departman", "Kısım", "Görev", "Durum", "İşlem"].map((x, i) => (
+                <th key={x} className={cn("p-2", i > 0 && i < 5 && "hidden sm:table-cell", i === 5 && "w-28 sm:w-auto")}>
                   {x}
                 </th>
               ))}
@@ -969,9 +878,10 @@ function Personnel({
                     </td>
                   ) : (
                     <>
-                      <td className="p-2 font-medium">
+                      <td className="break-words p-2 font-medium">
                         {item.name}
                         <RosterOrigin person={item} />
+                        <p className="text-[11px] font-normal text-muted-foreground sm:hidden">{[item.department, item.job, item.deleted ? 'Silindi' : !item.active ? 'Listeden çıkarıldı' : ''].filter(Boolean).join(' · ')}</p>
                         {!item.deleted && !!item.accountCandidates?.length && (
                           <div className="mt-1 grid gap-1 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs font-normal text-amber-950">
                             <span>
@@ -984,6 +894,7 @@ function Personnel({
                                 type="button"
                                 variant="outline"
                                 size="sm"
+                                className="h-auto min-h-8 whitespace-normal break-all py-1 text-left"
                                 disabled={busy || editingPersonId !== null}
                                 onClick={() => {
                                   if (
@@ -1002,20 +913,20 @@ function Personnel({
                           </div>
                         )}
                       </td>
-                      <td className="p-2 text-xs">
+                      <td className="hidden p-2 text-xs sm:table-cell">
                         {item.department || "—"}
                       </td>
-                      <td className="p-2 text-xs">{item.section || '—'}</td>
-                      <td className="p-2 text-xs">{item.job || '—'}</td>
-                      <td className="p-2 text-xs">
+                      <td className="hidden p-2 text-xs sm:table-cell">{item.section || '—'}</td>
+                      <td className="hidden p-2 text-xs sm:table-cell">{item.job || '—'}</td>
+                      <td className="hidden p-2 text-xs sm:table-cell">
                         {item.deleted
                           ? "Silindi"
                           : item.active
                             ? "Aktif"
                             : "Listeden çıkarıldı"}
                       </td>
-                      <td className="p-2">
-                        <div className="flex gap-1">
+                      <td className="px-1 py-2 sm:p-2">
+                        <div className="flex flex-wrap items-center justify-end gap-0.5 sm:justify-start sm:gap-1">
                           {!item.deleted && (
                             <>
                               <Button
@@ -1167,11 +1078,8 @@ function OvertimeManagement() {
     [cursor, setCursor] = React.useState<QueryDocumentSnapshot>(),
     [more, setMore] = React.useState(false),
     [loading, setLoading] = React.useState(false);
-  const [selectedDailyKey, setSelectedDailyKey] = React.useState<string | null>(null);
-  React.useEffect(() => { setSelectedDailyKey(null); }, [currentUser?.id]);
+  const [linkedRecord, setLinkedRecord] = React.useState<OvertimeRecord | null>(null);
   const [search, setSearch] = React.useState(""),
-    [picked, setPicked] = React.useState<string[]>([]),
-    [reviewNote, setReviewNote] = React.useState(""),
     [history, setHistory] = React.useState<OvertimeEvent[] | null>(null),
     [historyCursor, setHistoryCursor] = React.useState<QueryDocumentSnapshot>(),
     [moreHistory, setMoreHistory] = React.useState(false),
@@ -1183,6 +1091,9 @@ function OvertimeManagement() {
     [approvedMore, setApprovedMore] = React.useState(false),
     [reportMonth, setReportMonth] = React.useState(""),
     [reportPerson, setReportPerson] = React.useState("");
+  const [reportMode, setReportMode] = React.useState<'month' | 'week'>('month');
+  const [week, setWeek] = React.useState(defaultOvertimeWeek);
+  const reportSelection = reportMode === 'month' ? month : `${week.from}/${week.to}`;
   const [busy, setBusy] = React.useState(false);
   const [automaticMail, setAutomaticMail] = React.useState<Record<string, OvertimeAutomaticMailStatus>>({});
   const mailLocks = React.useRef(new Set<string>());
@@ -1276,6 +1187,7 @@ function OvertimeManagement() {
     setPeopleReady(false);
     setRecords([]);
     setSelected(null);
+    setLinkedRecord(null);
     setApproved([]);
     setReportMonth("");
     setReportPerson("");
@@ -1297,8 +1209,6 @@ function OvertimeManagement() {
     };
   }, [currentUser?.id, canView, loadPeople, load]);
   React.useEffect(() => {
-    setPicked([]);
-    setReviewNote("");
     setHistory(null);
     setHistoryCursor(undefined);
     setMoreHistory(false);
@@ -1313,7 +1223,8 @@ function OvertimeManagement() {
         const snap = await getDocFromServer(doc(db, 'overtimeRequests', id));
         if (!active || owner.current !== actor) return;
         if (!snap.exists() || snap.data().deleted) { setError('Bildirimdeki mesai talebi bulunamadı.'); return; }
-        setSelectedDailyKey(null); setSelected({ ...snap.data(), id: snap.id } as OvertimeRecord); setTab('requests');
+        setSearch(''); setRequestStatus('all');
+        setLinkedRecord({ ...snap.data(), id: snap.id } as OvertimeRecord); setTab('requests');
       } catch { if (active) setError('Mesai bildiriminin kaydı açılamadı.'); }
     };
     const fromUrl = () => void open(new URLSearchParams(window.location.search).get('notificationRecord') || '');
@@ -1372,12 +1283,55 @@ function OvertimeManagement() {
       invalidateApprovedReport();
       if (change.kind === "delete") {
         setSelected(null);
+        setLinkedRecord(old => old?.id === record.id ? null : old);
       } else await refreshSelected(record.id);
       await load(range);
       toast({ title: "Mesai işlemi kaydedildi" });
       await mailDelivery;
     }).catch(() => {});
   };
+  const reviewRows = (items: OvertimeReviewItem[], decision: 'approved' | 'rejected', note: string) => execute(async () => {
+    if (!currentUser || !can('approve_overtime')) throw new Error('Mesai onay yetkiniz yok.');
+    const actor = currentUser.id;
+    const saved: OvertimeRecord[] = [];
+    let count = 0;
+    const apply = (record: OvertimeRecord) => {
+      setRecords(old => old.map(value => value.id === record.id ? record : value));
+      setLinkedRecord(old => old?.id === record.id ? record : old);
+    };
+    try {
+      for (const item of items) {
+        if (owner.current !== actor) return;
+        const record = await changeOvertime(actor, item.record, { kind: 'review', ids: item.ids, decision, note });
+        if (owner.current !== actor) return;
+        saved.push(record); count += item.ids.length;
+        apply(record);
+      }
+    } catch (error) {
+      const failed = items[saved.length]?.record;
+      if (failed && owner.current === actor) {
+        try {
+          const snap = await getDocFromServer(doc(db, 'overtimeRequests', failed.id));
+          if (owner.current === actor) {
+            if (snap.exists() && !snap.data().deleted) apply({ ...snap.data(), id: snap.id } as OvertimeRecord);
+            else {
+              setRecords(old => old.filter(record => record.id !== failed.id));
+              setLinkedRecord(old => old?.id === failed.id ? null : old);
+            }
+          }
+        } catch { /* The next refresh can recover connectivity. */ }
+      }
+      throw new Error(`${count} kayıt kaydedildi, ${items.reduce((sum, item) => sum + item.ids.length, 0) - count} kayıt işlenemedi. ${message(error)}`);
+    } finally {
+      if (saved.length && owner.current === actor) {
+        invalidateApprovedReport();
+        for (const record of saved) {
+          if (!record.rows.some(row => row.decision === 'pending') && record.rows.some(row => row.decision === 'approved')) void sendAutomaticMail(record.id);
+        }
+      }
+    }
+    toast({ title: decision === 'approved' ? `${count} mesai onaylandı` : `${count} mesai reddedildi` });
+  });
   const showHistory = async (append = false) => {
     if (!selected || historyBusy) return;
     const id = selected.id,
@@ -1401,18 +1355,17 @@ function OvertimeManagement() {
     }
   };
   const loadApproved = async (append = false) => {
-    if (!/^\d{4}-\d{2}$/.test(month)) return;
     const actor = owner.current,
-      chosen = month;
+      chosen = reportSelection;
     const version = ++approvedSequence.current;
-    if (append && reportMonth !== month) {
-      setError("Ay değişti; önce Getir düğmesine basın.");
+    if (append && reportMonth !== chosen) {
+      setError("Tarih değişti; önce Getir düğmesine basın.");
       return;
     }
     setLoading(true);
     setError("");
     try {
-      const bounds = overtimeMonthRange(month);
+      const bounds = reportMode === 'month' ? overtimeMonthRange(month) : overtimeReportRange(week.from, week.to);
       const result = await listApprovedOvertime(
         bounds.from,
         bounds.to,
@@ -1447,26 +1400,18 @@ function OvertimeManagement() {
     .filter((item) =>
       overtimeNameKey(item.row.name).includes(overtimeNameKey(reportSearch)),
     )
-    .map((item) => ({
-      ...item.row,
-      id: item.id,
-      note: [item.reason, item.row.note].filter(Boolean).join(" · "),
-    }));
+    .map((item) => ({ ...item.row, id: item.id }));
   const monthlyRecord: OvertimeRecord = {
     id: "monthly",
-    number: `MESAİ-${reportMonth}${reportPerson || reportSearch.trim() ? "-PERSONEL" : ""}`,
+    number: `MESAİ-${reportMonth.replace('/', '_')}${reportPerson || reportSearch.trim() ? "-PERSONEL" : ""}`,
     revision: 1,
     department: reportPerson
       ? monthlyRows[0]?.department || "Tüm Birimler"
       : "Tüm Birimler",
-    reason: `${reportMonth} onaylanan mesai raporu${reportSearch.trim() ? ` · Ad Soyad Filtresi: ${reportSearch.trim()}` : ""}`,
+    reason: `${reportMode === 'week' ? 'Haftalık' : 'Aylık'} onaylanan mesailer${reportSearch.trim() ? ` · ${reportSearch.trim()}` : ""}`,
     rows: monthlyRows,
-    startDate: monthlyRows.map((row) => row.date).sort()[0] || `${month}-01`,
-    endDate:
-      monthlyRows
-        .map((row) => row.endDate)
-        .sort()
-        .at(-1) || `${month}-01`,
+    startDate: reportMode === 'week' ? week.from : `${month}-01`,
+    endDate: reportMode === 'week' ? week.to : /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? overtimeMonthRange(month).to : '',
     createdBy: currentUser?.id || "",
     createdByName: currentUser?.name || "",
     createdAt: new Date().toISOString(),
@@ -1475,14 +1420,13 @@ function OvertimeManagement() {
   };
   const monthlySummary = summarizeOvertimeMinutes(monthlyRows);
   const reportReady =
-    reportMonth === month &&
+    reportMonth === reportSelection &&
     !loading &&
     !error &&
     !approvedMore &&
     !monthlySummary.invalidCount;
-  const dailyGroups = dailyOvertimeGroups(records);
+  const dailyGroups = dailyOvertimeGroups(linkedRecord && !records.some(record => record.id === linkedRecord.id) ? [linkedRecord, ...records] : records);
   const requestGroups = groupDailyOvertimeRequests(dailyGroups, requestStatus, search);
-  const selectedDaily = dailyGroups.find(group => group.key === selectedDailyKey);
   const tabs = [
     ...(can("create_overtime") || edit
       ? [["new", edit ? "Talebi Düzenle" : "Yeni Mesai Talebi"]]
@@ -1500,7 +1444,7 @@ function OvertimeManagement() {
     <main className="grid w-full min-w-0 gap-3">
       <header className="flex items-center gap-2">
         <CalendarDays className="size-7" />
-        <h1 className="text-2xl font-semibold">Mesai Talepleri</h1>
+        <h1 className="text-lg font-semibold sm:text-2xl">Mesai Talepleri</h1>
         {["new", "personnel"].includes(tab) && (
           <Button
             type="button"
@@ -1534,7 +1478,7 @@ function OvertimeManagement() {
                 setEdit(null);
                 setFormKey((x) => x + 1);
               }
-              if (value === "approved" && !reportMonth) void loadApproved();
+              if (value === "approved" && reportMode === 'month' && !reportMonth) void loadApproved();
             }}
           >
             {label}
@@ -1585,7 +1529,8 @@ function OvertimeManagement() {
                   if (owner.current !== actor) return;
                   const savedGroup = saved ? dailyOvertimeGroups([saved])[0] : null;
                   const savedDate = savedGroup?.date || overtimeToday();
-                  setSelectedDailyKey(savedGroup?.key || null);
+                  setSelected(null);
+                  setLinkedRecord(null);
                   setFrom(savedDate);
                   setTo(savedDate);
                   await load({ from: savedDate, to: savedDate });
@@ -1680,124 +1625,77 @@ function OvertimeManagement() {
         <>
           <section className={cn(panel, "p-3")}>
             <form
-              className="flex flex-wrap items-end gap-2"
+              className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-1.5 sm:flex sm:flex-wrap sm:gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
                 setSelected(null);
-                setSelectedDailyKey(null);
+                setLinkedRecord(null);
                 void load({ from, to });
               }}
             >
-              <Field label="Oluşturma Tarihi (Başlangıç)">
+              <Field label="İlk Tarih">
                 <Input
                   type="date"
+                  className="h-9 w-full min-w-0 px-1.5 text-xs sm:w-auto sm:px-2 sm:text-sm"
                   required
                   value={from}
                   onChange={(e) => setFrom(e.target.value)}
                 />
               </Field>
-              <Field label="Oluşturma Tarihi (Bitiş)">
+              <Field label="Son Tarih">
                 <Input
                   type="date"
+                  className="h-9 w-full min-w-0 px-1.5 text-xs sm:w-auto sm:px-2 sm:text-sm"
                   required
                   value={to}
                   onChange={(e) => setTo(e.target.value)}
                 />
               </Field>
-              <Button type="submit" size="sm" disabled={loading || busy}>
+              <Button type="submit" size="sm" className="px-2 sm:px-3" disabled={loading || busy}>
                 <RefreshCw
-                  className={cn("mr-1 size-4", loading && "animate-spin")}
+                  className={cn("mr-1 hidden size-4 sm:inline", loading && "animate-spin")}
                 />
                 Getir
               </Button>
               <Input
-                className="h-9 min-w-[180px] flex-1"
-                placeholder="Personel, hat/departman veya kısım ara…"
+                className="col-span-2 h-9 min-w-0 flex-1 sm:min-w-[180px]"
+                placeholder="Personel veya hat ara"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-              <Field label="Durum">
                 <select
                   aria-label="Mesai talebi durumu"
-                  className={control}
+                  className={cn(control, "min-w-0 px-1 text-xs sm:px-2 sm:text-sm")}
                   value={requestStatus}
                   onChange={(e) => {
                     setRequestStatus(e.target.value);
                     setSelected(null);
-                    setSelectedDailyKey(null);
                   }}
                 >
                   <option value="all">Tüm Talepler</option>
-                  <option value="pending">Bekleyen Talep İçerenler</option>
-                  <option value="approved">Onaylı Talep İçerenler</option>
-                  <option value="rejected">Reddedilen Talep İçerenler</option>
+                  <option value="pending">Bekleyen</option>
+                  <option value="approved">Onaylı</option>
+                  <option value="rejected">Reddedilen</option>
                 </select>
-              </Field>
             </form>
             <p className="mt-2 text-xs text-muted-foreground">
-              Talep oluşturma tarihi: {day(range.from)} – {day(range.to)} ·{" "}
+              Oluşturma: {overtimeDateLabel(range.from, true)} – {overtimeDateLabel(range.to, true)} ·{" "}
               {records.length} kayıt yüklendi
             </p>
           </section>
-          <div className="grid items-start gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
-            <section className={cn(panel, "grid gap-2 p-2")}>
-              <div className="grid max-h-64 gap-2 overflow-y-auto xl:max-h-[65dvh]">
-                {requestGroups.map((group, index) => (
-                  <section
-                    key={group.id}
-                    aria-label={group.label}
-                    className={cn(
-                      "grid gap-2",
-                      index > 0 && "mt-2 border-t-2 border-border pt-3",
-                    )}
-                  >
-                    <h3
-                      className={cn(
-                        "px-1 text-xs font-semibold",
-                        group.id === "pending"
-                          ? "text-amber-700"
-                          : group.id === "approved"
-                            ? "text-emerald-700"
-                            : "text-muted-foreground",
-                      )}
-                    >
-                      {group.label} ({group.rows.length} günlük liste)
-                    </h3>
-                    {group.rows.map(daily => (
-                      <button key={daily.key} type="button" disabled={busy} className={cn('rounded-lg border bg-background px-3 py-2 text-left hover:bg-muted/50', selectedDailyKey === daily.key && 'border-primary bg-primary/5')} onClick={() => { setSelectedDailyKey(daily.key); setSelected(null); }}>
-                        <div className="flex items-center justify-between gap-2"><strong className="text-sm">{day(daily.date)}</strong><span className="text-xs text-muted-foreground">{daily.records.length} talep</span></div>
-                        <p className="my-1 text-xs">{daily.creator || 'Hazırlayan belirtilmemiş'}</p>
-                        <Status rows={daily.records.flatMap(record => record.rows)} />
-                      </button>
-                    ))}
-                  </section>
-                ))}
-              </div>
-              {!requestGroups.length && (
-                <p className="p-3 text-sm text-muted-foreground">
-                  {loading
-                    ? "Yükleniyor…"
-                    : "Yüklenen taleplerde bu filtreye uyan kayıt yok."}
-                </p>
-              )}
-              {more && (
-                <div className="grid gap-1">
-                  <p className="text-xs text-muted-foreground">
-                    Gruplama yüklenen kayıtlara göredir. Günlük rapor için kalan kayıtları da yükleyin.
-                  </p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={loading}
-                    onClick={() => void load(range, cursor)}
-                  >
-                    Sonraki 50 Kayıt
-                  </Button>
-                </div>
-              )}
-            </section>
-            <div className="grid min-w-0 gap-3">
-            {selectedDaily && <OvertimeDailyList group={selectedDaily} busy={busy} canExport={can('export_overtime')} complete={!more} onOpen={setSelected} onReport={mode => exportRecord(dailyOvertimeReport(selectedDaily), mode)} />}
+          {!requestGroups.length && <p className="p-2 text-sm text-muted-foreground">{loading ? 'Yükleniyor…' : 'Kayıt bulunamadı.'}</p>}
+          {requestGroups.map(group => <section key={group.id} className="grid min-w-0 gap-2 border-b pb-3" aria-label={group.label}>
+            <h2 className="px-1 text-sm font-semibold">{group.label}</h2>
+            <div className="grid min-w-0 items-start gap-2 lg:grid-cols-2">
+              {group.rows.map(daily => <OvertimeDailyList key={daily.key} group={daily} busy={busy} canApprove={can('approve_overtime')} canExport={can('export_overtime')} complete={!more && (!linkedRecord || records.some(record => record.id === linkedRecord.id) || daily.records.every(record => record.id !== linkedRecord.id))} onManage={setSelected} onReview={reviewRows} onReport={mode => exportRecord(dailyOvertimeReport(daily), mode)}
+                mailStatus={[...new Set(daily.records.map(record => automaticMail[record.id]?.state).filter(state => state && state !== 'not_final').map(overtimeAutomaticMailLabel))]} />)}
+            </div>
+          </section>)}
+          {more && <Button size="sm" variant="outline" disabled={loading || busy} onClick={() => void load(range, cursor)}>Sonraki 50 Kayıt</Button>}
+          <Dialog open={!!selected} onOpenChange={open => { if (!open && !busy) setSelected(null); }}>
+            <DialogContent className="max-h-[90dvh] w-[calc(100%_-_1rem)] overflow-y-auto rounded-lg p-3 pt-5">
+              <DialogTitle>Talep İşlemleri</DialogTitle>
+              <DialogDescription>{selected?.number}</DialogDescription>
             {selected ? (
               <div className="grid min-w-0 gap-3">
                 <OvertimeAutomaticMailStatusPanel key={`${currentUser?.id}-${selected.id}`} sourceId={selected.id} revision={selected.revision} status={automaticMail[selected.id]} onStatus={updateAutomaticMail} canRetry={can('approve_overtime') || can('send_overtime_email')} onRetry={() => void sendAutomaticMail(selected.id)} />
@@ -1885,92 +1783,7 @@ function OvertimeManagement() {
                       </span>
                     )}
                   </div>
-                  <OvertimeRequestRows rows={selected.rows} busy={busy} canApprove={can('approve_overtime')} picked={picked} onPick={(id, checked) => setPicked(old => checked ? [...new Set([...old, id])] : old.filter(value => value !== id))} />
-                  <div className="flex flex-wrap justify-between gap-2 border-t bg-muted/30 p-3 text-sm">
-                    <span>{selected.rows.length} personel satırı</span>
-                    <strong>
-                      Toplam:{" "}
-                      {overtimeDuration(
-                        selected.rows.reduce(
-                          (sum, row) => sum + overtimeMinutes(row),
-                          0,
-                        ),
-                      )}
-                    </strong>
-                  </div>
-                  <p className="whitespace-pre-wrap break-words p-3 text-sm">
-                    {selected.reason || "Açıklama girilmemiş."}
-                  </p>
                 </section>
-                {can("approve_overtime") &&
-                  selected.rows.some((row) => row.decision === "pending") && (
-                    <section className={cn(panel, "p-3")}>
-                      <h3 className="mb-2 font-semibold">Onay İşlemleri</h3>
-                      <Textarea
-                        rows={2}
-                        maxLength={1000}
-                        placeholder="Onay / red açıklaması (red için zorunlu)"
-                        value={reviewNote}
-                        onChange={(e) => setReviewNote(e.target.value)}
-                      />
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        <Button
-                          className="bg-emerald-700 text-white hover:bg-emerald-800"
-                          disabled={busy}
-                          onClick={() => {
-                            const ids = picked.length
-                              ? picked
-                              : selected.rows
-                                  .filter((row) => row.decision === "pending")
-                                  .map((row) => row.id);
-                            if (
-                              window.confirm(
-                                `${ids.length} satır onaylansın mı? Onaydan sonra değiştirilemez.`,
-                              )
-                            )
-                              mutate({
-                                kind: "review",
-                                ids,
-                                decision: "approved",
-                                note: reviewNote,
-                              });
-                          }}
-                        >
-                          Onayla
-                        </Button>
-                        <Button
-                          variant="destructive"
-                          disabled={busy || !reviewNote.trim()}
-                          onClick={() => {
-                            const ids = picked.length
-                              ? picked
-                              : selected.rows
-                                  .filter((row) => row.decision === "pending")
-                                  .map((row) => row.id);
-                            if (
-                              window.confirm(
-                                `${ids.length} satır reddedilsin mi?`,
-                              )
-                            )
-                              mutate({
-                                kind: "review",
-                                ids,
-                                decision: "rejected",
-                                note: reviewNote,
-                              });
-                          }}
-                        >
-                          Reddet
-                        </Button>
-                        <span className="text-xs text-muted-foreground">
-                          {picked.length
-                            ? `${picked.length} seçili satır`
-                            : "Bekleyen tüm satırlar"}{" "}
-                          · {currentUser?.name}
-                        </span>
-                      </div>
-                    </section>
-                  )}
                 <section className={cn(panel, "p-3")}>
                   <Button
                     size="sm"
@@ -2013,25 +1826,23 @@ function OvertimeManagement() {
                   )}
                 </section>
               </div>
-            ) : selectedDaily ? null : (
-              <section
-                className={cn(
-                  panel,
-                  "p-6 text-center text-sm text-muted-foreground",
-                )}
-              >
-                Listeden bir günlük mesai listesi seçin.
-              </section>
-            )}
-            </div>
-          </div>
+            ) : null}
+            </DialogContent>
+          </Dialog>
         </>
       )}
       {tab === "approved" && (
         <section className={cn(panel, "grid gap-4 p-3 sm:p-4")}>
-          <OvertimeMailPanel month={reportMonth || month} personId={reportPerson} search={reportSearch} ready={reportReady && monthlyRows.length > 0} />
+          <div className="flex flex-wrap gap-1.5">
+            {(['month', 'week'] as const).map(mode => <Button key={mode} size="sm" aria-pressed={reportMode === mode} disabled={busy} variant={reportMode === mode ? 'default' : 'outline'} onClick={() => {
+              if (reportMode === mode) return;
+              setReportMode(mode); setReportPerson(''); setError(''); invalidateApprovedReport();
+            }}>{mode === 'month' ? 'Aylık Rapor' : 'Haftalık Rapor'}</Button>)}
+          </div>
           <div className="flex flex-wrap items-end gap-2">
-            <Field label="Yıl / Ay">
+            {reportMode === 'week' ? (['from', 'to'] as const).map(key => <Field key={key} label={key === 'from' ? 'İlk Tarih' : 'Son Tarih'}>
+              <Input type="date" className="h-9 w-[135px] min-w-0 px-2 text-xs sm:w-auto sm:text-sm" value={week[key]} disabled={busy || loading} onChange={event => { setWeek({ ...week, [key]: event.target.value }); setReportPerson(''); invalidateApprovedReport(); }} />
+            </Field>) : <Field label="Yıl / Ay">
               <Input
                 type="month"
                 value={month}
@@ -2042,7 +1853,7 @@ function OvertimeManagement() {
                   setReportPerson("");
                 }}
               />
-            </Field>
+            </Field>}
             <Button
               size="sm"
               disabled={loading}
@@ -2105,7 +1916,7 @@ function OvertimeManagement() {
             )}
           </div>
           <p className="text-sm font-medium">
-            {reportMonth || "Ay seçin"} · {monthlyRows.length} onaylı mesai ·
+            {reportMonth ? reportMode === 'week' ? `${day(week.from)} - ${day(week.to)}` : reportMonth : "Rapor dönemi seçin"} · {monthlyRows.length} onaylı mesai ·
             Toplam{" "}
             {monthlySummary.invalidCount
               ? "Saatleri kontrol edin"
@@ -2119,7 +1930,7 @@ function OvertimeManagement() {
           )}
           {approvedMore && (
             <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-              Aylık rapor henüz tamamlanmadı. PDF için kalan satırları getirin.{" "}
+              PDF için kalan satırları getirin.{" "}
               Arama getirilen kayıtlarda yapılır.
               <Button
                 variant="outline"
@@ -2133,46 +1944,27 @@ function OvertimeManagement() {
             </div>
           )}
           <div className="overflow-auto rounded-lg border">
-            <table className="w-full text-left text-sm">
+            <table className="w-full table-fixed text-left text-xs">
               <thead className="bg-muted">
                 <tr>
-                  {[
-                    "Personel",
-                    "Hat/Departman",
-                    "Kısım",
-                    "Görev",
-                    "Tarih",
-                    "Saat",
-                    "Mola",
-                    "Fazla Mesai",
-                    "Onaylayan",
-                  ].map((x) => (
-                    <th className="whitespace-nowrap p-2" key={x}>
-                      {x}
-                    </th>
-                  ))}
+                  <th className="px-2 py-1.5">Ad Soyad</th>
+                  <th className="w-[86px] px-1 py-1.5 sm:w-36">Tarih / Saat</th>
+                  <th className="w-[69px] px-1 py-1.5 text-right sm:w-24">Fazla Mesai</th>
+                  <th className="hidden w-36 px-2 py-1.5 sm:table-cell">Onaylayan</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {[...monthlyRows].sort(compareOvertimePersonnel).map((row) => (
                   <tr key={row.id}>
-                    <td className="p-2">{row.name}</td>
-                    <td className="p-2 text-xs">
-                      {row.department}
+                    <td className="break-words px-2 py-1.5">{row.name}</td>
+                    <td className="px-1 py-1.5 text-[11px] tabular-nums">
+                      <time dateTime={row.date} className="block sm:inline sm:pr-1">{overtimeDateLabel(row.date, true)}</time>
+                      {row.start}–{row.end}{row.endDate !== row.date ? ' +1' : ''}
                     </td>
-                    <td className="p-2 text-xs">{row.section || '-'}</td>
-                    <td className="p-2 text-xs">{row.job || '-'}</td>
-                    <td className="whitespace-nowrap p-2 text-xs">
-                      {day(row.date)}
-                    </td>
-                    <td className="whitespace-nowrap p-2 text-xs">
-                      {row.start} – {row.end}
-                    </td>
-                    <td className="p-2 text-xs">{row.breakMinutes} dk</td>
-                    <td className="whitespace-nowrap p-2 font-medium">
+                    <td className="px-1 py-1.5 text-right font-medium">
                       {safeDuration(row)}
                     </td>
-                    <td className="p-2 text-xs">{row.reviewedBy}</td>
+                    <td className="hidden break-words px-2 py-1.5 sm:table-cell">{row.reviewedBy}</td>
                   </tr>
                 ))}
               </tbody>
@@ -2183,10 +1975,11 @@ function OvertimeManagement() {
                   ? "Yükleniyor…"
                   : reportSearch.trim() || reportPerson
                     ? "Aramaya uyan onaylı mesai bulunamadı."
-                    : "Bu ay için onaylı mesai yok."}
+                    : "Seçilen dönemde onaylı mesai yok."}
               </p>
             )}
           </div>
+          {reportMode === 'month' && <OvertimeMailPanel month={reportMonth || month} personId={reportPerson} search={reportSearch} ready={reportReady && monthlyRows.length > 0} />}
         </section>
       )}
     </main>
