@@ -56,6 +56,25 @@ test('günlük liste seçimi yenilemede korunur, onay sonrası aynı kaydın yen
   assert.equal(pickDailyOvertimeList(latest,{key:chosen.key,recordId:'target'}).records[0],approved);
   assert.equal(pickDailyOvertimeList(groupDailyOvertimeRequests(dailyOvertimeGroups([other]),'approved'),{}),undefined);
 });
+test('aynı talepteki farklı mesai günleri ayrılır, karar ve PDF yalnız seçilen günün satırlarını kullanır',()=>{
+  const {groupOvertimeByWorkDate, groupDailyOvertimeRequests, dailyOvertimeEntries, dailyOvertimeReport, pickDailyOvertimeList}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));
+  const rows=[
+    {id:'row1',name:'Ali',date:'2026-11-18',endDate:'2026-11-19',decision:'pending'},
+    {id:'row2',name:'Ayşe',date:'2026-11-20',endDate:'2026-11-20',decision:'approved'},
+  ];
+  const request=record('both',['pending','approved'],{rows,createdBy:'u1',createdAt:'2026-11-17T09:00:00Z',startDate:'2026-11-18',endDate:'2026-11-20'});
+  const groups=groupDailyOvertimeRequests(groupOvertimeByWorkDate([request]));
+  assert.deepEqual(groups.flatMap(bucket=>bucket.rows.map(list=>[bucket.id,list.date])),[['pending','2026-11-18'],['approved','2026-11-20']]);
+  const chosen=pickDailyOvertimeList(groups,{recordId:'both',date:'2026-11-20'});
+  assert.equal(chosen.date,'2026-11-20');
+  const waiting=groups[0].rows[0], entries=dailyOvertimeEntries(waiting);
+  assert.deepEqual(entries.map(entry=>entry.row.id),['row1']);
+  assert.equal(entries[0].record,request);
+  const pdf=dailyOvertimeReport(waiting);
+  assert.equal(pdf.endDate,'2026-11-19');
+  assert.deepEqual(pdf.rows.map(row=>row.name),['Ali']);
+  assert.equal(groupDailyOvertimeRequests(groupOvertimeByWorkDate([request]),'pending','Ayşe').length,0);
+});
 test('aynı günün bekleyen talepleri önce, tamamlanan onayları en altta ayrı listelenir',()=>{
   const {dailyOvertimeGroups,groupDailyOvertimeRequests}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));
   const records=[record('pending',['pending'],{createdBy:'u1',createdByName:'Ali',number:'MS-01',rows:[{decision:'pending',name:'Bekleyen'}]}),record('approved',['approved'],{createdBy:'u1',createdByName:'Ali',number:'MS-02',rows:[{decision:'approved',name:'Onaylı Personel'}]}),record('rejected',['rejected'],{createdBy:'u1',createdByName:'Ali',number:'MS-03',rows:[{decision:'rejected',name:'Red'}]})];
