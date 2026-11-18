@@ -36,18 +36,6 @@ test('günlük PDF eksik sayfalarda engellenir; tam liste için çağrılır',()
     assert.deepEqual(f.records,before);
   }
 });
-test('bekleyenlerde ikinci talep menüsü açılmaz, personel adı doğru kaynak kaydını açar',()=>{
-  const f=fixture(true,true);
-  const second=record('4',row('r','İkinci Bekleyen','pending'));
-  const group={...f.props.group,decision:'pending',records:[...f.records,second]};
-  const nodes=flatten(f.component({...f.props,group}));
-  assert(!nodes.some(n=>n.type===f.DropdownMenuItem));
-  const names=nodes.filter(n=>n.type==='button'&&n.props.title==='Talep ayrıntıları');
-  assert.equal(names.length,2);
-  names.find(n=>n.props.children==='İkinci Bekleyen').props.onClick();
-  assert.equal(f.events[0],second);
-  assert.equal(flatten(f.component({...f.props,group,onManage:undefined})).filter(n=>n.type==='button'&&n.props.title==='Talep ayrıntıları').length,0);
-});
 test('yalnız onaycı, bekleyen satırlar için tümünü seçme ve tekli karar kontrollerini görür',()=>{
   const f=fixture(true,true), nodes=flatten(f.component(f.props));
   const inputs=nodes.filter(n=>n.type==='input');

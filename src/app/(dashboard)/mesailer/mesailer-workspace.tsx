@@ -1633,7 +1633,6 @@ function OvertimeManagement() {
               className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-1 sm:flex sm:flex-wrap sm:gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (loading || busy) return;
                 setSelected(null);
                 setLinkedRecord(null);
                 void load({ from, to });
@@ -1673,7 +1672,6 @@ function OvertimeManagement() {
                   aria-label="Mesai talebi durumu"
                   className={cn(control, filterControl, "sm:h-9 sm:px-2 sm:text-sm")}
                   value={requestStatus}
-                  disabled={busy}
                   onChange={(e) => {
                     setRequestStatus(e.target.value);
                     setSelected(null);
@@ -1691,9 +1689,9 @@ function OvertimeManagement() {
             </p>
           </section>
           {!requestGroups.length && <p className="p-2 text-sm text-muted-foreground">{loading ? 'Yükleniyor…' : 'Kayıt bulunamadı.'}</p>}
-          {requestGroups.map(group => <section key={group.id} className="grid min-w-0 gap-2 border-b pb-3" aria-label={group.label}>
-            <h2 className="px-1 text-sm font-semibold">{group.label}</h2>
-            <div className="grid min-w-0 items-start gap-2 lg:grid-cols-2">
+          {requestGroups.map(group => <section key={group.id} className="grid min-w-0 gap-2 border-b pb-3 lg:gap-3 lg:pb-5" aria-label={group.label}>
+            <h2 className="px-1 text-sm font-semibold lg:text-lg">{group.label}</h2>
+            <div className="grid min-w-0 grid-cols-1 items-start gap-2 lg:gap-3">
               {group.rows.map(daily => <OvertimeDailyList key={daily.key} group={daily} busy={busy} canApprove={can('approve_overtime')} canExport={can('export_overtime')} complete={!more && (!linkedRecord || records.some(record => record.id === linkedRecord.id) || daily.records.every(record => record.id !== linkedRecord.id))} onManage={canManageRequests ? setSelected : undefined} onReview={reviewRows} onReport={mode => exportRecord(dailyOvertimeReport(daily), mode)}
                 mailStatus={[...new Set(daily.records.map(record => automaticMail[record.id]?.state).filter(state => state && state !== 'not_final').map(overtimeAutomaticMailLabel))]} />)}
             </div>
@@ -1701,24 +1699,22 @@ function OvertimeManagement() {
           {more && <Button size="sm" variant="outline" disabled={loading || busy} onClick={() => void load(range, cursor)}>Sonraki 50 Kayıt</Button>}
           <Dialog open={!!selected} onOpenChange={open => { if (!open && !busy) setSelected(null); }}>
             <DialogContent className="max-h-[90dvh] w-[calc(100%_-_1rem)] overflow-y-auto rounded-lg p-3 pt-5">
-              <DialogTitle className="pr-6">{selected?.number || 'Mesai Talebi'}</DialogTitle>
-              <DialogDescription>{selected?.createdByName} · {selected?.rows.length} personel</DialogDescription>
+              <DialogTitle>Talep İşlemleri</DialogTitle>
+              <DialogDescription>{selected?.number}</DialogDescription>
             {selected ? (
               <div className="grid min-w-0 gap-3">
-                {!selected.rows.some(row => row.decision === 'pending') && selected.rows.some(row => row.decision === 'approved') && <OvertimeAutomaticMailStatusPanel key={`${currentUser?.id}-${selected.id}`} sourceId={selected.id} revision={selected.revision} status={automaticMail[selected.id]} onStatus={updateAutomaticMail} canRetry={can('approve_overtime') || can('send_overtime_email')} onRetry={() => void sendAutomaticMail(selected.id)} />}
+                <OvertimeAutomaticMailStatusPanel key={`${currentUser?.id}-${selected.id}`} sourceId={selected.id} revision={selected.revision} status={automaticMail[selected.id]} onStatus={updateAutomaticMail} canRetry={can('approve_overtime') || can('send_overtime_email')} onRetry={() => void sendAutomaticMail(selected.id)} />
                 <section className={panel}>
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
                     <div>
-                      <h2 className="text-sm font-semibold">{selected.department || 'Personeller'}</h2>
+                      <h2 className="font-semibold">{selected.number}</h2>
+                      <p className="text-xs text-muted-foreground">
+                        {selected.department} · Hazırlayan:{" "}
+                        {selected.createdByName}
+                      </p>
                     </div>
                     <Status rows={selected.rows} />
                   </div>
-                  <ul className="max-h-44 divide-y overflow-y-auto border-b text-xs" aria-label="Bu talepteki personeller">
-                    {selected.rows.map(row => <li key={row.id} className="flex items-center justify-between gap-2 px-3 py-1.5">
-                      <span className="min-w-0 break-words font-medium">{row.name}</span>
-                      <span className="shrink-0 tabular-nums text-muted-foreground">{overtimeDateLabel(row.date, true)} · {row.start}–{row.end}</span>
-                    </li>)}
-                  </ul>
                   <div className="flex flex-wrap gap-2 p-3">
                     {can("edit_overtime") &&
                       !selected.rows.some(
@@ -1730,7 +1726,6 @@ function OvertimeManagement() {
                           disabled={busy}
                           onClick={() => {
                             setEdit(selected);
-                            setSelected(null);
                             setFormKey((x) => x + 1);
                             setTab("new");
                           }}
@@ -1752,8 +1747,8 @@ function OvertimeManagement() {
                               selected.rows.some(
                                 (row) => row.decision === "approved",
                               )
-                                ? `${selected.number} numaralı ONAYLANMIŞ talep, ${selected.rows.length} personel satırıyla birlikte listeden ve raporlardan kaldırılsın mı? İşlem geçmişi korunur.`
-                                : `${selected.number} numaralı talebin tamamı (${selected.rows.length} personel satırı) listeden kaldırılsın mı?`,
+                                ? `${selected.number} ONAYLANMIŞ mesai talebi listeden ve aylık rapordan kaldırılsın mı? İşlem geçmişi korunur.`
+                                : "Mesai talebi listeden kaldırılsın mı?",
                             )
                           )
                             mutate({ kind: "delete" });

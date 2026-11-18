@@ -21,8 +21,6 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
   const entries = dailyOvertimeEntries(group);
   const pending = entries.filter(entry => entry.row.decision === 'pending');
   const showDecisions = canApprove && pending.length > 0;
-  const manageByName = group.decision === 'pending' && onManage;
-  const showManageMenu = !!onManage && !manageByName;
   const [chosen, setChosen] = React.useState<string[]>([]);
   const [rejectEntries, setRejectEntries] = React.useState<Entry[] | null>(null);
   const reviewLock = React.useRef(false);
@@ -51,18 +49,15 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
     finally { reviewLock.current = false; setRejectEntries(null); setChosen([]); }
   };
   return <section className="min-w-0 rounded-xl border bg-card" aria-label="Günlük mesai listesi">
-    <header className="flex flex-wrap items-center justify-between gap-1 border-b px-2.5 py-2 sm:px-4">
-      <div className="min-w-0">
-        <h2 className="break-words text-sm font-semibold"><time dateTime={group.date} title={overtimeDateLabel(group.date)}>{overtimeDateLabel(group.date, true)}</time> · {group.creator || 'Mesai talepleri'}</h2>
-        {group.decision === 'pending' && <p className="text-[11px] text-muted-foreground">{entries.length} bekleyen mesai</p>}
-      </div>
-      {(canExport || showManageMenu) && <div className="flex gap-1">
+    <header className="flex flex-wrap items-center justify-between gap-1 border-b px-2.5 py-2 sm:px-4 lg:px-5 lg:py-3">
+      <h2 className="min-w-0 break-words text-sm font-semibold lg:text-base"><time dateTime={group.date} title={overtimeDateLabel(group.date)}>{overtimeDateLabel(group.date, true)}</time> · {group.creator || 'Mesai talepleri'}</h2>
+      {(canExport || onManage) && <div className="flex gap-1">
         {canExport && <>
           <Button size="icon" variant="ghost" className="size-9" title="Günlük PDF" aria-label="Günlük PDF" disabled={busy || !complete || !!summarizeOvertimeMinutes(entries.map(entry => entry.row)).invalidCount} onClick={() => onReport('pdf')}><Download className="size-4" /></Button>
           <Button size="icon" variant="ghost" className="size-9" title="Yazdır" aria-label="Yazdır" disabled={busy || !complete || !!summarizeOvertimeMinutes(entries.map(entry => entry.row)).invalidCount} onClick={() => onReport('print')}><Printer className="size-4" /></Button>
         </>}
-        {showManageMenu && onManage && <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild><Button size="sm" variant="ghost" className="h-9 gap-1 px-2 text-xs" disabled={busy}>İşlemler <ChevronDown className="size-3.5" /></Button></DropdownMenuTrigger>
+        {onManage && <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild><Button size="sm" variant="ghost" className="h-9 gap-1 px-2 text-xs lg:px-3 lg:text-sm" disabled={busy}>İşlemler <ChevronDown className="size-3.5" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-56 overflow-y-auto"
             onCloseAutoFocus={event => { if (openingRequest.current) event.preventDefault(); openingRequest.current = false; }}>
             {group.records.map(record => <DropdownMenuItem key={record.id} onSelect={() => { openingRequest.current = true; onManage(record); }}>
@@ -75,7 +70,7 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
         </DropdownMenu>}
       </div>}
     </header>
-    <div className="space-y-1 border-b px-2.5 py-2 text-xs sm:px-4">
+    <div className="space-y-1 border-b px-2.5 py-2 text-xs sm:px-4 lg:px-5 lg:py-3 lg:text-sm">
       <p className="tabular-nums font-medium">{periods.length <= 3 ? periods.join(' / ') : 'Çalışma saatleri personel adının altında'}</p>
       {!!reasons.length && (reasons.join(' · ').length > 160 ? <details className="text-muted-foreground"><summary>Açıklama</summary><p className="whitespace-pre-wrap break-words">{reasons.join(' · ')}</p></details> : <p className="whitespace-pre-wrap break-words text-muted-foreground">{reasons.join(' · ')}</p>)}
       {!!mailStatus?.length && <p className="text-muted-foreground" role="status">{mailStatus.join(' · ')}</p>}
@@ -86,33 +81,29 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
       <Button size="sm" disabled={busy} onClick={() => start(picked, 'approved')}>Onayla</Button>
       <Button size="sm" variant="outline" className="text-destructive" disabled={busy} onClick={() => start(picked, 'rejected')}>Reddet</Button>
     </div>}
-    <table className="w-full table-fixed text-left text-xs">
+    <table className="w-full table-fixed text-left text-xs lg:text-sm">
       <thead className="border-b bg-muted/40">
         <tr>
-          {showDecisions && <th scope="col" className="w-7 pl-2.5">
+          {showDecisions && <th scope="col" className="w-7 pl-2.5 lg:w-11 lg:pl-5">
             <input ref={checkAll} type="checkbox" className="size-4 align-middle" checked={all} disabled={!pending.length || busy} aria-label="Bekleyenlerin tümünü seç" title="Bekleyenlerin tümünü seç" onChange={event => setChosen(event.target.checked ? pending.map(e => e.key) : [])} />
           </th>}
-          {showDecisions && <th scope="col" className="w-[74px]"><span className="sr-only">Karar işlemleri</span></th>}
-          <th scope="col" className="px-1 py-2">Ad Soyad</th>
-          <th scope="col" className="w-[74px] px-1 text-right">Durum</th>
+          {showDecisions && <th scope="col" className="w-[74px] lg:w-24"><span className="sr-only">Karar işlemleri</span></th>}
+          <th scope="col" className="px-1 py-2 lg:px-4 lg:py-3">Ad Soyad</th>
+          <th scope="col" className="w-[74px] px-1 text-right lg:w-32 lg:pr-5">Durum</th>
         </tr>
       </thead>
       <tbody className="divide-y">
         {entries.map(entry => {
-          const { key, record, row } = entry;
+          const { key, row } = entry;
           const actionable = row.decision === 'pending';
           return <tr key={key} className={row.decision === 'approved' ? 'bg-emerald-500/5' : row.decision === 'rejected' ? 'bg-red-500/5' : ''}>
-            {showDecisions && <td className="pl-2.5">{actionable && <input type="checkbox" className="size-4 align-middle" checked={chosen.includes(key)} disabled={busy} aria-label={`${row.name} seç`} onChange={event => setChosen(old => event.target.checked ? [...new Set([...old, key])] : old.filter(id => id !== key))} />}</td>}
+            {showDecisions && <td className="pl-2.5 lg:pl-5">{actionable && <input type="checkbox" className="size-4 align-middle" checked={chosen.includes(key)} disabled={busy} aria-label={`${row.name} seç`} onChange={event => setChosen(old => event.target.checked ? [...new Set([...old, key])] : old.filter(id => id !== key))} />}</td>}
             {showDecisions && <td>{actionable && <div className="flex">
               <Button size="icon" variant="ghost" className="size-9 text-emerald-700 dark:text-emerald-400" title="Onayla" aria-label={`${row.name} onayla`} disabled={busy} onClick={() => start([entry], 'approved')}><Check className="size-4" /></Button>
               <Button size="icon" variant="ghost" className="size-9 text-destructive" title="Reddet" aria-label={`${row.name} reddet`} disabled={busy} onClick={() => start([entry], 'rejected')}><X className="size-4" /></Button>
             </div>}</td>}
-            <td className="break-words px-1 py-1.5 font-medium">
-              {manageByName ? <button type="button" className="max-w-full break-words text-left text-primary underline decoration-dotted underline-offset-2 hover:decoration-solid disabled:opacity-60"
-                disabled={busy} title="Talep ayrıntıları" aria-label={`${row.name} · ${record.number} talep ayrıntıları`} onClick={() => manageByName(record)}>{row.name}</button> : row.name}
-              {periods.length > 1 && <span className="block text-[10px] font-normal tabular-nums text-muted-foreground">{overtimeDateLabel(row.date, true)} · {overtimeHoursLabel(row)}</span>}
-            </td>
-            <td className="px-1 text-right font-medium">{overtimeDecisionLabel(row)}</td>
+            <td className="break-words px-1 py-1.5 font-medium lg:px-4 lg:py-2.5">{row.name}{periods.length > 1 && <span className="block text-[10px] font-normal tabular-nums text-muted-foreground lg:text-xs">{overtimeDateLabel(row.date, true)} · {overtimeHoursLabel(row)}</span>}</td>
+            <td className="px-1 text-right font-medium lg:pr-5">{overtimeDecisionLabel(row)}</td>
           </tr>;
         })}
       </tbody>
