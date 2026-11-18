@@ -22,6 +22,7 @@ import {
 } from "./overtime-personnel";
 import {
   decideOvertimeRows,
+  undoOvertimeDecision,
   overtimeToday,
   validOvertimeDate,
   validateOvertimeDraft,
@@ -683,6 +684,7 @@ type Change =
       decision: "approved" | "rejected";
       note: string;
     }
+  | { kind: "undo_decision"; id: string }
   | { kind: "delete" };
 export async function changeOvertime(
   actorId: string,
@@ -692,6 +694,7 @@ export async function changeOvertime(
   const required: Record<Change["kind"], Permission> = {
     edit: "edit_overtime",
     review: "approve_overtime",
+    undo_decision: "approve_overtime",
     delete: "delete_overtime",
   };
   const ref = doc(records(), record.id),
@@ -732,6 +735,7 @@ export async function changeOvertime(
     let update: Record<string, unknown> = {},
       action = "",
       detail = "";
+    let previousDecision: OvertimeRow | undefined;
     if (change.kind === "edit") {
       if (old.rows.some((row) => row.actualMinutes != null))
         throw new Error(
@@ -768,6 +772,12 @@ export async function changeOvertime(
         .filter((row) => change.ids.includes(row.id))
         .map((row) => row.name)
         .join(", ")}${change.note ? ` · ${change.note}` : ""}`;
+    } else if (change.kind === "undo_decision") {
+      const undone = undoOvertimeDecision(old.rows, change.id);
+      update.rows = undone.rows;
+      previousDecision = undone.previous;
+      action = previousDecision.decision === "approved" ? "Mesai onayı geri alındı" : "Mesai reddi geri alındı";
+      detail = previousDecision.name;
     } else {
       update.deleted = true;
       action = "Talep silindi";
@@ -792,6 +802,9 @@ export async function changeOvertime(
     if (change.kind === "delete") {
       for (const row of old.rows.filter((row) => row.decision === "approved"))
         tx.delete(doc(db, "overtimeApprovedRows", `${record.id}--${row.id}`));
+    }
+    if (previousDecision?.decision === "approved") {
+      tx.delete(doc(db, "overtimeApprovedRows", `${record.id}--${previousDecision.id}`));
     }
     if (change.kind === "review" && change.decision === "approved") {
       for (const row of (update.rows as OvertimeRow[]).filter((row) =>
@@ -820,6 +833,10 @@ export async function changeOvertime(
       at,
       revision: old.revision + 1,
       ...(notice ? { notificationEventId: notice.eventId } : {}),
+      ...(previousDecision ? { previousDecision: {
+        rowId: previousDecision.id, decision: previousDecision.decision,
+        decisionNote: previousDecision.decisionNote || '', reviewedBy: previousDecision.reviewedBy || '', reviewedAt: previousDecision.reviewedAt || '',
+      } } : {}),
       ...(change.kind === "edit"
         ? {
             previous: {

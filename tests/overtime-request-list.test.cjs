@@ -29,13 +29,31 @@ test('grup içinde yeni tarih önce gelir; silinenler çıkartılır ve boş gru
   assert.deepEqual(groups[0].rows.map((r) => r.id), ['new', 'old']);
   assert.deepEqual(groupOvertimeRequests([]), []);
 });
-test('talep sayfası son dört günü varsayılan alır, gruplar arasına çizgi koyar ve sayfalama uyarısını korur', () => {
+test('talep sayfası son dört günü varsayılan alır, durum tabları ve sayfalama korunur', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/mesailer/mesailer-workspace.tsx'), 'utf8');
   assert.match(source, /React\.useState\(recentOvertimeRange\)/);
   assert.match(source, /React\.useState\(defaultRange.from\)/); assert.match(source, /React\.useState\(defaultRange.to\)/);
-  assert.match(source, /groupDailyOvertimeRequests\(dailyGroups, requestStatus, search\)/); assert.match(source, /border-b pb-3/);
+  assert.match(source, /groupOvertimeByDecision\(visibleRequests, search\)/); assert.match(source, /aria-label="Mesai durumu listeleri"/);
   assert.match(source, /Sonraki 50 Kayıt/);
   assert.doesNotMatch(source, /selectedDailyKey|Talebi Aç/);
+});
+test('durum sekmeleri tarihi değil satır kararını kullanır, arama seçimi yalnız görünür satırlara daraltır',()=>{
+  const {groupOvertimeByDecision,dailyOvertimeEntries,dailyOvertimeReport,pickOvertimeDecisionList}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));
+  const rows=[
+    {id:'p',date:'2026-11-18',endDate:'2026-11-18',name:'Ali',decision:'pending'},
+    {id:'a',date:'2026-11-18',endDate:'2026-11-19',name:'Özge',decision:'approved'},
+    {id:'r',date:'2026-11-17',endDate:'2026-11-17',name:'Ayşe',decision:'rejected'},
+    {id:'q',date:'2026-11-20',endDate:'2026-11-20',name:'Deniz',decision:'pending'},
+  ];
+  const req=record('one',['pending'],{number:'MS-1',department:'Kalite',rows});
+  const groups=groupOvertimeByDecision([req]);
+  assert.deepEqual(groups.map(g=>[g.id,g.count]),[['pending',2],['approved',1],['rejected',1]]);
+  const waiting=pickOvertimeDecisionList(groups,'status-pending');
+  assert.deepEqual(dailyOvertimeEntries(waiting).map(e=>e.row.id),['q','p']);
+  assert.equal(dailyOvertimeEntries(waiting)[0].record,req);
+  assert.deepEqual(dailyOvertimeReport(groups[1].rows[0]).rows.map(r=>r.name),['Özge']);
+  assert.deepEqual(groupOvertimeByDecision([req],'ozge').map(g=>g.count),[0,1,0]);
+  assert.equal(pickOvertimeDecisionList(groupOvertimeByDecision([]),'status-approved').key,'status-approved');
 });
 test('günlük liste oluşturma gününü baz alır; farklı mesai tarihleri aynı hazırlayan altında kalır',()=>{
   const {dailyOvertimeGroups,dailyOvertimeReport}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));

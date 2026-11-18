@@ -85,12 +85,10 @@ import { purgeOvertimePerson } from "@/lib/overtime-personnel-purge-client";
 import { overtimeMonthRange } from "@/lib/overtime-monthly-view";
 import {
   recentOvertimeRange,
-  groupDailyOvertimeRequests,
   dailyOvertimeGroups,
-  groupOvertimeByWorkDate,
-  dailyOvertimeRows,
+  groupOvertimeByDecision,
   dailyOvertimeReport,
-  pickDailyOvertimeList,
+  pickOvertimeDecisionList,
   type OvertimeListChoice,
 } from "@/lib/overtime-request-list";
 
@@ -1102,7 +1100,7 @@ function OvertimeManagement() {
   const mailLocks = React.useRef(new Set<string>());
   React.useEffect(() => { setAutomaticMail({}); }, [currentUser?.id]);
   const [reportSearch, setReportSearch] = React.useState("");
-  const [requestStatus, setRequestStatus] = React.useState("all");
+  const [undoing, setUndoing] = React.useState<string | null>(null);
   const lock = React.useRef(false),
     sequence = React.useRef(0),
     peopleSequence = React.useRef(0),
@@ -1227,9 +1225,9 @@ function OvertimeManagement() {
         const snap = await getDocFromServer(doc(db, 'overtimeRequests', id));
         if (!active || owner.current !== actor) return;
         if (!snap.exists() || snap.data().deleted) { setError('Bildirimdeki mesai talebi bulunamadı.'); return; }
-        setSearch(''); setRequestStatus('all');
+        setSearch('');
         const record = { ...snap.data(), id: snap.id } as OvertimeRecord;
-        setListChoice({ recordId: id, date: record.startDate });
+        setListChoice({ recordId: id });
         setLinkedRecord(record); setTab('requests');
       } catch { if (active) setError('Mesai bildiriminin kaydı açılamadı.'); }
     };
@@ -1296,9 +1294,37 @@ function OvertimeManagement() {
       await mailDelivery;
     }).catch(() => {});
   };
+  const applyRequest = (record: OvertimeRecord) => {
+    setRecords(old => old.map(value => value.id === record.id ? record : value));
+    setLinkedRecord(old => old?.id === record.id ? record : old);
+  };
+  const undoRow = (record: OvertimeRecord, row: OvertimeRow) => {
+    if (!can('approve_overtime') || !currentUser || lock.current || row.decision === 'pending' || row.actualMinutes != null) return;
+    const previous = row.decision === 'approved' ? 'onay' : 'red';
+    if (!window.confirm(`${row.name} için ${previous} kararı geri alınsın mı? Mesai yeniden onay bekleyecek.`)) return;
+    const actor = currentUser.id;
+    void execute(async () => {
+      setUndoing(`${record.id}--${row.id}`);
+      try {
+        const saved = await changeOvertime(actor, record, { kind: 'undo_decision', id: row.id });
+        if (owner.current !== actor) return;
+        applyRequest(saved);
+        invalidateApprovedReport();
+        setAutomaticMail(old => {
+          const next = { ...old };
+          delete next[record.id];
+          return next;
+        });
+        setListChoice({ key: 'status-pending' });
+        toast({ title: 'Karar geri alındı', description: `${row.name} yeniden onay bekliyor.` });
+      } finally {
+        if (owner.current === actor) setUndoing(null);
+      }
+    }).catch(() => {});
+  };
   const reviewRows = (items: OvertimeReviewItem[], decision: 'approved' | 'rejected', note: string) => execute(async () => {
     if (!currentUser || !can('approve_overtime')) throw new Error('Mesai onay yetkiniz yok.');
-    if (activeDaily && items.length) setListChoice({ key: activeDaily.key, recordId: items[0].record.id, date: activeDaily.date });
+    if (activeDaily && items.length) setListChoice({ key: activeDaily.key });
     if (decision === 'approved') {
       for (const item of items) for (const row of item.record.rows) {
         if (item.ids.includes(row.id)) overtimeMinutes(row);
@@ -1307,17 +1333,13 @@ function OvertimeManagement() {
     const actor = currentUser.id;
     const saved: OvertimeRecord[] = [];
     let count = 0;
-    const apply = (record: OvertimeRecord) => {
-      setRecords(old => old.map(value => value.id === record.id ? record : value));
-      setLinkedRecord(old => old?.id === record.id ? record : old);
-    };
     try {
       for (const item of items) {
         if (owner.current !== actor) return;
         const record = await changeOvertime(actor, item.record, { kind: 'review', ids: item.ids, decision, note });
         if (owner.current !== actor) return;
         saved.push(record); count += item.ids.length;
-        apply(record);
+        applyRequest(record);
       }
     } catch (error) {
       const failed = items[saved.length]?.record;
@@ -1325,7 +1347,7 @@ function OvertimeManagement() {
         try {
           const snap = await getDocFromServer(doc(db, 'overtimeRequests', failed.id));
           if (owner.current === actor) {
-            if (snap.exists() && !snap.data().deleted) apply({ ...snap.data(), id: snap.id } as OvertimeRecord);
+            if (snap.exists() && !snap.data().deleted) applyRequest({ ...snap.data(), id: snap.id } as OvertimeRecord);
             else {
               setRecords(old => old.filter(record => record.id !== failed.id));
               setLinkedRecord(old => old?.id === failed.id ? null : old);
@@ -1438,14 +1460,9 @@ function OvertimeManagement() {
     !error &&
     !approvedMore &&
     !monthlySummary.invalidCount;
-  const dailyGroups = groupOvertimeByWorkDate(linkedRecord && !records.some(record => record.id === linkedRecord.id) ? [linkedRecord, ...records] : records);
-  const requestGroups = groupDailyOvertimeRequests(dailyGroups, requestStatus, search);
-  const activeDaily = pickDailyOvertimeList(requestGroups, listChoice);
-  const chooseDaily = (key: string) => {
-    if (busy) return;
-    const daily = requestGroups.flatMap(group => group.rows).find(list => list.key === key);
-    if (daily) setListChoice({ key, recordId: daily.records[0]?.id, date: daily.date });
-  };
+  const visibleRequests = linkedRecord && !records.some(record => record.id === linkedRecord.id) ? [linkedRecord, ...records] : records;
+  const requestGroups = groupOvertimeByDecision(visibleRequests, search);
+  const activeDaily = pickOvertimeDecisionList(requestGroups, listChoice.key, listChoice.recordId);
   const tabs = [
     ...(can("create_overtime") || edit
       ? [["new", edit ? "Talebi Düzenle" : "Yeni Mesai Talebi"]]
@@ -1551,7 +1568,7 @@ function OvertimeManagement() {
                   const savedDate = savedGroup?.date || overtimeToday();
                   setSelected(null);
                   setLinkedRecord(null);
-                  setListChoice({ recordId: id, date: saved?.startDate });
+                  setListChoice({ recordId: id });
                   setFrom(savedDate);
                   setTo(savedDate);
                   await load({ from: savedDate, to: savedDate });
@@ -1682,65 +1699,37 @@ function OvertimeManagement() {
                 Getir
               </Button>
               <Input
-                className={cn(filterControl, "col-span-2 flex-1 sm:h-9 sm:min-w-[180px] sm:px-2 sm:text-sm")}
+                className={cn(filterControl, "col-span-3 flex-1 sm:h-9 sm:min-w-[180px] sm:px-2 sm:text-sm")}
                 placeholder="Personel veya hat ara"
                 value={search}
                 disabled={busy}
                 onChange={(e) => setSearch(e.target.value)}
               />
-                <select
-                  aria-label="Mesai talebi durumu"
-                  className={cn(control, filterControl, "sm:h-9 sm:px-2 sm:text-sm")}
-                  value={requestStatus}
-                  disabled={busy}
-                  onChange={(e) => {
-                    setRequestStatus(e.target.value);
-                    setSelected(null);
-                  }}
-                >
-                  <option value="all">Tüm Talepler</option>
-                  <option value="pending">Bekleyen</option>
-                  <option value="approved">Onaylı</option>
-                  <option value="rejected">Reddedilen</option>
-                </select>
             </form>
             <p className="mt-1 text-[11px] text-muted-foreground sm:mt-2 sm:text-xs">
               Oluşturma: {overtimeDateLabel(range.from, true)} – {overtimeDateLabel(range.to, true)} ·{" "}
               {records.length} kayıt yüklendi
             </p>
           </section>
-          {!requestGroups.length && <p className="p-2 text-sm text-muted-foreground">{loading ? 'Yükleniyor…' : 'Kayıt bulunamadı.'}</p>}
-          {activeDaily && <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-4">
-            <aside className={cn(panel, "min-w-0 p-2 lg:p-3")}>
-              <label className="grid gap-1 text-xs font-medium lg:hidden">
-                Mesai Günü
-                <select className={cn(control, "w-full min-w-0 truncate text-sm")} value={activeDaily.key} disabled={busy} onChange={event => chooseDaily(event.target.value)}>
-                  {requestGroups.map(group => <optgroup key={group.id} label={group.label}>
-                    {group.rows.map(daily => <option key={daily.key} value={daily.key}>{day(daily.date)} · {daily.creator || 'Mesai talepleri'} · {group.id === 'pending' ? 'Bekleyen' : group.id === 'approved' ? 'Onaylı' : 'Red'}</option>)}
-                  </optgroup>)}
-                </select>
-              </label>
-              <nav aria-label="Günlük mesai listeleri" className="hidden max-h-[65dvh] space-y-3 overflow-y-auto lg:block">
-                {requestGroups.map(group => <section key={group.id} aria-label={group.label} className="space-y-1 border-b pb-3 last:border-0 last:pb-0">
-                  <h2 className="px-1 text-sm font-semibold">{group.label}</h2>
-                  <ul className="space-y-1">
-                    {group.rows.map(daily => <li key={daily.key}>
-                      <button type="button" aria-pressed={daily.key === activeDaily.key} disabled={busy} onClick={() => chooseDaily(daily.key)}
-                        className={cn("grid w-full min-w-0 grid-cols-[1fr_auto] items-center gap-x-2 rounded-md border px-2.5 py-2 text-left text-sm hover:bg-muted disabled:opacity-60", daily.key === activeDaily.key ? "border-primary/40 bg-primary/5" : "border-transparent")}>
-                        <time dateTime={daily.date} className="font-semibold">{day(daily.date)}</time>
-                        <span className="text-xs tabular-nums text-muted-foreground">{daily.records.reduce((count, record) => count + dailyOvertimeRows(daily, record).filter(row => row.decision === group.id).length, 0)} mesai</span>
-                        <span className="col-span-2 truncate text-xs text-muted-foreground">{daily.creator || 'Mesai talepleri'}</span>
-                      </button>
-                    </li>)}
-                  </ul>
-                </section>)}
+          <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-4">
+            <aside className={cn(panel, 'min-w-0 p-2 lg:p-3')}>
+              <nav aria-label="Mesai durumu listeleri" className="grid grid-cols-3 gap-1.5 lg:grid-cols-1">
+                {requestGroups.map(group => {
+                  const key = group.rows[0].key;
+                  const active = key === activeDaily?.key;
+                  const tone = group.id === 'pending' ? 'text-amber-800 dark:text-amber-300' : group.id === 'approved' ? 'text-emerald-800 dark:text-emerald-300' : 'text-red-800 dark:text-red-300';
+                  return <button key={key} type="button" aria-pressed={active} disabled={busy} onClick={() => setListChoice({key})}
+                    className={cn('flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-2 text-center text-[11px] font-semibold leading-tight hover:bg-muted disabled:opacity-60 sm:text-xs lg:flex-row lg:justify-between lg:px-3 lg:py-3 lg:text-sm', tone,
+                      active ? group.id === 'pending' ? 'border-amber-500/60 bg-amber-500/10' : group.id === 'approved' ? 'border-emerald-500/60 bg-emerald-500/10' : 'border-red-500/60 bg-red-500/10' : 'border-border')}>
+                    <span>{group.label}</span><span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums">{group.count}</span>
+                  </button>;
+                })}
               </nav>
               {more && <Button size="sm" variant="outline" className="mt-2 w-full" disabled={loading || busy} onClick={() => void load(range, cursor)}>Sonraki 50 Kayıt</Button>}
             </aside>
-            <OvertimeDailyList key={activeDaily.key} group={activeDaily} busy={busy} canApprove={can('approve_overtime')} canExport={can('export_overtime')} complete={!more && (!linkedRecord || records.some(record => record.id === linkedRecord.id) || activeDaily.records.every(record => record.id !== linkedRecord.id))} onManage={canManageRequests ? setSelected : undefined} onReview={reviewRows} onReport={mode => exportRecord(dailyOvertimeReport(activeDaily), mode)}
-              mailStatus={[...new Set(activeDaily.records.map(record => automaticMail[record.id]?.state).filter(state => state && state !== 'not_final').map(overtimeAutomaticMailLabel))]} />
-          </div>}
-          {!activeDaily && more && <Button size="sm" variant="outline" disabled={loading || busy} onClick={() => void load(range, cursor)}>Sonraki 50 Kayıt</Button>}
+            {loading && !records.length ? <p className="p-3 text-sm text-muted-foreground">Yükleniyor…</p> : activeDaily && <OvertimeDailyList key={activeDaily.key} group={activeDaily} busy={busy} canApprove={can('approve_overtime')} canExport={!!activeDaily.records.length && can('export_overtime')} complete={!more && (!linkedRecord || records.some(record => record.id === linkedRecord.id) || activeDaily.records.every(record => record.id !== linkedRecord.id))} onManage={activeDaily.records.length && canManageRequests ? setSelected : undefined} onReview={reviewRows} onUndo={can('approve_overtime') ? undoRow : undefined} undoing={undoing} onReport={mode => exportRecord(dailyOvertimeReport(activeDaily), mode)}
+              mailStatus={activeDaily.decision === 'approved' ? [...new Set(activeDaily.records.filter(record => record.rows.every(row => row.decision !== 'pending')).map(record => automaticMail[record.id]?.state).filter(state => state && state !== 'not_final').map(overtimeAutomaticMailLabel))] : []} />}
+          </div>
           <Dialog open={!!selected} onOpenChange={open => { if (!open && !busy) setSelected(null); }}>
             <DialogContent className="max-h-[90dvh] w-[calc(100%_-_1rem)] overflow-y-auto rounded-lg p-3 pt-5">
               <DialogTitle>Talep İşlemleri</DialogTitle>
@@ -1756,6 +1745,7 @@ function OvertimeManagement() {
                         {selected.department} · Hazırlayan:{" "}
                         {selected.createdByName}
                       </p>
+                      {selected.reason && <p className="mt-1 whitespace-pre-wrap break-words text-xs">{selected.reason}</p>}
                     </div>
                     <Status rows={selected.rows} />
                   </div>

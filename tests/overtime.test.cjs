@@ -284,7 +284,8 @@ test('kısmi onay, red gerekçesi ve onaylı satırı yeniden onaylama koruması
   const rows = [row(), row({ id: 'row2', personId: 'p2' })];
   let updated = logic.decideOvertimeRows(rows, ['row1'], 'approved', '', 'Direktör', 'now');
   assert.equal(logic.overtimeStatus(updated), 'pending'); assert.equal(updated[0].reviewedBy, 'Direktör');
-  assert.throws(() => logic.decideOvertimeRows(updated, ['row2'], 'rejected', ' ', 'D', 'now'), /açıklaması/);
+  assert.equal(logic.decideOvertimeRows(updated, ['row2'], 'rejected', ' ', 'D', 'now')[1].decisionNote, '');
+  assert.throws(() => logic.decideOvertimeRows(updated, ['row2'], 'rejected', 'x'.repeat(1001), 'D', 'now'), /1.000/);
   updated = logic.decideOvertimeRows(updated, ['row2'], 'rejected', 'Gerek yok', 'D', 'now');
   assert.equal(logic.overtimeStatus(updated), 'partial');
   assert.throws(() => logic.decideOvertimeRows(updated, ['row1'], 'approved', '', 'D', 'now'), /bekleyen/);
@@ -325,6 +326,46 @@ function fixture(permissions = {}, readDelay = 0) {
   const api = load('lib/overtime-repository.ts', { 'firebase/firestore': sdk, '@/lib/firebase/config': { db: 'db' }, './workflow-notification-client': { prepareWorkflowNotification: async () => ({ eventId: 'notice-test', write() {}, dispatch() {} }) } });
   return { api, data, writes, reads, queries, get peakReads() { return peak; } };
 }
+test('mesai onayı kişi bazında geri alınır, rapordan düşer, diğer kararlar ve geçmiş korunur', async () => {
+  const f=fixture({create_overtime:true,approve_overtime:true});
+  f.data.set('overtimePersonnel/p2',{name:'Diğer kişi',department:'Kalite',code:'',active:true});
+  await f.api.createOvertime('actor','undo-approve',draft({rows:[row(),row({id:'row2',personId:'p2'})]}));
+  await f.api.changeOvertime('actor',{id:'undo-approve',revision:1},{kind:'review',ids:['row1','row2'],decision:'approved',note:'Uygun'});
+  const request=f.data.get('overtimeRequests/undo-approve');
+  const other=structuredClone(request.rows[1]), slots=structuredClone(f.data.get('overtimeSlots/p1--2026-11-13'));
+  await f.api.changeOvertime('actor',{id:'undo-approve',revision:2},{kind:'undo_decision',id:'row1'});
+  const saved=f.data.get('overtimeRequests/undo-approve');
+  assert.equal(saved.rows[0].decision,'pending');
+  assert.equal(saved.rows[0].reviewedBy,'');
+  assert.deepEqual(saved.rows[1],other);
+  assert.deepEqual(f.data.get('overtimeSlots/p1--2026-11-13'),slots);
+  assert(!f.data.has('overtimeApprovedRows/undo-approve--row1'));
+  assert(f.data.has('overtimeApprovedRows/undo-approve--row2'));
+  assert.equal(f.writes.at(-1)[2].action,'Mesai onayı geri alındı');
+  assert.equal(f.writes.at(-1)[2].previousDecision.decisionNote,'Uygun');
+  await assert.rejects(f.api.changeOvertime('actor',{id:'undo-approve',revision:2},{kind:'undo_decision',id:'row2'}),/başka bir kişi/);
+  saved.rows[1].actualMinutes=0;
+  await assert.rejects(f.api.changeOvertime('actor',{id:'undo-approve',revision:3},{kind:'undo_decision',id:'row2'}),/Gerçekleşen/);
+});
+test('gerekçesiz red yapılır; çakışan saatlerde red geri alınamaz ve yetkisiz kullanıcı engellenir', async () => {
+  const f=fixture({create_overtime:true,approve_overtime:true,delete_overtime:true});
+  await f.api.createOvertime('actor','undo-red',draft());
+  await f.api.changeOvertime('actor',{id:'undo-red',revision:1},{kind:'review',ids:['row1'],decision:'rejected',note:''});
+  assert.equal(f.data.get('overtimeRequests/undo-red').rows[0].decisionNote,'');
+  await f.api.createOvertime('actor','other',draft());
+  const undo={kind:'undo_decision',id:'row1'};
+  const count=f.writes.length;
+  await assert.rejects(f.api.changeOvertime('actor',{id:'undo-red',revision:2},undo),/başka bir mesai talebi/);
+  assert.equal(f.writes.length,count);
+  await f.api.changeOvertime('actor',{id:'other',revision:1},{kind:'delete'});
+  f.data.get('users/actor').customPermissions.approve_overtime=false;
+  await assert.rejects(f.api.changeOvertime('actor',{id:'undo-red',revision:2},undo),/yetkiniz/);
+  f.data.get('users/actor').customPermissions.approve_overtime=true;
+  await f.api.changeOvertime('actor',{id:'undo-red',revision:2},undo);
+  assert.equal(f.data.get('overtimeRequests/undo-red').rows[0].decision,'pending');
+  assert.equal(f.data.get('overtimeSlots/p1--2026-11-13').slots[0].requestId,'undo-red');
+  assert.equal(f.writes.at(-1)[2].action,'Mesai reddi geri alındı');
+});
 test('20 gece mesaisi paralel okunur; onayda slot yazılmaz, kısmi red yalnız ilgili günleri boşaltır', async () => {
   const f = fixture({create_overtime:true, approve_overtime:true}, 2);
   const rows=Array.from({length:20},(_,i)=>row({id:'row'+i, personId:'p'+(i+1), start:'20:00',end:'08:00',endDate:'2026-11-14',regularMinutes:480,breakMinutes:30}));

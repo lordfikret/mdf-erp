@@ -26,14 +26,14 @@ async function automaticMailAccess(db: Firestore, actorId: string, sourceId: unk
 
 export async function automaticOvertimeMailStatus(db: Firestore, actorId: string, sourceId: unknown) {
   const source = await automaticMailAccess(db, actorId, sourceId, false);
-  const saved = (await db.collection('overtimeMailDeliveries').doc(automaticMailKey(source.id)).get()).data();
   const localTest = process.env.NODE_ENV === 'development';
+  if (source.rows.some(row => row.decision === 'pending')) return { state: 'not_final', localTest };
+  if (!source.rows.some(row => row.decision === 'approved')) return { state: 'no_approved', localTest };
+  const saved = (await db.collection('overtimeMailDeliveries').doc(automaticMailKey(source.id)).get()).data();
   if (saved) {
     const state = saved.state === 'preparing' && Number(saved.leaseUntil) <= Date.now() ? 'failed' : saved.state === 'sending' && Date.now() - Date.parse(saved.updatedAt) > 120000 ? 'unconfirmed' : saved.state;
     return { state, localTest, ...(typeof saved.updatedAt === 'string' ? { updatedAt: saved.updatedAt } : {}) };
   }
-  if (source.rows.some(row => row.decision === 'pending')) return { state: 'not_final', localTest };
-  if (!source.rows.some(row => row.decision === 'approved')) return { state: 'no_approved', localTest };
   const settings = overtimeMailSettings((await db.doc('settings/overtime-email').get()).data());
   if (settings.autoSend && !settings.to.length && !settings.cc.length) return { state: 'no_recipients', localTest };
   return { state: settings.autoSend ? 'not_started' : 'disabled', localTest };
@@ -58,7 +58,10 @@ export async function overtimeEventSource(db: Firestore, eventId: string, event:
     (pending ? audit.action !== 'Talep oluşturuldu' || event.created !== true || event.overtimeRevision !== 1 || source.createdBy !== event.actorId : !['Mesai onaylandı', 'Mesai reddedildi'].includes(audit.action))) throw new PushError('Mesai işlemi doğrulanamadı.', 403);
   const rows = source.rows.filter(row => event.overtimeRowIds!.includes(row.id));
   if (pending) return rows.filter(row => row.decision === 'pending');
-  if (rows.length !== event.overtimeRowIds.length || rows.some(row => row.decision === 'pending')) throw new PushError('Mesai satırları doğrulanamadı.', 403);
+  const expected = audit.action === 'Mesai onaylandı' ? 'approved' : 'rejected';
+  if (rows.length !== event.overtimeRowIds.length || rows.some(row =>
+    row.decision !== expected || (typeof audit.at === 'string' && row.reviewedAt !== audit.at)))
+    throw new PushError('Mesai kararı değişti veya geri alındı.', 403);
   return rows;
 }
 export async function overtimeTargets(db: Firestore, event: WorkflowEvent, source: OvertimeRecord) {
@@ -93,13 +96,15 @@ async function deliver(db: Firestore, key: string, record: OvertimeRecord, actor
   const localTest = process.env.NODE_ENV === 'development';
   const password = taskSmtpPassword(), ref = db.collection('overtimeMailDeliveries').doc(localTest ? `local-${key}` : key);
   const signature = pushHash(JSON.stringify([record.number, record.rows, settings.to, settings.cc]));
+  const auto = key.startsWith('auto-');
+  const leaseUntil = Date.now() + 120000;
   const state = await db.runTransaction(async tx => {
     const old = (await tx.get(ref)).data();
     if (key.startsWith('auto-') && old && ['sent', 'sending', 'unconfirmed'].includes(old.state)) return old.state as string;
-    if (old && old.signature !== signature) throw new PushError('Gönderim içeriği değişti. Yeni gönderim başlatın.', 409);
+    if (!auto && old && old.signature !== signature) throw new PushError('Gönderim içeriği değişti. Yeni gönderim başlatın.', 409);
     if (old && ['sent', 'sending', 'unconfirmed'].includes(old.state)) return old.state as string;
     if (old?.leaseUntil > Date.now()) return 'busy';
-    tx.set(ref, { signature, state: 'preparing', leaseUntil: Date.now() + 120000, actorId, to: settings.to, cc: settings.cc, envelopeRecipients: [...to, ...cc], localTest: process.env.NODE_ENV === 'development', number: record.number, updatedAt: new Date().toISOString() });
+    tx.set(ref, { signature, state: 'preparing', leaseUntil, actorId, to: settings.to, cc: settings.cc, envelopeRecipients: [...to, ...cc], localTest: process.env.NODE_ENV === 'development', number: record.number, updatedAt: new Date().toISOString() });
     return 'claimed';
   });
   if (state !== 'claimed') return { state, localTest };
@@ -107,7 +112,19 @@ async function deliver(db: Firestore, key: string, record: OvertimeRecord, actor
   try { pdf = overtimeMailPdf(record); }
   catch { await ref.update({ state: 'failed', leaseUntil: 0 }); throw new PushError('Mesai PDF raporu oluşturulamadı.', 503); }
   // Mark before SMTP: a lost acknowledgement must not cause automatic duplicate mail.
-  await ref.update({ state: 'sending', leaseUntil: 0 });
+  if (auto) {
+    const sourceRef = db.collection('overtimeRequests').doc(record.id);
+    const ready = await db.runTransaction(async tx => {
+      const [job, request] = await Promise.all([tx.get(ref), tx.get(sourceRef)]);
+      const claim = job.data(), source = request.data() as OvertimeRecord | undefined;
+      if (!claim || claim.state !== 'preparing' || claim.signature !== signature || claim.leaseUntil !== leaseUntil) return false;
+      const current = !!source && !source.deleted && source.revision === record.revision
+        && Array.isArray(source.rows) && source.rows.some(row => row.decision === 'approved') && !source.rows.some(row => row.decision === 'pending');
+      tx.set(ref, { ...claim, state: current ? 'sending' : 'failed', leaseUntil: 0 });
+      return current;
+    });
+    if (!ready) return { state: 'not_final', localTest };
+  } else await ref.update({ state: 'sending', leaseUntil: 0 });
   try {
     await sendOvertimeSmtp(password, settings.to, settings.cc, { subject: `MEDEF ERP · Onaylı Mesai Raporu · ${record.number}`.replace(/[\r\n\u0000-\u001f]/g, ' '), text: `Onaylanan mesai raporu ektedir.\n\nRapor: ${record.number}\nTarih: ${record.startDate.split('-').reverse().join('.')} – ${record.endDate.split('-').reverse().join('.')}\n\nMesaisi onaylanan personeller:\n${overtimeApprovedNames(record.rows)}\n\nAçıklama: ${record.reason || '—'}\n\nMesailer: ${OVERTIME_MAIL_URL}`, filename: `${record.number.replace(/[^\w\u00c0-\u024f-]/g, '_').slice(0, 100)}.pdf`, pdf });
     await ref.update({ state: 'sent', updatedAt: new Date().toISOString() });

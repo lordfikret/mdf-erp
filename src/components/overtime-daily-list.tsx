@@ -1,6 +1,6 @@
 "use client";
 import * as React from 'react';
-import { Check, ChevronDown, Download, Loader2, Printer, X } from 'lucide-react';
+import { Check, ChevronDown, Download, Loader2, Printer, Undo2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -13,15 +13,18 @@ import { cn } from '@/lib/utils';
 type Entry = ReturnType<typeof dailyOvertimeEntries>[number];
 export type OvertimeReviewItem = { record: OvertimeRecord; ids: string[] };
 
-export function OvertimeDailyList({ group, busy, canApprove, canExport, complete, onManage, onReport, onReview, mailStatus }: {
+export function OvertimeDailyList({ group, busy, canApprove, canExport, complete, onManage, onReport, onReview, onUndo, undoing, mailStatus }: {
   group: DailyOvertimeGroup; busy: boolean; canApprove: boolean; canExport: boolean; complete: boolean;
   onManage?: (record: OvertimeRecord) => void; onReport: (mode: 'pdf' | 'print') => void;
   onReview: (items: OvertimeReviewItem[], decision: 'approved' | 'rejected', note: string) => Promise<void>;
+  onUndo?: (record: OvertimeRecord, row: Entry['row']) => void;
+  undoing?: string | null;
   mailStatus?: string[];
 }) {
   const entries = dailyOvertimeEntries(group);
   const pending = entries.filter(entry => entry.row.decision === 'pending');
   const showDecisions = canApprove && pending.length > 0;
+  const showUndo = canApprove && !!onUndo && entries.some(entry => entry.row.decision !== 'pending');
   const [chosen, setChosen] = React.useState<string[]>([]);
   const [rejectEntries, setRejectEntries] = React.useState<Entry[] | null>(null);
   const [submitting, setSubmitting] = React.useState<'approved' | 'rejected' | null>(null);
@@ -37,8 +40,8 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
     if (decision === 'approved') void submit(entries, decision, '');
     else { setNote(''); setRejectEntries(entries); }
   };
-  const periods = overtimePeriods(entries.map(entry => entry.row));
-  const reasons = [...new Set(group.records.map(record => record.reason).filter(Boolean))];
+  const periods = group.label ? [] : overtimePeriods(entries.map(entry => entry.row));
+  const reasons = group.label ? [] : [...new Set(group.records.map(record => record.reason).filter(Boolean))];
   const submit = async (entries: Entry[], decision: 'approved' | 'rejected', explanation: string) => {
     if (!canApprove || !entries.length || busy || reviewLock.current) return;
     reviewLock.current = true;
@@ -52,12 +55,12 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
     catch { /* Workspace displays the exact saved / remaining count. */ }
     finally { reviewLock.current = false; setSubmitting(null); setRejectEntries(null); setChosen([]); }
   };
-  return <section className="min-w-0 rounded-xl border bg-card" aria-label="Günlük mesai listesi">
+  return <section className="min-w-0 rounded-xl border bg-card" aria-label={group.label || 'Günlük mesai listesi'}>
     <header className="flex flex-wrap items-center justify-between gap-1 border-b px-2.5 py-2 sm:px-4 lg:px-5 lg:py-3">
-      <h2 className="min-w-0 break-words text-sm font-semibold lg:text-base"><time dateTime={group.date} title={overtimeDateLabel(group.date)}>{overtimeDateLabel(group.date, true)}</time> · {group.creator || 'Mesai talepleri'}</h2>
+      <h2 className="min-w-0 break-words text-sm font-semibold lg:text-base">{group.label || <><time dateTime={group.date} title={overtimeDateLabel(group.date)}>{overtimeDateLabel(group.date, true)}</time> · {group.creator || 'Mesai talepleri'}</>}</h2>
       {(canExport || onManage) && <div className="flex gap-1">
         {canExport && <>
-          <Button size="icon" variant="ghost" className="size-9" title="Günlük PDF" aria-label="Günlük PDF" disabled={busy || !complete || !!summarizeOvertimeMinutes(entries.map(entry => entry.row)).invalidCount} onClick={() => onReport('pdf')}><Download className="size-4" /></Button>
+          <Button size="icon" variant="ghost" className="size-9" title="PDF İndir" aria-label={group.label ? 'PDF İndir' : 'Günlük PDF'} disabled={busy || !complete || !!summarizeOvertimeMinutes(entries.map(entry => entry.row)).invalidCount} onClick={() => onReport('pdf')}><Download className="size-4" /></Button>
           <Button size="icon" variant="ghost" className="size-9" title="Yazdır" aria-label="Yazdır" disabled={busy || !complete || !!summarizeOvertimeMinutes(entries.map(entry => entry.row)).invalidCount} onClick={() => onReport('print')}><Printer className="size-4" /></Button>
         </>}
         {onManage && <DropdownMenu modal={false}>
@@ -74,13 +77,13 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
         </DropdownMenu>}
       </div>}
     </header>
-    <div className="space-y-1 border-b px-2.5 py-2 text-xs sm:px-4 lg:px-5 lg:py-3 lg:text-sm">
-      <p className="tabular-nums font-medium">{periods.length <= 3 ? periods.join(' / ') : 'Çalışma saatleri personel adının altında'}</p>
-      {!!reasons.length && (reasons.join(' · ').length > 160 ? <details className="text-muted-foreground"><summary>Açıklama</summary><p className="whitespace-pre-wrap break-words">{reasons.join(' · ')}</p></details> : <p className="whitespace-pre-wrap break-words text-muted-foreground">{reasons.join(' · ')}</p>)}
+    {(!group.label || !!mailStatus?.length || !!submitting || (!complete && canExport)) && <div className="space-y-1 border-b px-2.5 py-2 text-xs sm:px-4 lg:px-5 lg:py-3 lg:text-sm">
+      {!group.label && <p className="tabular-nums font-medium">{periods.length <= 3 ? periods.join(' / ') : 'Çalışma saatleri personel adının altında'}</p>}
+      {!group.label && !!reasons.length && (reasons.join(' · ').length > 160 ? <details className="text-muted-foreground"><summary>Açıklama</summary><p className="whitespace-pre-wrap break-words">{reasons.join(' · ')}</p></details> : <p className="whitespace-pre-wrap break-words text-muted-foreground">{reasons.join(' · ')}</p>)}
       {!!mailStatus?.length && <p className="text-muted-foreground" role="status">{mailStatus.join(' · ')}</p>}
       {submitting && !showToolbar && !rejectEntries && <p className="flex items-center gap-1.5 text-primary" role="status"><Loader2 className="size-3.5 animate-spin" />Kaydediliyor…</p>}
-      {!complete && canExport && <p className="text-muted-foreground">Tam günlük PDF için kalan talepleri yükleyin.</p>}
-    </div>
+      {!complete && canExport && <p className="text-muted-foreground">Tüm listeyi PDF almak için kalan kayıtları yükleyin.</p>}
+    </div>}
     {showToolbar && <div className={cn("fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t bg-background px-3 py-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] shadow-sm lg:static lg:z-auto lg:flex-wrap lg:border-b lg:border-t-0 lg:pb-2 lg:shadow-none", rejectEntries && "invisible")}>
       <span className="mr-auto flex items-center gap-1.5 text-xs" role="status">
         {submitting ? <><Loader2 className="size-3.5 animate-spin" />Kaydediliyor…</> : `${picked.length} seçili`}
@@ -88,20 +91,21 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
       <Button size="sm" disabled={busy || !!submitting} onClick={() => start(picked, 'approved')}>Onayla</Button>
       <Button size="sm" variant="outline" className="text-destructive" disabled={busy || !!submitting} onClick={() => start(picked, 'rejected')}>Reddet</Button>
     </div>}
-    <table className="w-full table-fixed text-left text-xs lg:text-sm">
+    {entries.length ? <table className="w-full table-fixed text-left text-xs lg:text-sm">
       <thead className="border-b bg-muted/40">
         <tr>
           {showDecisions && <th scope="col" className="w-7 pl-2.5 lg:w-11 lg:pl-5">
             <input ref={checkAll} type="checkbox" className="size-4 align-middle" checked={all} disabled={!pending.length || busy} aria-label="Bekleyenlerin tümünü seç" title="Bekleyenlerin tümünü seç" onChange={event => setChosen(event.target.checked ? pending.map(e => e.key) : [])} />
           </th>}
           {showDecisions && <th scope="col" className="w-[74px] lg:w-24"><span className="sr-only">Karar işlemleri</span></th>}
+          {showUndo && <th scope="col" className="w-10 lg:w-14"><span className="sr-only">Kararı geri al</span></th>}
           <th scope="col" className="px-1 py-2 lg:px-4 lg:py-3">Ad Soyad</th>
           <th scope="col" className="w-[74px] px-1 text-right lg:w-32 lg:pr-5">Durum</th>
         </tr>
       </thead>
       <tbody className="divide-y">
         {entries.map(entry => {
-          const { key, row } = entry;
+          const { key, record, row } = entry;
           const actionable = row.decision === 'pending';
           return <tr key={key} className={row.decision === 'approved' ? 'bg-emerald-500/5' : row.decision === 'rejected' ? 'bg-red-500/5' : ''}>
             {showDecisions && <td className="pl-2.5 lg:pl-5">{actionable && <input type="checkbox" className="size-4 align-middle" checked={chosen.includes(key)} disabled={busy} aria-label={`${row.name} seç`} onChange={event => setChosen(old => event.target.checked ? [...new Set([...old, key])] : old.filter(id => id !== key))} />}</td>}
@@ -109,21 +113,26 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
               <Button size="icon" variant="ghost" className="size-9 text-emerald-700 dark:text-emerald-400" title="Onayla" aria-label={`${row.name} onayla`} disabled={busy} onClick={() => start([entry], 'approved')}><Check className="size-4" /></Button>
               <Button size="icon" variant="ghost" className="size-9 text-destructive" title="Reddet" aria-label={`${row.name} reddet`} disabled={busy} onClick={() => start([entry], 'rejected')}><X className="size-4" /></Button>
             </div>}</td>}
-            <td className="break-words px-1 py-1.5 font-medium lg:px-4 lg:py-2.5">{row.name}{periods.length > 1 && <span className="block text-[10px] font-normal tabular-nums text-muted-foreground lg:text-xs">{overtimeDateLabel(row.date, true)} · {overtimeHoursLabel(row)}</span>}</td>
+            {showUndo && <td className="px-0.5 lg:pl-3">{!actionable && <Button size="icon" variant="ghost" className="size-9"
+              disabled={busy || row.actualMinutes != null} title={row.actualMinutes != null ? 'Gerçekleşen süre girilmiş' : 'Kararı geri al'}
+              aria-label={`${row.name} kararını geri al`} onClick={() => onUndo?.(record, row)}>
+              {undoing === key ? <Loader2 className="size-4 animate-spin" /> : <Undo2 className="size-4" />}
+            </Button>}</td>}
+            <td className="break-words px-1 py-1.5 font-medium lg:px-4 lg:py-2.5">{row.name}{(group.decision || periods.length > 1) && <span className="block text-[10px] font-normal tabular-nums text-muted-foreground lg:text-xs">{overtimeDateLabel(row.date || '', !group.decision)} · {overtimeHoursLabel(row)}</span>}</td>
             <td className="px-1 text-right font-medium lg:pr-5">{overtimeDecisionLabel(row)}</td>
           </tr>;
         })}
       </tbody>
-    </table>
+    </table> : <p className="p-4 text-sm text-muted-foreground">Bu listede mesai yok.</p>}
     {showToolbar && <div aria-hidden="true" className="h-[calc(3.5rem+env(safe-area-inset-bottom))] lg:hidden" />}
     <Dialog open={!!rejectEntries} onOpenChange={open => { if (!open && !busy) setRejectEntries(null); }}>
       <DialogContent className="max-h-[94dvh] w-[calc(100%_-_1rem)] max-w-xl gap-2 overflow-y-auto rounded-lg p-3 pt-5 sm:p-5" onOpenAutoFocus={event => event.preventDefault()}>
         <DialogTitle>Mesaiyi Reddet</DialogTitle>
         <DialogDescription>{rejectEntries?.length} kayıt · {overtimePeriods(rejectEntries?.map(entry => entry.row) || []).slice(0, 3).join(' / ')}</DialogDescription>
-        <Textarea aria-label="Red gerekçesi" placeholder="Red gerekçesi" maxLength={1000} rows={2} value={note} onChange={event => setNote(event.target.value)} />
+        <Textarea aria-label="Red gerekçesi (isteğe bağlı)" placeholder="Red gerekçesi (isteğe bağlı)" maxLength={1000} rows={2} value={note} onChange={event => setNote(event.target.value)} />
         <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background py-2">
           <Button size="sm" variant="outline" disabled={busy} onClick={() => setRejectEntries(null)}>Vazgeç</Button>
-          <Button size="sm" variant="destructive" disabled={busy || !!submitting || !rejectEntries || !note.trim()} onClick={() => void submit(rejectEntries || [], 'rejected', note)}>{submitting === 'rejected' ? 'Kaydediliyor…' : 'Reddi Kaydet'}</Button>
+          <Button size="sm" variant="destructive" disabled={busy || !!submitting || !rejectEntries?.length} onClick={() => void submit(rejectEntries || [], 'rejected', note)}>{submitting === 'rejected' ? 'Kaydediliyor…' : 'Reddi Kaydet'}</Button>
         </div>
       </DialogContent>
     </Dialog>

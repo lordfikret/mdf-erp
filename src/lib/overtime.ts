@@ -226,11 +226,10 @@ export function decideOvertimeRows(
     !["approved", "rejected"].includes(decision)
   )
     throw new Error("Onaylanacak satırları seçin.");
-  if (note.length > 1000 || (decision === "rejected" && !note.trim()))
-    throw new Error("Red açıklaması gerekli.");
+  if (note.length > 1000) throw new Error("Karar açıklaması en fazla 1.000 karakter olabilir.");
   if (rows.some((row) => ids.includes(row.id) && row.decision !== "pending"))
     throw new Error(
-      "Yalnızca bekleyen satırlar onaylanabilir. Yeniden karar için talebi düzenleyin.",
+      "Yalnızca bekleyen satırlar için karar verilebilir. Önce önceki kararı geri alın.",
     );
   return rows.map((row) =>
     ids.includes(row.id)
@@ -243,6 +242,21 @@ export function decideOvertimeRows(
         }
       : row,
   );
+}
+export function undoOvertimeDecision(rows: OvertimeRow[], id: string) {
+  const previous = rows.find(row => row.id === id);
+  if (!previous || !["approved", "rejected"].includes(previous.decision)) {
+    throw new Error("Geri alınacak onay veya red bulunamadı.");
+  }
+  if (previous.actualMinutes != null) {
+    throw new Error("Gerçekleşen mesai süresi girilmiş bir karar geri alınamaz.");
+  }
+  return {
+    previous,
+    rows: rows.map(row => row.id === id ? {
+      ...row, decision: "pending" as const, decisionNote: "", reviewedBy: "", reviewedAt: "",
+    } : row),
+  };
 }
 export function actualOvertimeRows(
   rows: OvertimeRow[],
