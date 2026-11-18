@@ -21,6 +21,8 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
   const entries = dailyOvertimeEntries(group);
   const pending = entries.filter(entry => entry.row.decision === 'pending');
   const showDecisions = canApprove && pending.length > 0;
+  const manageByName = group.decision === 'pending' && onManage;
+  const showManageMenu = !!onManage && !manageByName;
   const [chosen, setChosen] = React.useState<string[]>([]);
   const [rejectEntries, setRejectEntries] = React.useState<Entry[] | null>(null);
   const reviewLock = React.useRef(false);
@@ -50,13 +52,16 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
   };
   return <section className="min-w-0 rounded-xl border bg-card" aria-label="Günlük mesai listesi">
     <header className="flex flex-wrap items-center justify-between gap-1 border-b px-2.5 py-2 sm:px-4">
-      <h2 className="min-w-0 break-words text-sm font-semibold"><time dateTime={group.date} title={overtimeDateLabel(group.date)}>{overtimeDateLabel(group.date, true)}</time> · {group.creator || 'Mesai talepleri'}</h2>
-      {(canExport || onManage) && <div className="flex gap-1">
+      <div className="min-w-0">
+        <h2 className="break-words text-sm font-semibold"><time dateTime={group.date} title={overtimeDateLabel(group.date)}>{overtimeDateLabel(group.date, true)}</time> · {group.creator || 'Mesai talepleri'}</h2>
+        {group.decision === 'pending' && <p className="text-[11px] text-muted-foreground">{entries.length} bekleyen mesai</p>}
+      </div>
+      {(canExport || showManageMenu) && <div className="flex gap-1">
         {canExport && <>
           <Button size="icon" variant="ghost" className="size-9" title="Günlük PDF" aria-label="Günlük PDF" disabled={busy || !complete || !!summarizeOvertimeMinutes(entries.map(entry => entry.row)).invalidCount} onClick={() => onReport('pdf')}><Download className="size-4" /></Button>
           <Button size="icon" variant="ghost" className="size-9" title="Yazdır" aria-label="Yazdır" disabled={busy || !complete || !!summarizeOvertimeMinutes(entries.map(entry => entry.row)).invalidCount} onClick={() => onReport('print')}><Printer className="size-4" /></Button>
         </>}
-        {onManage && <DropdownMenu modal={false}>
+        {showManageMenu && onManage && <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild><Button size="sm" variant="ghost" className="h-9 gap-1 px-2 text-xs" disabled={busy}>İşlemler <ChevronDown className="size-3.5" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-56 overflow-y-auto"
             onCloseAutoFocus={event => { if (openingRequest.current) event.preventDefault(); openingRequest.current = false; }}>
@@ -94,7 +99,7 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
       </thead>
       <tbody className="divide-y">
         {entries.map(entry => {
-          const { key, row } = entry;
+          const { key, record, row } = entry;
           const actionable = row.decision === 'pending';
           return <tr key={key} className={row.decision === 'approved' ? 'bg-emerald-500/5' : row.decision === 'rejected' ? 'bg-red-500/5' : ''}>
             {showDecisions && <td className="pl-2.5">{actionable && <input type="checkbox" className="size-4 align-middle" checked={chosen.includes(key)} disabled={busy} aria-label={`${row.name} seç`} onChange={event => setChosen(old => event.target.checked ? [...new Set([...old, key])] : old.filter(id => id !== key))} />}</td>}
@@ -102,7 +107,11 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
               <Button size="icon" variant="ghost" className="size-9 text-emerald-700 dark:text-emerald-400" title="Onayla" aria-label={`${row.name} onayla`} disabled={busy} onClick={() => start([entry], 'approved')}><Check className="size-4" /></Button>
               <Button size="icon" variant="ghost" className="size-9 text-destructive" title="Reddet" aria-label={`${row.name} reddet`} disabled={busy} onClick={() => start([entry], 'rejected')}><X className="size-4" /></Button>
             </div>}</td>}
-            <td className="break-words px-1 py-1.5 font-medium">{row.name}{periods.length > 1 && <span className="block text-[10px] font-normal tabular-nums text-muted-foreground">{overtimeDateLabel(row.date, true)} · {overtimeHoursLabel(row)}</span>}</td>
+            <td className="break-words px-1 py-1.5 font-medium">
+              {manageByName ? <button type="button" className="max-w-full break-words text-left text-primary underline decoration-dotted underline-offset-2 hover:decoration-solid disabled:opacity-60"
+                disabled={busy} title="Talep ayrıntıları" aria-label={`${row.name} · ${record.number} talep ayrıntıları`} onClick={() => manageByName(record)}>{row.name}</button> : row.name}
+              {periods.length > 1 && <span className="block text-[10px] font-normal tabular-nums text-muted-foreground">{overtimeDateLabel(row.date, true)} · {overtimeHoursLabel(row)}</span>}
+            </td>
             <td className="px-1 text-right font-medium">{overtimeDecisionLabel(row)}</td>
           </tr>;
         })}

@@ -60,6 +60,22 @@ test('KKTC gece yarısı ve yaz/kış saati sınırları oluşturma sorgusunda d
   const spring=overtimeCreationRange('2026-03-29','2026-03-29'),fall=overtimeCreationRange('2026-10-25','2026-10-25');assert.equal((Date.parse(spring.until)-Date.parse(spring.from))/3600000,23);assert.equal((Date.parse(fall.until)-Date.parse(fall.from))/3600000,25);
   assert.equal(dailyOvertimeGroups([record('a',['pending'],{createdBy:'u1',createdAt:'2026-11-17T22:30:00Z'})])[0].date,'2026-11-18');assert.throws(()=>overtimeCreationRange('2026-11-20','2026-11-17'));
 });
+test('kısmi onaylı talebin her satırı tek doğru listede görünür ve kaynak talep korunur',()=>{
+  const {dailyOvertimeGroups,dailyOvertimeEntries,groupDailyOvertimeRequests,dailyOvertimeReport}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));
+  const rows=['pending','approved','rejected'].map((decision,index)=>({id:'row'+index,name:'Kişi '+index,decision,date:'2026-11-18',endDate:'2026-11-18',start:'08:00'}));
+  const original=record('mixed',['pending','approved','rejected'],{rows,createdBy:'user',createdAt:'2026-11-18T10:00:00Z'});
+  const before=structuredClone(original);
+  const buckets=groupDailyOvertimeRequests(dailyOvertimeGroups([original]));
+  for(const bucket of buckets){
+    const daily=bucket.rows[0], entries=dailyOvertimeEntries(daily);
+    assert.equal(entries.length,1);
+    assert.equal(entries[0].row.decision,bucket.id);
+    assert.equal(entries[0].record,original);
+    assert.equal(entries[0].record.rows.length,3);
+    assert.deepEqual(dailyOvertimeReport(daily).rows.map(row=>row.decision),[bucket.id]);
+  }
+  assert.deepEqual(original,before);
+});
 test('birleşik satırların gerçek talep bağlantıları, özel açıklamaları ve saatleri korunur',()=>{
   const {dailyOvertimeGroups,dailyOvertimeEntries}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));
   const records=[record('late',['pending'],{createdBy:'u',rows:[{id:'same',name:'Ali',department:'9mm',section:'Dolum',date:'2026-11-17',start:'20:00',note:'Gece'}]}),record('early',['approved'],{createdBy:'u',rows:[{id:'same',name:'Ali',department:'9mm',section:'Dolum',date:'2026-11-17',start:'08:00',note:'Sabah'}]})];
