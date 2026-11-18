@@ -43,10 +43,16 @@ test('günlük liste oluşturma gününü baz alır; farklı mesai tarihleri ayn
   records.forEach((record,i)=>record.rows[0].name='Personel '+i);
   const groups=dailyOvertimeGroups(records);assert.equal(groups.length,1);assert.equal(groups[0].date,'2026-11-17');assert.equal(groups[0].records.length,2);const report=dailyOvertimeReport(groups[0]);assert.equal(report.startDate,'2026-11-18');assert.equal(report.endDate,'2026-11-20');
 });
-test('bekleyen, onaylı ve reddedilen talepler aynı günlük kutuda kalır; arama günü eksiltmez',()=>{
+test('aynı günün bekleyen talepleri önce, tamamlanan onayları en altta ayrı listelenir',()=>{
   const {dailyOvertimeGroups,groupDailyOvertimeRequests}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));
   const records=[record('pending',['pending'],{createdBy:'u1',createdByName:'Ali',number:'MS-01',rows:[{decision:'pending',name:'Bekleyen'}]}),record('approved',['approved'],{createdBy:'u1',createdByName:'Ali',number:'MS-02',rows:[{decision:'approved',name:'Onaylı Personel'}]}),record('rejected',['rejected'],{createdBy:'u1',createdByName:'Ali',number:'MS-03',rows:[{decision:'rejected',name:'Red'}]})];
-  const groups=dailyOvertimeGroups(records);for(const [status,search]of[['all',''],['approved',''],['all','Onaylı Personel']]){const result=groupDailyOvertimeRequests(groups,status,search);assert.equal(result.length,1);assert.equal(result[0].id,'pending');assert.equal(result[0].rows[0].records.length,3);}assert.equal(groupDailyOvertimeRequests(groups,'all','Olmayan').length,0);
+  const groups=dailyOvertimeGroups(records);
+  const result=groupDailyOvertimeRequests(groups);
+  assert.deepEqual(result.map(group=>group.id), ['pending', 'rejected', 'approved']);
+  assert.deepEqual(result.flatMap(group=>group.rows.flatMap(row=>row.records.map(record=>record.id))), ['pending','rejected','approved']);
+  assert.equal(groupDailyOvertimeRequests(groups,'approved')[0].rows[0].records[0].id,'approved');
+  assert.equal(groupDailyOvertimeRequests(groups,'all','Onaylı Personel')[0].id,'approved');
+  assert.equal(groupDailyOvertimeRequests(groups,'all','Olmayan').length,0);
 });
 test('KKTC gece yarısı ve yaz/kış saati sınırları oluşturma sorgusunda doğru çevrilir',()=>{
   const {overtimeCreationRange,dailyOvertimeGroups}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));

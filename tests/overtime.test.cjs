@@ -246,6 +246,7 @@ test('ortak PDF düzeni yirmi kişiyi tek sayfaya, yirmi bir kişiyi iki sayfaya
   const {buildOvertimePdf}=load('lib/overtime-pdf.ts');const input={...draft(),id:'test',number:'MS-20261117-01',revision:1,startDate:'2026-11-17',endDate:'2026-11-17',createdByName:'Hazırlayan',rows:Array.from({length:20},(_,i)=>row({id:'r'+i,personId:'p'+i,name:'Personel '+i,section:'Paketleme',job:'Operatör',start:'08:00',end:'20:00',breakMinutes:30,regularMinutes:480,decision:'approved',reviewedBy:'Direktör',reviewedAt:'2026-11-17T15:00:00Z'}))};
   const before=structuredClone(input);assert.equal(buildOvertimePdf(input,assets).getNumberOfPages(),1);assert.equal(buildOvertimePdf({...input,rows:[...input.rows,{...input.rows[0],id:'extra',personId:'extra'}]},assets).getNumberOfPages(),2);assert.deepEqual(input,before);
   const report=load('lib/overtime-report.ts');assert.equal(report.overtimeReportPages(input).length,1);assert.doesNotMatch(report.overtimeReportPages(input)[0], /Kısım|Mola/);
+  assert.match(report.overtimeReportPages(input)[0], /Onaylayan[\s\S]+Direktör/);
   const pdf = buildOvertimePdf(input, assets); assert.ok(pdf.internal.pageSize.getWidth() < pdf.internal.pageSize.getHeight());
   assert.match(report.overtimeReportHtml(report.overtimeReportPages(input)), /A4 portrait/);
   if (process.env.OVERTIME_PDF_SAMPLE_PATH) fs.writeFileSync(process.env.OVERTIME_PDF_SAMPLE_PATH, Buffer.from(pdf.output('arraybuffer')));
@@ -375,8 +376,17 @@ test('liste sorgusu tarih aralıklı, en fazla 50 kayıt ve imleçli; sayfa glob
 });
 test('Mesailer menüsü ve tüm ayrıntılı yetkiler yetki yönetiminde ayrı gruptadır', () => {
   const { permissionGroups } = load('lib/permissions.ts');
-  assert.deepEqual(permissionGroups.overtime.permissions.map(p => p.id), ['view_overtime', 'view_own_overtime', 'create_overtime', 'edit_overtime', 'delete_overtime', 'delete_approved_overtime', 'approve_overtime', 'manage_overtime_personnel', 'purge_overtime_personnel', 'export_overtime', 'manage_overtime_email', 'send_overtime_email']);
+  assert.deepEqual(permissionGroups.overtime.permissions.map(p => p.id), ['view_overtime', 'view_overtime_reports', 'view_own_overtime', 'create_overtime', 'edit_overtime', 'delete_overtime', 'delete_approved_overtime', 'approve_overtime', 'manage_overtime_personnel', 'purge_overtime_personnel', 'export_overtime', 'manage_overtime_email', 'send_overtime_email']);
   assert.match(fs.readFileSync(path.join(root, 'components/main-nav.tsx'), 'utf8'), /href: "\/mesailer",[\s\S]*?permission: 'view_overtime'/);
+});
+test('yalnız onay yetkisi rapor sekmesini açmaz; rapor izni, çıktı ve e-posta ayrı tutulur',()=>{
+  const { canViewOvertimeReports }=load('lib/overtime-access.ts');
+  const has=(...granted)=>permission=>granted.includes(permission);
+  assert.equal(canViewOvertimeReports(has('view_overtime','approve_overtime')),false);
+  assert.equal(canViewOvertimeReports(has('view_overtime','manage_overtime_email')),false);
+  assert.equal(canViewOvertimeReports(has('view_overtime_reports')),false);
+  for (const permission of ['view_overtime_reports','export_overtime','send_overtime_email'])
+    assert.equal(canViewOvertimeReports(has('view_overtime',permission)),true);
 });
 test('farklı taleplerde aynı personelin çakışan saati engellenir; red/silme rezervasyonu serbest bırakır',async()=>{
   const f=fixture({create_overtime:true,approve_overtime:true,delete_overtime:true});await f.api.createOvertime('actor','r1',draft());

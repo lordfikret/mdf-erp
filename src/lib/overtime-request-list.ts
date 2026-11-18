@@ -29,22 +29,26 @@ export function dailyOvertimeGroups(records: OvertimeRecord[]) {
   return [...groups.values()].sort((a, b) => b.date.localeCompare(a.date) || (a.creator || '').localeCompare(b.creator || '', 'tr'));
 }
 export type DailyOvertimeGroup = ReturnType<typeof dailyOvertimeGroups>[number];
+const overtimeDecisionOrder = { pending: 0, rejected: 1, approved: 2 };
 export function dailyOvertimeEntries(group: DailyOvertimeGroup) {
   return group.records.flatMap(record => record.rows.map(row => ({ key: `${record.id}--${row.id}`, record, row }))).sort((a, b) =>
-    compareOvertimePersonnel(a.row, b.row) || (a.row.date || '').localeCompare(b.row.date || '') || (a.row.start || '').localeCompare(b.row.start || '') || (a.record.createdAt || '').localeCompare(b.record.createdAt || '') || a.key.localeCompare(b.key));
+    overtimeDecisionOrder[a.row.decision] - overtimeDecisionOrder[b.row.decision] || compareOvertimePersonnel(a.row, b.row) || (a.row.date || '').localeCompare(b.row.date || '') || (a.row.start || '').localeCompare(b.row.start || '') || (a.record.createdAt || '').localeCompare(b.record.createdAt || '') || a.key.localeCompare(b.key));
 }
 export function groupDailyOvertimeRequests(groups: DailyOvertimeGroup[], status = 'all', search = '') {
   const query = overtimeNameKey(search);
-  const filtered = groups.filter(group => (status === 'all' || group.records.some(record => record.rows.some(row => row.decision === status))) && (!query || group.records.some(record => overtimeNameKey(`${record.number} ${record.department} ${record.createdByName} ${record.rows.map(row => `${row.name} ${row.department} ${row.section || ''} ${row.job || ''}`).join(' ')}`).includes(query))));
   const buckets = [
     { id: 'pending', label: 'Onay Bekleyenler', rows: [] as DailyOvertimeGroup[] },
     { id: 'rejected', label: 'Reddedilenler', rows: [] as DailyOvertimeGroup[] },
     { id: 'approved', label: 'Onaylananlar', rows: [] as DailyOvertimeGroup[] },
   ];
-  for (const group of filtered) {
-    const rows = group.records.flatMap(record => record.rows);
-    const id = !rows.length || rows.some(row => row.decision === 'pending') ? 'pending' : rows.some(row => row.decision === 'approved') ? 'approved' : 'rejected';
-    buckets.find(bucket => bucket.id === id)!.rows.push(group);
+  for (const group of groups) {
+    const ordered = groupOvertimeRequests(group.records);
+    for (const bucket of buckets) {
+      const records = ordered.find(result => result.id === bucket.id)?.rows || [];
+      if ((status !== 'all' && status !== bucket.id) || !records.length ||
+        (query && !records.some(record => overtimeNameKey(`${record.number} ${record.department} ${record.createdByName} ${record.rows.map(row => `${row.name} ${row.department}`).join(' ')}`).includes(query)))) continue;
+      bucket.rows.push({ ...group, key: `${group.key}:${bucket.id}`, records });
+    }
   }
   return buckets.filter(bucket => bucket.rows.length);
 }

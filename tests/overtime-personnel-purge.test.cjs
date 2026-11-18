@@ -148,11 +148,14 @@ test('ana menüde yalnız Mesai grubu vardır; kişisel yetkili yönetim alt say
   assert.equal(names.filter((name) => name === 'Mesai').length, 1);
   assert.equal(names.includes('Mesailerim'), false); assert.equal(names.includes('Mesai Talepleri'), false);
   const parent = links.elements.find((node) => property(node, 'name')?.text === 'Mesai');
-  assert.deepEqual(property(parent, 'subItems').elements.map((node) => property(node, 'name').text), ['Mesai Talepleri', 'Mesailerim']);
+  assert.deepEqual(property(parent, 'subItems').elements.map((node) => property(node, 'name').text), ['Mesai Talepleri', 'Mesailerim', 'Mesai E-posta Ayarları']);
   const js = ts.transpileModule(`const check = ${permissionCheck};`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const check = (permissions) => new Function('hasPermission', `${js};return check;`)((p) => permissions.includes(p));
   assert.equal(check(['view_own_overtime'])('view_overtime'), false);
   assert.equal(check(['view_own_overtime'])('view_own_overtime'), true);
   assert.equal(check(['view_overtime'])('view_own_overtime'), true);
   assert.equal(check([])('view_own_overtime'), false);
+  assert.equal(check(['view_overtime', 'approve_overtime'])('manage_overtime_email'), false);
+  assert.equal(check(['view_overtime', 'send_overtime_email'])('manage_overtime_email'), false);
+  assert.equal(check(['view_overtime', 'manage_overtime_email'])('manage_overtime_email'), true);
 });

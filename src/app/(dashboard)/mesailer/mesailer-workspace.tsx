@@ -26,6 +26,7 @@ import { useStore } from "@/lib/store";
 import { OvertimeMailPanel } from '@/components/overtime-mail-panel';
 import { OvertimeDailyList, type OvertimeReviewItem } from '@/components/overtime-daily-list';
 import { defaultOvertimeWeek, overtimeDateLabel, overtimeHalfHours, overtimeReportRange } from '@/lib/overtime-sheet';
+import { canViewOvertimeReports } from '@/lib/overtime-access';
 import { OvertimeAutomaticMailStatusPanel } from '@/components/overtime-automatic-mail-status';
 import { automaticOvertimeMailRequest } from '@/lib/overtime-mail-client';
 import { overtimeAutomaticMailLabel, type OvertimeAutomaticMailStatus } from '@/lib/overtime-mail';
@@ -91,6 +92,7 @@ import {
 
 const panel = "rounded-xl border bg-card shadow-sm";
 const control = "h-9 rounded-md border bg-background px-2 text-sm";
+const filterControl = "h-7 min-w-0 px-1.5 text-xs";
 const day = (value: string) => value.split("-").reverse().join(".");
 const normalized = (value: string) =>
   value
@@ -122,12 +124,14 @@ function RosterOrigin({ person }: { person: OvertimeRosterPerson }) {
 function Field({
   label,
   children,
+  compact,
 }: {
   label: string;
   children: React.ReactNode;
+  compact?: boolean;
 }) {
   return (
-    <label className="grid min-w-0 gap-1.5 text-xs font-medium">
+    <label className={cn("grid min-w-0 gap-1.5 text-xs font-medium", compact && "gap-0.5 text-[11px]")}>
       <span>{label}</span>
       {children}
     </label>
@@ -159,11 +163,19 @@ function safeDuration(row: OvertimeRow) {
   }
 }
 
-function HalfHourSelect({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
-  return <select className={cn(control, 'w-full min-w-0 tabular-nums')} value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
+function HalfHourSelect({ value, onChange, disabled, compactLabel }: { value: string; onChange: (value: string) => void; disabled?: boolean; compactLabel?: string }) {
+  return <select aria-label={compactLabel} className={cn(control, 'w-full min-w-0 tabular-nums', compactLabel && 'h-8 appearance-none px-0.5 text-center text-xs sm:px-1')} value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
     {!overtimeHalfHours.includes(value) && <option value={value}>{value} (mevcut)</option>}
     {overtimeHalfHours.map(time => <option key={time}>{time}</option>)}
   </select>;
+}
+
+const compactScheduleGrid = "grid grid-cols-[minmax(0,1fr)_3rem_3rem_4rem] items-center gap-1";
+const editableScheduleGrid = "grid grid-cols-[minmax(0,1fr)_2.625rem_2.625rem_3.75rem_1.5rem] items-center gap-0.5 sm:grid-cols-[minmax(0,1fr)_3rem_3rem_4rem_1.75rem] sm:gap-1";
+
+function ScheduleName({ row, date }: { row: OvertimeRow; date?: boolean }) {
+  const name = `${row.name}${row.department ? ` (${row.department})` : ''}${date ? ` · ${overtimeDateLabel(row.date, true)}` : ''}`;
+  return <span title={name} className="min-w-0 truncate text-[11px] sm:text-xs"><strong className="font-medium">{row.name}</strong>{row.department && <span className="text-[10px] text-muted-foreground sm:text-xs"> ({row.department})</span>}{date && ` · ${overtimeDateLabel(row.date, true)}`}</span>;
 }
 
 function MesaiEditor({
@@ -192,6 +204,7 @@ function MesaiEditor({
   const [search, setSearch] = React.useState(""),
     [personDepartment, setPersonDepartment] = React.useState("");
   const [error, setError] = React.useState("");
+  const [preview, setPreview] = React.useState<OvertimeDraft | null>(null);
   const locked = React.useRef(false);
   const availablePeople = selectableOvertimePersonnel(people).sort(compareOvertimePersonnel);
   const departments = activeOvertimeDepartments(people);
@@ -252,21 +265,32 @@ function MesaiEditor({
       valid = false;
     }
   }
+  const orderedRows = [...rows].sort(compareOvertimePersonnel);
+  const submitPreview = async () => {
+    if (!preview || busy || !canSave || locked.current) return;
+    locked.current = true;
+    setError("");
+    try {
+      await save(preview, id);
+      setPreview(null);
+    } catch (error) {
+      setError(message(error));
+    } finally {
+      locked.current = false;
+    }
+  };
   return (
     <form
-      className="min-w-0"
-      onSubmit={async (e) => {
+      className="min-w-0 pb-[calc(4.25rem+env(safe-area-inset-bottom))] sm:pb-0"
+      onSubmit={(e) => {
         e.preventDefault();
-        if (locked.current) return;
-        locked.current = true;
+        if (locked.current || busy || !canSave) return;
         setError("");
         try {
           validateOvertimeDraft(draft);
-          await save(draft, id);
+          setPreview({ ...draft, rows: orderedRows });
         } catch (error) {
           setError(message(error));
-        } finally {
-          locked.current = false;
         }
       }}
     >
@@ -430,81 +454,27 @@ function MesaiEditor({
             </div>
           </section>
           <section className="min-w-0 p-3">
-            <h3 className="mb-3 text-sm font-semibold">
-              Seçili Personeller ({rows.length})
-            </h3>
-            <div className="grid max-h-[520px] gap-2 overflow-y-auto">
-              {[...rows].sort(compareOvertimePersonnel).map((row) => (
-                <article key={row.id} className="rounded-lg border px-2 py-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold">{row.name}</p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {row.department}
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      disabled={busy}
-                      aria-label={`${row.name} kaldır`}
-                      onClick={() =>
-                        setRows((old) =>
-                          old.filter((item) => item.id !== row.id),
-                        )
-                      }
-                    >
-                      <X className="size-4" />
-                    </Button>
-                  </div>
-                  <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-1.5">
-                    <Field label="İş Başlangıcı">
-                      <HalfHourSelect
-                        disabled={busy}
-                        value={row.start}
-                        onChange={(value) =>
-                          update(row.id, {
-                            start: value,
-                            endDate:
-                              row.end <= value
-                                ? nextOvertimeDay(row.date)
-                                : row.date,
-                          })
-                        }
-                      />
-                    </Field>
-                    <Field label="İş Bitişi">
-                      <HalfHourSelect
-                        disabled={busy}
-                        value={row.end}
-                        onChange={(value) =>
-                          update(row.id, {
-                            end: value,
-                            endDate:
-                              value <= row.start
-                                ? nextOvertimeDay(row.date)
-                                : row.date,
-                          })
-                        }
-                      />
-                    </Field>
-                    <strong className="pb-2 text-xs">{safeDuration(row)}</strong>
-                  </div>
-                  {row.endDate !== row.date && (
-                    <p className="mt-1 text-[11px] text-muted-foreground">
-                      Bitiş: {day(row.endDate)}
-                    </p>
-                  )}
-                </article>
-              ))}
-            </div>
+            <h3 className="mb-2 text-sm font-semibold">Seçili Personeller ({rows.length})</h3>
+            {!!rows.length && <div className="overflow-hidden rounded-lg border">
+              <div className={cn(editableScheduleGrid, "bg-muted/50 px-1.5 py-1 text-[10px] text-muted-foreground")}>
+                <span>Ad Soyad</span><span className="text-center">Başlangıç</span><span className="text-center">Bitiş</span><span className="text-right">Mesai</span>
+              </div>
+              <div className="divide-y sm:max-h-[520px] sm:overflow-y-auto">
+                {orderedRows.map(row => <div key={row.id} className={cn(editableScheduleGrid, "px-1.5 py-0.5")}>
+                  <ScheduleName row={row} />
+                  <HalfHourSelect compactLabel={`${row.name} iş başlangıcı`} value={row.start} disabled={busy} onChange={start => update(row.id, { start, endDate: row.end <= start ? nextOvertimeDay(row.date) : row.date })} />
+                  <HalfHourSelect compactLabel={`${row.name} iş bitişi${row.endDate !== row.date ? ' (ertesi gün)' : ''}`} value={row.end} disabled={busy} onChange={end => update(row.id, { end, endDate: end <= row.start ? nextOvertimeDay(row.date) : row.date })} />
+                  <strong title={safeDuration(row)} className="truncate whitespace-nowrap text-right text-[11px] tabular-nums">{safeDuration(row)}</strong>
+                  <Button type="button" variant="ghost" size="icon" className="h-8 w-6 sm:w-7" disabled={busy} aria-label={`${row.name} kaldır`} onClick={() => setRows(old => old.filter(item => item.id !== row.id))}><X className="size-3.5" /></Button>
+                </div>)}
+              </div>
+            </div>}
             {!rows.length && (
               <p className="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">
                 Listeden personel seçin.
               </p>
             )}
-            <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm font-semibold text-blue-950">
+            <div className="mt-2 rounded-lg border bg-muted/35 px-2 py-1.5 text-xs font-semibold">
               Fazla Mesai Süresi:{" "}
               {valid ? overtimeDuration(total) : "Saatleri kontrol edin"}
             </div>
@@ -515,7 +485,7 @@ function MesaiEditor({
             {error}
           </p>
         )}
-        <div className="flex flex-wrap justify-end gap-2 border-t p-3">
+        <div className={cn("fixed inset-x-0 bottom-0 z-40 flex justify-end gap-2 border-t bg-background p-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] sm:static sm:z-auto sm:p-3", preview && "invisible")}>
           <Button
             type="button"
             variant="outline"
@@ -527,7 +497,7 @@ function MesaiEditor({
           <Button
             type="submit"
             disabled={busy || !canSave || !rows.length || !valid}
-            className="bg-emerald-700 text-white hover:bg-emerald-800"
+            className="flex-1 bg-emerald-700 text-white hover:bg-emerald-800 sm:flex-none"
           >
             {busy ? (
               <Loader2 className="mr-2 size-4 animate-spin" />
@@ -538,6 +508,26 @@ function MesaiEditor({
           </Button>
         </div>
       </section>
+      <Dialog open={!!preview} onOpenChange={open => { if (!open && !busy) setPreview(null); }}>
+        <DialogContent className="flex max-h-[94dvh] w-[calc(100%_-_1rem)] max-w-lg flex-col gap-2 rounded-xl p-3 pt-5 sm:p-5" onOpenAutoFocus={event => event.preventDefault()}>
+          <DialogTitle>Mesai Talebi Önizlemesi</DialogTitle>
+          <DialogDescription>{day(date)} · {preview?.rows.length} personel · {overtimeDuration(total)}</DialogDescription>
+          <div className="min-h-0 overflow-y-auto overscroll-contain">
+            {preview?.reason.trim() && <p className="mb-2 whitespace-pre-wrap break-words text-xs text-muted-foreground">{preview.reason}</p>}
+            <div className="overflow-hidden rounded-lg border">
+              <div className={cn(compactScheduleGrid, "bg-muted/50 px-2 py-1 text-[10px] text-muted-foreground")}><span>Ad Soyad</span><span className="text-center">Başlangıç</span><span className="text-center">Bitiş</span><span className="text-right">Mesai</span></div>
+              <div className="divide-y">
+                {preview?.rows.map(row => <div key={row.id} className={cn(compactScheduleGrid, "px-2 py-1.5 text-[11px] tabular-nums")}><ScheduleName row={row} date={row.date !== date} /><span className="text-center">{row.start}</span><span className="text-center">{row.end}{row.endDate !== row.date && <sup title="Ertesi gün">+1</sup>}</span><strong className="whitespace-nowrap text-right">{safeDuration(row)}</strong></div>)}
+              </div>
+            </div>
+          </div>
+          {error && <p role="alert" className="break-words text-xs text-destructive">{error}</p>}
+          <div className="flex shrink-0 justify-end gap-2 border-t pt-2">
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => { setError(''); setPreview(null); }}>Düzenlemeye Dön</Button>
+            <Button type="button" size="sm" disabled={busy || !canSave} onClick={() => void submitPreview()}>{busy ? 'Gönderiliyor…' : 'Onaya Gönder'}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </form>
   );
 }
@@ -1062,6 +1052,9 @@ function OvertimeManagement() {
   const { toast } = useToast();
   const canView = hasPermission("view_overtime");
   const can = (p: Permission) => canView && hasPermission(p);
+  const canViewReports = canViewOvertimeReports(hasPermission);
+  const needsPeople = can('create_overtime') || can('edit_overtime') || can('manage_overtime_personnel');
+  const canManageRequests = !can('approve_overtime') || canViewReports || can('edit_overtime') || can('delete_overtime') || can('delete_approved_overtime');
   const [defaultRange] = React.useState(recentOvertimeRange);
   const [tab, setTab] = React.useState("new"),
     [edit, setEdit] = React.useState<OvertimeRecord | null>(null),
@@ -1199,7 +1192,7 @@ function OvertimeManagement() {
     setTab(personnelShortcut ? 'personnel' : hasPermission("create_overtime") ? "new" : "requests");
     setFormKey((x) => x + 1);
     if (canView) {
-      void loadPeople();
+      if (needsPeople) void loadPeople();
       void load({ from, to });
     }
     return () => {
@@ -1207,7 +1200,7 @@ function OvertimeManagement() {
       peopleSequence.current++;
       approvedSequence.current++;
     };
-  }, [currentUser?.id, canView, loadPeople, load]);
+  }, [currentUser?.id, canView, needsPeople, loadPeople, load]);
   React.useEffect(() => {
     setHistory(null);
     setHistoryCursor(undefined);
@@ -1292,6 +1285,11 @@ function OvertimeManagement() {
   };
   const reviewRows = (items: OvertimeReviewItem[], decision: 'approved' | 'rejected', note: string) => execute(async () => {
     if (!currentUser || !can('approve_overtime')) throw new Error('Mesai onay yetkiniz yok.');
+    if (decision === 'approved') {
+      for (const item of items) for (const row of item.record.rows) {
+        if (item.ids.includes(row.id)) overtimeMinutes(row);
+      }
+    }
     const actor = currentUser.id;
     const saved: OvertimeRecord[] = [];
     let count = 0;
@@ -1355,6 +1353,7 @@ function OvertimeManagement() {
     }
   };
   const loadApproved = async (append = false) => {
+    if (!canViewReports) return;
     const actor = owner.current,
       chosen = reportSelection;
     const version = ++approvedSequence.current;
@@ -1432,7 +1431,7 @@ function OvertimeManagement() {
       ? [["new", edit ? "Talebi Düzenle" : "Yeni Mesai Talebi"]]
       : []),
     ["requests", "Mesai Talepleri"],
-    ["approved", "Onaylananlar / Raporlar"],
+    ...(canViewReports ? [["approved", "Onaylananlar / Raporlar"]] : []),
     ...(can("manage_overtime_personnel") ? [["personnel", "Personeller"]] : []),
   ];
   if (isLoading) return <Loader2 className="m-6 size-6 animate-spin" />;
@@ -1462,7 +1461,7 @@ function OvertimeManagement() {
         )}
       </header>
       <nav
-        className="flex flex-wrap gap-1 border-b pb-2"
+        className="flex flex-wrap gap-0.5 border-b pb-1"
         aria-label="Mesai sayfaları"
       >
         {tabs.map(([value, label]) => (
@@ -1470,6 +1469,7 @@ function OvertimeManagement() {
             key={value}
             variant={tab === value ? "default" : "ghost"}
             size="sm"
+            className="h-7 px-2 text-xs"
             disabled={busy}
             onClick={() => {
               setTab(value);
@@ -1623,9 +1623,9 @@ function OvertimeManagement() {
         ))}
       {tab === "requests" && (
         <>
-          <section className={cn(panel, "p-3")}>
+          <section className={cn(panel, "p-2")}>
             <form
-              className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-1.5 sm:flex sm:flex-wrap sm:gap-2"
+              className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-1 sm:flex sm:flex-wrap sm:gap-1.5"
               onSubmit={(e) => {
                 e.preventDefault();
                 setSelected(null);
@@ -1633,39 +1633,39 @@ function OvertimeManagement() {
                 void load({ from, to });
               }}
             >
-              <Field label="İlk Tarih">
+              <Field label="İlk Tarih" compact>
                 <Input
                   type="date"
-                  className="h-9 w-full min-w-0 px-1.5 text-xs sm:w-auto sm:px-2 sm:text-sm"
+                  className={cn(filterControl, "w-full sm:w-[8.25rem]")}
                   required
                   value={from}
                   onChange={(e) => setFrom(e.target.value)}
                 />
               </Field>
-              <Field label="Son Tarih">
+              <Field label="Son Tarih" compact>
                 <Input
                   type="date"
-                  className="h-9 w-full min-w-0 px-1.5 text-xs sm:w-auto sm:px-2 sm:text-sm"
+                  className={cn(filterControl, "w-full sm:w-[8.25rem]")}
                   required
                   value={to}
                   onChange={(e) => setTo(e.target.value)}
                 />
               </Field>
-              <Button type="submit" size="sm" className="px-2 sm:px-3" disabled={loading || busy}>
+              <Button type="submit" size="sm" className="h-7 px-2 text-xs" disabled={loading || busy}>
                 <RefreshCw
                   className={cn("mr-1 hidden size-4 sm:inline", loading && "animate-spin")}
                 />
                 Getir
               </Button>
               <Input
-                className="col-span-2 h-9 min-w-0 flex-1 sm:min-w-[180px]"
+                className={cn(filterControl, "col-span-2 flex-1 sm:w-40 sm:flex-none")}
                 placeholder="Personel veya hat ara"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
                 <select
                   aria-label="Mesai talebi durumu"
-                  className={cn(control, "min-w-0 px-1 text-xs sm:px-2 sm:text-sm")}
+                  className={cn(control, filterControl)}
                   value={requestStatus}
                   onChange={(e) => {
                     setRequestStatus(e.target.value);
@@ -1678,7 +1678,7 @@ function OvertimeManagement() {
                   <option value="rejected">Reddedilen</option>
                 </select>
             </form>
-            <p className="mt-2 text-xs text-muted-foreground">
+            <p className="mt-1 text-[11px] text-muted-foreground">
               Oluşturma: {overtimeDateLabel(range.from, true)} – {overtimeDateLabel(range.to, true)} ·{" "}
               {records.length} kayıt yüklendi
             </p>
@@ -1687,7 +1687,7 @@ function OvertimeManagement() {
           {requestGroups.map(group => <section key={group.id} className="grid min-w-0 gap-2 border-b pb-3" aria-label={group.label}>
             <h2 className="px-1 text-sm font-semibold">{group.label}</h2>
             <div className="grid min-w-0 items-start gap-2 lg:grid-cols-2">
-              {group.rows.map(daily => <OvertimeDailyList key={daily.key} group={daily} busy={busy} canApprove={can('approve_overtime')} canExport={can('export_overtime')} complete={!more && (!linkedRecord || records.some(record => record.id === linkedRecord.id) || daily.records.every(record => record.id !== linkedRecord.id))} onManage={setSelected} onReview={reviewRows} onReport={mode => exportRecord(dailyOvertimeReport(daily), mode)}
+              {group.rows.map(daily => <OvertimeDailyList key={daily.key} group={daily} busy={busy} canApprove={can('approve_overtime')} canExport={can('export_overtime')} complete={!more && (!linkedRecord || records.some(record => record.id === linkedRecord.id) || daily.records.every(record => record.id !== linkedRecord.id))} onManage={canManageRequests ? setSelected : undefined} onReview={reviewRows} onReport={mode => exportRecord(dailyOvertimeReport(daily), mode)}
                 mailStatus={[...new Set(daily.records.map(record => automaticMail[record.id]?.state).filter(state => state && state !== 'not_final').map(overtimeAutomaticMailLabel))]} />)}
             </div>
           </section>)}
@@ -1831,20 +1831,21 @@ function OvertimeManagement() {
           </Dialog>
         </>
       )}
-      {tab === "approved" && (
-        <section className={cn(panel, "grid gap-4 p-3 sm:p-4")}>
+      {tab === "approved" && canViewReports && (
+        <section className={cn(panel, "grid min-w-0 gap-2 p-2 sm:p-3")}>
           <div className="flex flex-wrap gap-1.5">
-            {(['month', 'week'] as const).map(mode => <Button key={mode} size="sm" aria-pressed={reportMode === mode} disabled={busy} variant={reportMode === mode ? 'default' : 'outline'} onClick={() => {
+            {(['month', 'week'] as const).map(mode => <Button key={mode} size="sm" className="h-7 px-2 text-xs" aria-pressed={reportMode === mode} disabled={busy} variant={reportMode === mode ? 'default' : 'outline'} onClick={() => {
               if (reportMode === mode) return;
               setReportMode(mode); setReportPerson(''); setError(''); invalidateApprovedReport();
             }}>{mode === 'month' ? 'Aylık Rapor' : 'Haftalık Rapor'}</Button>)}
           </div>
-          <div className="flex flex-wrap items-end gap-2">
-            {reportMode === 'week' ? (['from', 'to'] as const).map(key => <Field key={key} label={key === 'from' ? 'İlk Tarih' : 'Son Tarih'}>
-              <Input type="date" className="h-9 w-[135px] min-w-0 px-2 text-xs sm:w-auto sm:text-sm" value={week[key]} disabled={busy || loading} onChange={event => { setWeek({ ...week, [key]: event.target.value }); setReportPerson(''); invalidateApprovedReport(); }} />
-            </Field>) : <Field label="Yıl / Ay">
+          <div className="flex flex-wrap items-end gap-1.5">
+            {reportMode === 'week' ? (['from', 'to'] as const).map(key => <Field key={key} label={key === 'from' ? 'İlk Tarih' : 'Son Tarih'} compact>
+              <Input type="date" className={cn(filterControl, "w-[7.25rem] sm:w-[8rem]")} value={week[key]} disabled={busy || loading} onChange={event => { setWeek({ ...week, [key]: event.target.value }); setReportPerson(''); invalidateApprovedReport(); }} />
+            </Field>) : <Field label="Yıl / Ay" compact>
               <Input
                 type="month"
+                className={cn(filterControl, "w-36 sm:w-40")}
                 value={month}
                 disabled={busy || loading}
                 onChange={(e) => {
@@ -1856,6 +1857,7 @@ function OvertimeManagement() {
             </Field>}
             <Button
               size="sm"
+              className="h-7 px-2 text-xs"
               disabled={loading}
               onClick={() => {
                 setReportPerson("");
@@ -1864,17 +1866,18 @@ function OvertimeManagement() {
             >
               Getir
             </Button>
-            <Field label="Personel Adı / Soyadı Ara">
+            <Field label="Ad Soyad Ara" compact>
               <Input
+                className={cn(filterControl, "w-32 sm:w-40")}
                 aria-label="Onaylanan mesailerde personel ara"
                 placeholder="Ad veya soyad yazın…"
                 value={reportSearch}
                 onChange={(event) => setReportSearch(event.target.value)}
               />
             </Field>
-            <Field label="Personel">
+            <Field label="Personel" compact>
               <select
-                className={control}
+                className={cn(control, filterControl, "w-32 sm:w-40")}
                 value={reportPerson}
                 onChange={(e) => setReportPerson(e.target.value)}
               >
@@ -1892,11 +1895,14 @@ function OvertimeManagement() {
                   ))}
               </select>
             </Field>
+          </div>
+          {(can("export_overtime") || reportMode === 'month' && can('send_overtime_email')) && <div className="flex flex-wrap gap-1.5">
             {can("export_overtime") && (
               <>
                 <Button
                   variant="outline"
                   size="sm"
+                  className="h-7 px-2 text-xs"
                   disabled={busy || !monthlyRows.length || !reportReady}
                   onClick={() => exportRecord(monthlyRecord, "pdf")}
                 >
@@ -1906,6 +1912,7 @@ function OvertimeManagement() {
                 <Button
                   variant="outline"
                   size="sm"
+                  className="h-7 px-2 text-xs"
                   disabled={busy || !monthlyRows.length || !reportReady}
                   onClick={() => exportRecord(monthlyRecord, "print")}
                 >
@@ -1914,8 +1921,9 @@ function OvertimeManagement() {
                 </Button>
               </>
             )}
-          </div>
-          <p className="text-sm font-medium">
+            {reportMode === 'month' && can('send_overtime_email') && <OvertimeMailPanel mode="send" month={reportMonth || month} personId={reportPerson} search={reportSearch} ready={reportReady && monthlyRows.length > 0} />}
+          </div>}
+          <p className="text-xs font-medium">
             {reportMonth ? reportMode === 'week' ? `${day(week.from)} - ${day(week.to)}` : reportMonth : "Rapor dönemi seçin"} · {monthlyRows.length} onaylı mesai ·
             Toplam{" "}
             {monthlySummary.invalidCount
@@ -1979,7 +1987,6 @@ function OvertimeManagement() {
               </p>
             )}
           </div>
-          {reportMode === 'month' && <OvertimeMailPanel month={reportMonth || month} personId={reportPerson} search={reportSearch} ready={reportReady && monthlyRows.length > 0} />}
         </section>
       )}
     </main>

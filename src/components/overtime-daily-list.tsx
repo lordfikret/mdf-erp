@@ -4,42 +4,16 @@ import { Check, Download, Ellipsis, Printer, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { dailyOvertimeEntries, dailyOvertimeReport, type DailyOvertimeGroup } from '@/lib/overtime-request-list';
+import { dailyOvertimeEntries, type DailyOvertimeGroup } from '@/lib/overtime-request-list';
 import { overtimeDateLabel, overtimeDecisionLabel, overtimeHoursLabel, overtimePeriods } from '@/lib/overtime-sheet';
-import { overtimeReportHtml, overtimeReportPages } from '@/lib/overtime-report';
 import { summarizeOvertimeMinutes, type OvertimeRecord } from '@/lib/overtime';
 
 type Entry = ReturnType<typeof dailyOvertimeEntries>[number];
 export type OvertimeReviewItem = { record: OvertimeRecord; ids: string[] };
 
-function SheetPreview({ pages }: { pages: string[] }) {
-  const outer = React.useRef<HTMLDivElement>(null);
-  const [page, setPage] = React.useState(0);
-  const [width, setWidth] = React.useState(0);
-  React.useEffect(() => {
-    if (!outer.current) return;
-    const node = outer.current;
-    const measure = () => setWidth(node.clientWidth);
-    const observer = new ResizeObserver(measure);
-    observer.observe(node); measure();
-    return () => observer.disconnect();
-  }, []);
-  const scale = width / 800;
-  return <div className="grid gap-1">
-    <div ref={outer} className="relative mx-auto w-full max-w-[470px] overflow-hidden border bg-white shadow-sm" style={{ aspectRatio: '210/297' }}>
-      {width > 0 && <iframe title="A4 mesai formu önizlemesi" sandbox="" scrolling="no" srcDoc={overtimeReportHtml([pages[page]])} className="pointer-events-none absolute inset-0 origin-top-left border-0" style={{ width: 800, height: 1131, transform: `scale(${scale})` }} />}
-    </div>
-    {pages.length > 1 && <div className="flex items-center justify-center gap-2">
-      <Button type="button" size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>Önceki</Button>
-      <span className="text-xs">{page + 1} / {pages.length}</span>
-      <Button type="button" size="sm" variant="outline" disabled={page === pages.length - 1} onClick={() => setPage(page + 1)}>Sonraki</Button>
-    </div>}
-  </div>;
-}
-
 export function OvertimeDailyList({ group, busy, canApprove, canExport, complete, onManage, onReport, onReview, mailStatus }: {
   group: DailyOvertimeGroup; busy: boolean; canApprove: boolean; canExport: boolean; complete: boolean;
-  onManage: (record: OvertimeRecord) => void; onReport: (mode: 'pdf' | 'print') => void;
+  onManage?: (record: OvertimeRecord) => void; onReport: (mode: 'pdf' | 'print') => void;
   onReview: (items: OvertimeReviewItem[], decision: 'approved' | 'rejected', note: string) => Promise<void>;
   mailStatus?: string[];
 }) {
@@ -47,37 +21,30 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
   const pending = entries.filter(entry => entry.row.decision === 'pending');
   const showDecisions = canApprove && pending.length > 0;
   const [chosen, setChosen] = React.useState<string[]>([]);
-  const [review, setReview] = React.useState<{ entries: Entry[]; decision: 'approved' | 'rejected' } | null>(null);
+  const [rejectEntries, setRejectEntries] = React.useState<Entry[] | null>(null);
+  const reviewLock = React.useRef(false);
   const [note, setNote] = React.useState('');
   const picked = pending.filter(entry => chosen.includes(entry.key));
   const all = !!pending.length && picked.length === pending.length;
   const checkAll = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => { if (checkAll.current) checkAll.current.indeterminate = !all && !!picked.length; }, [all, picked.length]);
   const start = (entries: Entry[], decision: 'approved' | 'rejected') => {
-    setNote(''); setReview({ entries, decision });
+    if (decision === 'approved') void submit(entries, decision, '');
+    else { setNote(''); setRejectEntries(entries); }
   };
   const periods = overtimePeriods(entries.map(entry => entry.row));
   const reasons = [...new Set(group.records.map(record => record.reason).filter(Boolean))];
-  let pages: string[] = [];
-  if (review?.decision === 'approved') {
-    const record = dailyOvertimeReport(group);
-    const rows = review.entries.map(({ row, key }) => ({ ...row, id: key, decision: 'approved' as const }));
-    try {
-      const dates = rows.map(row => row.date).sort();
-      pages = overtimeReportPages({ ...record, rows, startDate: dates[0], endDate: dates.at(-1)!,
-        reason: [...new Set(review.entries.map(entry => entry.record.reason).filter(Boolean))].join(' · ') });
-    } catch { /* Invalid source data remains unconfirmed. */ }
-  }
-  const submit = async () => {
-    if (!review || busy) return;
+  const submit = async (entries: Entry[], decision: 'approved' | 'rejected', explanation: string) => {
+    if (!canApprove || !entries.length || busy || reviewLock.current) return;
+    reviewLock.current = true;
     const byRecord = new Map<string, OvertimeReviewItem>();
-    for (const { record, row } of review.entries) {
+    for (const { record, row } of entries) {
       const item = byRecord.get(record.id) || { record, ids: [] };
       item.ids.push(row.id); byRecord.set(record.id, item);
     }
-    try { await onReview([...byRecord.values()], review.decision, note.trim()); }
+    try { await onReview([...byRecord.values()], decision, explanation.trim()); }
     catch { /* Workspace displays the exact saved / remaining count. */ }
-    finally { setReview(null); setChosen([]); }
+    finally { reviewLock.current = false; setRejectEntries(null); setChosen([]); }
   };
   return <section className="min-w-0 rounded-xl border bg-card" aria-label="Günlük mesai listesi">
     <header className="flex flex-wrap items-center justify-between gap-1 border-b px-2.5 py-2 sm:px-4">
@@ -107,7 +74,7 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
           {showDecisions && <th scope="col" className="w-[74px]"><span className="sr-only">Karar işlemleri</span></th>}
           <th scope="col" className="px-1 py-2">Ad Soyad</th>
           <th scope="col" className="w-[74px] px-1 text-right">Durum</th>
-          <th scope="col" className="w-9"><span className="sr-only">Talep işlemleri</span></th>
+          {onManage && <th scope="col" className="w-9"><span className="sr-only">Talep işlemleri</span></th>}
         </tr>
       </thead>
       <tbody className="divide-y">
@@ -122,21 +89,19 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
             </div>}</td>}
             <td className="break-words px-1 py-1.5 font-medium">{row.name}{periods.length > 1 && <span className="block text-[10px] font-normal tabular-nums text-muted-foreground">{overtimeDateLabel(row.date, true)} · {overtimeHoursLabel(row)}</span>}</td>
             <td className="px-1 text-right font-medium">{overtimeDecisionLabel(row)}</td>
-            <td><Button size="icon" variant="ghost" className="size-9" title="Talep işlemleri" aria-label={`${record.number} işlemleri`} disabled={busy} onClick={() => onManage(record)}><Ellipsis className="size-4" /></Button></td>
+            {onManage && <td><Button size="icon" variant="ghost" className="size-9" title="Talep işlemleri" aria-label={`${record.number} işlemleri`} disabled={busy} onClick={() => onManage(record)}><Ellipsis className="size-4" /></Button></td>}
           </tr>;
         })}
       </tbody>
     </table>
-    <Dialog open={!!review} onOpenChange={open => { if (!open && !busy) setReview(null); }}>
+    <Dialog open={!!rejectEntries} onOpenChange={open => { if (!open && !busy) setRejectEntries(null); }}>
       <DialogContent className="max-h-[94dvh] w-[calc(100%_-_1rem)] max-w-xl gap-2 overflow-y-auto rounded-lg p-3 pt-5 sm:p-5" onOpenAutoFocus={event => event.preventDefault()}>
-        <DialogTitle>{review?.decision === 'approved' ? 'Mesai Onay Önizlemesi' : 'Mesaiyi Reddet'}</DialogTitle>
-        <DialogDescription>{review?.entries.length} kayıt · {overtimePeriods(review?.entries.map(entry => entry.row) || []).slice(0, 3).join(' / ')}</DialogDescription>
-        {review?.decision === 'approved' ? (pages.length ? <SheetPreview pages={pages} /> : <p className="text-sm text-destructive">Tarih veya saat bilgisi hatalı. Rapor hazırlanamadı.</p>) : <Textarea aria-label="Red gerekçesi" placeholder="Red gerekçesi" maxLength={1000} rows={2} value={note} onChange={event => setNote(event.target.value)} />}
+        <DialogTitle>Mesaiyi Reddet</DialogTitle>
+        <DialogDescription>{rejectEntries?.length} kayıt · {overtimePeriods(rejectEntries?.map(entry => entry.row) || []).slice(0, 3).join(' / ')}</DialogDescription>
+        <Textarea aria-label="Red gerekçesi" placeholder="Red gerekçesi" maxLength={1000} rows={2} value={note} onChange={event => setNote(event.target.value)} />
         <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background py-2">
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => setReview(null)}>Vazgeç</Button>
-          <Button size="sm" variant={review?.decision === 'rejected' ? 'destructive' : 'default'} disabled={busy || !review || (review.decision === 'rejected' ? !note.trim() : !pages.length)} onClick={() => void submit()}>
-            {review?.decision === 'approved' ? 'Onayı Kaydet' : 'Reddi Kaydet'}
-          </Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setRejectEntries(null)}>Vazgeç</Button>
+          <Button size="sm" variant="destructive" disabled={busy || !rejectEntries || !note.trim()} onClick={() => void submit(rejectEntries || [], 'rejected', note)}>Reddi Kaydet</Button>
         </div>
       </DialogContent>
     </Dialog>

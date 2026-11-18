@@ -79,6 +79,7 @@ const mainFactoryLinks: NavLink[] = [
     subItems: [
         { name: "Mesai Talepleri", href: "/mesailer", icon: Dot, permission: 'view_overtime' },
         { name: "Mesailerim", href: "/mesailerim", icon: Dot, permission: 'view_own_overtime' },
+        { name: "Mesai E-posta Ayarları", href: "/mesailer/eposta-ayarlari", icon: Dot, permission: 'manage_overtime_email' },
     ],
   },
   {
@@ -330,6 +331,8 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
     }
     const canViewPermission = (permission?: Permission) => !permission || (permission === 'view_own_overtime'
         ? hasPermission('view_own_overtime') || hasPermission('view_overtime')
+        : permission === 'manage_overtime_email'
+        ? hasPermission('view_overtime') && hasPermission('manage_overtime_email')
         : hasPermission(permission));
 
     return (

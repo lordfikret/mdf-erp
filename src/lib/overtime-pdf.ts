@@ -42,7 +42,7 @@ export function buildOvertimePdf(record: OvertimeRecord, assets: { font: string;
       pdf.line(10, y + 10, 200, y + 10);
       cells.forEach((cell, i) => {
         const width = overtimeSheetWidths[i] - 3;
-        const lines = i === 1 ? (pdf.splitTextToSize(cell, width) as string[]) : [cell];
+        const lines = i === 1 || i === 6 ? (pdf.splitTextToSize(cell, width) as string[]) : [cell];
         const visible = lines.slice(0, 2).map((line, j) => fit(line + (j === 1 && lines.length > 2 ? '…' : ''), width));
         pdf.text(visible, columns[i] + 1.5, y + (visible.length === 1 ? 6.15 : 4.15));
       });

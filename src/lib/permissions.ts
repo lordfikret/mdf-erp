@@ -140,6 +140,7 @@ export type Permission =
   | 'purge_attendance_personnel'
   // Mesailer
   | 'view_overtime'
+  | 'view_overtime_reports'
   | 'view_own_overtime'
   | 'create_overtime'
   | 'edit_overtime'
@@ -251,7 +252,8 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
     overtime: {
         label: "Mesailer",
         permissions: [
-            { id: 'view_overtime', label: 'Tüm Mesaileri Görüntüle' },
+            { id: 'view_overtime', label: 'Mesai Taleplerini Görüntüle' },
+            { id: 'view_overtime_reports', label: 'Onaylanan Mesaileri ve Raporları Görüntüle' },
             { id: 'view_own_overtime', label: 'Yalnızca Mesailerimi Görüntüle' },
             { id: 'create_overtime', label: 'Mesai Talebi Oluştur' },
             { id: 'edit_overtime', label: 'Onaylanmamış Mesai Taleplerini Düzenle' },

@@ -11,7 +11,7 @@ function fixture(complete=true,canApprove=false){
   const state=()=>[undefined,()=>{}], localReact={useState(initial){return initial===undefined?state():[initial,()=>{}]},useRef:()=>({current:null}),useEffect(){}};
   const report=load('lib/overtime-report.ts'),sheet=load('lib/overtime-sheet.ts');
   const component=load('components/overtime-daily-list.tsx',{'react':localReact,'lucide-react':{},'@/components/ui/button':{Button},'@/components/ui/dialog':Object.fromEntries(['Dialog','DialogContent','DialogDescription','DialogTitle'].map(n=>[n,componentStub])),'@/components/ui/textarea':{Textarea:componentStub},'@/lib/overtime-request-list':groups,'@/lib/overtime':logic,'@/lib/overtime-report':report,'@/lib/overtime-sheet':sheet}).OvertimeDailyList;
-  return {Button,records,component,props:{group,busy:false,canExport:true,canApprove,complete,onManage:r=>events.push(r),onReport:mode=>events.push(mode)},events};
+  return {Button,records,component,props:{group,busy:false,canExport:true,canApprove,complete,onManage:r=>events.push(r),onReport:mode=>events.push(mode),onReview:async (...args)=>events.push(args)},events};
 }
 function flatten(node){if(!node||typeof node!=='object')return[];return[node,...[node.props?.children].flat(Infinity).flatMap(flatten)];}
 test('günlük rapor doğrudan görünür, işlemler düğmesi gerçek talebi açar',()=>{
@@ -36,4 +36,10 @@ test('yalnız onaycı, bekleyen satırlar için tümünü seçme ve tekli karar 
   assert.deepEqual(inputs.map(n=>n.props['aria-label']),['Bekleyenlerin tümünü seç','Zeki seç']);
   const actions=nodes.filter(n=>n.type===f.Button&&/^(Onayla|Reddet)$/.test(n.props.title));
   assert.deepEqual(actions.map(n=>n.props['aria-label']),['Zeki onayla','Zeki reddet']);
+});
+test('tekli onay önizleme göstermeden doğru talep ve satırla başlar',()=>{
+  const f=fixture(true,true), nodes=flatten(f.component(f.props));
+  nodes.find(n=>n.type===f.Button&&n.props['aria-label']==='Zeki onayla').props.onClick();
+  assert.deepEqual(f.events, [[[ { record:f.records[0], ids:['r'] } ],'approved','']]);
+  assert(!nodes.some(n=>n.type==='iframe'));
 });
