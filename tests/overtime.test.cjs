@@ -299,9 +299,9 @@ test('gerçekleşen mesai onaylı satıra yazılır; gelmeyen 0, girilmemiş nul
   for (const value of [-1, 1441, 3.2, NaN]) assert.throws(() => logic.actualOvertimeRows([approved], { row1: value }));
 });
 
-function fixture(permissions = {}) {
+function fixture(permissions = {}, readDelay = 0) {
   const data = new Map(Object.entries({ 'users/actor': { name: 'Sorumlu', role: 'Mühendis', customPermissions: {} }, 'roles/Mühendis': { permissions: { view_overtime: true, ...permissions } }, 'overtimePersonnel/p1': { name: 'Gerçek Personel', department: 'Kalite', code: '101', active: true } }));
-  let serial = 0, writes = [], reads = [], queries = [];
+  let serial = 0, writes = [], reads = [], queries = [], inFlight = 0, peak = 0;
   const doc = (...args) => { const parts = args[0] === 'db' ? args.slice(1) : args; return parts.map(x => typeof x === 'object' ? x.path : x).concat(parts.length === 1 && typeof parts[0] === 'object' ? [`id${++serial}`] : []).join('/'); };
   const sdk = {
     collection: (...args) => ({ path: args.filter(x => x !== 'db').join('/') }),
@@ -309,14 +309,59 @@ function fixture(permissions = {}) {
     getDocs: async args => {const prefix=args[0].path+'/';const docs=[...data.entries()].filter(([key])=>key.startsWith(prefix)&&!key.slice(prefix.length).includes('/')).map(([key,value])=>({id:key.slice(prefix.length),data:()=>structuredClone(value)}));return {docs,size:docs.length};},
     runTransaction: async (_, fn) => {
       const pending = [];
-      const result = await fn({ get: async key => { assert.equal(pending.length, 0, 'transaction reads precede writes'); reads.push(key); return { exists: () => data.has(key), data: () => structuredClone(data.get(key)) }; }, set: (key, value) => pending.push(['set', key, value]), update: (key, value) => pending.push(['update', key, value]), delete: key=>pending.push(['delete',key]) });
+      const result = await fn({ get: async key => {
+        assert.equal(pending.length, 0, 'transaction reads precede writes'); reads.push(key);
+        if (readDelay) {
+          peak = Math.max(peak, ++inFlight);
+          await new Promise(resolve => setTimeout(resolve, readDelay));
+          inFlight--;
+        }
+        return { exists: () => data.has(key), data: () => structuredClone(data.get(key)) };
+      }, set: (key, value) => pending.push(['set', key, value]), update: (key, value) => pending.push(['update', key, value]), delete: key=>pending.push(['delete',key]) });
       for (const [kind, key, value] of pending) { writes.push([kind, key, structuredClone(value)]); if(kind==='delete')data.delete(key);else data.set(key, kind === 'update' ? { ...data.get(key), ...value } : value); }
       return result;
     },
   };
   const api = load('lib/overtime-repository.ts', { 'firebase/firestore': sdk, '@/lib/firebase/config': { db: 'db' }, './workflow-notification-client': { prepareWorkflowNotification: async () => ({ eventId: 'notice-test', write() {}, dispatch() {} }) } });
-  return { api, data, writes, reads, queries };
+  return { api, data, writes, reads, queries, get peakReads() { return peak; } };
 }
+test('20 gece mesaisi paralel okunur; onayda slot yazılmaz, kısmi red yalnız ilgili günleri boşaltır', async () => {
+  const f = fixture({create_overtime:true, approve_overtime:true}, 2);
+  const rows=Array.from({length:20},(_,i)=>row({id:'row'+i, personId:'p'+(i+1), start:'20:00',end:'08:00',endDate:'2026-11-14',regularMinutes:480,breakMinutes:30}));
+  for (const {personId} of rows) f.data.set('overtimePersonnel/'+personId, {name:personId,department:'Kalite',code:'',active:true});
+  await f.api.createOvertime('actor','night',draft({rows}));
+  assert.equal(f.reads.filter(id=>id.startsWith('overtimePersonnel/')).length,20);
+  assert.equal(f.peakReads,12);
+  const beforeSlots=structuredClone([...f.data].filter(([key])=>key.startsWith('overtimeSlots/')));
+  assert.equal(beforeSlots.length,40);
+  f.writes.length=0;
+  await f.api.changeOvertime('actor',{id:'night',revision:1},{kind:'review',ids:rows.slice(1).map(r=>r.id),decision:'approved',note:''});
+  assert.equal(f.writes.filter(([,key])=>key.startsWith('overtimeSlots/')).length,0);
+  assert.equal(f.writes.filter(([,key])=>key.startsWith('overtimeApprovedRows/')).length,19);
+  assert.deepEqual([...f.data].filter(([key])=>key.startsWith('overtimeSlots/')),beforeSlots);
+  f.writes.length=0;
+  await f.api.changeOvertime('actor',{id:'night',revision:2},{kind:'review',ids:[rows[0].id],decision:'rejected',note:'İptal'});
+  assert.deepEqual(f.writes.filter(([,key])=>key.startsWith('overtimeSlots/')).map(([,key])=>key).sort(),['overtimeSlots/p1--2026-11-13','overtimeSlots/p1--2026-11-14']);
+  assert.equal(f.data.get('overtimeRequests/night').rows.filter(row=>row.decision==='approved').length,19);
+  assert.equal(f.data.get('overtimeSlots/p1--2026-11-14').slots.length,0);
+  assert.equal(f.data.get('overtimeSlots/p2--2026-11-14').slots.length,1);
+});
+test('sonradan eşleşen kimlikler çakışırsa onay hâlâ engellenir; bir kayıt reddedilince diğeri onaylanabilir', async () => {
+  const f=fixture({create_overtime:true,approve_overtime:true});
+  f.data.set('overtimePersonnel/p2',{...f.data.get('overtimePersonnel/p1')});
+  await f.api.createOvertime('actor','first',draft());
+  await f.api.createOvertime('actor','second',draft({rows:[row({personId:'p2'})]}));
+  for (const id of ['p1','p2']) f.data.get('overtimePersonnel/'+id).userId='erp-id';
+  f.data.set('overtimeAccountLinks/erp-id',{personIds:['p1','p2']});
+  const approve={kind:'review',ids:['row1'],decision:'approved',note:''};
+  const count=f.writes.length;
+  await assert.rejects(f.api.changeOvertime('actor',{id:'first',revision:1},approve),/başka bir mesai talebi/);
+  assert.equal(f.writes.length,count);
+  await f.api.changeOvertime('actor',{id:'second',revision:1},{...approve,decision:'rejected',note:'Çakışma'});
+  await f.api.changeOvertime('actor',{id:'first',revision:1},approve);
+  assert.equal(f.data.get('overtimeRequests/first').rows[0].decision,'approved');
+  assert.deepEqual(f.data.get('overtimeSlots/p2--2026-11-13').slots.map(slot=>slot.requestId),['first']);
+});
 test('oluşturma yetkisi yokken işlem reddedilir; rol adı tek başına onay vermez', async () => {
   const f = fixture(); await assert.rejects(f.api.createOvertime('actor', 'r1', draft()), /yetkiniz/); assert.equal(f.writes.length, 0);
   f.data.get('users/actor').role = 'ÜRETİM DİREKTÖRÜ';

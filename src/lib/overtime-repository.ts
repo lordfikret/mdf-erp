@@ -35,39 +35,60 @@ import {
 const records = () => collection(db, "overtimeRequests");
 const personnel = () => collection(db, "overtimePersonnel");
 type Slot = { requestId: string; rowId: string; start: string; end: string };
+
+// Keep independent document reads inside the same transaction, without sending
+// hundreds of requests at once from a phone connection.
+const OVERTIME_READ_BATCH = 12;
+async function readOvertimeBatch<T, R>(items: T[], read: (item: T) => Promise<R>) {
+  const results: R[] = [];
+  for (let index = 0; index < items.length; index += OVERTIME_READ_BATCH) {
+    results.push(...await Promise.all(items.slice(index, index + OVERTIME_READ_BATCH).map(read)));
+  }
+  return results;
+}
+
+function transactionPersonnelReader(tx: Transaction) {
+  const read = (id: string) => tx.get(doc(personnel(), id));
+  const cache = new Map<string, ReturnType<typeof read>>();
+  return (id: string) => {
+    let result = cache.get(id);
+    if (!result) {
+      result = read(id);
+      cache.set(id, result);
+    }
+    return result;
+  };
+}
+
+const slotSignature = (slots: Slot[]) => slots.map(slot => JSON.stringify([slot.rowId, slot.start, slot.end])).sort().join("\n");
+
 async function reserveOvertime(
   tx: Transaction,
   requestId: string,
   before: OvertimeRow[],
   after: OvertimeRow[],
+  readPerson = transactionPersonnelReader(tx),
 ) {
-  const aliases = new Map<string, string[]>(),
-    bindings = new Map<string, string[]>();
-  for (const row of [...before, ...after]) {
-    if (aliases.has(row.personId)) continue;
-    const person = await tx.get(doc(personnel(), row.personId));
-    const userId = row.personId.startsWith("user-")
-      ? row.personId.slice(5)
-      : person.data()?.userId;
-    let ids = [row.personId];
-    if (userId) {
-      if (!bindings.has(userId)) {
-        const binding = await tx.get(doc(db, "overtimeAccountLinks", userId));
-        const linked = binding.data()?.personIds || [];
-        if (
-          !Array.isArray(linked) ||
-          linked.length > 100 ||
-          linked.some(
-            (id) => typeof id !== "string" || !/^[\w-]{1,200}$/.test(id),
-          )
-        )
-          throw new Error("Personel eşleştirmesi kontrol edilmeli.");
-        bindings.set(userId, [...new Set([`user-${userId}`, ...linked])]);
-      }
-      const linked = bindings.get(userId)!;
-      if (linked.includes(row.personId)) ids = linked;
-    }
-    aliases.set(row.personId, ids);
+  const personIds = [...new Set([...before, ...after].map(row => row.personId))];
+  const people = await readOvertimeBatch(personIds, async personId => {
+    const userId: string | undefined = personId.startsWith("user-")
+      ? personId.slice(5)
+      : (await readPerson(personId)).data()?.userId;
+    return { personId, userId };
+  });
+  const userIds = [...new Set(people.flatMap(({ userId }) => userId ? [userId] : []))];
+  const bindings = new Map(await readOvertimeBatch(userIds, async userId => {
+    const binding = await tx.get(doc(db, "overtimeAccountLinks", userId));
+    const linked = binding.data()?.personIds || [];
+    if (!Array.isArray(linked) || linked.length > 100 ||
+      linked.some(id => typeof id !== "string" || !/^[\w-]{1,200}$/.test(id)))
+      throw new Error("Personel eşleştirmesi kontrol edilmeli.");
+    return [userId, [...new Set<string>([`user-${userId}`, ...linked])]] as const;
+  }));
+  const aliases = new Map<string, readonly string[]>();
+  for (const { personId, userId } of people) {
+    const linked = userId ? bindings.get(userId) : undefined;
+    aliases.set(personId, linked?.includes(personId) ? linked : [personId]);
   }
   const keys = (row: OvertimeRow) =>
     aliases
@@ -75,66 +96,70 @@ async function reserveOvertime(
       .flatMap((id) =>
         [...new Set([row.date, row.endDate])].map((day) => `${id}--${day}`),
       );
-  const allKeys = new Set([...before, ...after].flatMap(keys));
-  if (allKeys.size > 350)
+  const rowsByKey = new Map<string, OvertimeRow[]>();
+  for (const row of before) for (const key of keys(row)) rowsByKey.set(key, []);
+  for (const row of after) for (const key of keys(row)) {
+    const rows = rowsByKey.get(key) || [];
+    if (row.decision !== "rejected") rows.push(row);
+    rowsByKey.set(key, rows);
+  }
+  if (rowsByKey.size > 350)
     throw new Error(
       "Bu talepte çok fazla personel/gün bağlantısı var. Talebi bölerek kaydedin.",
     );
-  const pending: { ref: ReturnType<typeof doc>; slots: Slot[] }[] = [];
-  for (const key of allKeys) {
+  const pending = await readOvertimeBatch([...rowsByKey], async ([key, rows]) => {
     const ref = doc(db, "overtimeSlots", key);
     const snapshot = await tx.get(ref);
-    const slots: Slot[] = (snapshot.data()?.slots || []).filter(
-      (slot: Slot) => slot.requestId !== requestId,
-    );
-    for (const row of after.filter(
-      (row) => row.decision !== "rejected" && keys(row).includes(key),
-    )) {
+    const stored: Slot[] = snapshot.data()?.slots || [];
+    const other = stored.filter(slot => slot.requestId !== requestId);
+    const own: Slot[] = [];
+    for (const row of rows) {
       const start = `${row.date}T${row.start}`,
         end = `${row.endDate}T${row.end}`;
-      if (slots.some((slot) => start < slot.end && slot.start < end))
+      const overlaps = (slot: Slot) => start < slot.end && slot.start < end;
+      if (other.some(overlaps) || own.some(overlaps))
         throw new Error(
           `${row.name} için bu saatlerde başka bir mesai talebi var.`,
         );
-      slots.push({ requestId, rowId: row.id, start, end });
+      own.push({ requestId, rowId: row.id, start, end });
     }
-    pending.push({ ref, slots });
-  }
+    const unchanged = slotSignature(own) === slotSignature(stored.filter(slot => slot.requestId === requestId));
+    return { ref, slots: [...other, ...own], unchanged };
+  });
   // All reads precede writes. Competing requests cannot reserve the same hours.
   return () => {
-    for (const item of pending) tx.set(item.ref, { slots: item.slots });
+    for (const item of pending) if (!item.unchanged) tx.set(item.ref, { slots: item.slots });
   };
 }
 async function snapshotPersonnel(
   tx: Transaction,
   draft: OvertimeDraft,
   previous?: OvertimeRecord,
+  readPerson = transactionPersonnelReader(tx),
 ) {
   const people = new Map<string, OvertimePerson>();
-  for (const row of draft.rows) {
-    // Existing rows retain the original historical identity, even if the person
-    // has since left the company or their directory entry has changed.
-    const old = previous?.rows.find(
-      (item) => item.id === row.id && item.personId === row.personId,
-    );
-    if (old || people.has(row.personId)) continue;
-    const saved = await tx.get(doc(personnel(), row.personId));
+  // Existing rows retain their recorded identity; only new rows need a directory snapshot.
+  const addedPeople = [...new Set(draft.rows.filter(row => !previous?.rows.some(
+    item => item.id === row.id && item.personId === row.personId,
+  )).map(row => row.personId))];
+  const snapshots = await readOvertimeBatch(addedPeople, readPerson);
+  const missingUsers: string[] = [];
+  for (const [index, personId] of addedPeople.entries()) {
+    const saved = snapshots[index];
     if (saved.exists()) {
       const person = saved.data() as OvertimePerson;
       if (person.active === false || person.deleted)
         throw new Error("Pasif personel yeni mesaiye eklenemez.");
-      people.set(row.personId, person);
-    } else if (row.personId.startsWith("user-")) {
-      const user = await tx.get(doc(db, "users", row.personId.slice(5)));
-      if (!user.exists()) throw new Error("Seçilen personel bulunamadı.");
-      people.set(row.personId, {
-        id: row.personId,
-        name: user.data().name,
-        department: "",
-        code: "",
-        active: true,
-      });
+      people.set(personId, person);
+    } else if (personId.startsWith("user-")) {
+      missingUsers.push(personId);
     } else throw new Error("Seçilen personel bulunamadı.");
+  }
+  const users = await readOvertimeBatch(missingUsers, personId => tx.get(doc(db, "users", personId.slice(5))));
+  for (const [index, personId] of missingUsers.entries()) {
+    const user = users[index];
+    if (!user.exists()) throw new Error("Seçilen personel bulunamadı.");
+    people.set(personId, { id: personId, name: user.data().name, department: "", code: "", active: true });
   }
   return {
     ...draft,
@@ -608,8 +633,9 @@ export async function createOvertime(
         );
       return;
     }
-    const clean = await snapshotPersonnel(tx, input);
-    const commitSlots = await reserveOvertime(tx, id, [], clean.rows);
+    const readPerson = transactionPersonnelReader(tx);
+    const clean = await snapshotPersonnel(tx, input, undefined, readPerson);
+    const commitSlots = await reserveOvertime(tx, id, [], clean.rows, readPerson);
     const numberDay = overtimeToday().replaceAll('-', '');
     const counterRef = doc(db, 'overtimeNumberCounters', numberDay);
     const counter = await tx.get(counterRef);
@@ -702,6 +728,7 @@ export async function changeOvertime(
         "Bu talep başka bir kişi tarafından değiştirildi. Yenileyip tekrar deneyin.",
       );
     const at = new Date().toISOString();
+    const readPerson = transactionPersonnelReader(tx);
     let update: Record<string, unknown> = {},
       action = "",
       detail = "";
@@ -714,6 +741,7 @@ export async function changeOvertime(
         tx,
         validateOvertimeDraft(change.draft),
         old,
+        readPerson,
       );
       update = {
         ...clean,
@@ -758,6 +786,7 @@ export async function changeOvertime(
       change.kind === "delete"
         ? []
         : (update.rows as OvertimeRow[]) || old.rows,
+      readPerson,
     );
     commitSlots();
     if (change.kind === "delete") {
