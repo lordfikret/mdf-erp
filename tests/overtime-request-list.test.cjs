@@ -49,11 +49,22 @@ test('durum sekmeleri tarihi değil satır kararını kullanır, arama seçimi y
   const groups=groupOvertimeByDecision([req]);
   assert.deepEqual(groups.map(g=>[g.id,g.count]),[['pending',2],['approved',1],['rejected',1]]);
   const waiting=pickOvertimeDecisionList(groups,'status-pending');
-  assert.deepEqual(dailyOvertimeEntries(waiting).map(e=>e.row.id),['q','p']);
-  assert.equal(dailyOvertimeEntries(waiting)[0].record,req);
+  assert.deepEqual(dailyOvertimeEntries(waiting.rows[0]).map(e=>e.row.id),['q','p']);
+  assert.equal(dailyOvertimeEntries(waiting.rows[0])[0].record,req);
   assert.deepEqual(dailyOvertimeReport(groups[1].rows[0]).rows.map(r=>r.name),['Özge']);
   assert.deepEqual(groupOvertimeByDecision([req],'ozge').map(g=>g.count),[0,1,0]);
   assert.equal(pickOvertimeDecisionList(groupOvertimeByDecision([]),'status-approved').key,'status-approved');
+});
+test('aynı durum ve tarihteki farklı talepler ayrı listelenir, PDF asıl talep numarasını korur',()=>{
+  const {groupOvertimeByDecision,dailyOvertimeEntries,dailyOvertimeReport}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));
+  const row=(id,name)=>({id,date:'2026-11-18',endDate:'2026-11-18',decision:'pending',name});
+  const a=record('a',['pending'],{createdBy:'u',number:'MS-20261118-01',createdAt:'2026-11-18T10:00:00Z',rows:[row('r','Ali'),row('r2','Zeki')]});
+  const b=record('b',['pending'],{createdBy:'u',number:'MS-20261118-02',createdAt:'2026-11-18T11:00:00Z',rows:[row('r','Ayşe')]});
+  const pending=groupOvertimeByDecision([a,b])[0];
+  assert.equal(pending.count,3);
+  assert.deepEqual(pending.rows.map(list=>list.records.map(r=>r.id)),[['b'],['a']]);
+  assert.deepEqual(pending.rows.map(list=>dailyOvertimeReport(list).number),[b.number,a.number]);
+  assert.deepEqual(pending.rows.map(list=>dailyOvertimeEntries(list).map(e=>e.row.name)),[['Ayşe'],['Ali','Zeki']]);
 });
 test('günlük liste oluşturma gününü baz alır; farklı mesai tarihleri aynı hazırlayan altında kalır',()=>{
   const {dailyOvertimeGroups,dailyOvertimeReport}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));

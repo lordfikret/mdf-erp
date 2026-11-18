@@ -59,3 +59,12 @@ test('mobil toplu karar çubuğu seçilmiş bekleyen satır varken altta sabitle
   assert(actions.every(n=>n.props.disabled));
   assert(flatten(toolbar).some(n=>Array.isArray(n.props.children)&&n.props.children.includes('Kaydediliyor…')));
 });
+test('yönetim tek kaynak listesinde doğrudan açılır ve etkin olmayan listede mobil işlem çubuğu görünmez',()=>{
+  const f=fixture(true,true,['1--r']);
+  const group={...f.props.group, label:f.records[0].number, requestList:true, records:[f.records[0]]};
+  const nodes=flatten(f.component({...f.props,group,selectionActive:false}));
+  assert(!nodes.some(n=>typeof n.props.className==='string'&&n.props.className.includes('fixed inset-x-0 bottom-0')));
+  assert(!nodes.some(n=>n.type===f.DropdownMenuItem));
+  nodes.find(n=>n.type===f.Button&&n.props.children==='İşlemler').props.onClick();
+  assert.equal(f.events[0],f.records[0]);
+});

@@ -13,12 +13,14 @@ import { cn } from '@/lib/utils';
 type Entry = ReturnType<typeof dailyOvertimeEntries>[number];
 export type OvertimeReviewItem = { record: OvertimeRecord; ids: string[] };
 
-export function OvertimeDailyList({ group, busy, canApprove, canExport, complete, onManage, onReport, onReview, onUndo, undoing, mailStatus }: {
+export function OvertimeDailyList({ group, busy, canApprove, canExport, complete, onManage, onReport, onReview, onUndo, undoing, selectionActive = true, onActivateSelection, mailStatus }: {
   group: DailyOvertimeGroup; busy: boolean; canApprove: boolean; canExport: boolean; complete: boolean;
   onManage?: (record: OvertimeRecord) => void; onReport: (mode: 'pdf' | 'print') => void;
   onReview: (items: OvertimeReviewItem[], decision: 'approved' | 'rejected', note: string) => Promise<void>;
   onUndo?: (record: OvertimeRecord, row: Entry['row']) => void;
   undoing?: string | null;
+  selectionActive?: boolean;
+  onActivateSelection?: () => void;
   mailStatus?: string[];
 }) {
   const entries = dailyOvertimeEntries(group);
@@ -31,10 +33,11 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
   const reviewLock = React.useRef(false);
   const openingRequest = React.useRef(false);
   const [note, setNote] = React.useState('');
-  const picked = pending.filter(entry => chosen.includes(entry.key));
+  const picked = selectionActive ? pending.filter(entry => chosen.includes(entry.key)) : [];
   const showToolbar = showDecisions && picked.length > 0;
   const all = !!pending.length && picked.length === pending.length;
   const checkAll = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => { if (!selectionActive) setChosen([]); }, [selectionActive]);
   React.useEffect(() => { if (checkAll.current) checkAll.current.indeterminate = !all && !!picked.length; }, [all, picked.length]);
   const start = (entries: Entry[], decision: 'approved' | 'rejected') => {
     if (decision === 'approved') void submit(entries, decision, '');
@@ -57,13 +60,18 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
   };
   return <section className="min-w-0 rounded-xl border bg-card" aria-label={group.label || 'Günlük mesai listesi'}>
     <header className="flex flex-wrap items-center justify-between gap-1 border-b px-2.5 py-2 sm:px-4 lg:px-5 lg:py-3">
-      <h2 className="min-w-0 break-words text-sm font-semibold lg:text-base">{group.label || <><time dateTime={group.date} title={overtimeDateLabel(group.date)}>{overtimeDateLabel(group.date, true)}</time> · {group.creator || 'Mesai talepleri'}</>}</h2>
+      <div className="min-w-0">
+        <h2 className="break-words text-sm font-semibold lg:text-base">{group.label || <><time dateTime={group.date} title={overtimeDateLabel(group.date)}>{overtimeDateLabel(group.date, true)}</time> · {group.creator || 'Mesai talepleri'}</>}</h2>
+        {group.requestList && <p className="break-words text-xs text-muted-foreground">{group.creator ? `${group.creator} · ` : ''}{entries.length} personel</p>}
+      </div>
       {(canExport || onManage) && <div className="flex gap-1">
         {canExport && <>
           <Button size="icon" variant="ghost" className="size-9" title="PDF İndir" aria-label={group.label ? 'PDF İndir' : 'Günlük PDF'} disabled={busy || !complete || !!summarizeOvertimeMinutes(entries.map(entry => entry.row)).invalidCount} onClick={() => onReport('pdf')}><Download className="size-4" /></Button>
           <Button size="icon" variant="ghost" className="size-9" title="Yazdır" aria-label="Yazdır" disabled={busy || !complete || !!summarizeOvertimeMinutes(entries.map(entry => entry.row)).invalidCount} onClick={() => onReport('print')}><Printer className="size-4" /></Button>
         </>}
-        {onManage && <DropdownMenu modal={false}>
+        {onManage && group.requestList && group.records[0] && <Button size="sm" variant="ghost" className="h-9 px-2 text-xs lg:px-3 lg:text-sm" disabled={busy}
+          onClick={() => onManage(group.records[0])}>İşlemler</Button>}
+        {onManage && !group.requestList && <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild><Button size="sm" variant="ghost" className="h-9 gap-1 px-2 text-xs lg:px-3 lg:text-sm" disabled={busy}>İşlemler <ChevronDown className="size-3.5" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-56 overflow-y-auto"
             onCloseAutoFocus={event => { if (openingRequest.current) event.preventDefault(); openingRequest.current = false; }}>
@@ -95,7 +103,10 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
       <thead className="border-b bg-muted/40">
         <tr>
           {showDecisions && <th scope="col" className="w-7 pl-2.5 lg:w-11 lg:pl-5">
-            <input ref={checkAll} type="checkbox" className="size-4 align-middle" checked={all} disabled={!pending.length || busy} aria-label="Bekleyenlerin tümünü seç" title="Bekleyenlerin tümünü seç" onChange={event => setChosen(event.target.checked ? pending.map(e => e.key) : [])} />
+            <input ref={checkAll} type="checkbox" className="size-4 align-middle" checked={all} disabled={!pending.length || busy} aria-label={group.requestList ? `${group.label} · bekleyenlerin tümünü seç` : "Bekleyenlerin tümünü seç"} title="Bekleyenlerin tümünü seç" onChange={event => {
+              if (event.target.checked) onActivateSelection?.();
+              setChosen(event.target.checked ? pending.map(e => e.key) : []);
+            }} />
           </th>}
           {showDecisions && <th scope="col" className="w-[74px] lg:w-24"><span className="sr-only">Karar işlemleri</span></th>}
           {showUndo && <th scope="col" className="w-10 lg:w-14"><span className="sr-only">Kararı geri al</span></th>}
@@ -108,7 +119,11 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
           const { key, record, row } = entry;
           const actionable = row.decision === 'pending';
           return <tr key={key} className={row.decision === 'approved' ? 'bg-emerald-500/5' : row.decision === 'rejected' ? 'bg-red-500/5' : ''}>
-            {showDecisions && <td className="pl-2.5 lg:pl-5">{actionable && <input type="checkbox" className="size-4 align-middle" checked={chosen.includes(key)} disabled={busy} aria-label={`${row.name} seç`} onChange={event => setChosen(old => event.target.checked ? [...new Set([...old, key])] : old.filter(id => id !== key))} />}</td>}
+            {showDecisions && <td className="pl-2.5 lg:pl-5">{actionable && <input type="checkbox" className="size-4 align-middle" checked={selectionActive && chosen.includes(key)} disabled={busy} aria-label={`${row.name} seç`} onChange={event => {
+              const checked = event.target.checked;
+              if (checked) onActivateSelection?.();
+              setChosen(old => checked ? [...new Set([...(selectionActive ? old : []), key])] : old.filter(id => id !== key));
+            }} />}</td>}
             {showDecisions && <td>{actionable && <div className="flex">
               <Button size="icon" variant="ghost" className="size-9 text-emerald-700 dark:text-emerald-400" title="Onayla" aria-label={`${row.name} onayla`} disabled={busy} onClick={() => start([entry], 'approved')}><Check className="size-4" /></Button>
               <Button size="icon" variant="ghost" className="size-9 text-destructive" title="Reddet" aria-label={`${row.name} reddet`} disabled={busy} onClick={() => start([entry], 'rejected')}><X className="size-4" /></Button>

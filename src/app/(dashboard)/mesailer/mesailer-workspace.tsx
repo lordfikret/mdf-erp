@@ -1080,6 +1080,7 @@ function OvertimeManagement() {
     [loading, setLoading] = React.useState(false);
   const [linkedRecord, setLinkedRecord] = React.useState<OvertimeRecord | null>(null);
   const [listChoice, setListChoice] = React.useState<OvertimeListChoice>({});
+  const [bulkRequestKey, setBulkRequestKey] = React.useState<string | null>(null);
   const [search, setSearch] = React.useState(""),
     [history, setHistory] = React.useState<OvertimeEvent[] | null>(null),
     [historyCursor, setHistoryCursor] = React.useState<QueryDocumentSnapshot>(),
@@ -1190,6 +1191,7 @@ function OvertimeManagement() {
     setSelected(null);
     setLinkedRecord(null);
     setListChoice({});
+    setBulkRequestKey(null);
     setApproved([]);
     setReportMonth("");
     setReportPerson("");
@@ -1715,10 +1717,10 @@ function OvertimeManagement() {
             <aside className={cn(panel, 'min-w-0 p-2 lg:p-3')}>
               <nav aria-label="Mesai durumu listeleri" className="grid grid-cols-3 gap-1.5 lg:grid-cols-1">
                 {requestGroups.map(group => {
-                  const key = group.rows[0].key;
+                  const key = group.key;
                   const active = key === activeDaily?.key;
                   const tone = group.id === 'pending' ? 'text-amber-800 dark:text-amber-300' : group.id === 'approved' ? 'text-emerald-800 dark:text-emerald-300' : 'text-red-800 dark:text-red-300';
-                  return <button key={key} type="button" aria-pressed={active} disabled={busy} onClick={() => setListChoice({key})}
+                  return <button key={key} type="button" aria-pressed={active} disabled={busy} onClick={() => { setBulkRequestKey(null); setListChoice({key}); }}
                     className={cn('flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-2 text-center text-[11px] font-semibold leading-tight hover:bg-muted disabled:opacity-60 sm:text-xs lg:flex-row lg:justify-between lg:px-3 lg:py-3 lg:text-sm', tone,
                       active ? group.id === 'pending' ? 'border-amber-500/60 bg-amber-500/10' : group.id === 'approved' ? 'border-emerald-500/60 bg-emerald-500/10' : 'border-red-500/60 bg-red-500/10' : 'border-border')}>
                     <span>{group.label}</span><span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums">{group.count}</span>
@@ -1727,8 +1729,21 @@ function OvertimeManagement() {
               </nav>
               {more && <Button size="sm" variant="outline" className="mt-2 w-full" disabled={loading || busy} onClick={() => void load(range, cursor)}>Sonraki 50 Kayıt</Button>}
             </aside>
-            {loading && !records.length ? <p className="p-3 text-sm text-muted-foreground">Yükleniyor…</p> : activeDaily && <OvertimeDailyList key={activeDaily.key} group={activeDaily} busy={busy} canApprove={can('approve_overtime')} canExport={!!activeDaily.records.length && can('export_overtime')} complete={!more && (!linkedRecord || records.some(record => record.id === linkedRecord.id) || activeDaily.records.every(record => record.id !== linkedRecord.id))} onManage={activeDaily.records.length && canManageRequests ? setSelected : undefined} onReview={reviewRows} onUndo={can('approve_overtime') ? undoRow : undefined} undoing={undoing} onReport={mode => exportRecord(dailyOvertimeReport(activeDaily), mode)}
-              mailStatus={activeDaily.decision === 'approved' ? [...new Set(activeDaily.records.filter(record => record.rows.every(row => row.decision !== 'pending')).map(record => automaticMail[record.id]?.state).filter(state => state && state !== 'not_final').map(overtimeAutomaticMailLabel))] : []} />}
+            {loading && !records.length ? <p className="p-3 text-sm text-muted-foreground">Yükleniyor…</p> : activeDaily && <section className="grid min-w-0 gap-3" aria-label={activeDaily.label}>
+              <div className="flex flex-wrap items-baseline justify-between gap-2 px-1"><h2 className="font-semibold lg:text-lg">{activeDaily.label}</h2>
+                <span className="text-xs text-muted-foreground">{activeDaily.rows.length} talep</span>
+              </div>
+              {!activeDaily.rows.length && <p className={cn(panel, 'p-4 text-sm text-muted-foreground')}>Bu listede mesai yok.</p>}
+              {activeDaily.rows.map(list => {
+                const request = list.records[0];
+                const mailState = activeDaily.id === 'approved' && request.rows.every(row => row.decision !== 'pending') ? automaticMail[request.id]?.state : undefined;
+                return <OvertimeDailyList key={list.key} group={list} busy={busy} canApprove={can('approve_overtime')} canExport={can('export_overtime')} complete
+                  onManage={canManageRequests ? setSelected : undefined} onReview={reviewRows} onUndo={can('approve_overtime') ? undoRow : undefined}
+                  undoing={undoing} selectionActive={bulkRequestKey === list.key} onActivateSelection={() => setBulkRequestKey(list.key)}
+                  onReport={mode => exportRecord(dailyOvertimeReport(list), mode)}
+                  mailStatus={mailState && mailState !== 'not_final' ? [overtimeAutomaticMailLabel(mailState)] : []} />;
+              })}
+            </section>}
           </div>
           <Dialog open={!!selected} onOpenChange={open => { if (!open && !busy) setSelected(null); }}>
             <DialogContent className="max-h-[90dvh] w-[calc(100%_-_1rem)] overflow-y-auto rounded-lg p-3 pt-5">

@@ -32,6 +32,7 @@ export type DailyOvertimeGroup = ReturnType<typeof dailyOvertimeGroups>[number] 
   workDate?: string;
   decision?: OvertimeRow['decision'];
   label?: string;
+  requestList?: boolean;
   shownRows?: ReadonlyMap<string, OvertimeRow[]>;
 };
 
@@ -50,8 +51,7 @@ export function groupOvertimeByDecision(records: OvertimeRecord[], search = '') 
     { id: 'rejected' as const, label: 'Reddedilenler' },
   ];
   return sections.map(({id, label}) => {
-    const shownRows = new Map<string, OvertimeRow[]>();
-    const matching: OvertimeRecord[] = [];
+    const lists: DailyOvertimeGroup[] = [];
     let count = 0;
     for (const record of records) {
       if (record.deleted) continue;
@@ -59,12 +59,15 @@ export function groupOvertimeByDecision(records: OvertimeRecord[], search = '') 
       const rows = record.rows.filter(row => row.decision === id &&
         (headerMatch || overtimeNameKey(`${row.name} ${row.department || record.department}`).includes(query)));
       if (!rows.length) continue;
-      shownRows.set(record.id, rows);
-      matching.push(record);
+      lists.push({
+        key: `status-${id}:${record.id}`, date: record.startDate, creator: record.createdByName,
+        decision: id, label: record.number || 'Mesai Talebi', requestList: true,
+        records: [record], shownRows: new Map([[record.id, rows]]),
+      });
       count += rows.length;
     }
-    const list: DailyOvertimeGroup = { key: `status-${id}`, date: '', creator: '', decision: id, label, records: matching, shownRows };
-    return { id, label, count, rows: [list] };
+    lists.sort((a, b) => (b.records[0].createdAt || '').localeCompare(a.records[0].createdAt || '') || a.key.localeCompare(b.key));
+    return { key: `status-${id}`, id, label, count, rows: lists };
   });
 }
 
@@ -121,11 +124,10 @@ export function pickDailyOvertimeList(groups: { rows: DailyOvertimeGroup[] }[], 
     ?? lists[0];
 }
 
-export function pickOvertimeDecisionList(groups: { rows: DailyOvertimeGroup[] }[], key?: string, recordId?: string) {
-  const lists = groups.flatMap(group => group.rows);
-  return lists.find(list => list.key === key) ??
-    (recordId ? lists.find(list => list.records.some(record => record.id === recordId)) : undefined) ??
-    lists[0];
+export function pickOvertimeDecisionList(groups: ReturnType<typeof groupOvertimeByDecision>, key?: string, recordId?: string) {
+  return groups.find(group => group.key === key) ??
+    (recordId ? groups.find(group => group.rows.some(list => list.records[0]?.id === recordId)) : undefined) ??
+    groups[0];
 }
 
 export function dailyOvertimeReport(group: DailyOvertimeGroup): OvertimeRecord {
@@ -136,7 +138,7 @@ export function dailyOvertimeReport(group: DailyOvertimeGroup): OvertimeRecord {
   const ends = group.decision ? rows.map(row => row.endDate).filter(Boolean).sort() : [];
   return { ...first, id: `daily-${first.id}`, number: `MS-${group.date.replaceAll('-', '')}`, department: [...new Set(group.records.map(record => record.department))].join(' / '),
     reason: [...new Set(group.records.map(record => record.reason).filter(Boolean))].join('\n'),
-    ...(group.decision ? { number: `MS-${group.decision === 'pending' ? 'BEKLEYEN' : group.decision === 'approved' ? 'ONAYLANAN' : 'REDDEDİLEN'}`, reason: group.label || '' } : {}),
+    ...(group.requestList ? { number: first.number, reason: first.reason } : {}),
     startDate: starts[0] || group.workDate || group.records.map(record => record.startDate).sort()[0],
     endDate: ends.at(-1) || (group.workDate ? rows.map(row => row.endDate).sort().at(-1) || group.workDate : group.records.map(record => record.endDate).sort().at(-1)!),
     rows };
