@@ -1,7 +1,7 @@
 import { overtimeDuration, overtimeMinutes, overtimeToday, validOvertimeDate, type OvertimeRecord, type OvertimeRow } from './overtime';
 
 export const overtimeDateLabel = (date: string, short = false) => date.split('-').slice(short ? 1 : 0).reverse().join('.');
-export const overtimeHoursLabel = (row: OvertimeRow) => `${row.start} - ${row.end}${row.endDate !== row.date ? ' (+1)' : ''}`;
+export const overtimeHoursLabel = (row: OvertimeRow) => `${row.start} - ${row.end}`;
 export const overtimeDecisionLabel = (row: OvertimeRow) => ({ approved: 'Onaylandı', rejected: 'Reddedildi', pending: 'Bekliyor' })[row.decision];
 export const overtimeHalfHours = Array.from({ length: 48 }, (_, i) => `${String(i >> 1).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
 export const overtimePeriodKey = (row: OvertimeRow) => `${row.date}|${overtimeHoursLabel(row)}`;

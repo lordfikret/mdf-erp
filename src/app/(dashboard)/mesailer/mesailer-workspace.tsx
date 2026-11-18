@@ -1972,7 +1972,7 @@ function OvertimeManagement() {
                     <td className="break-words px-2 py-1.5">{row.name}</td>
                     <td className="px-1 py-1.5 text-[11px] tabular-nums">
                       <time dateTime={row.date} className="block sm:inline sm:pr-1">{overtimeDateLabel(row.date, true)}</time>
-                      {row.start}–{row.end}{row.endDate !== row.date ? ' +1' : ''}
+                      {row.start}–{row.end}
                     </td>
                     <td className="px-1 py-1.5 text-right font-medium">
                       {safeDuration(row)}

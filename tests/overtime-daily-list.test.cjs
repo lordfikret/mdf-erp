@@ -5,19 +5,25 @@ const logic=load('lib/overtime.ts'),groups=load('lib/overtime-request-list.ts');
 const row=(id,name,decision)=>({id,personId:id,name,department:'9mm',section:'Paketleme',job:'Operatör',date:'2026-11-18',endDate:'2026-11-18',start:'08:00',end:'20:00',regularMinutes:480,breakMinutes:30,decision,note:'',decisionNote:''});
 const record=(id,r)=>({id,number:'MS-'+id,startDate:'2026-11-18',endDate:'2026-11-18',createdAt:'2026-11-17T10:00:00Z',createdBy:'u',createdByName:'Hazırlayan',rows:[r]});
 function fixture(complete=true,canApprove=false){
-  const Button=()=>null, componentStub=()=>null;
+  const Button=()=>null, componentStub=()=>null, DropdownMenuItem=()=>null;
   const records=[record('1',row('r','Zeki','pending')),record('2',row('r','Ali','approved')),record('3',row('r','Ayşe','rejected'))];
   const group=groups.dailyOvertimeGroups(records)[0], events=[];
   const state=()=>[undefined,()=>{}], localReact={useState(initial){return initial===undefined?state():[initial,()=>{}]},useRef:()=>({current:null}),useEffect(){}};
-  const report=load('lib/overtime-report.ts'),sheet=load('lib/overtime-sheet.ts');
-  const component=load('components/overtime-daily-list.tsx',{'react':localReact,'lucide-react':{},'@/components/ui/button':{Button},'@/components/ui/dialog':Object.fromEntries(['Dialog','DialogContent','DialogDescription','DialogTitle'].map(n=>[n,componentStub])),'@/components/ui/textarea':{Textarea:componentStub},'@/lib/overtime-request-list':groups,'@/lib/overtime':logic,'@/lib/overtime-report':report,'@/lib/overtime-sheet':sheet}).OvertimeDailyList;
-  return {Button,records,component,props:{group,busy:false,canExport:true,canApprove,complete,onManage:r=>events.push(r),onReport:mode=>events.push(mode),onReview:async (...args)=>events.push(args)},events};
+  const sheet=load('lib/overtime-sheet.ts');
+  const dropdown={DropdownMenu:componentStub,DropdownMenuContent:componentStub,DropdownMenuTrigger:componentStub,DropdownMenuItem};
+  const component=load('components/overtime-daily-list.tsx',{'react':localReact,'lucide-react':{},'@/components/ui/button':{Button},'@/components/ui/dialog':Object.fromEntries(['Dialog','DialogContent','DialogDescription','DialogTitle'].map(n=>[n,componentStub])),'@/components/ui/dropdown-menu':dropdown,'@/components/ui/textarea':{Textarea:componentStub},'@/lib/overtime-request-list':groups,'@/lib/overtime':logic,'@/lib/overtime-sheet':sheet}).OvertimeDailyList;
+  return {Button,DropdownMenuItem,records,component,props:{group,busy:false,canExport:true,canApprove,complete,onManage:r=>events.push(r),onReport:mode=>events.push(mode),onReview:async (...args)=>events.push(args)},events};
 }
 function flatten(node){if(!node||typeof node!=='object')return[];return[node,...[node.props?.children].flat(Infinity).flatMap(flatten)];}
-test('günlük rapor doğrudan görünür, işlemler düğmesi gerçek talebi açar',()=>{
+test('günlük raporda tek başlık menüsü bulunur ve menü doğru talebi açar',()=>{
   const f=fixture(), nodes=flatten(f.component(f.props));
-  const action=nodes.find(n=>n.type===f.Button&&n.props['aria-label']==='MS-2 işlemleri');
-  action.props.onClick(); assert.equal(f.events[0],f.records[1]); assert.equal(nodes.filter(n=>n.type==='input').length,0);
+  assert.equal(nodes.filter(n=>n.type===f.Button&&n.props.children.includes?.('İşlemler ')).length,1);
+  assert.equal(flatten(nodes.find(n=>n.type==='tbody')).filter(n=>n.type===f.Button).length,0);
+  const items=nodes.filter(n=>n.type===f.DropdownMenuItem);
+  assert.equal(items.length,3);
+  items.find(n=>flatten(n).some(x=>x.props.children==='MS-2')).props.onSelect();
+  assert.equal(f.events[0],f.records[1]); assert.equal(nodes.filter(n=>n.type==='input').length,0);
+  assert(!flatten(f.component({...f.props,onManage:undefined})).some(n=>n.type===f.DropdownMenuItem));
   const labels=nodes.flatMap(n=>[n.props.children].flat().filter(x=>typeof x==='string')).join(' ');
   for (const label of ['Ad Soyad','Bekliyor','Onaylandı','Reddedildi']) assert(labels.includes(label));
   assert.doesNotMatch(labels,/Talebi Aç|Kısım|Mola/);

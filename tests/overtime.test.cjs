@@ -247,7 +247,13 @@ test('ortak PDF düzeni yirmi kişiyi tek sayfaya, yirmi bir kişiyi iki sayfaya
   const before=structuredClone(input);assert.equal(buildOvertimePdf(input,assets).getNumberOfPages(),1);assert.equal(buildOvertimePdf({...input,rows:[...input.rows,{...input.rows[0],id:'extra',personId:'extra'}]},assets).getNumberOfPages(),2);assert.deepEqual(input,before);
   const report=load('lib/overtime-report.ts');assert.equal(report.overtimeReportPages(input).length,1);assert.doesNotMatch(report.overtimeReportPages(input)[0], /Kısım|Mola/);
   assert.match(report.overtimeReportPages(input)[0], /Onaylayan[\s\S]+Direktör/);
-  const pdf = buildOvertimePdf(input, assets); assert.ok(pdf.internal.pageSize.getWidth() < pdf.internal.pageSize.getHeight());
+  const night = { ...input.rows[0], name: 'Gece Mesaisi', start: '20:00', end: '08:00', endDate: logic.nextOvertimeDay(input.rows[0].date) };
+  const withNight = { ...input, rows: [night, ...input.rows.slice(1)] };
+  const nightPrint = report.overtimeReportPages(withNight)[0];
+  assert.match(nightPrint, /20:00 - 08:00<\/span><\/td><td><span>3 sa 30 dk/);
+  assert.doesNotMatch(nightPrint, /\+1/);
+  assert.equal(logic.overtimeMinutes(night), 210);
+  const pdf = buildOvertimePdf(withNight, assets); assert.ok(pdf.internal.pageSize.getWidth() < pdf.internal.pageSize.getHeight());
   assert.match(report.overtimeReportHtml(report.overtimeReportPages(input)), /A4 portrait/);
   if (process.env.OVERTIME_PDF_SAMPLE_PATH) fs.writeFileSync(process.env.OVERTIME_PDF_SAMPLE_PATH, Buffer.from(pdf.output('arraybuffer')));
 });

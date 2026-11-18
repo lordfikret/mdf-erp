@@ -1,8 +1,9 @@
 "use client";
 import * as React from 'react';
-import { Check, Download, Ellipsis, Printer, X } from 'lucide-react';
+import { Check, ChevronDown, Download, Printer, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
 import { dailyOvertimeEntries, type DailyOvertimeGroup } from '@/lib/overtime-request-list';
 import { overtimeDateLabel, overtimeDecisionLabel, overtimeHoursLabel, overtimePeriods } from '@/lib/overtime-sheet';
@@ -23,6 +24,7 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
   const [chosen, setChosen] = React.useState<string[]>([]);
   const [rejectEntries, setRejectEntries] = React.useState<Entry[] | null>(null);
   const reviewLock = React.useRef(false);
+  const openingRequest = React.useRef(false);
   const [note, setNote] = React.useState('');
   const picked = pending.filter(entry => chosen.includes(entry.key));
   const all = !!pending.length && picked.length === pending.length;
@@ -49,9 +51,23 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
   return <section className="min-w-0 rounded-xl border bg-card" aria-label="Günlük mesai listesi">
     <header className="flex flex-wrap items-center justify-between gap-1 border-b px-2.5 py-2 sm:px-4">
       <h2 className="min-w-0 break-words text-sm font-semibold"><time dateTime={group.date} title={overtimeDateLabel(group.date)}>{overtimeDateLabel(group.date, true)}</time> · {group.creator || 'Mesai talepleri'}</h2>
-      {canExport && <div className="flex gap-1">
-        <Button size="icon" variant="ghost" className="size-9" title="Günlük PDF" aria-label="Günlük PDF" disabled={busy || !complete || !!summarizeOvertimeMinutes(entries.map(entry => entry.row)).invalidCount} onClick={() => onReport('pdf')}><Download className="size-4" /></Button>
-        <Button size="icon" variant="ghost" className="size-9" title="Yazdır" aria-label="Yazdır" disabled={busy || !complete || !!summarizeOvertimeMinutes(entries.map(entry => entry.row)).invalidCount} onClick={() => onReport('print')}><Printer className="size-4" /></Button>
+      {(canExport || onManage) && <div className="flex gap-1">
+        {canExport && <>
+          <Button size="icon" variant="ghost" className="size-9" title="Günlük PDF" aria-label="Günlük PDF" disabled={busy || !complete || !!summarizeOvertimeMinutes(entries.map(entry => entry.row)).invalidCount} onClick={() => onReport('pdf')}><Download className="size-4" /></Button>
+          <Button size="icon" variant="ghost" className="size-9" title="Yazdır" aria-label="Yazdır" disabled={busy || !complete || !!summarizeOvertimeMinutes(entries.map(entry => entry.row)).invalidCount} onClick={() => onReport('print')}><Printer className="size-4" /></Button>
+        </>}
+        {onManage && <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild><Button size="sm" variant="ghost" className="h-9 gap-1 px-2 text-xs" disabled={busy}>İşlemler <ChevronDown className="size-3.5" /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-56 overflow-y-auto"
+            onCloseAutoFocus={event => { if (openingRequest.current) event.preventDefault(); openingRequest.current = false; }}>
+            {group.records.map(record => <DropdownMenuItem key={record.id} onSelect={() => { openingRequest.current = true; onManage(record); }}>
+              <span className="min-w-0">
+                <span className="block font-medium">{record.number}</span>
+                <span className="block truncate text-xs text-muted-foreground">{record.rows.length === 1 ? record.rows[0].name : `${record.rows.length} personel`}</span>
+              </span>
+            </DropdownMenuItem>)}
+          </DropdownMenuContent>
+        </DropdownMenu>}
       </div>}
     </header>
     <div className="space-y-1 border-b px-2.5 py-2 text-xs sm:px-4">
@@ -74,12 +90,11 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
           {showDecisions && <th scope="col" className="w-[74px]"><span className="sr-only">Karar işlemleri</span></th>}
           <th scope="col" className="px-1 py-2">Ad Soyad</th>
           <th scope="col" className="w-[74px] px-1 text-right">Durum</th>
-          {onManage && <th scope="col" className="w-9"><span className="sr-only">Talep işlemleri</span></th>}
         </tr>
       </thead>
       <tbody className="divide-y">
         {entries.map(entry => {
-          const { key, record, row } = entry;
+          const { key, row } = entry;
           const actionable = row.decision === 'pending';
           return <tr key={key} className={row.decision === 'approved' ? 'bg-emerald-500/5' : row.decision === 'rejected' ? 'bg-red-500/5' : ''}>
             {showDecisions && <td className="pl-2.5">{actionable && <input type="checkbox" className="size-4 align-middle" checked={chosen.includes(key)} disabled={busy} aria-label={`${row.name} seç`} onChange={event => setChosen(old => event.target.checked ? [...new Set([...old, key])] : old.filter(id => id !== key))} />}</td>}
@@ -89,7 +104,6 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
             </div>}</td>}
             <td className="break-words px-1 py-1.5 font-medium">{row.name}{periods.length > 1 && <span className="block text-[10px] font-normal tabular-nums text-muted-foreground">{overtimeDateLabel(row.date, true)} · {overtimeHoursLabel(row)}</span>}</td>
             <td className="px-1 text-right font-medium">{overtimeDecisionLabel(row)}</td>
-            {onManage && <td><Button size="icon" variant="ghost" className="size-9" title="Talep işlemleri" aria-label={`${record.number} işlemleri`} disabled={busy} onClick={() => onManage(record)}><Ellipsis className="size-4" /></Button></td>}
           </tr>;
         })}
       </tbody>
