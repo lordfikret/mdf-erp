@@ -4,7 +4,7 @@ import { PushError, pushHash } from './push-server';
 import { overtimeMailSettings, overtimeApprovedNames, OVERTIME_MAIL_URL } from './overtime-mail';
 import { overtimeMailPdf } from './overtime-mail-pdf';
 import { sendOvertimeSmtp, taskSmtpPassword, taskSmtpRecipients } from './task-smtp';
-import { overtimeNameKey } from './overtime-personnel';
+import { matchesOvertimeReportFilters } from './overtime-personnel';
 import type { OvertimeRecord, OvertimeRow } from './overtime';
 import type { WorkflowEvent } from './workflow-notifications';
 const validId = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,128}$/.test(value);
@@ -141,6 +141,8 @@ export async function automaticOvertimeMail(db: Firestore, event: WorkflowEvent,
 export async function manualOvertimeMail(db: Firestore, actorId: string, input: any) {
   if (!validId(input?.operationId) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month || '') || input.personId && !/^[\w-]{1,200}$/.test(input.personId) || input.search && (typeof input.search !== 'string' || input.search.length > 150)) throw new PushError('Rapor bilgileri geçersiz.');
   if (!Number.isSafeInteger(input.settingsRevision) || input.settingsRevision < 0) throw new PushError('E-posta ayar sürümü gerekli.');
+  if (input.department !== undefined && (typeof input.department !== 'string' || input.department.length > 200)) throw new PushError('Hat/departman filtresi geçersiz.');
+  const department = input.department?.trim();
   const actor = (await db.collection('users').doc(actorId).get()).data();
   const role = actor?.role === 'Admin' ? null : actor?.role ? await db.collection('roles').doc(actor.role).get() : null;
   const permissions = { ...role?.data()?.permissions, ...actor?.customPermissions };
@@ -148,8 +150,8 @@ export async function manualOvertimeMail(db: Firestore, actorId: string, input: 
   const from = input.month + '-01', [year, month] = input.month.split('-').map(Number), until = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10);
   const page = await db.collection('overtimeApprovedRows').where('date', '>=', from).where('date', '<', until).orderBy('date').limit(1001).get();
   if (page.size > 1000) throw new PushError('Aylık e-posta raporu 1.000 satırı aşıyor. Daha dar rapor kullanın.');
-  const rows = page.docs.map(doc => doc.data().row as OvertimeRow).filter(row => row?.decision === 'approved' && (!input.personId || row.personId === input.personId) && (!input.search || overtimeNameKey(row.name).includes(overtimeNameKey(input.search))));
+  const rows = page.docs.map(doc => doc.data().row as OvertimeRow).filter(row => row?.decision === 'approved' && matchesOvertimeReportFilters(row, { personId: input.personId, search: input.search, department }));
   if (!rows.length) throw new PushError('Gönderilecek onaylı mesai bulunamadı.');
-  const record: OvertimeRecord = { id: input.operationId, number: `MESAİ-${input.month}`, department: 'Aylık Mesai', reason: input.search ? `Personel filtresi: ${input.search}` : 'Onaylanan mesailer', rows, startDate: from, endDate: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10), createdBy: actorId, createdByName: actor.name, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), revision: 1, deleted: false };
+  const record: OvertimeRecord = { id: input.operationId, number: `MESAİ-${input.month}`, department: department || 'Aylık Mesai', reason: input.search ? `Personel filtresi: ${input.search}` : 'Onaylanan mesailer', rows, startDate: from, endDate: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10), createdBy: actorId, createdByName: actor.name, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), revision: 1, deleted: false };
   return deliver(db, `manual-${actorId}-${input.operationId}`, record, actorId, input.settingsRevision);
 }

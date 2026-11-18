@@ -21,6 +21,17 @@ export const overtimeNameKey = (value: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+export const overtimeReportDepartment = (row: Pick<OvertimeRow, 'department'>) =>
+  (row.department || '').trim();
+
+export function matchesOvertimeReportFilters(
+  row: Pick<OvertimeRow, 'personId' | 'name' | 'department'>,
+  { personId, search, department }: { personId?: string; search?: string; department?: string },
+) {
+  return (!personId || row.personId === personId) &&
+    (!search || overtimeNameKey(row.name || '').includes(overtimeNameKey(search))) &&
+    (!department || overtimeReportDepartment(row) === department);
+}
 export type OvertimeRosterPerson = OvertimePerson & {
   aliases?: string[];
   duplicateCount?: number;

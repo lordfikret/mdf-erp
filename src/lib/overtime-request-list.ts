@@ -1,5 +1,20 @@
 import { overtimeToday, validOvertimeDate, nextOvertimeDay, type OvertimeRecord, type OvertimeRow } from "./overtime";
 import { compareOvertimePersonnel, overtimeNameKey } from './overtime-personnel';
+import type { ApprovedOvertimeRow } from './overtime-repository';
+
+export function groupApprovedOvertimeRows(items: ApprovedOvertimeRow[]) {
+  const groups = new Map<string, { key: string; number: string; creator: string; latestDate: string; rows: OvertimeRow[] }>();
+  for (const item of items) {
+    const key = item.requestId || item.id;
+    const group = groups.get(key) || { key, number: item.number || 'Mesai Talebi', creator: item.createdByName || '', latestDate: '', rows: [] };
+    group.rows.push({ ...item.row, id: item.id });
+    if (item.row.date > group.latestDate) group.latestDate = item.row.date;
+    groups.set(key, group);
+  }
+  return [...groups.values()]
+    .sort((a, b) => b.latestDate.localeCompare(a.latestDate) || a.number.localeCompare(b.number, 'tr', { numeric: true }) || a.key.localeCompare(b.key))
+    .map(group => ({ ...group, rows: group.rows.sort(compareOvertimePersonnel) }));
+}
 
 export function overtimeCreationRange(from: string, to: string) {
   if (!validOvertimeDate(from) || !validOvertimeDate(to) || from > to) throw new Error('Tarih aralığını kontrol edin.');

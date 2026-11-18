@@ -14,6 +14,16 @@ test('SMTP sonucu belirsizse tekrar denemede mükerrer mail gönderilmez',async(
 test('otomatik ayar kapalıysa kayıt veya e-posta gönderimi yapılmaz',async()=>{const f=fixture();f.data.get('settings/overtime-email').autoSend=false;assert.equal((await f.api.automaticOvertimeMail(f.db,{sourceId:'request'},record())).state,'disabled');assert.equal(f.mail.length,0);assert.equal(f.pdfCalls,0);assert.equal([...f.data.keys()].some(key=>key.startsWith('overtimeMailDeliveries/')),false);});
 test('elle gönderme ayrı yetki ister; yetkisizken aylık satırlar okunmaz',async()=>{const f=fixture();f.data.set('users/no',{role:'User'});f.data.set('roles/User',{permissions:{view_overtime:true}});await assert.rejects(f.api.manualOvertimeMail(f.db,'no',{operationId:'op',month:'2026-11',settingsRevision:1}),/yetkiniz/);assert.equal(f.queries,0);});
 test('elle aylık rapor yalnız onaylı ve seçili personele ait satırları gönderir, tekrar çoğalmaz',async()=>{const f=fixture();f.data.set('overtimeApprovedRows/one',{row:row()});f.data.set('overtimeApprovedRows/two',{row:row('r2','approved','another')});const input={operationId:'op',month:'2026-11',personId:'user-person',settingsRevision:1};assert.equal((await f.api.manualOvertimeMail(f.db,'manager',input)).state,'sent');await f.api.manualOvertimeMail(f.db,'manager',input);assert.equal(f.mail.length,1);});
+test('elle aylık rapor seçilen hat/departmanı personel aramasıyla birlikte uygular',async()=>{
+  const f=fixture();
+  for(const [id,name,department] of [['a','Ayşe YILMAZ',' Kalite '],['b','Ayşe DEMİR','Üretim'],['c','Ali KAYA','Kalite']]) f.data.set('overtimeApprovedRows/'+id,{row:{...row(id,'approved',id),name,department}});
+  const input={operationId:'hat',month:'2026-11',department:'Kalite',search:'ayse',settingsRevision:1};
+  assert.equal((await f.api.manualOvertimeMail(f.db,'manager',input)).state,'sent');
+  assert.match(f.mail[0][3].text,/Ayşe YILMAZ/);
+  assert.doesNotMatch(f.mail[0][3].text,/Ayşe DEMİR|Ali KAYA/);
+  await assert.rejects(f.api.manualOvertimeMail(f.db,'manager',{...input,department:42}),/filtresi geçersiz/);
+  assert.equal(f.mail.length,1);
+});
 test('gönderimden önce alıcı ayarı değişmişse eski onayla farklı adreslere gönderilmez',async()=>{const f=fixture();f.data.set('overtimeApprovedRows/one',{row:row()});await assert.rejects(f.api.manualOvertimeMail(f.db,'manager',{operationId:'op',month:'2026-11',settingsRevision:0}),/ayarları değişti/);assert.equal(f.mail.length,0);});
 test('onay olayı denetim kaydıyla doğrulanır; sahte olay reddedilir',async()=>{const f=fixture(),event={sourceId:'request',actorId:'manager',auditId:'a',overtimeRevision:2,overtimeRowIds:['r1']};f.data.set('overtimeRequests/request/events/a',{actorId:'manager',revision:2,notificationEventId:'event',action:'Mesai onaylandı'});assert.equal((await f.api.overtimeEventSource(f.db,'event',event,record())).length,1);await assert.rejects(f.api.overtimeEventSource(f.db,'wrong',event,record()));});
 test('geri alınmış veya yeniden karar verilmiş satıra eski bildirim ve PDF gönderilmez',async()=>{

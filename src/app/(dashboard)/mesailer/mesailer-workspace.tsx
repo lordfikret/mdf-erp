@@ -72,11 +72,12 @@ import {
   type OvertimeImportMatch,
 } from "@/lib/overtime-personnel-import";
 import {
-  overtimeNameKey,
   selectableOvertimePersonnel,
   activeOvertimeDepartments,
   compareOvertimePersonnel,
   overtimeDepartmentFromRows,
+  overtimeReportDepartment,
+  matchesOvertimeReportFilters,
   selectVisibleOvertimePersonnel,
   type OvertimeRosterPerson,
 } from "@/lib/overtime-personnel";
@@ -87,6 +88,7 @@ import {
   recentOvertimeRange,
   dailyOvertimeGroups,
   groupOvertimeByDecision,
+  groupApprovedOvertimeRows,
   dailyOvertimeReport,
   pickOvertimeDecisionList,
   type OvertimeListChoice,
@@ -1101,6 +1103,7 @@ function OvertimeManagement() {
   const mailLocks = React.useRef(new Set<string>());
   React.useEffect(() => { setAutomaticMail({}); }, [currentUser?.id]);
   const [reportSearch, setReportSearch] = React.useState("");
+  const [reportDepartment, setReportDepartment] = React.useState("");
   const [undoing, setUndoing] = React.useState<string | null>(null);
   const lock = React.useRef(false),
     sequence = React.useRef(0),
@@ -1432,19 +1435,22 @@ function OvertimeManagement() {
       const { exportOvertimeReport } = await import("@/lib/overtime-report");
       await exportOvertimeReport(record, mode);
     }).catch(() => {});
-  const monthlyRows = approved
-    .filter((item) => !reportPerson || item.row.personId === reportPerson)
-    .filter((item) =>
-      overtimeNameKey(item.row.name).includes(overtimeNameKey(reportSearch)),
-    )
-    .map((item) => ({ ...item.row, id: item.id }));
+  const reportDepartments = [...new Set(approved.map(item => overtimeReportDepartment(item.row)).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'tr'));
+  const approvedForReport = approved.filter(item => matchesOvertimeReportFilters(item.row, {
+    personId: reportPerson,
+    search: reportSearch,
+    department: reportDepartment,
+  }));
+  const monthlyRows = approvedForReport.map((item) => ({ ...item.row, id: item.id }));
+  const approvedReportLists = groupApprovedOvertimeRows(approvedForReport);
   const monthlyRecord: OvertimeRecord = {
     id: "monthly",
     number: `MESAİ-${reportMonth.replace('/', '_')}${reportPerson || reportSearch.trim() ? "-PERSONEL" : ""}`,
     revision: 1,
-    department: reportPerson
+    department: reportDepartment || (reportPerson
       ? monthlyRows[0]?.department || "Tüm Birimler"
-      : "Tüm Birimler",
+      : "Tüm Birimler"),
     reason: `${reportMode === 'week' ? 'Haftalık' : 'Aylık'} onaylanan mesailer${reportSearch.trim() ? ` · ${reportSearch.trim()}` : ""}`,
     rows: monthlyRows,
     startDate: reportMode === 'week' ? week.from : `${month}-01`,
@@ -1929,6 +1935,18 @@ function OvertimeManagement() {
                 onChange={(event) => setReportSearch(event.target.value)}
               />
             </Field>
+            <Field label="Hat/Departman" compact>
+              <select
+                aria-label="Onaylanan mesailerde hat/departman"
+                className={cn(control, filterControl, "w-36 sm:w-44")}
+                value={reportDepartment}
+                onChange={(event) => setReportDepartment(event.target.value)}
+              >
+                <option value="">Tüm hat/departmanlar</option>
+                {reportDepartment && !reportDepartments.includes(reportDepartment) && <option value={reportDepartment}>{reportDepartment}</option>}
+                {reportDepartments.map(department => <option key={department} value={department}>{department}</option>)}
+              </select>
+            </Field>
             <Field label="Personel" compact>
               <select
                 className={cn(control, filterControl, "w-32 sm:w-40")}
@@ -1975,10 +1993,10 @@ function OvertimeManagement() {
                 </Button>
               </>
             )}
-            {reportMode === 'month' && can('send_overtime_email') && <OvertimeMailPanel mode="send" month={reportMonth || month} personId={reportPerson} search={reportSearch} ready={reportReady && monthlyRows.length > 0} />}
+            {reportMode === 'month' && can('send_overtime_email') && <OvertimeMailPanel mode="send" month={reportMonth || month} personId={reportPerson} search={reportSearch} department={reportDepartment} ready={reportReady && monthlyRows.length > 0} />}
           </div>}
           <p className="text-xs font-medium">
-            {reportMonth ? reportMode === 'week' ? `${day(week.from)} - ${day(week.to)}` : reportMonth : "Rapor dönemi seçin"} · {monthlyRows.length} onaylı mesai ·
+            {reportMonth ? reportMode === 'week' ? `${day(week.from)} - ${day(week.to)}` : reportMonth : "Rapor dönemi seçin"} · {approvedReportLists.length} talep · {monthlyRows.length} onaylı mesai ·
             Toplam{" "}
             {monthlySummary.invalidCount
               ? "Saatleri kontrol edin"
@@ -1993,7 +2011,7 @@ function OvertimeManagement() {
           {approvedMore && (
             <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
               PDF için kalan satırları getirin.{" "}
-              Arama getirilen kayıtlarda yapılır.
+              Filtreler getirilen kayıtlara uygulanır.
               <Button
                 variant="outline"
                 size="sm"
@@ -2005,41 +2023,48 @@ function OvertimeManagement() {
               </Button>
             </div>
           )}
-          <div className="overflow-auto rounded-lg border">
-            <table className="w-full table-fixed text-left text-xs">
-              <thead className="bg-muted">
-                <tr>
-                  <th className="px-2 py-1.5">Ad Soyad</th>
-                  <th className="w-[86px] px-1 py-1.5 sm:w-36">Tarih / Saat</th>
-                  <th className="w-[69px] px-1 py-1.5 text-right sm:w-24">Fazla Mesai</th>
-                  <th className="hidden w-36 px-2 py-1.5 sm:table-cell">Onaylayan</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {[...monthlyRows].sort(compareOvertimePersonnel).map((row) => (
-                  <tr key={row.id}>
-                    <td className="break-words px-2 py-1.5">{row.name}</td>
-                    <td className="px-1 py-1.5 text-[11px] tabular-nums">
-                      <time dateTime={row.date} className="block sm:inline sm:pr-1">{overtimeDateLabel(row.date, true)}</time>
-                      {row.start}–{row.end}
-                    </td>
-                    <td className="px-1 py-1.5 text-right font-medium">
-                      {safeDuration(row)}
-                    </td>
-                    <td className="hidden break-words px-2 py-1.5 sm:table-cell">{row.reviewedBy}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!monthlyRows.length && (
-              <p className="p-5 text-sm text-muted-foreground">
-                {loading
-                  ? "Yükleniyor…"
-                  : reportSearch.trim() || reportPerson
-                    ? "Aramaya uyan onaylı mesai bulunamadı."
-                    : "Seçilen dönemde onaylı mesai yok."}
-              </p>
-            )}
+          <div className="grid min-w-0 gap-3">
+            {approvedReportLists.map(list => {
+              const summary = summarizeOvertimeMinutes(list.rows);
+              return <section key={list.key} className="min-w-0 overflow-hidden rounded-lg border bg-card" aria-label={list.number}>
+                <header className="flex flex-wrap items-center justify-between gap-1.5 border-b px-2.5 py-2 sm:px-4">
+                  <div className="min-w-0">
+                    <h3 className="break-words text-sm font-semibold">{list.number}</h3>
+                    {list.creator && <p className="break-words text-xs text-muted-foreground">{list.creator}</p>}
+                  </div>
+                  <p className="text-xs text-muted-foreground">{list.rows.length} kayıt · <strong className="text-foreground">{summary.invalidCount ? 'Saatleri kontrol edin' : overtimeDuration(summary.minutes)}</strong></p>
+                </header>
+                <table className="w-full table-fixed text-left text-xs">
+                  <thead className="bg-muted">
+                    <tr>
+                      <th className="px-2 py-1.5">Ad Soyad</th>
+                      <th className="w-[86px] px-1 py-1.5 sm:w-36">Tarih / Saat</th>
+                      <th className="w-[69px] px-1 py-1.5 text-right sm:w-24">Fazla Mesai</th>
+                      <th className="hidden w-36 px-2 py-1.5 sm:table-cell">Onaylayan</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {list.rows.map(row => <tr key={row.id}>
+                      <td className="break-words px-2 py-1.5">
+                        {row.name}
+                        {row.department && <span className="block text-[10px] text-muted-foreground">{row.department}</span>}
+                        {row.reviewedBy && <span className="block text-[10px] text-muted-foreground sm:hidden">Onay: {row.reviewedBy}</span>}
+                      </td>
+                      <td className="px-1 py-1.5 text-[11px] tabular-nums">
+                        <time dateTime={row.date} className="block sm:inline sm:pr-1">{overtimeDateLabel(row.date, true)}</time>
+                        {row.start}–{row.end}
+                      </td>
+                      <td className="px-1 py-1.5 text-right font-medium">{safeDuration(row)}</td>
+                      <td className="hidden break-words px-2 py-1.5 sm:table-cell">{row.reviewedBy}</td>
+                    </tr>)}
+                  </tbody>
+                </table>
+              </section>;
+            })}
+            {!approvedReportLists.length && <p className="rounded-lg border p-4 text-sm text-muted-foreground">
+              {loading ? 'Yükleniyor…' : reportSearch.trim() || reportPerson || reportDepartment
+                ? 'Filtrelere uyan onaylı mesai bulunamadı.' : 'Seçilen dönemde onaylı mesai yok.'}
+            </p>}
           </div>
         </section>
       )}

@@ -576,10 +576,27 @@ test('Admin onaylı kaydı silebilir; kişisel false normal roldeki özel silme 
 test('özel onaylı silme izni normal kaydı silmeye veya eski revizyon korumasını aşmaya yetmez',async()=>{
   const f=fixture({create_overtime:true,approve_overtime:true,delete_approved_overtime:true});await f.api.createOvertime('actor','r1',draft());await assert.rejects(f.api.changeOvertime('actor',{id:'r1',revision:1},{kind:'delete'}),/Mesai silme yetkiniz/);await f.api.changeOvertime('actor',{id:'r1',revision:1},{kind:'review',ids:['row1'],decision:'approved',note:''});const count=f.writes.length;await assert.rejects(f.api.changeOvertime('actor',{id:'r1',revision:1},{kind:'delete'}),/başka bir kişi/);assert.equal(f.writes.length,count);assert.equal(f.data.has('overtimeApprovedRows/r1--row1'),true);
 });
-test('onaylanan raporlarında yazılan ad/soyad tabloyu ve PDF kapsamını aynı şekilde süzer',()=>{
+test('onaylanan raporlarda kişi ve hat/departman filtreleri liste ve çıktı kapsamını belirler',()=>{
   const source=fs.readFileSync(path.join(root,'app/(dashboard)/mesailer/mesailer-workspace.tsx'),'utf8'),ast=ts.createSourceFile('page.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let expression;
-  const visit=node=>{if(ts.isVariableDeclaration(node)&&node.name.getText(ast)==='monthlyRows')expression=node.initializer.getText(ast);ts.forEachChild(node,visit);};visit(ast);
-  const filter=Function('approved','reportPerson','reportSearch','overtimeNameKey',ts.transpileModule('return '+expression,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
-  const entries=[{id:'a',reason:'',row:row({personId:'p1',name:'Fikret İMURGE'})},{id:'b',reason:'',row:row({personId:'p2',name:'Ahmet GEZİCİ'})},{id:'c',reason:'',row:row({personId:'p3',name:'Fikret Demir'})}];const {overtimeNameKey}=load('lib/overtime-personnel.ts');
-  assert.deepEqual(filter(entries,'','fikret',overtimeNameKey).map(row=>row.id),['a','c']);assert.deepEqual(filter(entries,'','  imurge ',overtimeNameKey).map(row=>row.id),['a']);assert.deepEqual(filter(entries,'','gezi',overtimeNameKey).map(row=>row.id),['b']);assert.equal(filter(entries,'p2','fikret',overtimeNameKey).length,0);assert.equal(filter(entries,'','',overtimeNameKey).length,3);assert.equal(entries.length,3);assert.match(source,/rows: monthlyRows/);assert.match(source,/aria-label="Onaylanan mesailerde personel ara"/);
+  const visit=node=>{if(ts.isVariableDeclaration(node)&&node.name.getText(ast)==='approvedForReport')expression=node.initializer.getText(ast);ts.forEachChild(node,visit);};visit(ast);
+  const filter=Function('approved','reportPerson','reportSearch','reportDepartment','matchesOvertimeReportFilters',ts.transpileModule('return '+expression,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText);
+  const entries=[
+    {id:'a',row:row({personId:'p1',name:'Fikret İMURGE',department:' Kalite Kontrol '})},
+    {id:'b',row:row({personId:'p2',name:'Ahmet GEZİCİ',department:''})},
+    {id:'c',row:row({personId:'p3',name:'Fikret Demir',department:'Üretim'})},
+  ];
+  const {matchesOvertimeReportFilters}=load('lib/overtime-personnel.ts');
+  const ids=(person,search,department='')=>filter(entries,person,search,department,matchesOvertimeReportFilters).map(item=>item.id);
+  assert.deepEqual(ids('','fikret'),['a','c']);
+  assert.deepEqual(ids('','  imurge '),['a']);
+  assert.deepEqual(ids('','gezi'),['b']);
+  assert.deepEqual(ids('p2','fikret'),[]);
+  assert.deepEqual(ids('',''),['a','b','c']);
+  assert.deepEqual(ids('','fikret','Kalite Kontrol'),['a']);
+  assert.deepEqual(ids('p1','','Üretim'),[]);
+  assert.match(source,/const monthlyRows = approvedForReport\.map/);
+  assert.match(source,/groupApprovedOvertimeRows\(approvedForReport\)/);
+  assert.match(source,/rows: monthlyRows/);
+  assert.match(source,/aria-label="Onaylanan mesailerde hat\/departman"/);
+  assert.match(source,/<OvertimeMailPanel[^>]+department=\{reportDepartment\}/);
 });

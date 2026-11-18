@@ -32,7 +32,7 @@ export async function saveOvertimeMailSettings(actorId: string, value: OvertimeM
     tx.set(doc(collection(db, 'overtimeMailSettingsHistory')), { ...next, previous: current.exists() ? current.data() : null });
   });
 }
-export async function sendOvertimeMail(input: { operationId: string; month: string; settingsRevision: number; personId?: string; search?: string }) {
+export async function sendOvertimeMail(input: { operationId: string; month: string; settingsRevision: number; personId?: string; search?: string; department?: string }) {
   const user = auth.currentUser;
   if (!user?.email) throw new Error('Rapor göndermek için mevcut e-posta oturumu gerekli.');
   const response = await fetch('/api/overtime/email', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await user.getIdToken()}` }, body: JSON.stringify(input), signal: AbortSignal.timeout(60000) });

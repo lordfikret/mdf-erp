@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
-type MailPanelProps = { mode: 'settings' } | { mode: 'send'; month: string; personId: string; search: string; ready: boolean };
+type MailPanelProps = { mode: 'settings' } | { mode: 'send'; month: string; personId: string; search: string; department: string; ready: boolean };
 export function OvertimeMailPanel(props: MailPanelProps) {
   const { currentUser, hasPermission } = useStore(), { toast } = useToast();
   const manage = props.mode === 'settings' && hasPermission('view_overtime') && hasPermission('manage_overtime_email');
@@ -33,10 +33,10 @@ export function OvertimeMailPanel(props: MailPanelProps) {
     try {
       if (action === 'save') { await saveOvertimeMailSettings(currentUser.id, settings); setSettings(await loadOvertimeMailSettings()); setDirty(false); toast({ title: 'Mesai e-posta ayarları kaydedildi' }); }
       else if (props.mode === 'send') {
-        const { month, personId, search } = props;
-        const scope = JSON.stringify([month, personId, search, settings.revision]);
+        const { month, personId, search, department } = props;
+        const scope = JSON.stringify([month, personId, search, department, settings.revision]);
         if (operation.current.scope !== scope || !operation.current.id) operation.current = { scope, id: doc(collection(db, 'overtimeMailDeliveries')).id };
-        const result = await sendOvertimeMail({ operationId: operation.current.id, month, settingsRevision: settings.revision, personId: personId || undefined, search: search || undefined });
+        const result = await sendOvertimeMail({ operationId: operation.current.id, month, settingsRevision: settings.revision, personId: personId || undefined, search: search || undefined, department: department || undefined });
         if (result.state === 'unconfirmed' || result.state === 'sending') throw new Error('Gönderim sonucu kesinleşmedi. Çift e-posta olmaması için otomatik tekrarlanmadı; posta kutusunu kontrol edin.');
         if (result.state === 'busy') throw new Error('Aynı rapor hazırlanıyor. Biraz sonra tekrar kontrol edin.');
         toast({ title: result.state === 'no_recipients' ? 'Alıcı tanımlı değil; e-posta gönderilmedi' : result.state === 'skipped_local' ? 'Test alıcısı tanımlı değil; e-posta gönderilmedi' : result.localTest ? 'Test e-postası gönderildi' : 'Mesai raporu e-postayla gönderildi', ...(result.localTest ? { description: 'Yalnız izinli test adresine teslim edilir; CC adresine gönderilmez.' } : {}) });

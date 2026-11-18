@@ -7,6 +7,15 @@ function load(file) {
 }
 const { recentOvertimeRange, groupOvertimeRequests } = load(path.resolve(__dirname, '../src/lib/overtime-request-list.ts'));
 const record = (id, decisions, extra = {}) => ({ id, rows: decisions.map((decision, index) => ({ id: String(index), decision })), startDate: '2026-11-16', createdAt: '2026-11-16T08:00:00Z', deleted: false, ...extra });
+test('onaylı mesailer aynı numara ve tarihte olsa bile asıl talebe göre ayrı listelenir', () => {
+  const {groupApprovedOvertimeRows}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));
+  const entry=(id,requestId,name,date='2026-11-18')=>({id,requestId,number:'MS-20261118-01',createdByName:'Hazırlayan',row:{id:'original',name,date,department:'Kalite'}});
+  const entries=[entry('1','a','Zeki'),entry('3','b','Buse','2026-11-19'),entry('2','a','Ali')];
+  const before=structuredClone(entries), lists=groupApprovedOvertimeRows(entries);
+  assert.deepEqual(lists.map(list=>[list.key,list.creator,list.rows.map(row=>row.id)]),[['b','Hazırlayan',['3']],['a','Hazırlayan',['2','1']]]);
+  assert.deepEqual(entries,before);
+  assert.deepEqual(groupApprovedOvertimeRows([]),[]);
+});
 test('son dört gün bugün dahil KKTC takvimine göre hesaplanır; ay/yıl ve artık gün sınırları korunur', () => {
   for (const [now, expected] of [
     ['2026-11-16T10:00:00Z', { from: '2026-11-13', to: '2026-11-16' }],
