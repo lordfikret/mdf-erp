@@ -131,7 +131,7 @@ function Field({
   compact?: boolean;
 }) {
   return (
-    <label className={cn("grid min-w-0 gap-1.5 text-xs font-medium", compact && "gap-0.5 text-[11px]")}>
+    <label className={cn("grid min-w-0 gap-1.5 text-xs font-medium", compact && "gap-0.5 text-[11px] sm:gap-1.5 sm:text-xs")}>
       <span>{label}</span>
       {children}
     </label>
@@ -163,8 +163,8 @@ function safeDuration(row: OvertimeRow) {
   }
 }
 
-function HalfHourSelect({ value, onChange, disabled, compactLabel }: { value: string; onChange: (value: string) => void; disabled?: boolean; compactLabel?: string }) {
-  return <select aria-label={compactLabel} className={cn(control, 'w-full min-w-0 tabular-nums', compactLabel && 'h-8 appearance-none px-0.5 text-center text-xs sm:px-1')} value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
+function HalfHourSelect({ value, onChange, disabled, compactLabel, className }: { value: string; onChange: (value: string) => void; disabled?: boolean; compactLabel?: string; className?: string }) {
+  return <select aria-label={compactLabel} className={cn(control, 'w-full min-w-0 tabular-nums', compactLabel && 'h-8 appearance-none px-0.5 text-center text-xs sm:px-1', className)} value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
     {!overtimeHalfHours.includes(value) && <option value={value}>{value} (mevcut)</option>}
     {overtimeHalfHours.map(time => <option key={time}>{time}</option>)}
   </select>;
@@ -295,34 +295,35 @@ function MesaiEditor({
       }}
     >
       <section className={panel}>
-        <h2 className="border-b px-3 py-2.5 font-semibold">
-          {record ? "Mesai Talebini Düzenle" : "Mesai Talebi Oluştur"}
-        </h2>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 border-b px-3 py-2 sm:grid-cols-1 sm:gap-0 sm:border-0 sm:p-0">
+          <h2 className="text-sm font-semibold sm:border-b sm:px-3 sm:py-2.5 sm:text-base">
+            {record ? "Mesai Talebini Düzenle" : "Mesai Talebi Oluştur"}
+          </h2>
+          <label className="grid min-w-0 gap-1.5 text-xs font-medium sm:ml-3 sm:w-[180px] sm:pt-3">
+            <span className="sr-only sm:not-sr-only">Tarih</span>
+            <Input
+              className="h-8 w-[7.5rem] min-w-0 px-1.5 text-xs sm:h-9 sm:w-full sm:px-2 sm:text-sm"
+              type="date"
+              required
+              value={date}
+              onChange={(e) => {
+                setDate(e.target.value);
+                if (e.target.value)
+                  setRows((old) =>
+                    old.map((row) => ({
+                      ...row,
+                      date: e.target.value,
+                      endDate:
+                        row.end <= row.start
+                          ? nextOvertimeDay(e.target.value)
+                          : e.target.value,
+                    })),
+                  );
+              }}
+            />
+          </label>
+        </div>
         <div className="grid gap-2.5 p-3">
-          <div className="grid max-w-[180px] gap-2">
-            <Field label="Tarih">
-              <Input
-                className="h-9 min-w-0 px-2 text-sm"
-                type="date"
-                required
-                value={date}
-                onChange={(e) => {
-                  setDate(e.target.value);
-                  if (e.target.value)
-                    setRows((old) =>
-                      old.map((row) => ({
-                        ...row,
-                        date: e.target.value,
-                        endDate:
-                          row.end <= row.start
-                            ? nextOvertimeDay(e.target.value)
-                            : e.target.value,
-                      })),
-                    );
-                }}
-              />
-            </Field>
-          </div>
           <Field label="Açıklama">
             <Textarea
               rows={1}
@@ -332,13 +333,16 @@ function MesaiEditor({
               onChange={(e) => setReason(e.target.value)}
             />
           </Field>
-          <div className="flex flex-wrap items-end gap-2 rounded-lg bg-muted/40 p-2">
-            <Field label="Başlangıç"><HalfHourSelect value={start} onChange={setStart} disabled={busy} /></Field>
-            <Field label="Bitiş"><HalfHourSelect value={end} onChange={setEnd} disabled={busy} /></Field>
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto_auto] items-end gap-1 rounded-lg bg-muted/40 p-1.5 sm:flex sm:flex-wrap sm:gap-2 sm:p-2">
+            <Field label="Başlangıç" compact><HalfHourSelect value={start} onChange={setStart} disabled={busy} className="h-8 appearance-none px-0.5 text-center text-xs sm:h-9 sm:appearance-auto sm:px-2 sm:text-left sm:text-sm" /></Field>
+            <Field label="Bitiş" compact><HalfHourSelect value={end} onChange={setEnd} disabled={busy} className="h-8 appearance-none px-0.5 text-center text-xs sm:h-9 sm:appearance-auto sm:px-2 sm:text-left sm:text-sm" /></Field>
             <Button
               type="button"
               variant="outline"
               size="sm"
+              aria-label="Saatleri Tümüne Uygula"
+              title="Saatleri Tümüne Uygula"
+              className="size-8 p-0 sm:h-9 sm:w-auto sm:px-3"
               disabled={!rows.length || busy || !date}
               onClick={() =>
                 setRows((old) =>
@@ -353,10 +357,11 @@ function MesaiEditor({
                 )
               }
             >
-              Saatleri Tümüne Uygula
+              <Check className="size-4 sm:hidden" aria-hidden="true" />
+              <span className="hidden sm:inline">Saatleri Tümüne Uygula</span>
             </Button>
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => applyHours('08:00', '20:00')}>08:00 - 20:00</Button>
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => applyHours('20:00', '08:00')}>20:00 - 08:00</Button>
+            <Button type="button" variant="outline" size="sm" aria-label="08:00 - 20:00" className="h-8 px-1 text-[10px] tabular-nums sm:h-9 sm:px-3 sm:text-sm" disabled={busy} onClick={() => applyHours('08:00', '20:00')}><span className="sm:hidden">08:00–20:00</span><span className="hidden sm:inline">08:00 - 20:00</span></Button>
+            <Button type="button" variant="outline" size="sm" aria-label="20:00 - 08:00" className="h-8 px-1 text-[10px] tabular-nums sm:h-9 sm:px-3 sm:text-sm" disabled={busy} onClick={() => applyHours('20:00', '08:00')}><span className="sm:hidden">20:00–08:00</span><span className="hidden sm:inline">20:00 - 08:00</span></Button>
           </div>
         </div>
         <div className="grid border-t lg:grid-cols-2">
@@ -517,7 +522,7 @@ function MesaiEditor({
             <div className="overflow-hidden rounded-lg border">
               <div className={cn(compactScheduleGrid, "bg-muted/50 px-2 py-1 text-[10px] text-muted-foreground")}><span>Ad Soyad</span><span className="text-center">Başlangıç</span><span className="text-center">Bitiş</span><span className="text-right">Mesai</span></div>
               <div className="divide-y">
-                {preview?.rows.map(row => <div key={row.id} className={cn(compactScheduleGrid, "px-2 py-1.5 text-[11px] tabular-nums")}><ScheduleName row={row} date={row.date !== date} /><span className="text-center">{row.start}</span><span className="text-center">{row.end}{row.endDate !== row.date && <sup title="Ertesi gün">+1</sup>}</span><strong className="whitespace-nowrap text-right">{safeDuration(row)}</strong></div>)}
+                {preview?.rows.map(row => <div key={row.id} className={cn(compactScheduleGrid, "px-2 py-1.5 text-[11px] tabular-nums")}><ScheduleName row={row} date={row.date !== date} /><span className="text-center">{row.start}</span><span className="text-center">{row.end}</span><strong className="whitespace-nowrap text-right">{safeDuration(row)}</strong></div>)}
               </div>
             </div>
           </div>
@@ -1461,7 +1466,7 @@ function OvertimeManagement() {
         )}
       </header>
       <nav
-        className="flex flex-wrap gap-0.5 border-b pb-1"
+        className="flex flex-wrap gap-0.5 border-b pb-1 sm:gap-1 sm:pb-2"
         aria-label="Mesai sayfaları"
       >
         {tabs.map(([value, label]) => (
@@ -1469,7 +1474,7 @@ function OvertimeManagement() {
             key={value}
             variant={tab === value ? "default" : "ghost"}
             size="sm"
-            className="h-7 px-2 text-xs"
+            className="h-7 px-2 text-xs sm:h-9 sm:px-3 sm:text-sm"
             disabled={busy}
             onClick={() => {
               setTab(value);
@@ -1623,9 +1628,9 @@ function OvertimeManagement() {
         ))}
       {tab === "requests" && (
         <>
-          <section className={cn(panel, "p-2")}>
+          <section className={cn(panel, "p-2 sm:p-3")}>
             <form
-              className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-1 sm:flex sm:flex-wrap sm:gap-1.5"
+              className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-1 sm:flex sm:flex-wrap sm:gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
                 setSelected(null);
@@ -1636,7 +1641,7 @@ function OvertimeManagement() {
               <Field label="İlk Tarih" compact>
                 <Input
                   type="date"
-                  className={cn(filterControl, "w-full sm:w-[8.25rem]")}
+                  className={cn(filterControl, "w-full sm:h-9 sm:w-auto sm:px-2 sm:text-sm")}
                   required
                   value={from}
                   onChange={(e) => setFrom(e.target.value)}
@@ -1645,27 +1650,27 @@ function OvertimeManagement() {
               <Field label="Son Tarih" compact>
                 <Input
                   type="date"
-                  className={cn(filterControl, "w-full sm:w-[8.25rem]")}
+                  className={cn(filterControl, "w-full sm:h-9 sm:w-auto sm:px-2 sm:text-sm")}
                   required
                   value={to}
                   onChange={(e) => setTo(e.target.value)}
                 />
               </Field>
-              <Button type="submit" size="sm" className="h-7 px-2 text-xs" disabled={loading || busy}>
+              <Button type="submit" size="sm" className="h-7 px-2 text-xs sm:h-9 sm:px-3 sm:text-sm" disabled={loading || busy}>
                 <RefreshCw
                   className={cn("mr-1 hidden size-4 sm:inline", loading && "animate-spin")}
                 />
                 Getir
               </Button>
               <Input
-                className={cn(filterControl, "col-span-2 flex-1 sm:w-40 sm:flex-none")}
+                className={cn(filterControl, "col-span-2 flex-1 sm:h-9 sm:min-w-[180px] sm:px-2 sm:text-sm")}
                 placeholder="Personel veya hat ara"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
                 <select
                   aria-label="Mesai talebi durumu"
-                  className={cn(control, filterControl)}
+                  className={cn(control, filterControl, "sm:h-9 sm:px-2 sm:text-sm")}
                   value={requestStatus}
                   onChange={(e) => {
                     setRequestStatus(e.target.value);
@@ -1678,7 +1683,7 @@ function OvertimeManagement() {
                   <option value="rejected">Reddedilen</option>
                 </select>
             </form>
-            <p className="mt-1 text-[11px] text-muted-foreground">
+            <p className="mt-1 text-[11px] text-muted-foreground sm:mt-2 sm:text-xs">
               Oluşturma: {overtimeDateLabel(range.from, true)} – {overtimeDateLabel(range.to, true)} ·{" "}
               {records.length} kayıt yüklendi
             </p>
