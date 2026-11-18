@@ -1,6 +1,6 @@
 "use client";
 import * as React from 'react';
-import { Check, ChevronDown, Download, Printer, X } from 'lucide-react';
+import { Check, ChevronDown, Download, Loader2, Printer, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { dailyOvertimeEntries, type DailyOvertimeGroup } from '@/lib/overtime-request-list';
 import { overtimeDateLabel, overtimeDecisionLabel, overtimeHoursLabel, overtimePeriods } from '@/lib/overtime-sheet';
 import { summarizeOvertimeMinutes, type OvertimeRecord } from '@/lib/overtime';
+import { cn } from '@/lib/utils';
 
 type Entry = ReturnType<typeof dailyOvertimeEntries>[number];
 export type OvertimeReviewItem = { record: OvertimeRecord; ids: string[] };
@@ -23,10 +24,12 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
   const showDecisions = canApprove && pending.length > 0;
   const [chosen, setChosen] = React.useState<string[]>([]);
   const [rejectEntries, setRejectEntries] = React.useState<Entry[] | null>(null);
+  const [submitting, setSubmitting] = React.useState<'approved' | 'rejected' | null>(null);
   const reviewLock = React.useRef(false);
   const openingRequest = React.useRef(false);
   const [note, setNote] = React.useState('');
   const picked = pending.filter(entry => chosen.includes(entry.key));
+  const showToolbar = showDecisions && picked.length > 0;
   const all = !!pending.length && picked.length === pending.length;
   const checkAll = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => { if (checkAll.current) checkAll.current.indeterminate = !all && !!picked.length; }, [all, picked.length]);
@@ -39,6 +42,7 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
   const submit = async (entries: Entry[], decision: 'approved' | 'rejected', explanation: string) => {
     if (!canApprove || !entries.length || busy || reviewLock.current) return;
     reviewLock.current = true;
+    setSubmitting(decision);
     const byRecord = new Map<string, OvertimeReviewItem>();
     for (const { record, row } of entries) {
       const item = byRecord.get(record.id) || { record, ids: [] };
@@ -46,7 +50,7 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
     }
     try { await onReview([...byRecord.values()], decision, explanation.trim()); }
     catch { /* Workspace displays the exact saved / remaining count. */ }
-    finally { reviewLock.current = false; setRejectEntries(null); setChosen([]); }
+    finally { reviewLock.current = false; setSubmitting(null); setRejectEntries(null); setChosen([]); }
   };
   return <section className="min-w-0 rounded-xl border bg-card" aria-label="Günlük mesai listesi">
     <header className="flex flex-wrap items-center justify-between gap-1 border-b px-2.5 py-2 sm:px-4 lg:px-5 lg:py-3">
@@ -74,12 +78,15 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
       <p className="tabular-nums font-medium">{periods.length <= 3 ? periods.join(' / ') : 'Çalışma saatleri personel adının altında'}</p>
       {!!reasons.length && (reasons.join(' · ').length > 160 ? <details className="text-muted-foreground"><summary>Açıklama</summary><p className="whitespace-pre-wrap break-words">{reasons.join(' · ')}</p></details> : <p className="whitespace-pre-wrap break-words text-muted-foreground">{reasons.join(' · ')}</p>)}
       {!!mailStatus?.length && <p className="text-muted-foreground" role="status">{mailStatus.join(' · ')}</p>}
+      {submitting && !showToolbar && !rejectEntries && <p className="flex items-center gap-1.5 text-primary" role="status"><Loader2 className="size-3.5 animate-spin" />Kaydediliyor…</p>}
       {!complete && canExport && <p className="text-muted-foreground">Tam günlük PDF için kalan talepleri yükleyin.</p>}
     </div>
-    {showDecisions && picked.length > 0 && <div className="flex flex-wrap items-center gap-1.5 border-b px-2.5 py-2">
-      <span className="mr-auto text-xs">{picked.length} seçili</span>
-      <Button size="sm" disabled={busy} onClick={() => start(picked, 'approved')}>Onayla</Button>
-      <Button size="sm" variant="outline" className="text-destructive" disabled={busy} onClick={() => start(picked, 'rejected')}>Reddet</Button>
+    {showToolbar && <div className={cn("fixed inset-x-0 bottom-0 z-40 flex items-center gap-2 border-t bg-background px-3 py-2 pb-[calc(.5rem+env(safe-area-inset-bottom))] shadow-sm lg:static lg:z-auto lg:flex-wrap lg:border-b lg:border-t-0 lg:pb-2 lg:shadow-none", rejectEntries && "invisible")}>
+      <span className="mr-auto flex items-center gap-1.5 text-xs" role="status">
+        {submitting ? <><Loader2 className="size-3.5 animate-spin" />Kaydediliyor…</> : `${picked.length} seçili`}
+      </span>
+      <Button size="sm" disabled={busy || !!submitting} onClick={() => start(picked, 'approved')}>Onayla</Button>
+      <Button size="sm" variant="outline" className="text-destructive" disabled={busy || !!submitting} onClick={() => start(picked, 'rejected')}>Reddet</Button>
     </div>}
     <table className="w-full table-fixed text-left text-xs lg:text-sm">
       <thead className="border-b bg-muted/40">
@@ -108,6 +115,7 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
         })}
       </tbody>
     </table>
+    {showToolbar && <div aria-hidden="true" className="h-[calc(3.5rem+env(safe-area-inset-bottom))] lg:hidden" />}
     <Dialog open={!!rejectEntries} onOpenChange={open => { if (!open && !busy) setRejectEntries(null); }}>
       <DialogContent className="max-h-[94dvh] w-[calc(100%_-_1rem)] max-w-xl gap-2 overflow-y-auto rounded-lg p-3 pt-5 sm:p-5" onOpenAutoFocus={event => event.preventDefault()}>
         <DialogTitle>Mesaiyi Reddet</DialogTitle>
@@ -115,7 +123,7 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
         <Textarea aria-label="Red gerekçesi" placeholder="Red gerekçesi" maxLength={1000} rows={2} value={note} onChange={event => setNote(event.target.value)} />
         <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background py-2">
           <Button size="sm" variant="outline" disabled={busy} onClick={() => setRejectEntries(null)}>Vazgeç</Button>
-          <Button size="sm" variant="destructive" disabled={busy || !rejectEntries || !note.trim()} onClick={() => void submit(rejectEntries || [], 'rejected', note)}>Reddi Kaydet</Button>
+          <Button size="sm" variant="destructive" disabled={busy || !!submitting || !rejectEntries || !note.trim()} onClick={() => void submit(rejectEntries || [], 'rejected', note)}>{submitting === 'rejected' ? 'Kaydediliyor…' : 'Reddi Kaydet'}</Button>
         </div>
       </DialogContent>
     </Dialog>

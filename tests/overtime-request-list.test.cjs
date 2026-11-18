@@ -43,6 +43,19 @@ test('günlük liste oluşturma gününü baz alır; farklı mesai tarihleri ayn
   records.forEach((record,i)=>record.rows[0].name='Personel '+i);
   const groups=dailyOvertimeGroups(records);assert.equal(groups.length,1);assert.equal(groups[0].date,'2026-11-17');assert.equal(groups[0].records.length,2);const report=dailyOvertimeReport(groups[0]);assert.equal(report.startDate,'2026-11-18');assert.equal(report.endDate,'2026-11-20');
 });
+test('günlük liste seçimi yenilemede korunur, onay sonrası aynı kaydın yeni listesine gider',()=>{
+  const {dailyOvertimeGroups,groupDailyOvertimeRequests,pickDailyOvertimeList}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));
+  const target=record('target',['pending'],{createdBy:'u1',createdAt:'2026-11-18T09:00:00Z'});
+  const other=record('other',['pending'],{createdBy:'u2',createdAt:'2026-11-20T09:00:00Z'});
+  const groups=groupDailyOvertimeRequests(dailyOvertimeGroups([target,other]));
+  assert.equal(pickDailyOvertimeList(groups,{}).records[0].id,'other');
+  const chosen=pickDailyOvertimeList(groups,{recordId:'target'});
+  assert.equal(chosen.records[0].id,'target');
+  const approved={...target, rows:target.rows.map(row=>({...row,decision:'approved'}))};
+  const latest=groupDailyOvertimeRequests(dailyOvertimeGroups([approved,other]));
+  assert.equal(pickDailyOvertimeList(latest,{key:chosen.key,recordId:'target'}).records[0],approved);
+  assert.equal(pickDailyOvertimeList(groupDailyOvertimeRequests(dailyOvertimeGroups([other]),'approved'),{}),undefined);
+});
 test('aynı günün bekleyen talepleri önce, tamamlanan onayları en altta ayrı listelenir',()=>{
   const {dailyOvertimeGroups,groupDailyOvertimeRequests}=load(path.resolve(__dirname,'../src/lib/overtime-request-list.ts'));
   const records=[record('pending',['pending'],{createdBy:'u1',createdByName:'Ali',number:'MS-01',rows:[{decision:'pending',name:'Bekleyen'}]}),record('approved',['approved'],{createdBy:'u1',createdByName:'Ali',number:'MS-02',rows:[{decision:'approved',name:'Onaylı Personel'}]}),record('rejected',['rejected'],{createdBy:'u1',createdByName:'Ali',number:'MS-03',rows:[{decision:'rejected',name:'Red'}]})];

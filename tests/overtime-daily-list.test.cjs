@@ -4,14 +4,15 @@ function load(file,mocks={}){const p=path.join(root,file),m=new Module(p,module)
 const logic=load('lib/overtime.ts'),groups=load('lib/overtime-request-list.ts');
 const row=(id,name,decision)=>({id,personId:id,name,department:'9mm',section:'Paketleme',job:'Operatör',date:'2026-11-18',endDate:'2026-11-18',start:'08:00',end:'20:00',regularMinutes:480,breakMinutes:30,decision,note:'',decisionNote:''});
 const record=(id,r)=>({id,number:'MS-'+id,startDate:'2026-11-18',endDate:'2026-11-18',createdAt:'2026-11-17T10:00:00Z',createdBy:'u',createdByName:'Hazırlayan',rows:[r]});
-function fixture(complete=true,canApprove=false){
+function fixture(complete=true,canApprove=false,selection=[],inFlight=null){
   const Button=()=>null, componentStub=()=>null, DropdownMenuItem=()=>null;
   const records=[record('1',row('r','Zeki','pending')),record('2',row('r','Ali','approved')),record('3',row('r','Ayşe','rejected'))];
   const group=groups.dailyOvertimeGroups(records)[0], events=[];
-  const state=()=>[undefined,()=>{}], localReact={useState(initial){return initial===undefined?state():[initial,()=>{}]},useRef:()=>({current:null}),useEffect(){}};
+  let stateIndex=0;
+  const state=()=>[undefined,()=>{}], localReact={useState(initial){const index=stateIndex++; if(index===0&&selection.length) return [selection,()=>{}]; if(index===2&&inFlight) return [inFlight,()=>{}];return initial===undefined?state():[initial,()=>{}]},useRef:()=>({current:null}),useEffect(){}};
   const sheet=load('lib/overtime-sheet.ts');
   const dropdown={DropdownMenu:componentStub,DropdownMenuContent:componentStub,DropdownMenuTrigger:componentStub,DropdownMenuItem};
-  const component=load('components/overtime-daily-list.tsx',{'react':localReact,'lucide-react':{},'@/components/ui/button':{Button},'@/components/ui/dialog':Object.fromEntries(['Dialog','DialogContent','DialogDescription','DialogTitle'].map(n=>[n,componentStub])),'@/components/ui/dropdown-menu':dropdown,'@/components/ui/textarea':{Textarea:componentStub},'@/lib/overtime-request-list':groups,'@/lib/overtime':logic,'@/lib/overtime-sheet':sheet}).OvertimeDailyList;
+    const component=load('components/overtime-daily-list.tsx',{'react':localReact,'lucide-react':{},'@/components/ui/button':{Button},'@/components/ui/dialog':Object.fromEntries(['Dialog','DialogContent','DialogDescription','DialogTitle'].map(n=>[n,componentStub])),'@/components/ui/dropdown-menu':dropdown,'@/components/ui/textarea':{Textarea:componentStub},'@/lib/overtime-request-list':groups,'@/lib/overtime':logic,'@/lib/utils':{cn:(...classes)=>classes.filter(Boolean).join(' ')},'@/lib/overtime-sheet':sheet}).OvertimeDailyList;
   return {Button,DropdownMenuItem,records,component,props:{group,busy:false,canExport:true,canApprove,complete,onManage:r=>events.push(r),onReport:mode=>events.push(mode),onReview:async (...args)=>events.push(args)},events};
 }
 function flatten(node){if(!node||typeof node!=='object')return[];return[node,...[node.props?.children].flat(Infinity).flatMap(flatten)];}
@@ -48,4 +49,13 @@ test('tekli onay önizleme göstermeden doğru talep ve satırla başlar',()=>{
   nodes.find(n=>n.type===f.Button&&n.props['aria-label']==='Zeki onayla').props.onClick();
   assert.deepEqual(f.events, [[[ { record:f.records[0], ids:['r'] } ],'approved','']]);
   assert(!nodes.some(n=>n.type==='iframe'));
+});
+test('mobil toplu karar çubuğu seçilmiş bekleyen satır varken altta sabitlenir; kayıt sırasında tekrar işlem yapılamaz',()=>{
+  const f=fixture(true,true,['1--r'],'approved'), nodes=flatten(f.component(f.props));
+  const toolbar=nodes.find(n=>typeof n.props.className==='string'&&n.props.className.includes('fixed inset-x-0 bottom-0'));
+  assert(toolbar);
+  const actions=flatten(toolbar).filter(n=>n.type===f.Button);
+  assert.deepEqual(actions.map(n=>n.props.children),['Onayla','Reddet']);
+  assert(actions.every(n=>n.props.disabled));
+  assert(flatten(toolbar).some(n=>Array.isArray(n.props.children)&&n.props.children.includes('Kaydediliyor…')));
 });

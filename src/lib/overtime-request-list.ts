@@ -52,6 +52,17 @@ export function groupDailyOvertimeRequests(groups: DailyOvertimeGroup[], status 
   }
   return buckets.filter(bucket => bucket.rows.length);
 }
+
+export type OvertimeListChoice = { key?: string; recordId?: string };
+
+/** Keep a chosen list open when its last pending request changes status. */
+export function pickDailyOvertimeList(groups: { rows: DailyOvertimeGroup[] }[], choice: OvertimeListChoice) {
+  const lists = groups.flatMap(group => group.rows);
+  return lists.find(list => list.key === choice.key)
+    ?? (choice.recordId ? lists.find(list => list.records.some(record => record.id === choice.recordId)) : undefined)
+    ?? lists[0];
+}
+
 export function dailyOvertimeReport(group: ReturnType<typeof dailyOvertimeGroups>[number]): OvertimeRecord {
   const first = group.records[0];
   if (!first) throw new Error('Günlük mesai listesi boş.');
