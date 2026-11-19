@@ -122,7 +122,7 @@ const ProductTemplateDialog = ({
         <DialogHeader>
           <DialogTitle>{product?.name} - Rapor Şablonu Belirleme</DialogTitle>
           <DialogDescription>
-            Bu ürüne ait Giriş Kalite Raporu (GKK) oluşturulurken gelmesi gereken varsayılan ölçü türlerini ve tolerans limitlerini tanımlayın.
+            Buradaki ölçü türleri ve tolerans limitleri yalnızca yeni GKK kayıtlarına uygulanır. Mevcut bir raporu GKK Takip üzerinden düzenleyebilirsiniz.
           </DialogDescription>
         </DialogHeader>
 

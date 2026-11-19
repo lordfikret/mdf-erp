@@ -5,6 +5,7 @@ import { GkkMobileMeasurements } from "@/components/gkk-mobile-measurements";
 import { useReportAutosave } from "@/hooks/use-report-autosave";
 import { normalizeQCDecimalText } from "@/lib/quality-control";
 import { normalizeGkkCriteria, normalizeGkkMeasurements } from "@/lib/gkk-decimals";
+import { editGkkReportCriteria, resolveGkkReportProduct, resolveGkkReportTemplate, type GkkReportCriterion, type GkkReportCriterionDraft } from "@/lib/gkk-report-criteria";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,9 +14,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
-import { type GkkItem, type GkkProduct } from "@/lib/data";
+import { type GkkItem } from "@/lib/data";
 import { useStore } from "@/lib/store";
-import { FileDown, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, FileDown, Plus, Settings2, Trash2 } from "lucide-react";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
@@ -60,7 +61,9 @@ export const GkkReportFormDialog = ({
   const [kontrolTarihi, setKontrolTarihi] = React.useState("");
   const [karar, setKarar] = React.useState<"Onaylandı" | "Şartlı Kabul" | "Reddedildi">("Onaylandı");
   const [measurements, setMeasurements] = React.useState<MeasurementRow[]>([]);
-  const [criteriaList, setCriteriaList] = React.useState<any[]>([]);
+  const [criteriaList, setCriteriaList] = React.useState<GkkReportCriterion[]>([]);
+  const [criteriaDraft, setCriteriaDraft] = React.useState<GkkReportCriterionDraft[] | null>(null);
+  const [criteriaError, setCriteriaError] = React.useState("");
 
   // Document metadata states
   const [docNo, setDocNo] = React.useState("FR-GKK-FF-02");
@@ -90,21 +93,14 @@ export const GkkReportFormDialog = ({
   // Checklist state
   const [checklist, setChecklist] = React.useState<ChecklistItem[]>([]);
 
-  // Default criteria in case product template is not defined
-  const defaultCriteria = [
-    { name: "Boy", min: "19.00", max: "19.30", unit: "mm", type: "numeric" },
-    { name: "Dış Çap", min: "9.60", max: "9.70", unit: "mm", type: "numeric" },
-    { name: "Ağız Çapı", min: "9.60", max: "9.70", unit: "mm", type: "numeric" },
-    { name: "Ağırlık", min: "4.00", max: "4.20", unit: "g", type: "numeric" },
-    { name: "Et Kalınlığı", min: "0.30", max: "0.40", unit: "mm", type: "numeric" }
-  ];
-
   React.useEffect(() => {
     if (!isOpen) { initializedItem.current = null; setLoadedItemId(null); return; }
     if (isOpen && item) {
       // Store updates from autosave must not replace the open form's newer edits.
       if (initializedItem.current === item.id) return;
       initializedItem.current = item.id;
+      setCriteriaDraft(null);
+      setCriteriaError("");
       const savedReport = item.report || {};
       setPhotos(savedReport.photos || []);
       setKontrolEden(savedReport.kontrolEden || currentUser?.name || "");
@@ -112,17 +108,16 @@ export const GkkReportFormDialog = ({
       setKontrolTarihi(savedReport.kontrolTarihi || new Date().toISOString().split('T')[0]);
       setKarar(savedReport.karar || "Onaylandı");
 
-      // Load criteria structure from GkkProduct template, otherwise use defaults
-      const matchedProduct = gkkProducts.find(p => p.name === item.product);
-      const activeCriteria = normalizeGkkCriteria(matchedProduct?.template?.criteriaList || defaultCriteria);
+      const matchedProduct = resolveGkkReportProduct(item, gkkProducts);
+      const snapshot = resolveGkkReportTemplate(item, matchedProduct);
+      const activeCriteria = snapshot.criteriaList;
       setCriteriaList(activeCriteria);
 
-      // Load document metadata from saved report or product template
-      setDocNo(savedReport.docNo || matchedProduct?.template?.docNo || "FR-GKK-FF-02");
-      setRelDate(savedReport.relDate || matchedProduct?.template?.relDate || "04.03.2025");
-      setRevNo(savedReport.revNo || matchedProduct?.template?.revNo || "00");
-      setRevDate(savedReport.revDate || matchedProduct?.template?.revDate || "04.03.2025");
-      setDrawingNo(savedReport.drawingNo || matchedProduct?.template?.drawingNo || "");
+      setDocNo(snapshot.docNo);
+      setRelDate(snapshot.relDate);
+      setRevNo(snapshot.revNo);
+      setRevDate(snapshot.revDate);
+      setDrawingNo(snapshot.drawingNo);
       // Teknik resim ürün şablonundan gelir. Şablondan kaldırıldığında eski rapor
       // kaydında kalan görselin PDF çıktısına yeniden eklenmesine izin verme.
       setSketch(matchedProduct?.template?.sketch || "");
@@ -172,6 +167,34 @@ export const GkkReportFormDialog = ({
       setLoadedItemId(item.id);
     }
   }, [isOpen, item, gkkProducts, currentUser]);
+
+  const updateCriteriaDraft = (index: number, change: Partial<GkkReportCriterionDraft>) => {
+    setCriteriaError("");
+    setCriteriaDraft(previous => previous?.map((row, position) => position === index ? { ...row, ...change } : row) ?? null);
+  };
+
+  const moveCriteriaDraft = (index: number, step: -1 | 1) => {
+    setCriteriaDraft(previous => {
+      const next = index + step;
+      if (!previous || next < 0 || next >= previous.length) return previous;
+      const reordered = [...previous];
+      [reordered[index], reordered[next]] = [reordered[next], reordered[index]];
+      return reordered;
+    });
+  };
+
+  const applyCriteriaDraft = () => {
+    if (!criteriaDraft) return;
+    try {
+      const next = editGkkReportCriteria(criteriaDraft, criteriaList, measurements);
+      setMeasurements(next.measurements);
+      setCriteriaList(next.criteriaList);
+      setCriteriaDraft(null);
+      setCriteriaError("");
+    } catch (error) {
+      setCriteriaError(error instanceof Error ? error.message : "Parametreler düzenlenemedi.");
+    }
+  };
 
   const handleAddChecklistItem = () => {
     const name = window.prompt("Yeni Sevk ve Ambalaj Kriteri Adı:");
@@ -398,7 +421,7 @@ export const GkkReportFormDialog = ({
         <DialogHeader>
           <DialogTitle className="pr-5 text-base sm:text-lg">Giriş Kalite Raporu Düzenleme: {item?.product}</DialogTitle>
           <DialogDescription>
-            {item?.product} ({item?.rawMaterialLot}) malzemesinin ölçüm sonuçlarını girin. Kriter listesi GKK Raporları sayfasında tanımladığınız şablona göre otomatik gelmektedir.
+            {item?.product} ({item?.rawMaterialLot}) · Buradaki ölçüm parametreleri bu rapora özeldir.
           </DialogDescription>
           <div role="status" aria-live="polite" className="text-left text-xs text-muted-foreground">
             {uploadingPhotos ? 'Görseller yükleniyor…' : autosave.error ? 'Kaydedilemedi' : autosave.saving || autosave.dirty ? 'Kaydediliyor…' : autosave.savedAt ? 'Kaydedildi' : 'Değişiklikler otomatik kaydedilir'}
@@ -510,6 +533,33 @@ export const GkkReportFormDialog = ({
           </div>
         )}
 
+        <section className="space-y-3 rounded-xl border bg-muted/10 p-3" aria-label="Rapor ölçüm parametreleri">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">Ölçüm Parametreleri</h3>
+            {!criteriaDraft && <Button type="button" size="sm" variant="outline" onClick={() => {
+              setCriteriaError(""); setCriteriaDraft(criteriaList.map(row => ({ ...row, originalName: row.name })));
+            }}><Settings2 className="mr-1.5 size-4" />Parametreleri Düzenle</Button>}
+          </div>
+          {criteriaDraft && <>
+            <p className="text-xs text-muted-foreground">Değişiklikler yalnızca bu rapora uygulanır. Adı değişen parametrelerin ölçümleri taşınır; kaldırılan parametrelerin ölçümleri saklanır.</p>
+            {criteriaDraft.map((row, index) => <div key={index} className="grid grid-cols-2 items-end gap-2 rounded-md border bg-background p-2 lg:grid-cols-[minmax(8rem,2fr)_minmax(6rem,1fr)_repeat(3,minmax(3rem,1fr))_auto]">
+              <label className="min-w-0 text-xs">Parametre<Input value={row.name} maxLength={120} onChange={event => updateCriteriaDraft(index, { name: event.target.value })} aria-label={`Parametre ${index + 1} adı`} /></label>
+              <label className="min-w-0 text-xs">Tür<select value={row.type || "numeric"} onChange={event => updateCriteriaDraft(index, { type: event.target.value === "boolean" ? "boolean" : "numeric" })} className="flex h-10 w-full rounded-md border bg-background px-2 text-sm" aria-label={`Parametre ${index + 1} türü`}><option value="numeric">Sayısal</option><option value="boolean">OK / RET</option></select></label>
+              {(["min", "max", "unit"] as const).map(field => <label key={field} className="min-w-0 text-xs">{{ min: "Min", max: "Maks", unit: "Birim" }[field]}<Input value={row[field]} maxLength={40} disabled={row.type === "boolean"} onChange={event => updateCriteriaDraft(index, { [field]: field === "unit" ? event.target.value : normalizeQCDecimalText(event.target.value) })} /></label>)}
+              <div className="flex items-center gap-1">
+                <Button type="button" size="icon" variant="ghost" className="size-9" disabled={index === 0} aria-label={`Parametre ${index + 1} yukarı`} onClick={() => moveCriteriaDraft(index, -1)}><ArrowUp className="size-4" /></Button>
+                <Button type="button" size="icon" variant="ghost" className="size-9" disabled={index === criteriaDraft.length - 1} aria-label={`Parametre ${index + 1} aşağı`} onClick={() => moveCriteriaDraft(index, 1)}><ArrowDown className="size-4" /></Button>
+                <Button type="button" size="icon" variant="ghost" className="size-9 text-destructive" aria-label={`Parametre ${index + 1} kaldır`} onClick={() => setCriteriaDraft(previous => previous?.filter((_, position) => index !== position) ?? null)}><Trash2 className="size-4" /></Button>
+              </div>
+            </div>)}
+            {criteriaError && <p role="alert" className="text-sm text-destructive">{criteriaError}</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setCriteriaDraft(previous => [...(previous ?? []), { name: "", type: "numeric", min: "", max: "", unit: "" }])}><Plus className="mr-1 size-4" />Parametre Ekle</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => { setCriteriaDraft(null); setCriteriaError(""); }}>Vazgeç</Button>
+              <Button type="button" size="sm" onClick={applyCriteriaDraft}>Bu Rapora Uygula</Button>
+            </div>
+          </>}
+        </section>
         {/* Tablo Girişi */}
         <GkkMobileMeasurements criteria={criteriaList} samples={measurements} onChange={handleValueChange} onRemove={handleRemoveNumune} isInvalid={checkTolerance} />
         <div className="hidden min-w-0 border rounded-md overflow-x-auto mb-4 md:block">
@@ -593,7 +643,7 @@ export const GkkReportFormDialog = ({
             <Plus className="h-4 w-4 mr-1" /> Numune Satırı Ekle
           </Button>
 
-          <Button variant="outline" size="sm" onClick={handleDownloadPDF} disabled={uploadingPhotos || criteriaList.length === 0} className="text-emerald-600 border-emerald-200 hover:bg-emerald-50">
+          <Button variant="outline" size="sm" onClick={handleDownloadPDF} disabled={uploadingPhotos || !item || loadedItemId !== item.id} className="text-emerald-600 border-emerald-200 hover:bg-emerald-50">
             <FileDown className="h-4 w-4 mr-1" /> Resmi Rapor PDF İndir
           </Button>
         </div>

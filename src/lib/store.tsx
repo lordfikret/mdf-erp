@@ -109,6 +109,7 @@ import { validateTaskCommentFiles, type TaskCommentSubmission } from '@/lib/task
 import { readTaskComments } from '@/lib/task-comments-data';
 import { createCupShipmentBadgeReader, cupShipmentDateBounds } from '@/lib/cup-shipment-reads';
 import { createScopedReader, createReadCoalescer, dateReadBounds } from '@/lib/scoped-reader';
+import { gkkProductHistoryPatch, snapshotGkkReportTemplate } from './gkk-report-criteria';
 
 const createCupShipmentQrToken = () => Array.from(
   crypto.getRandomValues(new Uint8Array(8)),
@@ -4723,11 +4724,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('create_gkk_item')) throw new Error('GKK kaydı oluşturma yetkiniz yok.');
     const ref = doc(collection(db, 'gkkItems'));
-    const item = { ...data, createdAt: new Date().toISOString(), createdBy: currentUser.name };
+    const selectedProduct = state.gkkProducts.find(product => product.name === data.product);
+    const item = {
+      ...data,
+      reportProductId: selectedProduct?.id,
+      reportTemplateSnapshot: snapshotGkkReportTemplate(selectedProduct?.template),
+      createdAt: new Date().toISOString(),
+      createdBy: currentUser.name,
+    };
     const notification = await prepareWorkflowNotification(currentUser, 'gkk', ref.id);
     const batch = writeBatch(db); batch.set(ref, removeUndefinedFields(item)); notification.write(batch, null, item);
     await batch.commit(); notification.dispatch();
-  }, [state.currentUser, hasPermission]);
+  }, [state.currentUser, state.gkkProducts, hasPermission]);
   
    const updateGkkItem = React.useCallback(async (id: string, data: Partial<Omit<GkkItem, 'id' | 'createdAt' | 'createdBy'>>) => {
     if ('report' in data && !hasPermission('edit_gkk_reports')) throw new Error('GKK raporu düzenleme yetkiniz yok.');
@@ -4764,6 +4772,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const updateGkkProduct = React.useCallback(async (id: string, data: Partial<Omit<GkkProduct, 'id'>>) => {
     if ('template' in data && !hasPermission('manage_gkk_report_templates')) throw new Error('GKK şablon düzenleme yetkiniz yok.');
     if (Object.keys(data).some(key => key !== 'template') && !hasPermission('manage_gkk_definitions')) throw new Error('GKK ürün düzenleme yetkiniz yok.');
+    if ('name' in data || 'template' in data) {
+      const target = doc(db, 'gkkProducts', id);
+      await runTransaction(db, async transaction => {
+        const document = await transaction.get(target);
+        if (!document.exists()) throw new Error('GKK ürünü bulunamadı.');
+        const product = { ...document.data(), id } as GkkProduct;
+        transaction.update(target, removeUndefinedFields({ ...data, ...gkkProductHistoryPatch(product, data) }));
+      });
+      return;
+    }
     await updateItem('gkkProducts', id, data);
   }, [hasPermission]);
 

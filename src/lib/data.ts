@@ -1,4 +1,5 @@
 import { type Permission } from "./permissions";
+import type { GkkReportTemplateSnapshot } from "./gkk-report-criteria";
 
 export type Role = {
   id: string; // The role name, e.g., "Admin", "Operatör"
@@ -602,6 +603,8 @@ export type GkkItem = {
     description?: string;
     createdAt: string;
     createdBy: string;
+    reportProductId?: string;
+    reportTemplateSnapshot?: GkkReportTemplateSnapshot;
     report?: any;
 };
 
@@ -617,6 +620,8 @@ export type GkkProduct = {
     name: string;
     groupId?: string; // Optional catalogue grouping; never changes historical GKK records.
     template?: any; // Stores the quality report criteria configuration
+    legacyReportTemplate?: GkkReportTemplateSnapshot;
+    previousNames?: string[];
 };
 
 export type GkkType = {
