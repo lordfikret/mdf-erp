@@ -49,7 +49,7 @@ test('Excel formu referansın dolgularını, dış çizgilerini ve ayrı palet s
     assert.equal(sheet.pageSetup.fitToWidth, 1);
     assert.equal(sheet.pageSetup.fitToHeight, 1);
     assert.equal(sheet.properties.defaultRowHeight, 31.2);
-    assert.deepEqual([1, 2, 3].map(row => sheet.getRow(row).height), [38, 38, 38]);
+    assert.deepEqual([1, 2, 3].map(row => sheet.getRow(row).height), [35, 35, 35]);
     assert.equal(sheet.getRow(4).height, 40.8);
     assert.equal(sheet.getRow(25).height, 28.8);
     assert.equal(sheet.getRow(26).height, 52.8);
