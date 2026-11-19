@@ -8,7 +8,7 @@ test('pano ve takvim bilgi ekranında dosyalar yapılacaklardan önce; kompakt s
     assert.ok(detail.indexOf('<TaskDetailInfo') < detail.indexOf('<TaskAttachments'));
     assert.ok(detail.indexOf('<TaskAttachments') < detail.indexOf('<TaskChecklist'));
     assert.match(detail, /<TaskComments/); assert.match(detail, /<TaskActivityLog/);
-    assert.ok(detail.indexOf('<TaskCommentJump') < detail.indexOf('<TaskDetailInfo'));
+    assert.doesNotMatch(detail, /<TaskCommentJump/);
     assert.match(detail, /detailStyles\.body/);
     assert.match(detail, /detailStyles\.discussion/);
     assert.match(detail, /<TaskStatusSelect task=\{task\} labelled/);

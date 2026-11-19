@@ -24,15 +24,6 @@ function CommentFiles({ files }: { files: TaskAttachment[] }) {
   return <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{files.map(file => <TaskFileTile key={file.id} file={file} />)}</div>;
 }
 
-export function TaskCommentJump({ task }: { task: Task }) {
-  const { currentUser, hasPermission } = useStore();
-  if (!hasPermission('view_tasks') || !hasPermission('comment_tasks') || !canParticipateInTask(task, currentUser?.id)) return null;
-  return <Button type="button" variant="outline" size="sm" className="gap-2 border-primary/30 bg-primary/5 text-primary" onClick={() => {
-    const field = document.getElementById(`task-comment-${task.id}`);
-    if (field instanceof HTMLTextAreaElement) { field.focus({ preventScroll: true }); field.scrollIntoView({ block: 'center' }); }
-  }}><MessageSquare className="h-4 w-4" aria-hidden="true" />Yorum yaz</Button>;
-}
-
 function TaskCommentComposer({ task }: { task: Task }) {
   const { currentUser, hasPermission, addComment } = useStore();
   const { toast } = useToast();

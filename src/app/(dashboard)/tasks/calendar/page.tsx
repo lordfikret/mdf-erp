@@ -4,7 +4,7 @@
 import * as React from "react";
 import { useStore, type Task, type User } from "@/lib/store";
 import { TaskChecklist } from "@/components/task-checklist";
-import { TaskComments, TaskCommentJump } from '@/components/task-comments';
+import { TaskComments } from '@/components/task-comments';
 import { TaskAttachments } from "@/components/task-attachments";
 import { TaskFileLibrary } from '@/components/task-file-library';
 import { TaskDetailInfo } from '@/components/task-detail-info';
@@ -160,10 +160,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
                             <Clock className="h-3 w-3" /> Oluşturan: {task.creatorName}
                         </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <TaskStatusSelect task={task} labelled />
-                        <TaskCommentJump task={task} />
-                    </div>
+                    <TaskStatusSelect task={task} labelled />
                 </DialogHeader>
                 <div className={detailStyles.body}>
                     <div className="min-w-0 space-y-3 py-1">

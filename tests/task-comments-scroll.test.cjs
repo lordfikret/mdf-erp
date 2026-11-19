@@ -35,8 +35,6 @@ test('yalnız yorum alanı kayar; üstte otomatik/eski yorum erişimi ve yarım 
   assert.equal((source.match(/aria-label="Gönder"/g) || []).length, 1);
   const render = source.slice(source.indexOf('return <section'));
   assert.ok(render.indexOf('Önceki yorumlar yükleniyor') < render.indexOf('{comments.map'));
-  assert.match(source, /export function TaskCommentJump/);
-  assert.match(source, /field\.focus\(\{ preventScroll: true \}\); field\.scrollIntoView/);
   assert.match(source, /<label[^>]+>Yorum yaz<\/label>/);
   assert.match(source, /peer-focus-visible:ring-2/);
 });
