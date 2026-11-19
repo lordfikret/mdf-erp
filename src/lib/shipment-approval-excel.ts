@@ -57,8 +57,9 @@ export async function buildShipmentApprovalWorkbook(shipment: Shipment, marking:
     cellBlock(sheet, 4, 2, 4, 15, 'SHIPMENT APPROVAL FORM', {
       bold: true, center: true, size: 14, fill: gray, border: outline,
     });
-    sheet.getRow(4).height = 48;
-    if (logoId !== undefined) sheet.addImage(logoId, { tl: { col: 1.18, row: 0.38 }, ext: { width: 145, height: 52 } });
+    for (const row of [1, 2, 3]) sheet.getRow(row).height = 38;
+    sheet.getRow(4).height = rowHeight(34);
+    if (logoId !== undefined) sheet.addImage(logoId, { tl: { col: 1.18, row: 0.98 }, ext: { width: 145, height: 52 } });
     const form = pallet.approvalForm || {};
     const info: [string, string | number | null][] = [
       ['SENDER', 'MEDEF SAVUNMA SANAYİ VE DIŞ TİCARET A.Ş. - TÜRKİYE'],
