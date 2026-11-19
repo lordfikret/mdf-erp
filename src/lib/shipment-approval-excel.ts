@@ -45,7 +45,7 @@ export async function buildShipmentApprovalWorkbook(shipment: Shipment, marking:
     const name = `Palet ${index + 1}`;
     const sheet = workbook.addWorksheet(name, {
       pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1, horizontalCentered: true, margins: { left: 0.25, right: 0.25, top: 0.3, bottom: 0.3, header: 0, footer: 0 } },
-      properties: { defaultRowHeight: 24 },
+      properties: { defaultRowHeight: 26 },
       views: [{ showGridLines: false }],
     });
     sheet.columns = [2.63, 8.75, 10.38, 10.38, 17, 12, 5.88, 5.88, 10.88, 6.38, 6.38, 7, 7, 7, 7].map(width => ({ width }));
@@ -56,7 +56,7 @@ export async function buildShipmentApprovalWorkbook(shipment: Shipment, marking:
     cellBlock(sheet, 4, 2, 4, 15, 'SHIPMENT APPROVAL FORM', {
       bold: true, center: true, size: 14, fill: gray, border: outline,
     });
-    sheet.getRow(4).height = 32;
+    sheet.getRow(4).height = 34;
     if (logoId !== undefined) sheet.addImage(logoId, { tl: { col: 1.18, row: 0.38 }, ext: { width: 145, height: 52 } });
     const form = pallet.approvalForm || {};
     const info: [string, string | number | null][] = [
@@ -93,7 +93,7 @@ export async function buildShipmentApprovalWorkbook(shipment: Shipment, marking:
       const [left, right] = palletColumns[i];
       cellBlock(sheet, 26, left, 26, right, label, { fill: gray, bold: true, center: true, size: 12 });
     });
-    sheet.getRow(26).height = 40.5;
+    sheet.getRow(26).height = 44;
     const grouped = groupPalletAllocations(pallet.allocations);
     const rows = grouped.length ? grouped : [null];
     rows.forEach((item, i) => {
@@ -104,7 +104,7 @@ export async function buildShipmentApprovalWorkbook(shipment: Shipment, marking:
         const cell = cellBlock(sheet, row, left, row, right, value, { center: true });
         if (typeof value === 'number') cell.numFmt = '#,##0';
       });
-      sheet.getRow(row).height = 44;
+      sheet.getRow(row).height = 48;
     });
     const lastRow = 26 + rows.length;
     cellBlock(sheet, 27, 2, lastRow, 2, name, { center: true });

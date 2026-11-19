@@ -47,6 +47,10 @@ test('Excel formu referansın dolgularını, dış çizgilerini ve ayrı palet s
     assert.equal(sheet.getImages().length, 1);
     assert.equal(sheet.pageSetup.paperSize, 9);
     assert.equal(sheet.pageSetup.fitToWidth, 1);
+    assert.equal(sheet.pageSetup.fitToHeight, 1);
+    assert.equal(sheet.properties.defaultRowHeight, 26);
+    assert.equal(sheet.getRow(26).height, 44);
+    assert.equal(sheet.getRow(27).height, 48);
     for (const row of [17, 19, 21, 23]) {
       for (const column of ['G', 'J', 'M']) assert.equal(sheet.getCell(column + row).value, null);
     }
