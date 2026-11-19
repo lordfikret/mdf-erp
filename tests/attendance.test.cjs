@@ -22,6 +22,17 @@ test('vardiya kutuları bağımsız ve boolean; eski kayıtta varsayılan boş',
     assert.throws(() => core.validateAttendance({ ...input, shifts: bad }), /Vardiya/);
   }
 });
+test('A-Z sırası birimden bağımsız, iki vardiya tek geldi sayılır ve geç işareti geldi sayısını değiştirmez', () => {
+  const names = [{ id: 'a', name: 'Zeliha', department: 'A' }, { id: 'ç', name: 'Çağla', department: 'B' }, { id: 'a2', name: 'Ali', department: 'Z' }];
+  assert.deepEqual([...names].sort(core.compareAttendanceNames).map(item => item.name), ['Ali', 'Çağla', 'Zeliha']);
+  const both = { status: '', shifts: { morning: true, evening: true }, late: true };
+  const lateOnly = { status: '', late: true };
+  assert.deepEqual(core.summarizeAttendance([both, lateOnly, { status: 'present' }, { status: 'late' }, { status: 'leave' }, undefined]),
+    { present: 3, leave: 1, sick: 0, late: 3, unmarked: 1, morning: 1, evening: 1 });
+  assert.equal(core.attendanceWasPresent(lateOnly), false);
+  assert.equal(core.attendanceWasLate({ status: 'late', late: false }), false);
+  assert.throws(() => core.validateAttendance({ ...input, late: 'true' }), /Geç geldi/);
+});
 function fixture({ role = 'Admin', customPermissions, previous, active = true, deleted = false, personId = 'person-1', rolePermissions = {}, size = 0 } = {}) {
   const data = new Map([
     ['users/actor', { name: 'Yetkili', role, customPermissions }],
@@ -93,6 +104,21 @@ test('vardiya işareti durum ve nottan bağımsız kaydolur; vardiya alanı gön
   await assert.rejects(denied.api.saveAttendance('actor', { ...input, status: '', revision: 5, shifts }), /yetkiniz yok/);
   assert.equal(denied.writes.length, 0);
 });
+test('geç geldi kutusu durum, not ve vardiya değerlerini değiştirmeden kaydolur', async () => {
+  const previous = { ...input, status: 'leave', note: 'Test', shifts: { morning: true, evening: false }, revision: 4 };
+  const f = fixture({ previous });
+  const row = await f.api.saveAttendance('actor', { ...input, status: 'leave', late: true, revision: 4 });
+  assert.equal(row.status, 'leave');
+  assert.deepEqual(row.shifts, previous.shifts);
+  assert.equal(row.note, previous.note);
+  assert.equal(row.late, true);
+  assert.equal(f.writes[1][1].before.late, false);
+  assert.equal(f.writes[1][1].after.late, true);
+  const old = fixture({ previous: { ...previous, status: 'late' } });
+  const cleared = await old.api.saveAttendance('actor', { ...input, status: 'late', late: false, revision: 4 });
+  assert.equal(cleared.status, 'late');
+  assert.equal(cleared.late, false);
+});
 test('yalnız seçilen gün sorgulanır; geçmişin tamamı okunmaz', async () => {
   const f = fixture(); await f.api.listAttendance('2026-11-17');
   assert.deepEqual(f.queries[0].slice(1), [{ where: ['date', '==', '2026-11-17'] }, { limit: 2001 }]);
@@ -139,4 +165,26 @@ test('vardiyalar birimden sonra ve durumdan önce gelir; mobilde satırlar böl�
   const header = page.slice(page.indexOf('<thead'), page.indexOf('</thead>'));
   assert.match(header, />Birim<\/th>[\s\S]+attendanceShiftLabels\[shift\][\s\S]+>Durum<\/th>/);
   assert.match(page, /overflow-x-auto/);
+  assert.match(page, /const statusButtons = \['leave', 'sick'\] as const/);
+  assert.match(row, /onChange=\{event => \{ setError\(''\); setLate\(event.currentTarget.checked\); \}\}/);
+  assert.match(page, /sort\(compareAttendanceNames\)/);
+  assert.match(page, /rows: visible.map\(person => \(\{ \.\.\.person, record: recordMap.get\(person.id\) \}\)\)/);
+});
+test('PDF A4 dikey ve Türkçe fontlu; açıklama uzunluğundan bağımsız sayfada 60 satır sığar', () => {
+  const pdf = load('attendance-pdf', { './attendance': core });
+  const assets = { font: fs.readFileSync(path.resolve(__dirname, '../public/fonts/NotoSans-Regular.ttf'), 'base64'), logo: fs.readFileSync(path.resolve(__dirname, '../public/MEDEF_LOGO.png'), 'base64') };
+  const rows = Array.from({ length: 61 }, (_, index) => ({
+    name: `Örnek Personel ${index + 1}`, department: 'Kalite Kontrol',
+    record: { status: index === 2 ? 'leave' : '', late: index % 4 === 0, shifts: { morning: index % 2 === 0, evening: index % 3 === 0 }, note: index === 0 ? 'Örnek Türkçe açıklama; vardiya kaydı için uzun not. '.repeat(18) : '' },
+  }));
+  const report = { date: input.date, rows, department: 'Kalite Kontrol', search: '', showRemoved: false };
+  const sixty = pdf.buildAttendancePdf({ ...report, rows: rows.slice(0, 60) }, assets);
+  const result = pdf.buildAttendancePdf(report, assets);
+  assert(result.internal.pageSize.getWidth() < result.internal.pageSize.getHeight());
+  assert.equal(sixty.getNumberOfPages(), 1);
+  assert.equal(result.getNumberOfPages(), 2);
+  const data = Buffer.from(result.output('arraybuffer'));
+  assert.equal(data.subarray(0, 4).toString(), '%PDF');
+  assert(data.includes(Buffer.from('/Subtype /Image')));
+  if (process.env.ATTENDANCE_PDF_PREVIEW) fs.writeFileSync(process.env.ATTENDANCE_PDF_PREVIEW, data);
 });
