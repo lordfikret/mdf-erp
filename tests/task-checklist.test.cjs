@@ -104,7 +104,8 @@ test('liste ve pano kartı çekmece açmadan görev bilgilerini açar; checklist
   assert.match(board, /<TaskListRow key=\{task.id\}/);
   const card = board.slice(board.indexOf('const TaskCard ='), board.indexOf('const TaskColumn ='));
   assert.doesNotMatch(card, /task.description|<TaskChecklist|setExpanded/);
-  assert.match(card, /min-h-\[104px\]/);
+  assert.doesNotMatch(card, /min-h-\[/);
+  assert.match(card, /\(canEdit \|\| canDelete\) &&/);
   assert.match(card, /onClick=\{onCardClick\}/);
   assert.match(board.slice(board.indexOf('function TaskDetailDialog')), /<TaskChecklist/);
   assert.doesNotMatch(board, /<SheetContent/);
