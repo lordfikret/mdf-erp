@@ -74,7 +74,7 @@ function AttendanceRow({ person, initial, date, actorId, editable, onSaved, onDi
   const changeStatus = (next: AttendanceStatus | '') => { setError(''); setStatus(next); };
   return <tr className={`h-11 border-b last:border-b-0 transition-colors ${tone}`}>
     <th scope="row" className={`border-r px-1 py-1 text-left sm:sticky sm:left-0 sm:z-10 sm:px-2 ${tone}`}>
-      <button type="button" className="block min-h-9 w-full truncate rounded px-0.5 text-left text-[11px] font-semibold focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:hidden" title={person.name} aria-label={`${person.name} · Personel bilgileri`} onClick={event => openMobilePanel('person', event.currentTarget)}>{person.name}</button>
+      <button type="button" className="block min-h-9 w-full whitespace-normal rounded px-0.5 py-0.5 text-left text-[11px] font-semibold leading-tight [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:hidden" title={person.name} aria-label={`${person.name} · Personel bilgileri`} onClick={event => openMobilePanel('person', event.currentTarget)}>{person.name}</button>
       <div className="hidden min-w-0 items-center justify-between gap-1.5 sm:flex">
         <span className="truncate text-sm font-semibold" title={person.name}>{person.name}</span>
         <div className="flex shrink-0 gap-1">{onToggle && <Button type="button" variant="outline" size="icon" disabled={saving || dirty} onClick={onToggle}

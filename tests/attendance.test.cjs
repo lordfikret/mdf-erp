@@ -179,6 +179,9 @@ test('telefon tablosunda sekiz sütun toplam %100 genişliktedir ve kayıt işle
   assert.match(page, /sm:min-w-\[1050px\]/);
   assert.doesNotMatch(page, /"w-full min-w-\[1050px\]/);
   for (const panel of ['person', 'status', 'note']) assert.match(page, new RegExp(`openMobilePanel\\('${panel}', event.currentTarget\\)`));
+  const nameButton = page.split('\n').find(line => line.includes("openMobilePanel('person'"));
+  assert.match(nameButton, /whitespace-normal.*\[overflow-wrap:anywhere\]/);
+  assert.doesNotMatch(nameButton, /truncate|line-clamp/);
   assert.match(page, /Notu Kaydet/);
   assert.match(page, /setNote\(draftNote\)/);
   const header = page.slice(page.indexOf('<header'), page.indexOf('</header>'));
