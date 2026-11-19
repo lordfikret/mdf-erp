@@ -98,12 +98,30 @@ export default function CalendarTasksPage() {
     finally { setDeleting(false); }
   };
   if (!dataLoaded.tasks || !dataLoaded.users) return <div className="flex min-h-[50vh] items-center justify-center"><span className="h-7 w-7 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>;
-  return <div className="min-w-0 space-y-4 pb-8">
+  return <div className="min-w-0 space-y-3 pb-8">
     <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><h1 className="flex items-center gap-2 text-2xl font-bold"><CalendarIcon className="h-6 w-6 text-primary" />Takvimim</h1><div className="flex gap-2"><Button variant="outline" asChild><Link href="/tasks"><Kanban className="mr-2 h-4 w-4" />Pano</Link></Button>{hasPermission('create_tasks') && <Button asChild><Link href="/tasks?new=1"><Plus className="mr-2 h-4 w-4" />Yeni Görev</Link></Button>}</div></header>
-    <div className="space-y-3 rounded-xl border bg-card p-3 sm:p-4">
-      <div className="max-w-xs space-y-1.5"><Label htmlFor="task-calendar-date">Tarih seç</Label><Input id="task-calendar-date" type="date" value={selectedDate} onChange={event => { if (event.target.value) chooseDate(new Date(event.target.value + 'T12:00:00')); }} /></div>
-      <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-1"><Button size="icon" variant="outline" onClick={() => move(-1)} aria-label="Önceki dönem"><ChevronLeft className="h-4 w-4" /></Button><h2 className="min-w-36 px-2 text-center text-base font-semibold">{format(currentDate,calendarView === 'day' ? 'd MMMM yyyy' : 'MMMM yyyy',{locale:tr})}</h2><Button size="icon" variant="outline" onClick={() => move(1)} aria-label="Sonraki dönem"><ChevronRight className="h-4 w-4" /></Button><Button variant="ghost" onClick={goToday}>Bugün</Button></div><div className="flex rounded-lg bg-muted p-1">{([['month','Ay'],['week','Hafta'],['day','Gün']] as const).map(([view,label]) => <Button key={view} size="sm" variant={calendarView === view ? 'default' : 'ghost'} aria-pressed={calendarView === view} onClick={() => setCalendarView(view)}>{label}</Button>)}</div></div>
-      <div className="flex flex-wrap items-center gap-3"><div className="relative min-w-40 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" aria-label="Takvim görevlerinde ara" value={searchTerm} onChange={event => setSearchTerm(event.target.value)} placeholder="Görev veya kişi ara…" /></div><label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={showDone} onChange={event => setShowDone(event.target.checked)} />Tamamlananları göster</label><Button size="sm" variant={showUndated ? 'secondary' : 'outline'} onClick={() => setShowUndated(value => !value)}>Tarihsiz Görevler · {undated.length}</Button></div>
+    <div className="space-y-2 rounded-xl border bg-card p-2.5 sm:p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="grid w-full min-w-0 grid-cols-[8rem_minmax(0,1fr)] items-center gap-2 sm:flex sm:w-auto" aria-label="Takvim tarih ve dönem seçimi" role="group">
+          <div className="flex min-w-0 items-center gap-2">
+            <Label htmlFor="task-calendar-date" className="sr-only md:not-sr-only md:whitespace-nowrap md:text-xs">Tarih seç</Label>
+            <Input id="task-calendar-date" type="date" className="h-9 min-w-0 px-1.5 text-sm sm:w-36 sm:px-2" value={selectedDate} onChange={event => { if (event.target.value) chooseDate(new Date(event.target.value + 'T12:00:00')); }} />
+          </div>
+          <div className="flex min-w-0 items-center justify-between gap-0.5 sm:gap-1">
+            <Button size="icon" className="h-9 w-7 shrink-0 sm:w-9" variant="outline" onClick={() => move(-1)} aria-label="Önceki dönem"><ChevronLeft className="h-4 w-4" /></Button>
+            <h2 className="min-w-0 flex-1 truncate text-center text-xs font-semibold sm:min-w-32 sm:px-1 sm:text-sm">
+              <span className="sm:hidden">{format(currentDate, calendarView === 'day' ? 'd MMM yy' : 'MMM yyyy', { locale: tr })}</span>
+              <span className="hidden sm:inline">{format(currentDate, calendarView === 'day' ? 'd MMMM yyyy' : 'MMMM yyyy', { locale: tr })}</span>
+            </h2>
+            <Button size="icon" className="h-9 w-7 shrink-0 sm:w-9" variant="outline" onClick={() => move(1)} aria-label="Sonraki dönem"><ChevronRight className="h-4 w-4" /></Button>
+          </div>
+        </div>
+        <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
+          <Button size="sm" variant="ghost" onClick={goToday}>Bugün</Button>
+          <div className="flex rounded-lg bg-muted p-0.5">{([['month','Ay'],['week','Hafta'],['day','Gün']] as const).map(([view,label]) => <Button key={view} size="sm" variant={calendarView === view ? 'default' : 'ghost'} aria-pressed={calendarView === view} onClick={() => setCalendarView(view)}>{label}</Button>)}</div>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2"><div className="relative min-w-40 flex-1"><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" /><Input className="h-9 pl-9" aria-label="Takvim görevlerinde ara" value={searchTerm} onChange={event => setSearchTerm(event.target.value)} placeholder="Görev veya kişi ara…" /></div><label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={showDone} onChange={event => setShowDone(event.target.checked)} />Tamamlananları göster</label><Button size="sm" variant={showUndated ? 'secondary' : 'outline'} onClick={() => setShowUndated(value => !value)}>Tarihsiz Görevler · {undated.length}</Button></div>
     </div>
     <div className={cn('grid items-start gap-4',calendarView !== 'day' && 'xl:grid-cols-[minmax(0,1fr)_340px]')}>
       {calendarView !== 'day' && <section className="min-w-0 overflow-hidden rounded-xl border bg-card" aria-label="Görev takvimi">

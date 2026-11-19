@@ -29,3 +29,11 @@ test('mobil pano bölümleri ayrı renk/çerçeve ve başlık şeridiyle ayrıl�
   assert.match(css, /data-drag-over="true"/);
   assert.doesNotMatch(css, /article[^}]*background:\s*(rgb|#)/);
 });
+test('takvimde tarih alanı ve dönem geçişi mobilde de aynı satırdadır', () => {
+  const calendar = fs.readFileSync(path.join(folder, 'calendar/page.tsx'), 'utf8');
+  const controls = calendar.slice(calendar.indexOf('aria-label="Takvim tarih ve dönem seçimi"'), calendar.indexOf('onClick={goToday}'));
+  assert.match(calendar, /grid-cols-\[8rem_minmax\(0,1fr\)\][^"]*" aria-label="Takvim tarih ve dönem seçimi"/);
+  assert.match(controls, /id="task-calendar-date" type="date"/);
+  assert.match(controls, /aria-label="Önceki dönem"/);
+  assert.match(controls, /aria-label="Sonraki dönem"/);
+});
