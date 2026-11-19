@@ -23,12 +23,12 @@
   .tasks-page section[aria-label] > header { margin-bottom: 6px; padding-block: 0; }
   .tasks-page section[aria-label] > div { min-height: 56px; }
   .tasks-page section[aria-label] > div > :not([hidden]) ~ :not([hidden]) { margin-top: 8px; }
-  .tasks-page article.group { min-height: 0; padding: 6px 8px; }
+  .tasks-page article.group { min-height: 0; padding: 5px 8px; }
   .tasks-page article.group h3 { line-height: 20px; }
   .tasks-page article.group > button { margin-top: 4px; padding-top: 4px; gap: 4px 8px; }
   .tasks-page article.group > div:not(:first-child) { margin-top: 4px; }
   .tasks-page article.group > div:last-child button { min-height: 36px; }
-  .tasks-page [aria-label="Görev listesi"] > article > div:first-child { padding-block: 3px; }
+  .tasks-page [aria-label="Görev listesi"] > article > div:first-child { padding-block: 2px; }
 
   .tasks-page [data-task-board] { row-gap: 20px; }
   .tasks-page [data-task-column="Yapılacak"] { --task-column-color: 148 163 184; }
