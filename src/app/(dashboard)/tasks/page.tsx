@@ -5,7 +5,7 @@ import * as React from "react";
 import './tasks-mobile.css';
 import { filterTaskUsers, saveTaskGroup, applyTaskGroup } from "@/lib/task-editor";
 import { TaskArchive } from '@/components/task-archive';
-import { TaskComments } from '@/components/task-comments';
+import { TaskComments, TaskCommentJump } from '@/components/task-comments';
 import { TaskAttachments } from "@/components/task-attachments";
 import { TaskFileLibrary } from '@/components/task-file-library';
 import { useTaskFileSearch } from '@/hooks/use-task-file-search';
@@ -621,8 +621,9 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
 
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
-            <DialogContent className={cn(detailStyles.dialog, "max-h-[90dvh] max-w-3xl overflow-y-auto")} aria-describedby={undefined}>
+            <DialogContent className={cn(detailStyles.dialog, "max-h-[90dvh] w-[calc(100%-1rem)] max-w-5xl overflow-y-auto")} aria-describedby={undefined}>
                 <DialogHeader className="pr-6 text-left">
+                    <DialogTitle className="break-words text-lg font-bold leading-6 sm:text-xl">{task.title}</DialogTitle>
                     <div className="mb-1 flex flex-wrap items-center gap-2">
                         <Badge variant={task.status === 'Done' ? 'default' : 'secondary'} className={cn(task.status === 'In Progress' && "bg-amber-100 text-amber-700")}>
                             {statusMap[task.status]}
@@ -631,20 +632,25 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
                             <Clock className="h-3 w-3" /> Oluşturan: {task.creatorName}
                         </span>
                     </div>
-                    <DialogTitle className="break-words text-lg font-bold leading-6">{task.title}</DialogTitle>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <TaskStatusSelect task={task} labelled />
+                        <TaskCommentJump task={task} />
+                    </div>
                 </DialogHeader>
-                <div className="space-y-3 py-1">
-                    <TaskDetailInfo task={task} />
-                    <TaskAttachments task={task} />
-                    <TaskChecklist key={task.id} task={task} />
-                    <TaskPolls key={`polls-${task.id}`} task={task} />
-                    <TaskStatusSelect task={task} />
-                    <TaskFileLibrary key={task.id} task={task} />
-
-                    <TaskComments key={task.id} task={task} active={isOpen} />
-                    <TaskActivityLog taskId={task.id} />
+                <div className={detailStyles.body}>
+                    <div className="min-w-0 space-y-3 py-1">
+                        <TaskDetailInfo task={task} />
+                        <TaskAttachments task={task} />
+                        <TaskChecklist key={task.id} task={task} />
+                        <TaskPolls key={`polls-${task.id}`} task={task} />
+                        <TaskFileLibrary key={task.id} task={task} />
+                    </div>
+                    <div className={detailStyles.discussion}>
+                        <TaskComments key={task.id} task={task} active={isOpen} />
+                    </div>
                 </div>
-                <DialogFooter className="flex-wrap gap-2">
+                <TaskActivityLog taskId={task.id} />
+                <DialogFooter className="flex-wrap gap-2 border-t pt-3">
                     {canEditTask(task, currentUser.id, hasPermission('edit_own_tasks')) && <Button variant="outline" size="sm" onClick={() => onEdit(task)}>Görevi Düzenle</Button>}
                     {canDelete && <Button variant="destructive" size="sm" onClick={() => onDelete(task)}><Trash2 className="mr-2 h-4 w-4" /> Görevi Sil</Button>}
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>Kapat</Button>

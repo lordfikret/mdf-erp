@@ -8,10 +8,16 @@ test('pano ve takvim bilgi ekranında dosyalar yapılacaklardan önce; kompakt s
     assert.ok(detail.indexOf('<TaskDetailInfo') < detail.indexOf('<TaskAttachments'));
     assert.ok(detail.indexOf('<TaskAttachments') < detail.indexOf('<TaskChecklist'));
     assert.match(detail, /<TaskComments/); assert.match(detail, /<TaskActivityLog/);
+    assert.ok(detail.indexOf('<TaskCommentJump') < detail.indexOf('<TaskDetailInfo'));
+    assert.match(detail, /detailStyles\.body/);
+    assert.match(detail, /detailStyles\.discussion/);
+    assert.match(detail, /<TaskStatusSelect task=\{task\} labelled/);
   }
   const css = read('components/task-detail.module.css');
   assert.match(css, /padding: 16px/); assert.match(css, /min-height: 28px/);
   assert.match(css, /width: 18px/); assert.doesNotMatch(css, /display:\s*none/);
+  assert.match(css, /@media \(min-width: 920px\)/);
+  assert.match(css, /li:has\(input:checked\)/);
   const create = read('app/(dashboard)/tasks/page.tsx');
   assert.ok(create.indexOf('<Label>Atanan Kişiler') < create.indexOf('<Label htmlFor="dueDate">'));
   assert.match(create, /Yapılacaklar · To-do/);

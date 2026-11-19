@@ -76,11 +76,11 @@ export function TaskAttachments({ task }: { task: Task }) {
   };
   if (!hasPermission('view_task_attachments')) return null;
   if (!task.attachments?.length) return null;
-  return <section className="space-y-3">
+  return <section className="space-y-3 rounded-xl border bg-card p-3" aria-label="Başlangıç dosyaları">
     <h3 className="text-sm font-semibold">Başlangıç Dosyaları</h3>
 
     {busy && <p role="status" className="text-sm text-muted-foreground">İşleniyor…</p>}
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{(task.attachments || []).map(attachment =>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{(task.attachments || []).map(attachment =>
       <TaskFileTile key={attachment.id} file={attachment} showDescription={false}>
         <AttachmentDescription attachment={attachment} canManage={canManage} busy={busy} onSave={(description, expected) => saveDescription(attachment, description, expected)} />
         {canManage && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void remove(attachment)}>Kaldır</Button>}

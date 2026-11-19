@@ -9,7 +9,21 @@
   border-bottom: 1px solid hsl(var(--border));
 }
 .dialog h2 { line-height: 1.35; letter-spacing: -.02em; }
-.dialog [role="log"] { background: hsl(var(--muted) / .15); }
+.body {
+  display: grid;
+  min-width: 0;
+  align-items: start;
+}
+.body:has(.discussion > section) { gap: 12px; }
+.discussion { min-width: 0; }
+@media (min-width: 920px) {
+  .body:has(.discussion > section) {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+  .discussion:not(:empty) { padding-top: 4px; }
+}
+.dialog [role="log"] { background: hsl(var(--muted) / .24); }
 .dialog [aria-label="Yapılacaklar listesi"] {
   padding: 8px;
 }
@@ -28,4 +42,7 @@
 .dialog [aria-label="Yapılacaklar listesi"] input[type="checkbox"] {
   width: 18px;
   height: 18px;
+}
+.dialog [aria-label="Yapılacaklar listesi"] li:has(input:checked) {
+  background: hsl(142 58% 43% / .10);
 }
