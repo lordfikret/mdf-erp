@@ -86,7 +86,7 @@ function AttendanceRow({ person, initial, date, actorId, editable, onSaved, onDi
         {onPurge && <Button type="button" variant="outline" size="icon" disabled={saving || dirty} onClick={onPurge} aria-label={`${person.name}: kalıcı sil`} title={`${person.name} · Kalıcı sil (yalnız geçmiş yoklama kaydı yoksa)`} className="h-7 w-7 border-red-300 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"><Trash2 className="h-3.5 w-3.5" /></Button>}</div>
       </div>
     </th>
-    <td className="truncate px-1 text-[10px] text-muted-foreground sm:px-2 sm:text-xs" title={person.department}>{person.department || '—'}</td>
+    <td className="whitespace-normal px-1 py-0.5 text-[10px] leading-tight text-muted-foreground [overflow-wrap:anywhere] sm:truncate sm:px-2 sm:text-xs" title={person.department}>{person.department || '—'}</td>
     {shiftsInOrder.map(shift => <td key={shift} className="border-l p-0 text-center sm:px-1">
       <label className="relative mx-auto flex h-10 w-full cursor-pointer items-center justify-center rounded-md hover:bg-muted/70 has-[:disabled]:cursor-default sm:size-9">
         <input type="checkbox" checked={shifts[shift]} disabled={!editable || saving} aria-label={`${person.name} · ${attendanceShiftLabels[shift]}`} className="peer sr-only"
