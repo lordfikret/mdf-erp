@@ -170,6 +170,20 @@ test('vardiyalar birimden sonra ve durumdan önce gelir; mobilde satırlar böl�
   assert.match(page, /sort\(compareAttendanceNames\)/);
   assert.match(page, /rows: visible.map\(person => \(\{ \.\.\.person, record: recordMap.get\(person.id\) \}\)\)/);
 });
+test('telefon tablosunda sekiz sütun toplam %100 genişliktedir ve kayıt işlemleri erişilebilir kalır', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/yoklama/page.tsx'), 'utf8');
+  const cols = page.slice(page.indexOf('<colgroup>'), page.indexOf('</colgroup>'));
+  const widths = Array.from(cols.matchAll(/w-\[(\d+)%\]/g), match => Number(match[1]));
+  assert.equal(widths.length, 8);
+  assert.equal(widths.reduce((sum, width) => sum + width, 0), 100);
+  assert.match(page, /sm:min-w-\[1050px\]/);
+  assert.doesNotMatch(page, /"w-full min-w-\[1050px\]/);
+  for (const panel of ['person', 'status', 'note']) assert.match(page, new RegExp(`openMobilePanel\\('${panel}', event.currentTarget\\)`));
+  assert.match(page, /Notu Kaydet/);
+  assert.match(page, /setNote\(draftNote\)/);
+  const header = page.slice(page.indexOf('<header'), page.indexOf('</header>'));
+  assert.match(header, /flex-nowrap[^"]*" role="group" aria-label="Personel ve liste işlemleri">[\s\S]+Personel Yönetimi[\s\S]+Yenile/);
+});
 test('PDF A4 dikey ve Türkçe fontlu; açıklama uzunluğundan bağımsız sayfada 60 satır sığar', () => {
   const pdf = load('attendance-pdf', { './attendance': core });
   const assets = { font: fs.readFileSync(path.resolve(__dirname, '../public/fonts/NotoSans-Regular.ttf'), 'base64'), logo: fs.readFileSync(path.resolve(__dirname, '../public/MEDEF_LOGO.png'), 'base64') };
