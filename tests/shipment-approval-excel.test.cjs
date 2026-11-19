@@ -48,9 +48,11 @@ test('Excel formu referansın dolgularını, dış çizgilerini ve ayrı palet s
     assert.equal(sheet.pageSetup.paperSize, 9);
     assert.equal(sheet.pageSetup.fitToWidth, 1);
     assert.equal(sheet.pageSetup.fitToHeight, 1);
-    assert.equal(sheet.properties.defaultRowHeight, 26);
-    assert.equal(sheet.getRow(26).height, 44);
-    assert.equal(sheet.getRow(27).height, 48);
+    assert.equal(sheet.properties.defaultRowHeight, 31.2);
+    assert.equal(sheet.getRow(4).height, 48);
+    assert.equal(sheet.getRow(25).height, 28.8);
+    assert.equal(sheet.getRow(26).height, 52.8);
+    assert.equal(sheet.getRow(27).height, 57.6);
     for (const row of [17, 19, 21, 23]) {
       for (const column of ['G', 'J', 'M']) assert.equal(sheet.getCell(column + row).value, null);
     }
@@ -66,6 +68,7 @@ test('Excel formu referansın dolgularını, dış çizgilerini ve ayrı palet s
   assert.deepEqual(first.getCell('L27').value, { formula: 'SUM(I27:I28)', result: 10 });
   assert.deepEqual(first.getCell('N27').value, { formula: 'SUM(J27:J28)', result: 1000 });
   assert.match(first.getCell('B30').value, /Örnek not/);
+  assert.equal(first.getRow(30).height, 66);
   assert.equal(first.pageSetup.printArea, 'B1:O30');
   assert.equal(second.getCell('G7').value, 'Varsayılan Alıcı');
   assert.equal(second.getCell('G27').value, '');

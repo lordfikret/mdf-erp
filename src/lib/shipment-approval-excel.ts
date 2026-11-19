@@ -3,6 +3,7 @@ import type { Shipment } from '@/lib/store';
 import { getPalletBoxCount, getPalletQuantity, groupPalletAllocations } from '@/lib/shipment-planning';
 
 const gray = 'FFD0CECE';
+const rowHeight = (points: number) => Math.round(points * 12) / 10;
 const thin: Partial<Border> = { style: 'thin', color: { argb: 'FF000000' } };
 const medium: Partial<Border> = { ...thin, style: 'medium' };
 const outline: Partial<Borders> = { top: medium, bottom: medium, left: medium, right: medium };
@@ -45,7 +46,7 @@ export async function buildShipmentApprovalWorkbook(shipment: Shipment, marking:
     const name = `Palet ${index + 1}`;
     const sheet = workbook.addWorksheet(name, {
       pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1, horizontalCentered: true, margins: { left: 0.25, right: 0.25, top: 0.3, bottom: 0.3, header: 0, footer: 0 } },
-      properties: { defaultRowHeight: 26 },
+      properties: { defaultRowHeight: rowHeight(26) },
       views: [{ showGridLines: false }],
     });
     sheet.columns = [2.63, 8.75, 10.38, 10.38, 17, 12, 5.88, 5.88, 10.88, 6.38, 6.38, 7, 7, 7, 7].map(width => ({ width }));
@@ -56,7 +57,7 @@ export async function buildShipmentApprovalWorkbook(shipment: Shipment, marking:
     cellBlock(sheet, 4, 2, 4, 15, 'SHIPMENT APPROVAL FORM', {
       bold: true, center: true, size: 14, fill: gray, border: outline,
     });
-    sheet.getRow(4).height = 34;
+    sheet.getRow(4).height = 48;
     if (logoId !== undefined) sheet.addImage(logoId, { tl: { col: 1.18, row: 0.38 }, ext: { width: 145, height: 52 } });
     const form = pallet.approvalForm || {};
     const info: [string, string | number | null][] = [
@@ -87,13 +88,13 @@ export async function buildShipmentApprovalWorkbook(shipment: Shipment, marking:
         border: { top: i === 0 ? medium : thin, bottom: i === 3 ? medium : thin, left: index <= 1 ? medium : thin, right: index === 3 || index === 0 ? medium : thin },
       }));
     });
-    sheet.getRow(25).height = 24;
+    sheet.getRow(25).height = rowHeight(24);
     const headers = ['PALLET', 'PRODUCT', 'Case Headstamp / FMJ Type', 'SKU', 'LOT', 'BOX', 'PCS', 'TOTAL BOX', 'TOTAL PCS'];
     headers.forEach((label, i) => {
       const [left, right] = palletColumns[i];
       cellBlock(sheet, 26, left, 26, right, label, { fill: gray, bold: true, center: true, size: 12 });
     });
-    sheet.getRow(26).height = 44;
+    sheet.getRow(26).height = rowHeight(44);
     const grouped = groupPalletAllocations(pallet.allocations);
     const rows = grouped.length ? grouped : [null];
     rows.forEach((item, i) => {
@@ -104,7 +105,7 @@ export async function buildShipmentApprovalWorkbook(shipment: Shipment, marking:
         const cell = cellBlock(sheet, row, left, row, right, value, { center: true });
         if (typeof value === 'number') cell.numFmt = '#,##0';
       });
-      sheet.getRow(row).height = 48;
+      sheet.getRow(row).height = rowHeight(48);
     });
     const lastRow = 26 + rows.length;
     cellBlock(sheet, 27, 2, lastRow, 2, name, { center: true });
@@ -118,7 +119,7 @@ export async function buildShipmentApprovalWorkbook(shipment: Shipment, marking:
     if (notes) {
       endRow += 2;
       cellBlock(sheet, endRow, 2, endRow, 15, `NOTES\n${notes}`);
-      sheet.getRow(endRow).height = Math.max(55, Math.ceil(notes.length / 95) * 16 + 24);
+      sheet.getRow(endRow).height = rowHeight(Math.max(55, Math.ceil(notes.length / 95) * 16 + 24));
     }
     sheet.pageSetup.printArea = `B1:O${endRow}`;
   });
