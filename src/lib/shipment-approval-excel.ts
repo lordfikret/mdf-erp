@@ -1,42 +1,63 @@
-import type { Workbook, Worksheet } from 'exceljs';
+import type { Border, Borders, Workbook, Worksheet } from 'exceljs';
 import type { Shipment } from '@/lib/store';
 import { getPalletBoxCount, getPalletQuantity, groupPalletAllocations } from '@/lib/shipment-planning';
+
+const gray = 'FFD0CECE';
+const thin: Partial<Border> = { style: 'thin', color: { argb: 'FF000000' } };
+const medium: Partial<Border> = { ...thin, style: 'medium' };
+const outline: Partial<Borders> = { top: medium, bottom: medium, left: medium, right: medium };
+const qualityColumns = [[2, 6], [7, 9], [10, 12], [13, 15]] as const;
+const palletColumns = [[2, 2], [3, 4], [5, 5], [6, 6], [7, 8], [9, 9], [10, 11], [12, 13], [14, 15]] as const;
+
+function cellBlock(sheet: Worksheet, top: number, left: number, bottom: number, right: number,
+  value: string | number | null, options: {
+    fill?: string; bold?: boolean; size?: number; center?: boolean; border?: Partial<Borders>;
+  } = {}) {
+  if (bottom > top || right > left) sheet.mergeCellsWithoutStyle(top, left, bottom, right);
+  const master = sheet.getCell(top, left);
+  master.value = value;
+  const border = { top: thin, bottom: thin, left: thin, right: thin, ...options.border };
+  for (let row = top; row <= bottom; row++) {
+    for (let column = left; column <= right; column++) {
+      const cell = sheet.getCell(row, column);
+      // Store the full outline on the merge master and the exposed sides on its edges.
+      cell.border = cell === master ? border : {
+        ...(row === top ? { top: border.top } : {}),
+        ...(row === bottom ? { bottom: border.bottom } : {}),
+        ...(column === left ? { left: border.left } : {}),
+        ...(column === right ? { right: border.right } : {}),
+      };
+      if (options.fill) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: options.fill } };
+    }
+  }
+  master.font = { name: 'Arial', size: options.size ?? 11, bold: options.bold };
+  master.alignment = { vertical: 'middle', wrapText: true, horizontal: options.center ? 'center' : typeof value === 'number' ? 'right' : 'left' };
+  return master;
+}
 
 export async function buildShipmentApprovalWorkbook(shipment: Shipment, marking: string, logo?: ArrayBuffer): Promise<Workbook> {
   const ExcelJS = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'MEDEF';
   const logoId = logo ? workbook.addImage({ buffer: logo as unknown as Parameters<Workbook['addImage']>[0]['buffer'], extension: 'png' }) : undefined;
-  const border = { style: 'thin' as const, color: { argb: 'FF334155' } };
-  const shade = 'FFD1D5DB';
-  const cellBlock = (sheet: Worksheet, row: number, first: number, last: number, value: string | number | null, fill?: string) => {
-    if (last > first) sheet.mergeCells(row, first, row, last);
-    const cell = sheet.getCell(row, first);
-    cell.value = value;
-    cell.alignment = { vertical: 'middle', wrapText: true, horizontal: typeof value === 'number' ? 'right' : 'left' };
-    cell.border = { top: border, bottom: border, left: border, right: border };
-    if (fill) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fill } };
-    return cell;
-  };
 
   (shipment.pallets || []).forEach((pallet, index) => {
     const name = `Palet ${index + 1}`;
     const sheet = workbook.addWorksheet(name, {
       pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1, horizontalCentered: true, margins: { left: 0.25, right: 0.25, top: 0.3, bottom: 0.3, header: 0, footer: 0 } },
-      properties: { defaultRowHeight: 28 },
+      properties: { defaultRowHeight: 24 },
       views: [{ showGridLines: false }],
     });
-    sheet.columns = [10, 24, 24, 14, 18, 10, 14, 12, 16].map(width => ({ width }));
-    sheet.mergeCells('A1:B2');
-    sheet.mergeCells('C1:I1');
-    sheet.mergeCells('C2:I2');
-    sheet.getCell('C1').value = 'MEDEF SAVUNMA SANAYİ VE DIŞ TİCARET A.Ş.';
-    sheet.getCell('C2').value = 'SHIPMENT APPROVAL FORM';
-    for (const address of ['C1', 'C2']) {
-      sheet.getCell(address).font = { name: 'Arial', size: address === 'C2' ? 16 : 11, bold: true };
-      sheet.getCell(address).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-    }
-    if (logoId !== undefined) sheet.addImage(logoId, { tl: { col: 0.15, row: 0.15 }, ext: { width: 145, height: 52 } });
+    sheet.columns = [2.63, 8.75, 10.38, 10.38, 17, 12, 5.88, 5.88, 10.88, 6.38, 6.38, 7, 7, 7, 7].map(width => ({ width }));
+    cellBlock(sheet, 1, 2, 3, 4, null, { border: { ...outline, right: undefined } });
+    cellBlock(sheet, 1, 5, 3, 15, 'MEDEF SAVUNMA SANAYİ VE DIŞ TİCARET A.Ş.', {
+      bold: true, center: true, size: 14, border: { ...outline, left: undefined },
+    });
+    cellBlock(sheet, 4, 2, 4, 15, 'SHIPMENT APPROVAL FORM', {
+      bold: true, center: true, size: 14, fill: gray, border: outline,
+    });
+    sheet.getRow(4).height = 32;
+    if (logoId !== undefined) sheet.addImage(logoId, { tl: { col: 1.18, row: 0.38 }, ext: { width: 145, height: 52 } });
     const form = pallet.approvalForm || {};
     const info: [string, string | number | null][] = [
       ['SENDER', 'MEDEF SAVUNMA SANAYİ VE DIŞ TİCARET A.Ş. - TÜRKİYE'],
@@ -46,61 +67,57 @@ export async function buildShipmentApprovalWorkbook(shipment: Shipment, marking:
       ['PRODUCT (S)', shipment.productName || shipment.product || ''],
     ];
     info.forEach(([label, value], i) => {
-      const row = i + 4;
-      cellBlock(sheet, row, 1, 3, label).font = { name: 'Arial', size: 11, bold: true };
-      const cell = cellBlock(sheet, row, 4, 9, value);
+      const row = 5 + i * 2;
+      const edges = { top: i === 0 ? medium : thin, bottom: i === info.length - 1 ? medium : thin };
+      cellBlock(sheet, row, 2, row + 1, 6, label, { bold: true, size: 14, border: { ...edges, left: medium } });
+      const cell = cellBlock(sheet, row, 7, row + 1, 15, value, { border: { ...edges, right: medium } });
       if (typeof value === 'number') cell.numFmt = '#,##0.###';
-      sheet.getRow(row).height = 32;
     });
-    [['QUALITY CHECK', 1, 3], ['APPROVED', 4, 5], ['NOT APPROVED', 6, 7], ['SIGNATURE', 8, 9]].forEach(([label, first, last]) => {
-      const cell = cellBlock(sheet, 10, Number(first), Number(last), String(label), shade);
-      cell.font = { name: 'Arial', size: 11, bold: true };
-      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    ['QUALITY CHECK', 'APPROVED', 'NOT APPROVED', 'SIGNATURE'].forEach((label, index) => {
+      const [left, right] = qualityColumns[index];
+      cellBlock(sheet, 15, left, 16, right, label, { bold: true, size: 14, center: true, fill: gray, border: outline });
     });
     ['Weight Check', 'Dimensional Check', 'Visual Check', 'Ballistic Check'].forEach((label, i) => {
-      const row = i + 11;
-      cellBlock(sheet, row, 1, 3, label);
-      for (const [first, last] of [[4, 5], [6, 7], [8, 9]]) cellBlock(sheet, row, first, last, null);
-      sheet.getRow(row).height = 38;
+      const row = 17 + i * 2;
+      qualityColumns.forEach(([left, right], index) => cellBlock(sheet, row, left, row + 1, right, index === 0 ? label : null, {
+        size: index === 0 ? 14 : 11,
+        border: { top: i === 0 ? medium : thin, bottom: i === 3 ? medium : thin, left: index <= 1 ? medium : thin, right: index === 3 || index === 0 ? medium : thin },
+      }));
     });
-    sheet.getRow(15).height = 20;
-    const headers = ['PALLET', 'PRODUCT', 'CASE HEADSTAMP / FMJ TYPE', 'SKU', 'LOT', 'BOX', 'PCS', 'TOTAL BOX', 'TOTAL PCS'];
+    sheet.getRow(25).height = 24;
+    const headers = ['PALLET', 'PRODUCT', 'Case Headstamp / FMJ Type', 'SKU', 'LOT', 'BOX', 'PCS', 'TOTAL BOX', 'TOTAL PCS'];
     headers.forEach((label, i) => {
-      const cell = cellBlock(sheet, 16, i + 1, i + 1, label, shade);
-      cell.font = { name: 'Arial', size: 10, bold: true };
-      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      const [left, right] = palletColumns[i];
+      cellBlock(sheet, 26, left, 26, right, label, { fill: gray, bold: true, center: true, size: 12 });
     });
-    sheet.getRow(16).height = 42;
+    sheet.getRow(26).height = 40.5;
     const grouped = groupPalletAllocations(pallet.allocations);
     const rows = grouped.length ? grouped : [null];
     rows.forEach((item, i) => {
-      const row = 17 + i;
-      const values = [i === 0 ? name : null, item?.productName || shipment.productName || shipment.product || '', marking, shipment.sku || '', item?.lotNumber || '', item?.boxCount || 0, item?.quantity || 0, null, null];
+      const row = 27 + i;
+      const values = [item?.productName || shipment.productName || shipment.product || '', marking, shipment.sku || '', item?.lotNumber || '', item?.boxCount || 0, item?.quantity || 0];
       values.forEach((value, column) => {
-        const cell = cellBlock(sheet, row, column + 1, column + 1, value);
+        const [left, right] = palletColumns[column + 1];
+        const cell = cellBlock(sheet, row, left, row, right, value, { center: true });
         if (typeof value === 'number') cell.numFmt = '#,##0';
       });
-      sheet.getRow(row).height = 42;
+      sheet.getRow(row).height = 44;
     });
-    const lastRow = 16 + rows.length;
-    for (const column of [1, 8, 9]) if (rows.length > 1) sheet.mergeCells(17, column, lastRow, column);
-    sheet.getCell('H17').value = { formula: `SUM(F17:F${lastRow})`, result: getPalletBoxCount(pallet) };
-    sheet.getCell('I17').value = { formula: `SUM(G17:G${lastRow})`, result: getPalletQuantity(pallet) };
-    for (const address of ['H17', 'I17']) {
-      sheet.getCell(address).numFmt = '#,##0';
-      sheet.getCell(address).font = { name: 'Arial', size: 11, bold: true };
-    }
+    const lastRow = 26 + rows.length;
+    cellBlock(sheet, 27, 2, lastRow, 2, name, { center: true });
+    const totalBox = cellBlock(sheet, 27, 12, lastRow, 13, null, { bold: true, center: true });
+    const totalPcs = cellBlock(sheet, 27, 14, lastRow, 15, null, { bold: true, center: true });
+    totalBox.value = { formula: `SUM(I27:I${lastRow})`, result: getPalletBoxCount(pallet) };
+    totalPcs.value = { formula: `SUM(J27:J${lastRow})`, result: getPalletQuantity(pallet) };
+    totalBox.numFmt = totalPcs.numFmt = '#,##0';
     let endRow = lastRow;
     const notes = [pallet.qualityNotes ? `Quality: ${pallet.qualityNotes}` : '', pallet.notes ? `Pallet: ${pallet.notes}` : ''].filter(Boolean).join('\n');
     if (notes) {
       endRow += 2;
-      cellBlock(sheet, endRow, 1, 9, `NOTES\n${notes}`);
+      cellBlock(sheet, endRow, 2, endRow, 15, `NOTES\n${notes}`);
       sheet.getRow(endRow).height = Math.max(55, Math.ceil(notes.length / 95) * 16 + 24);
     }
-    sheet.eachRow(row => row.eachCell(cell => {
-      if (!cell.font?.name) cell.font = { name: 'Arial', size: 11 };
-    }));
-    sheet.pageSetup.printArea = `A1:I${endRow}`;
+    sheet.pageSetup.printArea = `B1:O${endRow}`;
   });
   workbook.calcProperties.fullCalcOnLoad = true;
   return workbook;
