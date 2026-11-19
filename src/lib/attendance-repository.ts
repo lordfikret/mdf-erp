@@ -1,6 +1,6 @@
 import { collection, doc, getDocs, limit, query, runTransaction, serverTimestamp, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
-import { attendanceKey, validateAttendance, type AttendanceRecord } from './attendance';
+import { attendanceKey, readAttendanceShifts, validateAttendance, type AttendanceRecord } from './attendance';
 import { validOvertimeDate } from './overtime';
 
 export async function listAttendance(date: string) {
@@ -34,13 +34,15 @@ export async function saveAttendance(actorId: string, input: Parameters<typeof v
     let identity = previous;
     if (!identity && member) identity = member;
     if (!identity) throw new Error('Yoklama personeli bulunamadı.');
-    if (previous && previous.status === value.status && previous.note === value.note) return { ...previous, id: ref.id } as AttendanceRecord;
+    const previousShifts = readAttendanceShifts(previous?.shifts);
+    const shifts = value.shifts ? readAttendanceShifts(value.shifts) : previousShifts;
+    if (previous && previous.status === value.status && previous.note === value.note && previousShifts.morning === shifts.morning && previousShifts.evening === shifts.evening) return { ...previous, id: ref.id } as AttendanceRecord;
     const record: AttendanceRecord = {
-      ...value, id: ref.id, name: String(identity.name || ''), department: String(identity.department || ''),
+      ...value, shifts, id: ref.id, name: String(identity.name || ''), department: String(identity.department || ''),
       revision: value.revision + 1, updatedBy: actorId, updatedByName: String(user.name || 'Personel'), updatedAt: new Date().toISOString(),
     };
     tx.set(ref, record);
-    tx.set(audit, { before: previous ? { status: previous.status, note: previous.note } : null, after: { status: value.status, note: value.note }, actorId, actorName: record.updatedByName, at: serverTimestamp() });
+    tx.set(audit, { before: previous ? { status: previous.status, note: previous.note, shifts: previousShifts } : null, after: { status: value.status, note: value.note, shifts }, actorId, actorName: record.updatedByName, at: serverTimestamp() });
     return record;
   });
 }

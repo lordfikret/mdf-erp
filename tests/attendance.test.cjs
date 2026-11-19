@@ -14,6 +14,14 @@ test('yoklama kimliği kişi ve güne bağlı; tüm durumlar ve açıklama doğr
   assert.equal(core.validateAttendance(input).note, 'Test');
   for (const invalid of [{ date: '2026-02-30' }, { personId: '../users/a' }, { status: 'toString' }, { status: 'absent' }, { note: 'x'.repeat(1001) }, { revision: -1 }, { revision: 1.5 }]) assert.throws(() => core.validateAttendance({ ...input, ...invalid }));
 });
+test('vardiya kutuları bağımsız ve boolean; eski kayıtta varsayılan boş', () => {
+  const shifts = { morning: true, evening: false };
+  assert.deepEqual(core.readAttendanceShifts(), { morning: false, evening: false });
+  assert.deepEqual(core.validateAttendance({ ...input, shifts }).shifts, shifts);
+  for (const bad of [null, {}, { morning: true }, { morning: 'true', evening: false }, { ...shifts, extra: false }]) {
+    assert.throws(() => core.validateAttendance({ ...input, shifts: bad }), /Vardiya/);
+  }
+});
 function fixture({ role = 'Admin', customPermissions, previous, active = true, deleted = false, personId = 'person-1', rolePermissions = {}, size = 0 } = {}) {
   const data = new Map([
     ['users/actor', { name: 'Yetkili', role, customPermissions }],
@@ -64,6 +72,27 @@ test('silinmiş/pasif kişiye yeni kayıt açılmaz; geçmiş kimliği korunur v
   const f = fixture({ previous }); const row = await f.api.saveAttendance('actor', { ...input, revision: 4, status: 'late' });
   assert.equal(row.name, 'Eski Ad'); assert.equal(row.department, 'Eski Birim'); assert.equal(row.revision, 5);
 });
+test('vardiya işareti durum ve nottan bağımsız kaydolur; vardiya alanı gönderilmezse önceki işaret korunur', async () => {
+  const shifts = { morning: true, evening: true };
+  const previous = { ...input, status: '', note: 'Test', name: 'Eski Ad', department: 'Eski Birim', revision: 4 };
+  const initial = fixture({ previous });
+  const row = await initial.api.saveAttendance('actor', { ...input, status: '', revision: 4, shifts });
+  assert.deepEqual(row.shifts, shifts);
+  assert.equal(row.status, '');
+  assert.equal(row.note, 'Test');
+  assert.deepEqual(initial.writes[1][1].before.shifts, { morning: false, evening: false });
+  assert.deepEqual(initial.writes[1][1].after.shifts, shifts);
+  const legacy = fixture({ previous: row });
+  assert.deepEqual((await legacy.api.saveAttendance('actor', { ...input, revision: 5 })).shifts, shifts);
+  const unchecked = fixture({ previous: row });
+  assert.deepEqual((await unchecked.api.saveAttendance('actor', { ...input, status: '', revision: 5, shifts: { morning: false, evening: true } })).shifts, { morning: false, evening: true });
+  const same = fixture({ previous: row });
+  await same.api.saveAttendance('actor', { ...input, status: '', revision: 5, shifts });
+  assert.equal(same.writes.length, 0);
+  const denied = fixture({ previous: row, role: 'Engineer' });
+  await assert.rejects(denied.api.saveAttendance('actor', { ...input, status: '', revision: 5, shifts }), /yetkiniz yok/);
+  assert.equal(denied.writes.length, 0);
+});
 test('yalnız seçilen gün sorgulanır; geçmişin tamamı okunmaz', async () => {
   const f = fixture(); await f.api.listAttendance('2026-11-17');
   assert.deepEqual(f.queries[0].slice(1), [{ where: ['date', '==', '2026-11-17'] }, { limit: 2001 }]);
@@ -100,4 +129,14 @@ test('personel çıkarma küçük kırmızı simgedir; kişi adı erişilebilir 
   assert(row.includes('h-7 w-7')); assert(!row.includes("'Personeli çıkar'"));
   assert(row.includes('Yoklama işaretini temizle'));
   assert(row.includes('mesai listesi ve ERP hesabı korunur'));
+});
+test('vardiyalar birimden sonra ve durumdan önce gelir; mobilde satırlar bölünmez', () => {
+  const page = fs.readFileSync(path.resolve(__dirname, '../src/app/(dashboard)/yoklama/page.tsx'), 'utf8');
+  const row = page.slice(page.indexOf('function AttendanceRow('), page.indexOf('export default function AttendancePage'));
+  assert.match(row, /return <tr/);
+  assert.match(row, /type="checkbox" checked=\{shifts\[shift\]\} disabled=\{!editable \|\| saving\}/);
+  assert.deepEqual(Object.values(core.attendanceShiftLabels), ['08:00–16:00', '16:00–24:00']);
+  const header = page.slice(page.indexOf('<thead'), page.indexOf('</thead>'));
+  assert.match(header, />Birim<\/th>[\s\S]+attendanceShiftLabels\[shift\][\s\S]+>Durum<\/th>/);
+  assert.match(page, /overflow-x-auto/);
 });
