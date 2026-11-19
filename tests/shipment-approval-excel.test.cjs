@@ -45,11 +45,12 @@ test('Excel formu referansın dolgularını, dış çizgilerini ve ayrı palet s
     assert.equal(sheet.getCell('O24').border.bottom.style, 'medium');
     assert.equal(sheet.getCell('C27').border.bottom.style, 'thin');
     assert.equal(sheet.getImages().length, 1);
+    assert.deepEqual(sheet.getImages()[0].range.ext, { width: 155, height: 55 });
     assert.equal(sheet.pageSetup.paperSize, 9);
     assert.equal(sheet.pageSetup.fitToWidth, 1);
     assert.equal(sheet.pageSetup.fitToHeight, 1);
     assert.equal(sheet.properties.defaultRowHeight, 31.2);
-    assert.deepEqual([1, 2, 3].map(row => sheet.getRow(row).height), [35, 35, 35]);
+    assert.deepEqual([1, 2, 3].map(row => sheet.getRow(row).height), [33, 33, 33]);
     assert.equal(sheet.getRow(4).height, 40.8);
     assert.equal(sheet.getRow(25).height, 28.8);
     assert.equal(sheet.getRow(26).height, 52.8);
