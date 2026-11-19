@@ -54,6 +54,9 @@ test('Excel formu referansın dolgularını, dış çizgilerini ve ayrı palet s
   assert.equal(first.getCell('G7').value, 'Örnek Alıcı');
   assert.equal(first.getCell('G9').value, 120);
   assert.equal(first.getCell('G11').value, 145);
+  assert.equal(first.getCell('G9').alignment.horizontal, 'left');
+  assert.equal(first.getCell('G11').alignment.horizontal, 'left');
+  assert.equal(first.getCell('I27').alignment.horizontal, 'center');
   assert.equal(first.getCell('F27').value, 'SKU-001');
   assert.equal(first.getCell('G28').value, 'LOT-002');
   assert.deepEqual(first.getCell('L27').value, { formula: 'SUM(I27:I28)', result: 10 });

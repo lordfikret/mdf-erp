@@ -71,7 +71,10 @@ export async function buildShipmentApprovalWorkbook(shipment: Shipment, marking:
       const edges = { top: i === 0 ? medium : thin, bottom: i === info.length - 1 ? medium : thin };
       cellBlock(sheet, row, 2, row + 1, 6, label, { bold: true, size: 14, border: { ...edges, left: medium } });
       const cell = cellBlock(sheet, row, 7, row + 1, 15, value, { border: { ...edges, right: medium } });
-      if (typeof value === 'number') cell.numFmt = '#,##0.###';
+      if (typeof value === 'number') {
+        cell.numFmt = '#,##0.###';
+        cell.alignment = { ...cell.alignment, horizontal: 'left' };
+      }
     });
     ['QUALITY CHECK', 'APPROVED', 'NOT APPROVED', 'SIGNATURE'].forEach((label, index) => {
       const [left, right] = qualityColumns[index];
