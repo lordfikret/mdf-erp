@@ -2,10 +2,13 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { GkkProductPicker } from '@/components/gkk-product-picker';
 import { GkkLabelStatus, GkkSampleLabel } from "@/components/gkk-sample-label";
 import { GkkMobileRecord } from "@/components/gkk-mobile-record";
 import { useMobile } from "@/hooks/use-mobile";
+import { useGkkTrackingRecords } from "@/hooks/use-gkk-tracking-records";
+import { recentGkkTrackingRange } from "@/lib/gkk-tracking-range";
 import { normalizeQCDecimalText } from "@/lib/quality-control";
 import { DateRange } from "react-day-picker";
 import { useStore, type GkkItem } from "@/lib/store";
@@ -63,9 +66,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Badge } from "@/components/ui/badge";
-import { GkkReportFormDialog } from "./gkk-report-form-dialog";
 import { FileDown, FileSpreadsheet } from "lucide-react";
 
+const GkkReportFormDialog = dynamic(() => import("./gkk-report-form-dialog").then(module => module.GkkReportFormDialog), { ssr: false });
 
 const GkkDialog = ({
   isOpen,
@@ -499,8 +502,7 @@ const PrintPreviewDialog = ({
 
 export default function GkkTakipPage() {
   const {
-    gkkItems,
-    fetchGkkItems,
+    currentUser,
     addGkkItem,
     updateGkkItem,
     deleteGkkItem,
@@ -524,23 +526,23 @@ export default function GkkTakipPage() {
   
   // Filtreleme State'leri
   const [searchTerm, setSearchTerm] = React.useState("");
-  const [date, setDate] = React.useState<DateRange | undefined>({
-    from: new Date(new Date().setDate(new Date().getDate() - 30)), // Son 30 gün varsayılan
-    to: new Date(),
-  });
+  const [date, setDate] = React.useState<{ from: Date; to?: Date }>(() => recentGkkTrackingRange());
+  const [draftDate, setDraftDate] = React.useState<DateRange>();
+  const [dateOpen, setDateOpen] = React.useState(false);
 
   const canCreate = hasPermission('create_gkk_item');
   const canEdit = hasPermission('edit_gkk_item');
   const canDelete = hasPermission('delete_gkk_item');
   const canReport = hasPermission('edit_gkk_reports');
   const canManage = hasPermission('view_gkk_tracking');
+  const { items: gkkItems, loading, failed, retry } = useGkkTrackingRecords(canManage ? currentUser?.id : undefined, date);
 
   React.useEffect(() => {
-    fetchGkkItems();
+    if (!canManage) return;
     fetchGkkSuppliers();
     fetchGkkProducts();
     fetchGkkTypes();
-  }, [fetchGkkItems, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes]);
+  }, [canManage, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes]);
 
   const handleOpenDialog = (item: GkkItem | null = null) => {
     setEditingItem(item);
@@ -589,22 +591,9 @@ export default function GkkTakipPage() {
 
   // Filtreleme Mantığı
   const filteredGkkItems = React.useMemo(() => {
-    let items = gkkItems;
-
-    if (date?.from) {
-      const fromDate = new Date(date.from);
-      fromDate.setHours(0, 0, 0, 0);
-      const toDate = date.to ? new Date(date.to) : new Date(date.from);
-      toDate.setHours(23, 59, 59, 999);
-      items = items.filter(item => {
-        const itemDate = new Date(item.acceptanceDate);
-        return itemDate >= fromDate && itemDate <= toDate;
-      });
-    }
-
     if (searchTerm.trim()) {
       const term = searchTerm.toLowerCase().trim();
-      items = items.filter(item => 
+      return gkkItems.filter(item =>
         (item.product && item.product.toLowerCase().includes(term)) ||
         (item.rawMaterialLot && item.rawMaterialLot.toLowerCase().includes(term)) ||
         (item.supplier && item.supplier.toLowerCase().includes(term)) ||
@@ -613,8 +602,8 @@ export default function GkkTakipPage() {
       );
     }
 
-    return items;
-  }, [gkkItems, date, searchTerm]);
+    return gkkItems;
+  }, [gkkItems, searchTerm]);
 
   const renderItemActions = (item: GkkItem) => canManage ? (
     <div className="inline-flex shrink-0 items-center gap-1">
@@ -640,7 +629,7 @@ export default function GkkTakipPage() {
     </div>
   ) : null;
 
-  if (!dataLoaded.gkkItems || !dataLoaded.gkkSuppliers || !dataLoaded.gkkProducts || !dataLoaded.gkkTypes) {
+  if (canManage && (!dataLoaded.gkkSuppliers || !dataLoaded.gkkProducts || !dataLoaded.gkkTypes)) {
     return (
       <div className="flex h-[calc(100vh-200px)] w-full items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin" />
@@ -680,62 +669,61 @@ export default function GkkTakipPage() {
                 />
               </div>
               <div className="flex items-center gap-2">
-                <Popover>
+                <Popover open={dateOpen} onOpenChange={open => {
+                  if (open) setDraftDate(date);
+                  setDateOpen(open);
+                }}>
                   <PopoverTrigger asChild>
                     <Button
                       id="date"
                       variant={"outline"}
-                      className={cn(
-                        "h-11 min-w-0 flex-1 justify-start px-2 text-left text-xs font-normal sm:flex-none sm:w-[260px] sm:px-4 sm:text-sm",
-                        !date && "text-muted-foreground"
-                      )}
+                      className="h-11 min-w-0 flex-1 justify-start px-2 text-left text-xs font-normal sm:flex-none sm:w-[260px] sm:px-4 sm:text-sm"
                     >
                       <CalendarIcon className="mr-2 h-4 w-4" />
-                      {date?.from ? (
-                        date.to ? (
-                          <>
-                            {format(date.from, "d MMM yyyy", { locale: tr })} -{" "}
-                            {format(date.to, "d MMM yyyy", { locale: tr })}
-                          </>
-                        ) : (
-                          format(date.from, "d MMM yyyy", { locale: tr })
-                        )
-                      ) : (
-                        <span>Tüm Tarihler</span>
-                      )}
+                      {format(date.from, "d MMM yyyy", { locale: tr })}
+                      {date.to && ` – ${format(date.to, "d MMM yyyy", { locale: tr })}`}
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-0" align="start">
                     <Calendar
                       initialFocus
                       mode="range"
-                      defaultMonth={date?.from}
-                      selected={date}
-                      onSelect={setDate}
+                      defaultMonth={date.from}
+                      selected={draftDate}
+                      onSelect={setDraftDate}
                       numberOfMonths={isMobile ? 1 : 2}
                       locale={tr}
                     />
+                    <div className="flex justify-end border-t p-2">
+                      <Button size="sm" disabled={!draftDate?.from} onClick={() => {
+                        if (!draftDate?.from) return;
+                        setDate({ from: draftDate.from, to: draftDate.to });
+                        setDateOpen(false);
+                      }}>Uygula</Button>
+                    </div>
                   </PopoverContent>
                 </Popover>
-                {date && (
-                  <Button
-                    variant="ghost"
-                    onClick={() => setDate(undefined)}
-                    className="h-9 px-2 text-muted-foreground hover:text-foreground text-xs"
-                  >
-                    Temizle
-                  </Button>
-                )}
+                <Button
+                  variant="ghost"
+                  onClick={() => setDate(recentGkkTrackingRange())}
+                  className="h-9 px-2 text-muted-foreground hover:text-foreground text-xs"
+                >
+                  Son 7 gün
+                </Button>
               </div>
             </div>
-            <div className="text-xs text-muted-foreground font-medium self-end md:self-center">
-              Toplam: {filteredGkkItems.length} kayıt listeleniyor
+            <div role="status" className="text-xs text-muted-foreground font-medium self-end md:self-center">
+              {loading ? "Kayıtlar yükleniyor…" : !failed && `${filteredGkkItems.length} kayıt`}
             </div>
           </div>
 
+          {failed && <div role="alert" className="flex items-center justify-center gap-2 py-6 text-sm">
+            <span>Kayıtlar yüklenemedi.</span>
+            <Button type="button" variant="outline" size="sm" onClick={retry}>Tekrar dene</Button>
+          </div>}
           <div className="space-y-3 md:hidden" aria-label="GKK kayıtları mobil görünüm">
             {filteredGkkItems.map(item => <GkkMobileRecord key={item.id} item={item} actions={renderItemActions(item)} />)}
-            {!filteredGkkItems.length && <p className="py-8 text-center text-sm text-muted-foreground">Henüz GKK kaydı bulunmuyor.</p>}
+            {!loading && !failed && !filteredGkkItems.length && <p className="py-8 text-center text-sm text-muted-foreground">Seçili tarihlerde eşleşen GKK kaydı yok.</p>}
           </div>
           <div className="hidden md:block">
           <Table>
@@ -782,9 +770,9 @@ export default function GkkTakipPage() {
                    )}
                 </TableRow>
               ))}
-              {filteredGkkItems.length === 0 && (
+              {!loading && !failed && filteredGkkItems.length === 0 && (
                 <TableRow>
-                    <TableCell colSpan={canManage ? 9 : 8} className="h-24 text-center">Henüz GKK kaydı bulunmuyor.</TableCell>
+                    <TableCell colSpan={canManage ? 9 : 8} className="h-24 text-center">Seçili tarihlerde eşleşen GKK kaydı yok.</TableCell>
                 </TableRow>
               )}
             </TableBody>
@@ -817,13 +805,12 @@ export default function GkkTakipPage() {
         setOpen={setPrintDialogOpen}
         item={itemToPrint}
       />
-      <GkkReportFormDialog
+      {isReportOpen && reportItem && <GkkReportFormDialog
         isOpen={isReportOpen}
         setOpen={setReportOpen}
         item={reportItem}
-        onSaveSuccess={() => fetchGkkItems()}
-      />
-      {canManage && canReport && downloadItem && <GkkReportFormDialog key={downloadItem.id} item={downloadItem} isOpen downloadOnly setOpen={open => { if (!open) setDownloadItem(null); }} onSaveSuccess={() => {}} />}
+      />}
+      {canManage && canReport && downloadItem && <GkkReportFormDialog key={downloadItem.id} item={downloadItem} isOpen downloadOnly setOpen={open => { if (!open) setDownloadItem(null); }} />}
     </>
   );
 }

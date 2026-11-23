@@ -17,8 +17,6 @@ import { useToast } from "@/hooks/use-toast";
 import { type GkkItem } from "@/lib/data";
 import { useStore } from "@/lib/store";
 import { ArrowDown, ArrowUp, FileDown, Plus, Settings2, Trash2 } from "lucide-react";
-import html2canvas from "html2canvas";
-import jsPDF from "jspdf";
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { storage } from '@/lib/firebase/config';
 import { appendGkkReportPhotos, type GkkReportPhoto } from '@/lib/gkk-report-photos';
@@ -42,13 +40,11 @@ export const GkkReportFormDialog = ({
   isOpen,
   setOpen,
   item,
-  onSaveSuccess,
   downloadOnly = false,
 }: {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
   item: GkkItem | null;
-  onSaveSuccess: () => void;
   downloadOnly?: boolean;
 }) => {
   const { updateGkkItem, gkkProducts, currentUser } = useStore();
@@ -368,7 +364,6 @@ export const GkkReportFormDialog = ({
     try {
       await autosave.flush();
       setOpen(false);
-      if (autosave.savedAt) onSaveSuccess();
     } catch {
       toast({ title: 'Rapor kaydedilemedi', description: 'Değişiklikler açık formda korunuyor. Bağlantıyı kontrol edip Tekrar Dene’ye basın.', variant: 'destructive' });
     } finally { closeLock.current = false; setClosing(false); }
@@ -380,6 +375,7 @@ export const GkkReportFormDialog = ({
 
     let restoreReportWidth = () => {};
     try {
+      const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
       await prepareGkkReportLogo(reportElement);
       const pdf = new jsPDF("p", "pt", "a4");
       const pageWidth = pdf.internal.pageSize.getWidth();
