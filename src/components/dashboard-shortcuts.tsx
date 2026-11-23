@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { Pencil, Plus } from 'lucide-react'
 import { availableDashboardShortcuts } from '@/components/main-nav'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,7 @@ import { useToast } from '@/hooks/use-toast'
 export function DashboardShortcuts() {
   const { currentUser, hasPermission, saveDashboardShortcuts } = useStore()
   const { toast } = useToast()
+  const pathname = usePathname()
   const options = useMemo(() => availableDashboardShortcuts(hasPermission), [hasPermission])
   const byHref = useMemo(() => new Map(options.map(option => [option.href, option])), [options])
   const allowed = useMemo(() => new Set(byHref.keys()), [byHref])
@@ -49,8 +51,9 @@ export function DashboardShortcuts() {
             </Button>
           }
           const Icon = option.icon
-          return <Button key={index} asChild variant="outline" size="sm" className="h-full min-h-11 min-w-0 flex-col gap-1 px-2 py-1 sm:h-9 sm:min-h-0 sm:flex-row sm:gap-1.5">
-            <Link href={href} prefetch={false} title={option.name} aria-label={option.name}>
+          const active = pathname === href
+          return <Button key={index} asChild variant={active ? 'secondary' : 'outline'} size="sm" className="h-full min-h-11 min-w-0 flex-col gap-1 px-2 py-1 sm:h-9 sm:min-h-0 sm:flex-row sm:gap-1.5">
+            <Link href={href} prefetch={false} title={option.name} aria-label={option.name} aria-current={active ? 'page' : undefined}>
               <Icon className="h-4 w-4 shrink-0" />
               <span className="max-w-full truncate text-[10px] sm:hidden xl:inline xl:max-w-24 xl:text-xs">{option.name}</span>
             </Link>

@@ -91,9 +91,9 @@ export default function DashboardLayout({
           <div className="flex flex-wrap items-center gap-y-2 border-b p-4 sm:flex-nowrap">
             <SidebarTrigger />
             <div className="flex-1" />
-            {pathname === '/dashboard' && <div className="order-last w-full min-w-0 sm:order-none sm:mr-3 sm:w-auto">
+            <div className="order-last w-full min-w-0 sm:order-none sm:mr-3 sm:w-auto">
               <DashboardShortcuts key={currentUser.id} />
-            </div>}
+            </div>
             <div className="flex items-center gap-4">
               <div className="text-right hidden sm:block">
                   <p className="font-semibold text-sm">Hoşgeldiniz, {currentUser.name}</p>

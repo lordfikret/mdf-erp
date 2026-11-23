@@ -40,3 +40,11 @@ test('kaydetme yalnızca oturumdaki profil alanını günceller, tarayıcı depo
   assert.match(action, /previous.currentUser\?\.id === userId/);
   assert.doesNotMatch(action + read('src/components/dashboard-shortcuts.tsx'), /localStorage|sessionStorage/);
 });
+
+test('kısayollar ortak üst çubukta, yalnızca ana sayfayla sınırlanmadan bulunur', () => {
+  const layout = read('src/app/(dashboard)/layout.tsx');
+  const header = layout.slice(layout.indexOf('<header'), layout.indexOf('</header>'));
+  assert.match(header, /<DashboardShortcuts key=\{currentUser.id\} \/>/);
+  assert.doesNotMatch(header, /pathname\s*===\s*['"]\/dashboard['"]/);
+  assert.match(read('src/components/dashboard-shortcuts.tsx'), /aria-current=\{active \? 'page' : undefined\}/);
+});
