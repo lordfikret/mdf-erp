@@ -18,12 +18,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import { Calendar } from "@/components/ui/calendar"
 import { Label } from "@/components/ui/label"
 import {
   Dialog,
@@ -38,7 +32,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { 
   Loader2, 
   Settings2, 
-  Calendar as CalendarIcon, 
   Save, 
   Search, 
   GripVertical, 
@@ -52,9 +45,8 @@ import {
   AlertTriangle 
 } from "lucide-react"
 import { useToast } from "@/hooks/use-toast"
-import { format, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay, subDays } from "date-fns"
+import { format, isValid, parseISO, startOfWeek, startOfMonth, endOfMonth, endOfDay, startOfDay, subDays } from "date-fns"
 import { tr } from "date-fns/locale"
-import { type DateRange } from "react-day-picker"
 import { cn, parseTurkishDate } from "@/lib/utils"
 import _ from "lodash"
 import { DndContext, closestCenter, useSensor, useSensors, PointerSensor, DragEndEvent, KeyboardSensor } from '@dnd-kit/core';
@@ -637,7 +629,16 @@ export default function KapsulRaporuPage() {
 
     const [isLoading, setIsLoading] = React.useState(false);
     const [wasReportGenerated, setWasReportGenerated] = React.useState(false);
-    const [dateRange, setDateRange] = React.useState<DateRange | undefined>({ from: new Date(), to: new Date() });
+    const [dateRange, setDateRange] = React.useState(() => {
+        const today = startOfDay(new Date());
+        return { from: today, to: today };
+    });
+    const [draftFrom, setDraftFrom] = React.useState(() => format(dateRange.from, "yyyy-MM-dd"));
+    const [draftTo, setDraftTo] = React.useState(() => format(dateRange.to, "yyyy-MM-dd"));
+    const from = parseISO(draftFrom);
+    const to = parseISO(draftTo);
+    const validDraft = isValid(from) && isValid(to) && from <= to;
+    const datesChanged = draftFrom !== format(dateRange.from, "yyyy-MM-dd") || draftTo !== format(dateRange.to, "yyyy-MM-dd");
     const [fullReportData, setFullReportData] = React.useState<any[]>([]);
     
     // Export Dialog State
@@ -647,30 +648,35 @@ export default function KapsulRaporuPage() {
 
     React.useEffect(() => { fetchMachines(); }, [fetchMachines]);
     
-    const handleGenerateReport = async () => {
-        if (!dateRange || !dateRange.from) {
-            toast({ title: "Hata", description: "Lütfen bir tarih aralığı seçin.", variant: "destructive" });
-            return;
-        }
+    const loadReport = async (range: typeof dateRange) => {
         setIsLoading(true);
-        setWasReportGenerated(true);
-        await fetchAndSetProductionEntries({
-            date: dateRange,
-            selectedCategory: 'Kapsül Montaj',
-            selectedHat: 'all',
-            selectedDepartment: 'all',
-            selectedMachine: 'all',
-            selectedWorkOrder: 'all'
-        });
-        setIsLoading(false);
+        try {
+            await fetchAndSetProductionEntries({
+                date: range,
+                selectedCategory: 'Kapsül Montaj',
+                selectedHat: 'all',
+                selectedDepartment: 'all',
+                selectedMachine: 'all',
+                selectedWorkOrder: 'all'
+            });
+            setDateRange(range);
+            setWasReportGenerated(true);
+        } catch {
+            toast({ title: "Hata", description: "Rapor yüklenemedi. Tekrar deneyin.", variant: "destructive" });
+        } finally {
+            setIsLoading(false);
+        }
     };
+    const handleGenerateReport = () => {
+        if (validDraft && !isLoading) void loadReport({ from, to });
+    };
+    const refreshReport = () => loadReport(dateRange);
 
     React.useEffect(() => {
+        const from = startOfDay(dateRange.from);
+        const to = endOfDay(dateRange.to);
         const filteredEntries = productionEntries.filter(entry => {
-            if (!dateRange || !dateRange.from) return true;
             const entryDate = parseTurkishDate(entry.timestamp) || (entry.queryTimestamp ? new Date(entry.queryTimestamp) : new Date(0));
-            const from = startOfDay(dateRange.from);
-            const to = dateRange.to ? endOfDay(dateRange.to) : endOfDay(dateRange.from);
             return entryDate >= from && entryDate <= to;
         });
 
@@ -785,18 +791,17 @@ export default function KapsulRaporuPage() {
 
     const setQuickDateRange = (range: 'today' | 'yesterday' | 'this_week' | 'this_month' | 'last_month') => {
         const today = new Date();
-        if (range === 'today') setDateRange({ from: today, to: today });
-        else if (range === 'yesterday') {
-            const yesterday = subDays(today, 1);
-            setDateRange({ from: yesterday, to: yesterday });
-        }
-        else if (range === 'this_week') setDateRange({ from: startOfWeek(today, { weekStartsOn: 1 }), to: today });
-        else if (range === 'this_month') setDateRange({ from: startOfMonth(today), to: endOfMonth(today) });
-        else if (range === 'last_month') {
-            const firstOfLastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-            const lastOfLastMonth = new Date(today.getFullYear(), today.getMonth(), 0);
-            setDateRange({ from: firstOfLastMonth, to: lastOfLastMonth });
-        }
+        const yesterday = subDays(today, 1);
+        const lastMonth = subDays(startOfMonth(today), 1);
+        const [first, last] = {
+            today: [today, today],
+            yesterday: [yesterday, yesterday],
+            this_week: [startOfWeek(today, { weekStartsOn: 1 }), today],
+            this_month: [startOfMonth(today), endOfMonth(today)],
+            last_month: [startOfMonth(lastMonth), endOfMonth(lastMonth)],
+        }[range];
+        setDraftFrom(format(first, "yyyy-MM-dd"));
+        setDraftTo(format(last, "yyyy-MM-dd"));
     };
 
     const handleExport = (hatTitle: string, data: any[], columns: Column[], totals: any) => {
@@ -1117,39 +1122,39 @@ export default function KapsulRaporuPage() {
                     <CardTitle className="text-lg font-bold text-slate-700">Rapor Tarih Kontrol Paneli</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4 pt-6">
-                     <div className="flex flex-wrap items-end gap-3 p-2">
-                        <div className="space-y-1">
-                            <Label className="text-xs font-semibold text-slate-600">Filtre Tarih Aralığı</Label>
-                            <Popover>
-                                <PopoverTrigger asChild>
-                                    <Button id="date-shared" variant={"outline"} className={cn("w-[280px] justify-start text-left font-normal bg-background border-slate-300", !dateRange && "text-muted-foreground")}>
-                                        <CalendarIcon className="mr-2 h-4 w-4 text-slate-500" />
-                                        {dateRange?.from ? (dateRange.to ? (<>{format(dateRange.from, "d MMM yyyy", { locale: tr })} - {format(dateRange.to, "d MMMM yyyy", { locale: tr })}</>) : (format(dateRange.from, "d MMMM yyyy", { locale: tr }))) : (<span>Tarih aralığı seçin</span>)}
-                                    </Button>
-                                </PopoverTrigger>
-                                <PopoverContent className="w-auto p-0" align="start"><Calendar initialFocus mode="range" defaultMonth={dateRange?.from} selected={dateRange} onSelect={setDateRange} numberOfMonths={2} locale={tr} /></PopoverContent>
-                            </Popover>
+                    <div className="flex flex-wrap items-end gap-3">
+                        <div role="group" aria-label="Rapor tarih aralığı" className="grid w-full min-w-0 grid-cols-2 gap-2 sm:w-auto">
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="kapsul-report-from" className="text-xs font-semibold text-slate-600">Başlangıç</Label>
+                                <Input id="kapsul-report-from" type="date" value={draftFrom} onChange={event => setDraftFrom(event.target.value)} disabled={isLoading} className="min-w-0 px-2 sm:px-3" />
+                            </div>
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="kapsul-report-to" className="text-xs font-semibold text-slate-600">Bitiş</Label>
+                                <Input id="kapsul-report-to" type="date" value={draftTo} onChange={event => setDraftTo(event.target.value)} disabled={isLoading} className="min-w-0 px-2 sm:px-3" />
+                            </div>
                         </div>
-                        <Button className="h-10 px-6 font-semibold" onClick={handleGenerateReport} disabled={isLoading}>
+                        <Button className="h-10 w-full px-6 font-semibold sm:w-auto" onClick={handleGenerateReport} disabled={isLoading || !validDraft}>
                             {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
                             Raporu Oluştur
                         </Button>
-                        <div className="flex gap-2 border-l border-slate-200 pl-3 ml-1 h-10 items-center">
-                            <Button variant="outline" className="border-slate-300" size="sm" onClick={() => setQuickDateRange('yesterday')}>Dün</Button>
-                            <Button variant="outline" className="border-slate-300" size="sm" onClick={() => setQuickDateRange('today')}>Bugün</Button>
-                            <Button variant="outline" className="border-slate-300" size="sm" onClick={() => setQuickDateRange('this_week')}>Bu Hafta</Button>
-                            <Button variant="outline" className="border-slate-300" size="sm" onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
-                            <Button variant="outline" className="border-slate-300" size="sm" onClick={() => setQuickDateRange('last_month')}>Geçen Ay</Button>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button variant="outline" className="border-slate-300" size="sm" disabled={isLoading} onClick={() => setQuickDateRange('yesterday')}>Dün</Button>
+                            <Button variant="outline" className="border-slate-300" size="sm" disabled={isLoading} onClick={() => setQuickDateRange('today')}>Bugün</Button>
+                            <Button variant="outline" className="border-slate-300" size="sm" disabled={isLoading} onClick={() => setQuickDateRange('this_week')}>Bu Hafta</Button>
+                            <Button variant="outline" className="border-slate-300" size="sm" disabled={isLoading} onClick={() => setQuickDateRange('this_month')}>Bu Ay</Button>
+                            <Button variant="outline" className="border-slate-300" size="sm" disabled={isLoading} onClick={() => setQuickDateRange('last_month')}>Geçen Ay</Button>
                         </div>
-                         <div className="flex gap-2 border-l border-slate-200 pl-3 ml-1 h-10 items-center">
-                            <Button variant="outline" className="border-slate-300" onClick={() => handleOpenExportDialog('excel')} disabled={!wasReportGenerated || fullReportData.length === 0}>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <Button variant="outline" className="border-slate-300" onClick={() => handleOpenExportDialog('excel')} disabled={isLoading || !wasReportGenerated || fullReportData.length === 0}>
                                 <Download className="mr-2 h-4 w-4 text-slate-600" /> Excel'e Aktar
                             </Button>
-                             <Button variant="outline" className="border-slate-300" onClick={() => handleOpenExportDialog('pdf')} disabled={!wasReportGenerated || fullReportData.length === 0}>
+                            <Button variant="outline" className="border-slate-300" onClick={() => handleOpenExportDialog('pdf')} disabled={isLoading || !wasReportGenerated || fullReportData.length === 0}>
                                 <FileDown className="mr-2 h-4 w-4 text-slate-600" /> PDF İndir
                             </Button>
                         </div>
                     </div>
+                    {draftFrom && draftTo && !validDraft && <p role="alert" className="text-xs text-destructive">Bitiş tarihi başlangıç tarihinden önce olamaz.</p>}
+                    {wasReportGenerated && datesChanged && <p className="text-xs text-muted-foreground">Gösterilen rapor: {format(dateRange.from, "dd.MM.yyyy")} – {format(dateRange.to, "dd.MM.yyyy")}</p>}
                 </CardContent>
             </Card>
 
@@ -1281,9 +1286,9 @@ export default function KapsulRaporuPage() {
                 <div className="flex justify-center items-center h-96"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>
             ) : wasReportGenerated ? (
                  <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start w-full">
-                    <HatReportTable title="Üretim Hattı 1" departmentNames={hatDepartments['1']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} onRefresh={handleGenerateReport} />
-                    <HatReportTable title="Üretim Hattı 2" departmentNames={hatDepartments['2']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} onRefresh={handleGenerateReport} />
-                    <HatReportTable title="Üretim Hattı 3" departmentNames={hatDepartments['3']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} onRefresh={handleGenerateReport} />
+                    <HatReportTable title="Üretim Hattı 1" departmentNames={hatDepartments['1']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} onRefresh={refreshReport} />
+                    <HatReportTable title="Üretim Hattı 2" departmentNames={hatDepartments['2']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} onRefresh={refreshReport} />
+                    <HatReportTable title="Üretim Hattı 3" departmentNames={hatDepartments['3']} allMachines={machines} currentUser={currentUser!} updateUserReportConfig={updateUserReportConfig} fullReportData={fullReportData} handleExport={handleExport} handlePdfDownload={handlePdfDownload} onRefresh={refreshReport} />
                 </div>
             ) : (
                 <div className="text-center py-20 border-2 border-dashed border-slate-200 rounded-xl text-slate-400 bg-slate-50/50">
