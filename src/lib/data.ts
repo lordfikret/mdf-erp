@@ -20,6 +20,7 @@ export type User = {
   taskAssigneeGroups?: { id: string; name: string; memberIds: string[] }[];
   notificationPreferences?: import('./notification-preferences').NotificationPreferences;
   lastReadAnnouncementsTimestamp?: string;
+  dashboardShortcuts?: string[];
   reportConfigs?: {
     [reportId: string]: {
       visibleColumns: any[];

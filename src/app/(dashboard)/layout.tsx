@@ -15,6 +15,7 @@ import {
   SidebarInset,
 } from "@/components/ui/sidebar";
 import { UserNav } from "@/components/user-nav";
+import { DashboardShortcuts } from "@/components/dashboard-shortcuts";
 import { TaskNotificationBell } from '@/components/task-notification-bell';
 import { useStore } from "@/lib/store";
 import { Loader2 } from "lucide-react";
@@ -87,9 +88,12 @@ export default function DashboardLayout({
       <SidebarInset>
         <FirebaseErrorListener />
         <header className="sticky top-0 z-10 w-full bg-background/95 backdrop-blur-sm">
-          <div className="flex items-center p-4 border-b">
+          <div className="flex flex-wrap items-center gap-y-2 border-b p-4 sm:flex-nowrap">
             <SidebarTrigger />
             <div className="flex-1" />
+            {pathname === '/dashboard' && <div className="order-last w-full min-w-0 sm:order-none sm:mr-3 sm:w-auto">
+              <DashboardShortcuts key={currentUser.id} />
+            </div>}
             <div className="flex items-center gap-4">
               <div className="text-right hidden sm:block">
                   <p className="font-semibold text-sm">Hoşgeldiniz, {currentUser.name}</p>

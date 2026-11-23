@@ -314,6 +314,43 @@ const reportingLinks: NavLink[] = [
 */
 ];
 
+type CheckPermission = (permission: Permission) => boolean;
+const canViewPermission = (hasPermission: CheckPermission, permission?: Permission) => !permission || (permission === 'view_own_overtime'
+    ? hasPermission('view_own_overtime') || hasPermission('view_overtime')
+    : permission === 'manage_overtime_email'
+    ? hasPermission('view_overtime') && hasPermission('manage_overtime_email')
+    : hasPermission(permission));
+
+const canViewNavLink = (hasPermission: CheckPermission, link: NavLink) => link.name === 'Mesai'
+    ? !!link.subItems?.some(item => canViewPermission(hasPermission, item.permission))
+    : (link.name === 'Kalite Kontrol Formları' || link.name === 'Kalite Kontrol')
+    ? !!link.subItems?.some(item => !item.permission || hasPermission(item.permission))
+    : link.permission === 'view_own_overtime'
+    ? hasPermission('view_overtime') || hasPermission('view_own_overtime')
+    : link.permission === 'view_general_shipments'
+    ? hasPermission('view_general_shipments') || hasPermission('manage_shipments')
+    : link.permission === 'view_permissions'
+    ? hasPermission('view_permissions') || hasPermission('view_registration_requests')
+    : hasPermission(link.permission);
+
+export function availableDashboardShortcuts(hasPermission: CheckPermission) {
+  const links = [...mainFactoryLinks, ...reportingLinks, ...(hasPermission('view_kapsul_fabrikasi') ? capsuleFactoryLinks : [])];
+  const options = new Map<string, { href: string; name: string; icon: React.ElementType }>();
+  for (const link of links) {
+    if (!canViewNavLink(hasPermission, link) || link.href === '/dashboard') continue;
+    if (link.href === '/tasks') {
+      options.set(link.href, link);
+      if (hasPermission('view_task_calendar')) options.set('/tasks/calendar', { href: '/tasks/calendar', name: 'Takvimim', icon: Calendar });
+      options.set('/notification-settings', { href: '/notification-settings', name: 'Bildirim Ayarları', icon: Settings });
+    } else if (link.subItems) {
+      for (const item of link.subItems) {
+        if (canViewPermission(hasPermission, item.permission)) options.set(item.href, { ...item, icon: item.icon === Dot ? link.icon : item.icon });
+      }
+    } else options.set(link.href, link);
+  }
+  return [...options.values()].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+}
+
 const NavContent = ({ links }: { links: NavLink[] }) => {
     const pathname = usePathname();
     const { 
@@ -329,26 +366,11 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
     const isSubItemActive = (subItems: NavLink['subItems']) => {
       return subItems ? subItems.some(item => pathname.startsWith(item.href)) : false;
     }
-    const canViewPermission = (permission?: Permission) => !permission || (permission === 'view_own_overtime'
-        ? hasPermission('view_own_overtime') || hasPermission('view_overtime')
-        : permission === 'manage_overtime_email'
-        ? hasPermission('view_overtime') && hasPermission('manage_overtime_email')
-        : hasPermission(permission));
 
     return (
         <>
             {links.map((link) => {
-                const canViewLink = link.name === 'Mesai'
-                    ? !!link.subItems?.some(item => canViewPermission(item.permission))
-                    : (link.name === 'Kalite Kontrol Formları' || link.name === 'Kalite Kontrol')
-                    ? !!link.subItems?.some(item => !item.permission || hasPermission(item.permission))
-                    : link.permission === 'view_own_overtime'
-                    ? hasPermission('view_overtime') || hasPermission('view_own_overtime')
-                    : link.permission === 'view_general_shipments'
-                    ? hasPermission('view_general_shipments') || hasPermission('manage_shipments')
-                    : link.permission === 'view_permissions'
-                    ? hasPermission('view_permissions') || hasPermission('view_registration_requests')
-                    : hasPermission(link.permission);
+                const canViewLink = canViewNavLink(hasPermission, link);
                 if (!canViewLink) {
                     return null;
                 }
@@ -388,7 +410,7 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
                                 <CollapsibleContent className="pl-6 pt-1">
                                     <SidebarMenu>
                                         {link.subItems.map(subItem => {
-                                            if (!canViewPermission(subItem.permission)) {
+                                            if (!canViewPermission(hasPermission, subItem.permission)) {
                                                 return null;
                                             }
                                             const SubIcon = subItem.icon;
