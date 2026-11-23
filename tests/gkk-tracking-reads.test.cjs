@@ -101,13 +101,21 @@ test('uygulanan aralık tek sorguya girer, tarih değişince önceki dinleyici k
   assert.equal(streams[2].closed, true);
 });
 
+test('GKK tarih alanları geçerli aralığı otomatik uygular ve bekleyen ara sorguyu iptal eder', () => {
+  const dir = 'src/app/(dashboard)/kalite-kontrol/gkk-takip/';
+  const page = read(dir + 'page.tsx');
+  assert.doesNotMatch(page, /fetchGkkItems|Tüm Tarihler/);
+  assert.match(page, /id="gkk-from" type="date".*onChange=\{event => setDraftFrom\(event.target.value\)\}/);
+  assert.match(page, /id="gkk-to" type="date".*onChange=\{event => setDraftTo\(event.target.value\)\}/);
+  assert.match(page, /validDraft = isValid\(from\) && isValid\(to\) && from <= to/);
+  assert.doesNotMatch(page, />Uygula</);
+  assert.match(page, /if \(!validDraft \|\| !hasDateChange\) return;\s*const timer = window\.setTimeout\(\(\) => setDate\(\{ from, to \}\), 450\);\s*return \(\) => window\.clearTimeout\(timer\)/);
+});
+
 test('GKK liste ekranı rapor editörünü ve PDF araçlarını açılışta yüklemez', () => {
   const dir = 'src/app/(dashboard)/kalite-kontrol/gkk-takip/';
   const page = read(dir + 'page.tsx');
   const dialog = read(dir + 'gkk-report-form-dialog.tsx');
-  assert.doesNotMatch(page, /fetchGkkItems|Tüm Tarihler/);
-  assert.match(page, /onSelect=\{setDraftDate\}/);
-  assert.match(page, /setDate\(\{ from: draftDate\.from, to: draftDate\.to \}\)/);
   assert.match(page, /dynamic\(\(\) => import\("\.\/gkk-report-form-dialog"\)/);
   assert.match(page, /isReportOpen && reportItem && <GkkReportFormDialog/);
   assert.doesNotMatch(dialog, /from ["'](?:jspdf|html2canvas)["']/);

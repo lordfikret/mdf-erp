@@ -6,11 +6,9 @@ import dynamic from "next/dynamic";
 import { GkkProductPicker } from '@/components/gkk-product-picker';
 import { GkkLabelStatus, GkkSampleLabel } from "@/components/gkk-sample-label";
 import { GkkMobileRecord } from "@/components/gkk-mobile-record";
-import { useMobile } from "@/hooks/use-mobile";
 import { useGkkTrackingRecords } from "@/hooks/use-gkk-tracking-records";
 import { recentGkkTrackingRange } from "@/lib/gkk-tracking-range";
 import { normalizeQCDecimalText } from "@/lib/quality-control";
-import { DateRange } from "react-day-picker";
 import { useStore, type GkkItem } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import {
@@ -59,7 +57,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { Loader2, PlusCircle, CalendarIcon, MoreHorizontal, Edit, Trash2, Printer, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { format } from "date-fns";
+import { format, isValid, parseISO } from "date-fns";
 import { tr } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { Textarea } from "@/components/ui/textarea";
@@ -514,7 +512,6 @@ export default function GkkTakipPage() {
   } = useStore();
   const { toast } = useToast();
   const [isDialogOpen, setDialogOpen] = React.useState(false);
-  const isMobile = useMobile();
   const [editingItem, setEditingItem] = React.useState<GkkItem | null>(null);
   const [isAlertOpen, setAlertOpen] = React.useState(false);
   const [itemToDelete, setItemToDelete] = React.useState<string | null>(null);
@@ -526,9 +523,21 @@ export default function GkkTakipPage() {
   
   // Filtreleme State'leri
   const [searchTerm, setSearchTerm] = React.useState("");
-  const [date, setDate] = React.useState<{ from: Date; to?: Date }>(() => recentGkkTrackingRange());
-  const [draftDate, setDraftDate] = React.useState<DateRange>();
-  const [dateOpen, setDateOpen] = React.useState(false);
+  const [date, setDate] = React.useState(() => recentGkkTrackingRange());
+  const appliedFrom = format(date.from, "yyyy-MM-dd");
+  const appliedTo = format(date.to, "yyyy-MM-dd");
+  const [draftFrom, setDraftFrom] = React.useState(appliedFrom);
+  const [draftTo, setDraftTo] = React.useState(appliedTo);
+  const from = React.useMemo(() => parseISO(draftFrom), [draftFrom]);
+  const to = React.useMemo(() => parseISO(draftTo), [draftTo]);
+  const validDraft = isValid(from) && isValid(to) && from <= to;
+  const hasDateChange = draftFrom !== appliedFrom || draftTo !== appliedTo;
+
+  React.useEffect(() => {
+    if (!validDraft || !hasDateChange) return;
+    const timer = window.setTimeout(() => setDate({ from, to }), 450);
+    return () => window.clearTimeout(timer);
+  }, [from, to, validDraft, hasDateChange]);
 
   const canCreate = hasPermission('create_gkk_item');
   const canEdit = hasPermission('edit_gkk_item');
@@ -657,10 +666,11 @@ export default function GkkTakipPage() {
         </CardHeader>
         <CardContent className="min-w-0 p-3 pt-0 sm:p-6 sm:pt-0">
           {/* Filtre Barı */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-            <div className="flex flex-1 flex-col md:flex-row gap-4 items-stretch md:items-center">
-              <div className="relative w-full md:max-w-sm flex-1">
+          <div className="mb-4 flex flex-wrap items-end gap-3">
+              <div className="w-full min-w-0 space-y-1 lg:w-auto lg:max-w-sm lg:flex-1">
+                <Label htmlFor="gkk-search" className="text-xs">Kayıt ara</Label>
                 <Input
+                  id="gkk-search"
                   placeholder="Ürün, Lot veya Firma Ara..."
                   aria-label="GKK kayıtlarında ara"
                   value={searchTerm}
@@ -668,51 +678,29 @@ export default function GkkTakipPage() {
                   className="w-full"
                 />
               </div>
-              <div className="flex items-center gap-2">
-                <Popover open={dateOpen} onOpenChange={open => {
-                  if (open) setDraftDate(date);
-                  setDateOpen(open);
-                }}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      id="date"
-                      variant={"outline"}
-                      className="h-11 min-w-0 flex-1 justify-start px-2 text-left text-xs font-normal sm:flex-none sm:w-[260px] sm:px-4 sm:text-sm"
-                    >
-                      <CalendarIcon className="mr-2 h-4 w-4" />
-                      {format(date.from, "d MMM yyyy", { locale: tr })}
-                      {date.to && ` – ${format(date.to, "d MMM yyyy", { locale: tr })}`}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0" align="start">
-                    <Calendar
-                      initialFocus
-                      mode="range"
-                      defaultMonth={date.from}
-                      selected={draftDate}
-                      onSelect={setDraftDate}
-                      numberOfMonths={isMobile ? 1 : 2}
-                      locale={tr}
-                    />
-                    <div className="flex justify-end border-t p-2">
-                      <Button size="sm" disabled={!draftDate?.from} onClick={() => {
-                        if (!draftDate?.from) return;
-                        setDate({ from: draftDate.from, to: draftDate.to });
-                        setDateOpen(false);
-                      }}>Uygula</Button>
-                    </div>
-                  </PopoverContent>
-                </Popover>
-                <Button
-                  variant="ghost"
-                  onClick={() => setDate(recentGkkTrackingRange())}
-                  className="h-9 px-2 text-muted-foreground hover:text-foreground text-xs"
-                >
-                  Son 7 gün
-                </Button>
+              <div role="group" aria-label="Kabul tarihi filtresi" className="flex w-full min-w-0 flex-wrap items-end gap-2 lg:w-auto">
+                <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 sm:flex-none">
+                  <div className="min-w-0 space-y-1">
+                    <Label htmlFor="gkk-from" className="text-xs">Başlangıç</Label>
+                    <Input id="gkk-from" type="date" required value={draftFrom} onChange={event => setDraftFrom(event.target.value)} className="min-w-0 px-2 sm:px-3" />
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <Label htmlFor="gkk-to" className="text-xs">Bitiş</Label>
+                    <Input id="gkk-to" type="date" required value={draftTo} onChange={event => setDraftTo(event.target.value)} className="min-w-0 px-2 sm:px-3" />
+                  </div>
+                </div>
+                <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
+                  <Button type="button" variant="outline" onClick={() => {
+                    const recent = recentGkkTrackingRange();
+                    setDraftFrom(format(recent.from, "yyyy-MM-dd"));
+                    setDraftTo(format(recent.to, "yyyy-MM-dd"));
+                    setDate(recent);
+                  }}>Son 7 gün</Button>
+                </div>
+                {draftFrom && draftTo && !validDraft && <p role="alert" className="w-full text-xs text-destructive">Bitiş tarihi başlangıç tarihinden önce olamaz.</p>}
               </div>
-            </div>
-            <div role="status" className="text-xs text-muted-foreground font-medium self-end md:self-center">
+            <div role="status" className="w-full text-right text-xs font-medium text-muted-foreground">
+              {hasDateChange && <span>Gösterilen aralık: {format(date.from, "dd.MM.yyyy")} – {format(date.to, "dd.MM.yyyy")} · </span>}
               {loading ? "Kayıtlar yükleniyor…" : !failed && `${filteredGkkItems.length} kayıt`}
             </div>
           </div>

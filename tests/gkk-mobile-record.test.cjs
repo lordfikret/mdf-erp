@@ -49,7 +49,9 @@ test('mobil ve masaüstü aynı filtreli kayıtları ve yetkili işlemleri kulla
   assert.match(page, /disabled=\{!canEdit\}/);
   assert.match(page, /disabled=\{!canReport\}/);
   assert.match(page, /disabled=\{!canDelete\}/);
-  assert.match(page, /numberOfMonths=\{isMobile \? 1 : 2\}/);
+  assert.match(page, /grid min-w-0 flex-1 grid-cols-2/);
+  assert.match(page, /htmlFor="gkk-from".*Başlangıç/);
+  assert.match(page, /htmlFor="gkk-to".*Bitiş/);
 });
 
 test('satırdaki indirme düğmesi yetki ve kayıtlı rapor gerektirir, rapor düzenleme veya otomatik kaydı başlatmaz', () => {
