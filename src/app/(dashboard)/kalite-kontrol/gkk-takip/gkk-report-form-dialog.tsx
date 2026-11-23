@@ -42,16 +42,20 @@ export const GkkReportFormDialog = ({
   isOpen,
   setOpen,
   item,
-  onSaveSuccess
+  onSaveSuccess,
+  downloadOnly = false,
 }: {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
   item: GkkItem | null;
   onSaveSuccess: () => void;
+  downloadOnly?: boolean;
 }) => {
   const { updateGkkItem, gkkProducts, currentUser } = useStore();
   const { toast } = useToast();
   const initializedItem = React.useRef<string | null>(null);
+  const reportPrintRef = React.useRef<HTMLDivElement>(null);
+  const directDownloadStarted = React.useRef(false);
   const [loadedItemId, setLoadedItemId] = React.useState<string | null>(null);
   const [closing, setClosing] = React.useState(false);
   const closeLock = React.useRef(false);
@@ -347,7 +351,7 @@ export const GkkReportFormDialog = ({
       }), [kontrolEden, onaylayan, kontrolTarihi, measurements, criteriaList, docNo, relDate, revNo, revDate, drawingNo, sketch, checklist, kontrolEdenGorev, onaylayanGorev, redDegerlendirme, karar, photos]);
 
   const autosave = useReportAutosave({
-    sessionKey: isOpen && item ? item.id : null,
+    sessionKey: !downloadOnly && isOpen && item ? item.id : null,
     ready: !!item && loadedItemId === item.id,
     paused: uploadingPhotos,
     value: reportPayload,
@@ -371,7 +375,7 @@ export const GkkReportFormDialog = ({
   };
 
   const handleDownloadPDF = async () => {
-    const reportElement = document.getElementById("gkk-pdf-print-area-takip");
+    const reportElement = reportPrintRef.current;
     if (!reportElement) return;
 
     let restoreReportWidth = () => {};
@@ -406,6 +410,7 @@ export const GkkReportFormDialog = ({
           drawing.width * imgWidth, drawing.height * imgHeight, undefined, "FAST");
       }
       if (photos.length && item) await appendGkkReportPhotos(pdf, photos, item.product || '', item.rawMaterialLot || '', item.id);
+      if (reportPrintRef.current !== reportElement) return;
       pdf.save(`GKK_Raporu_${item?.rawMaterialLot || "Urun"}.pdf`);
       toast({ title: "Başarılı", description: photos.length ? "Rapor ve ikinci sayfadaki görseller indirildi." : "PDF rapor tek sayfa olarak indirildi." });
     } catch (err: any) {
@@ -415,243 +420,17 @@ export const GkkReportFormDialog = ({
     }
   };
 
-  return (
-    <Dialog open={isOpen} onOpenChange={open => { if (open) setOpen(true); else void handleClose(); }}>
-      <DialogContent className="w-[calc(100%-1rem)] max-w-5xl max-h-[94dvh] overflow-y-auto rounded-xl p-3 sm:p-6 [&>div]:min-w-0 max-md:[&_input]:h-11 max-md:[&_input]:text-base max-md:[&_textarea]:text-base" onOpenAutoFocus={event => event.preventDefault()}>
-        <DialogHeader>
-          <DialogTitle className="pr-5 text-base sm:text-lg">Giriş Kalite Raporu Düzenleme: {item?.product}</DialogTitle>
-          <DialogDescription>
-            {item?.product} ({item?.rawMaterialLot}) · Buradaki ölçüm parametreleri bu rapora özeldir.
-          </DialogDescription>
-          <div role="status" aria-live="polite" className="text-left text-xs text-muted-foreground">
-            {uploadingPhotos ? 'Görseller yükleniyor…' : autosave.error ? 'Kaydedilemedi' : autosave.saving || autosave.dirty ? 'Kaydediliyor…' : autosave.savedAt ? 'Kaydedildi' : 'Değişiklikler otomatik kaydedilir'}
-          </div>
-          {autosave.error && <div role="alert" className="text-left text-sm text-destructive">{autosave.error}<Button type="button" variant="outline" size="sm" disabled={uploadingPhotos || autosave.saving} className="ml-2" onClick={() => { void autosave.flush().catch(() => {}); }}>Tekrar Dene</Button></div>}
-        </DialogHeader>
+  React.useEffect(() => {
+    if (!downloadOnly || !isOpen || !item?.report || loadedItemId !== item.id || directDownloadStarted.current) return;
+    directDownloadStarted.current = true;
+    void handleDownloadPDF().finally(() => setOpen(false));
+  }, [downloadOnly, isOpen, item, loadedItemId, handleDownloadPDF, setOpen]);
 
-        {/* 1. ÜST RAPOR BİLGİLERİ (İki Satır Halinde) */}
-        <div className="space-y-3 mb-4">
-          <div className="grid grid-cols-2 md:grid-cols-6 gap-3 text-xs">
-            <div className="md:col-span-1">
-              <Label>Kontrol Eden Adı</Label>
-              <Input value={kontrolEden} onChange={(e) => setKontrolEden(e.target.value)} className="h-8 mt-1 text-xs" />
-            </div>
-            <div className="md:col-span-1">
-              <Label>Kontrol Eden Görevi</Label>
-              <Input value={kontrolEdenGorev} onChange={(e) => setKontrolEdenGorev(e.target.value)} className="h-8 mt-1 text-xs" />
-            </div>
-            <div className="md:col-span-1">
-              <Label>Onaylayan Adı</Label>
-              <Input value={onaylayan} onChange={(e) => setOnaylayan(e.target.value)} className="h-8 mt-1 text-xs" />
-            </div>
-            <div className="md:col-span-1">
-              <Label>Onaylayan Görevi</Label>
-              <Input value={onaylayanGorev} onChange={(e) => setOnaylayanGorev(e.target.value)} className="h-8 mt-1 text-xs" />
-            </div>
-            <div className="md:col-span-1">
-              <Label>Kontrol Tarihi</Label>
-              <Input type="date" value={kontrolTarihi} onChange={(e) => setKontrolTarihi(e.target.value)} className="h-8 mt-1 text-xs" />
-            </div>
-            <div className="md:col-span-1">
-              <Label>Karar (Status)</Label>
-              <Select value={karar} onValueChange={(val: any) => setKarar(val)}>
-                <SelectTrigger className="h-8 mt-1 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Onaylandı">Kabul (Onaylandı)</SelectItem>
-                  <SelectItem value="Şartlı Kabul">Şartlı Kabul</SelectItem>
-                  <SelectItem value="Reddedildi">Red (Reddedildi)</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs p-3 bg-slate-50 border rounded-md">
-            <div>
-              <Label>Dök. No / Doc No</Label>
-              <Input value={docNo} onChange={(e) => setDocNo(e.target.value)} className="h-8 mt-1 text-xs bg-white" />
-            </div>
-            <div>
-              <Label>Yayın Tar. / Rel Date</Label>
-              <Input value={relDate} onChange={(e) => setRelDate(e.target.value)} className="h-8 mt-1 text-xs bg-white" />
-            </div>
-            <div>
-              <Label>Rev. No / Rev No</Label>
-              <Input value={revNo} onChange={(e) => setRevNo(e.target.value)} className="h-8 mt-1 text-xs bg-white" />
-            </div>
-            <div>
-              <Label>Rev. Tar. / Rev Date</Label>
-              <Input value={revDate} onChange={(e) => setRevDate(e.target.value)} className="h-8 mt-1 text-xs bg-white" />
-            </div>
-          </div>
-        </div>
-
-        {/* 2. GİRİŞ SEVK / AMBALAJ KRİTERLERİ (DİNAMİK LİSTE) */}
-        <div className="mb-4 p-3 bg-indigo-50/50 border border-indigo-100 rounded-md text-xs space-y-3">
-          <div className="flex flex-wrap justify-between items-center gap-2 border-b pb-1">
-            <span className="font-bold text-indigo-900">Sevk ve Ambalaj Giriş Kontrol Kriterleri</span>
-            <Button type="button" variant="ghost" size="sm" onClick={handleAddChecklistItem} className="h-11 text-xs text-indigo-700 hover:text-indigo-850 hover:bg-indigo-100/50 sm:h-6 sm:text-[10px]">
-              <Plus className="h-3 w-3 mr-1" /> Kriter Ekle
-            </Button>
-          </div>
-          {checklist.length === 0 ? (
-            <div className="text-center py-2 text-slate-400">Kriter bulunmuyor.</div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {checklist.map((c) => (
-                <div key={c.id} className="flex items-center justify-between p-2 bg-white rounded border border-indigo-100/80">
-                  <span className="min-w-0 break-words font-semibold text-slate-700 pr-2" title={c.name}>{c.name}</span>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Select value={c.status} onValueChange={(v: "OK" | "RET") => handleChecklistStatusChange(c.id, v)}>
-                      <SelectTrigger className="h-11 text-xs w-20 bg-white sm:h-7 sm:text-[10px]"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="OK">√ OK</SelectItem>
-                        <SelectItem value="RET">X RET</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <Button type="button" variant="ghost" size="icon" aria-label={`${c.name} kriterini kaldır`} onClick={() => handleRemoveChecklistItem(c.id)} className="h-11 w-9 text-rose-500 hover:bg-rose-50 sm:h-7 sm:w-7">
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* 3. RED DEĞERLENDİRME SONUCU (KOŞULLU TEXTAREA) */}
-        {karar === "Reddedildi" && (
-          <div className="mb-4 p-3 bg-rose-50 border border-rose-100 rounded-md text-xs space-y-1">
-            <Label className="font-bold text-rose-950">Red Ürün Değerlendirme Sonucu</Label>
-            <textarea
-              value={redDegerlendirme}
-              onChange={(e) => setRedDegerlendirme(e.target.value)}
-              className="flex min-h-[60px] w-full rounded-md border border-rose-200 bg-white px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-500"
-              placeholder="Reddedilen ürünün değerlendirme sonucunu ve aksiyon planını buraya detaylıca yazınız..."
-            />
-          </div>
-        )}
-
-        <section className="space-y-3 rounded-xl border bg-muted/10 p-3" aria-label="Rapor ölçüm parametreleri">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">Ölçüm Parametreleri</h3>
-            {!criteriaDraft && <Button type="button" size="sm" variant="outline" onClick={() => {
-              setCriteriaError(""); setCriteriaDraft(criteriaList.map(row => ({ ...row, originalName: row.name })));
-            }}><Settings2 className="mr-1.5 size-4" />Parametreleri Düzenle</Button>}
-          </div>
-          {criteriaDraft && <>
-            <p className="text-xs text-muted-foreground">Değişiklikler yalnızca bu rapora uygulanır. Adı değişen parametrelerin ölçümleri taşınır; kaldırılan parametrelerin ölçümleri saklanır.</p>
-            {criteriaDraft.map((row, index) => <div key={index} className="grid grid-cols-2 items-end gap-2 rounded-md border bg-background p-2 lg:grid-cols-[minmax(8rem,2fr)_minmax(6rem,1fr)_repeat(3,minmax(3rem,1fr))_auto]">
-              <label className="min-w-0 text-xs">Parametre<Input value={row.name} maxLength={120} onChange={event => updateCriteriaDraft(index, { name: event.target.value })} aria-label={`Parametre ${index + 1} adı`} /></label>
-              <label className="min-w-0 text-xs">Tür<select value={row.type || "numeric"} onChange={event => updateCriteriaDraft(index, { type: event.target.value === "boolean" ? "boolean" : "numeric" })} className="flex h-10 w-full rounded-md border bg-background px-2 text-sm" aria-label={`Parametre ${index + 1} türü`}><option value="numeric">Sayısal</option><option value="boolean">OK / RET</option></select></label>
-              {(["min", "max", "unit"] as const).map(field => <label key={field} className="min-w-0 text-xs">{{ min: "Min", max: "Maks", unit: "Birim" }[field]}<Input value={row[field]} maxLength={40} disabled={row.type === "boolean"} onChange={event => updateCriteriaDraft(index, { [field]: field === "unit" ? event.target.value : normalizeQCDecimalText(event.target.value) })} /></label>)}
-              <div className="flex items-center gap-1">
-                <Button type="button" size="icon" variant="ghost" className="size-9" disabled={index === 0} aria-label={`Parametre ${index + 1} yukarı`} onClick={() => moveCriteriaDraft(index, -1)}><ArrowUp className="size-4" /></Button>
-                <Button type="button" size="icon" variant="ghost" className="size-9" disabled={index === criteriaDraft.length - 1} aria-label={`Parametre ${index + 1} aşağı`} onClick={() => moveCriteriaDraft(index, 1)}><ArrowDown className="size-4" /></Button>
-                <Button type="button" size="icon" variant="ghost" className="size-9 text-destructive" aria-label={`Parametre ${index + 1} kaldır`} onClick={() => setCriteriaDraft(previous => previous?.filter((_, position) => index !== position) ?? null)}><Trash2 className="size-4" /></Button>
-              </div>
-            </div>)}
-            {criteriaError && <p role="alert" className="text-sm text-destructive">{criteriaError}</p>}
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" variant="outline" onClick={() => setCriteriaDraft(previous => [...(previous ?? []), { name: "", type: "numeric", min: "", max: "", unit: "" }])}><Plus className="mr-1 size-4" />Parametre Ekle</Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => { setCriteriaDraft(null); setCriteriaError(""); }}>Vazgeç</Button>
-              <Button type="button" size="sm" onClick={applyCriteriaDraft}>Bu Rapora Uygula</Button>
-            </div>
-          </>}
-        </section>
-        {/* Tablo Girişi */}
-        <GkkMobileMeasurements criteria={criteriaList} samples={measurements} onChange={handleValueChange} onRemove={handleRemoveNumune} isInvalid={checkTolerance} />
-        <div className="hidden min-w-0 border rounded-md overflow-x-auto mb-4 md:block">
-          <Table>
-            <TableHeader className="bg-slate-50 text-[10px]">
-              <TableRow>
-                <TableHead className="w-12 text-center">Numune No</TableHead>
-                {criteriaList.map((c, idx) => (
-                  <TableHead key={idx} className="text-center min-w-[100px]">
-                    {c.name} {c.unit && c.type !== "boolean" ? `(${c.unit})` : ""}<br/>
-                    {c.type === "boolean" ? (
-                      <span className="text-muted-foreground text-[8px]">Tik/Onay</span>
-                    ) : (
-                      <span className="text-muted-foreground text-[8px]">Limit: {c.min} - {c.max}</span>
-                    )}
-                  </TableHead>
-                ))}
-                <TableHead className="min-w-[120px]">Açıklama / Notlar</TableHead>
-                <TableHead className="w-12"></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {measurements.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell className="text-center font-bold text-xs">{row.numuneNo}</TableCell>
-                  {criteriaList.map((c, idx) => (
-                    <TableCell key={idx} className="text-center">
-                      {c.type === "boolean" ? (
-                        <Select
-                          value={row[c.name] || "OK"}
-                          onValueChange={(val) => handleValueChange(row.id, c.name, val)}
-                        >
-                          <SelectTrigger className="h-8 text-xs bg-white w-20 mx-auto">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="OK">√ OK</SelectItem>
-                            <SelectItem value="RET">X RET</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      ) : (
-                        <Input
-                          id={`input-${row.numuneNo}-${c.name}`}
-                          value={row[c.name] || ""}
-                          onChange={(e) => handleValueChange(row.id, c.name, e.target.value)}
-                          onKeyDown={(e) => handleKeyDown(e, row.numuneNo, c.name, idx)}
-                          className={`h-8 text-center text-xs ${checkTolerance(row[c.name], c.min, c.max, c.type) === "out-of-tolerance" ? "border-rose-500 bg-rose-50 text-rose-700" : ""}`}
-                        />
-                      )}
-                    </TableCell>
-                  ))}
-                  <TableCell>
-                    <Input
-                      value={row.notlar || ""}
-                      onChange={(e) => handleValueChange(row.id, "notlar", e.target.value)}
-                      className="h-8 text-xs"
-                      placeholder="Notlar..."
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Button variant="ghost" size="icon" onClick={() => handleRemoveNumune(row.id)} className="h-8 w-8 text-rose-500">
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-
-        <section className="space-y-3 rounded-xl border p-4">
-          <Label className="text-base font-semibold">Ürün / Uygunsuzluk Görselleri</Label>
-          <Input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={uploadingPhotos} onChange={event => { void uploadPhotos(event.target.files); event.target.value = ''; }} />
-          <p className="text-xs text-muted-foreground">Görsel başına 10 MB · Görseller rapora 6'şarlı sayfalar halinde eklenir.</p>
-          {uploadingPhotos && <p className="text-sm">Görseller yükleniyor…</p>}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{photos.map(photo => <div key={photo.id} className="space-y-2 rounded-lg border p-2"><img src={photo.url} alt={photo.note || photo.name} className="h-32 w-full object-contain" /><Label htmlFor={`gkk-photo-note-${photo.id}`}>Görsel açıklaması</Label><Textarea id={`gkk-photo-note-${photo.id}`} rows={3} className="min-h-20 resize-y text-base" placeholder="Görsele ilişkin açıklama yazın" maxLength={150} value={photo.note || ''} onChange={event => setPhotos(previous => previous.map(item => item.id === photo.id ? { ...item, note: event.target.value } : item))} /><Button variant="outline" size="sm" disabled={uploadingPhotos} onClick={() => setPhotos(previous => previous.filter(item => item.id !== photo.id))}><Trash2 className="mr-1 h-3 w-3" />Kaldır</Button></div>)}</div>
-        </section>
-
-        <div className="grid grid-cols-1 gap-2 mb-6 sm:flex sm:justify-between sm:items-center [&>button]:min-h-11">
-          <Button variant="outline" size="sm" onClick={handleAddNumune} disabled={criteriaList.length === 0} className="text-indigo-600 border-indigo-200 hover:bg-indigo-50">
-            <Plus className="h-4 w-4 mr-1" /> Numune Satırı Ekle
-          </Button>
-
-          <Button variant="outline" size="sm" onClick={handleDownloadPDF} disabled={uploadingPhotos || !item || loadedItemId !== item.id} className="text-emerald-600 border-emerald-200 hover:bg-emerald-50">
-            <FileDown className="h-4 w-4 mr-1" /> Resmi Rapor PDF İndir
-          </Button>
-        </div>
-
-        {/* GİZLİ YAZDIRMA ALANI - BİREBİR ŞABLON TASARIMI */}
-        <div className="overflow-hidden h-0 w-0">
+  const printArea = (
+        <div className="overflow-hidden h-0 w-0" aria-hidden="true">
           <div
             id="gkk-pdf-print-area-takip"
+            ref={reportPrintRef}
             style={{
               width: "595px",
               minHeight: "842px",
@@ -941,6 +720,244 @@ export const GkkReportFormDialog = ({
           </div>
         </div>
 
+  );
+
+  if (downloadOnly) return printArea;
+
+  return (
+    <Dialog open={isOpen} onOpenChange={open => { if (open) setOpen(true); else void handleClose(); }}>
+      <DialogContent className="w-[calc(100%-1rem)] max-w-5xl max-h-[94dvh] overflow-y-auto rounded-xl p-3 sm:p-6 [&>div]:min-w-0 max-md:[&_input]:h-11 max-md:[&_input]:text-base max-md:[&_textarea]:text-base" onOpenAutoFocus={event => event.preventDefault()}>
+        <DialogHeader>
+          <DialogTitle className="pr-5 text-base sm:text-lg">Giriş Kalite Raporu Düzenleme: {item?.product}</DialogTitle>
+          <DialogDescription>
+            {item?.product} ({item?.rawMaterialLot}) · Buradaki ölçüm parametreleri bu rapora özeldir.
+          </DialogDescription>
+          <div role="status" aria-live="polite" className="text-left text-xs text-muted-foreground">
+            {uploadingPhotos ? 'Görseller yükleniyor…' : autosave.error ? 'Kaydedilemedi' : autosave.saving || autosave.dirty ? 'Kaydediliyor…' : autosave.savedAt ? 'Kaydedildi' : 'Değişiklikler otomatik kaydedilir'}
+          </div>
+          {autosave.error && <div role="alert" className="text-left text-sm text-destructive">{autosave.error}<Button type="button" variant="outline" size="sm" disabled={uploadingPhotos || autosave.saving} className="ml-2" onClick={() => { void autosave.flush().catch(() => {}); }}>Tekrar Dene</Button></div>}
+        </DialogHeader>
+
+        {/* 1. ÜST RAPOR BİLGİLERİ (İki Satır Halinde) */}
+        <div className="space-y-3 mb-4">
+          <div className="grid grid-cols-2 md:grid-cols-6 gap-3 text-xs">
+            <div className="md:col-span-1">
+              <Label>Kontrol Eden Adı</Label>
+              <Input value={kontrolEden} onChange={(e) => setKontrolEden(e.target.value)} className="h-8 mt-1 text-xs" />
+            </div>
+            <div className="md:col-span-1">
+              <Label>Kontrol Eden Görevi</Label>
+              <Input value={kontrolEdenGorev} onChange={(e) => setKontrolEdenGorev(e.target.value)} className="h-8 mt-1 text-xs" />
+            </div>
+            <div className="md:col-span-1">
+              <Label>Onaylayan Adı</Label>
+              <Input value={onaylayan} onChange={(e) => setOnaylayan(e.target.value)} className="h-8 mt-1 text-xs" />
+            </div>
+            <div className="md:col-span-1">
+              <Label>Onaylayan Görevi</Label>
+              <Input value={onaylayanGorev} onChange={(e) => setOnaylayanGorev(e.target.value)} className="h-8 mt-1 text-xs" />
+            </div>
+            <div className="md:col-span-1">
+              <Label>Kontrol Tarihi</Label>
+              <Input type="date" value={kontrolTarihi} onChange={(e) => setKontrolTarihi(e.target.value)} className="h-8 mt-1 text-xs" />
+            </div>
+            <div className="md:col-span-1">
+              <Label>Karar (Status)</Label>
+              <Select value={karar} onValueChange={(val: any) => setKarar(val)}>
+                <SelectTrigger className="h-8 mt-1 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Onaylandı">Kabul (Onaylandı)</SelectItem>
+                  <SelectItem value="Şartlı Kabul">Şartlı Kabul</SelectItem>
+                  <SelectItem value="Reddedildi">Red (Reddedildi)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs p-3 bg-slate-50 border rounded-md">
+            <div>
+              <Label>Dök. No / Doc No</Label>
+              <Input value={docNo} onChange={(e) => setDocNo(e.target.value)} className="h-8 mt-1 text-xs bg-white" />
+            </div>
+            <div>
+              <Label>Yayın Tar. / Rel Date</Label>
+              <Input value={relDate} onChange={(e) => setRelDate(e.target.value)} className="h-8 mt-1 text-xs bg-white" />
+            </div>
+            <div>
+              <Label>Rev. No / Rev No</Label>
+              <Input value={revNo} onChange={(e) => setRevNo(e.target.value)} className="h-8 mt-1 text-xs bg-white" />
+            </div>
+            <div>
+              <Label>Rev. Tar. / Rev Date</Label>
+              <Input value={revDate} onChange={(e) => setRevDate(e.target.value)} className="h-8 mt-1 text-xs bg-white" />
+            </div>
+          </div>
+        </div>
+
+        {/* 2. GİRİŞ SEVK / AMBALAJ KRİTERLERİ (DİNAMİK LİSTE) */}
+        <div className="mb-4 p-3 bg-indigo-50/50 border border-indigo-100 rounded-md text-xs space-y-3">
+          <div className="flex flex-wrap justify-between items-center gap-2 border-b pb-1">
+            <span className="font-bold text-indigo-900">Sevk ve Ambalaj Giriş Kontrol Kriterleri</span>
+            <Button type="button" variant="ghost" size="sm" onClick={handleAddChecklistItem} className="h-11 text-xs text-indigo-700 hover:text-indigo-850 hover:bg-indigo-100/50 sm:h-6 sm:text-[10px]">
+              <Plus className="h-3 w-3 mr-1" /> Kriter Ekle
+            </Button>
+          </div>
+          {checklist.length === 0 ? (
+            <div className="text-center py-2 text-slate-400">Kriter bulunmuyor.</div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {checklist.map((c) => (
+                <div key={c.id} className="flex items-center justify-between p-2 bg-white rounded border border-indigo-100/80">
+                  <span className="min-w-0 break-words font-semibold text-slate-700 pr-2" title={c.name}>{c.name}</span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Select value={c.status} onValueChange={(v: "OK" | "RET") => handleChecklistStatusChange(c.id, v)}>
+                      <SelectTrigger className="h-11 text-xs w-20 bg-white sm:h-7 sm:text-[10px]"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="OK">√ OK</SelectItem>
+                        <SelectItem value="RET">X RET</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button type="button" variant="ghost" size="icon" aria-label={`${c.name} kriterini kaldır`} onClick={() => handleRemoveChecklistItem(c.id)} className="h-11 w-9 text-rose-500 hover:bg-rose-50 sm:h-7 sm:w-7">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* 3. RED DEĞERLENDİRME SONUCU (KOŞULLU TEXTAREA) */}
+        {karar === "Reddedildi" && (
+          <div className="mb-4 p-3 bg-rose-50 border border-rose-100 rounded-md text-xs space-y-1">
+            <Label className="font-bold text-rose-950">Red Ürün Değerlendirme Sonucu</Label>
+            <textarea
+              value={redDegerlendirme}
+              onChange={(e) => setRedDegerlendirme(e.target.value)}
+              className="flex min-h-[60px] w-full rounded-md border border-rose-200 bg-white px-3 py-2 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-500"
+              placeholder="Reddedilen ürünün değerlendirme sonucunu ve aksiyon planını buraya detaylıca yazınız..."
+            />
+          </div>
+        )}
+
+        <section className="space-y-3 rounded-xl border bg-muted/10 p-3" aria-label="Rapor ölçüm parametreleri">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">Ölçüm Parametreleri</h3>
+            {!criteriaDraft && <Button type="button" size="sm" variant="outline" onClick={() => {
+              setCriteriaError(""); setCriteriaDraft(criteriaList.map(row => ({ ...row, originalName: row.name })));
+            }}><Settings2 className="mr-1.5 size-4" />Parametreleri Düzenle</Button>}
+          </div>
+          {criteriaDraft && <>
+            <p className="text-xs text-muted-foreground">Değişiklikler yalnızca bu rapora uygulanır. Adı değişen parametrelerin ölçümleri taşınır; kaldırılan parametrelerin ölçümleri saklanır.</p>
+            {criteriaDraft.map((row, index) => <div key={index} className="grid grid-cols-2 items-end gap-2 rounded-md border bg-background p-2 lg:grid-cols-[minmax(8rem,2fr)_minmax(6rem,1fr)_repeat(3,minmax(3rem,1fr))_auto]">
+              <label className="min-w-0 text-xs">Parametre<Input value={row.name} maxLength={120} onChange={event => updateCriteriaDraft(index, { name: event.target.value })} aria-label={`Parametre ${index + 1} adı`} /></label>
+              <label className="min-w-0 text-xs">Tür<select value={row.type || "numeric"} onChange={event => updateCriteriaDraft(index, { type: event.target.value === "boolean" ? "boolean" : "numeric" })} className="flex h-10 w-full rounded-md border bg-background px-2 text-sm" aria-label={`Parametre ${index + 1} türü`}><option value="numeric">Sayısal</option><option value="boolean">OK / RET</option></select></label>
+              {(["min", "max", "unit"] as const).map(field => <label key={field} className="min-w-0 text-xs">{{ min: "Min", max: "Maks", unit: "Birim" }[field]}<Input value={row[field]} maxLength={40} disabled={row.type === "boolean"} onChange={event => updateCriteriaDraft(index, { [field]: field === "unit" ? event.target.value : normalizeQCDecimalText(event.target.value) })} /></label>)}
+              <div className="flex items-center gap-1">
+                <Button type="button" size="icon" variant="ghost" className="size-9" disabled={index === 0} aria-label={`Parametre ${index + 1} yukarı`} onClick={() => moveCriteriaDraft(index, -1)}><ArrowUp className="size-4" /></Button>
+                <Button type="button" size="icon" variant="ghost" className="size-9" disabled={index === criteriaDraft.length - 1} aria-label={`Parametre ${index + 1} aşağı`} onClick={() => moveCriteriaDraft(index, 1)}><ArrowDown className="size-4" /></Button>
+                <Button type="button" size="icon" variant="ghost" className="size-9 text-destructive" aria-label={`Parametre ${index + 1} kaldır`} onClick={() => setCriteriaDraft(previous => previous?.filter((_, position) => index !== position) ?? null)}><Trash2 className="size-4" /></Button>
+              </div>
+            </div>)}
+            {criteriaError && <p role="alert" className="text-sm text-destructive">{criteriaError}</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => setCriteriaDraft(previous => [...(previous ?? []), { name: "", type: "numeric", min: "", max: "", unit: "" }])}><Plus className="mr-1 size-4" />Parametre Ekle</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => { setCriteriaDraft(null); setCriteriaError(""); }}>Vazgeç</Button>
+              <Button type="button" size="sm" onClick={applyCriteriaDraft}>Bu Rapora Uygula</Button>
+            </div>
+          </>}
+        </section>
+        {/* Tablo Girişi */}
+        <GkkMobileMeasurements criteria={criteriaList} samples={measurements} onChange={handleValueChange} onRemove={handleRemoveNumune} isInvalid={checkTolerance} />
+        <div className="hidden min-w-0 border rounded-md overflow-x-auto mb-4 md:block">
+          <Table>
+            <TableHeader className="bg-slate-50 text-[10px]">
+              <TableRow>
+                <TableHead className="w-12 text-center">Numune No</TableHead>
+                {criteriaList.map((c, idx) => (
+                  <TableHead key={idx} className="text-center min-w-[100px]">
+                    {c.name} {c.unit && c.type !== "boolean" ? `(${c.unit})` : ""}<br/>
+                    {c.type === "boolean" ? (
+                      <span className="text-muted-foreground text-[8px]">Tik/Onay</span>
+                    ) : (
+                      <span className="text-muted-foreground text-[8px]">Limit: {c.min} - {c.max}</span>
+                    )}
+                  </TableHead>
+                ))}
+                <TableHead className="min-w-[120px]">Açıklama / Notlar</TableHead>
+                <TableHead className="w-12"></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {measurements.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell className="text-center font-bold text-xs">{row.numuneNo}</TableCell>
+                  {criteriaList.map((c, idx) => (
+                    <TableCell key={idx} className="text-center">
+                      {c.type === "boolean" ? (
+                        <Select
+                          value={row[c.name] || "OK"}
+                          onValueChange={(val) => handleValueChange(row.id, c.name, val)}
+                        >
+                          <SelectTrigger className="h-8 text-xs bg-white w-20 mx-auto">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="OK">√ OK</SelectItem>
+                            <SelectItem value="RET">X RET</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <Input
+                          id={`input-${row.numuneNo}-${c.name}`}
+                          value={row[c.name] || ""}
+                          onChange={(e) => handleValueChange(row.id, c.name, e.target.value)}
+                          onKeyDown={(e) => handleKeyDown(e, row.numuneNo, c.name, idx)}
+                          className={`h-8 text-center text-xs ${checkTolerance(row[c.name], c.min, c.max, c.type) === "out-of-tolerance" ? "border-rose-500 bg-rose-50 text-rose-700" : ""}`}
+                        />
+                      )}
+                    </TableCell>
+                  ))}
+                  <TableCell>
+                    <Input
+                      value={row.notlar || ""}
+                      onChange={(e) => handleValueChange(row.id, "notlar", e.target.value)}
+                      className="h-8 text-xs"
+                      placeholder="Notlar..."
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Button variant="ghost" size="icon" onClick={() => handleRemoveNumune(row.id)} className="h-8 w-8 text-rose-500">
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+
+        <section className="space-y-3 rounded-xl border p-4">
+          <Label className="text-base font-semibold">Ürün / Uygunsuzluk Görselleri</Label>
+          <Input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={uploadingPhotos} onChange={event => { void uploadPhotos(event.target.files); event.target.value = ''; }} />
+          <p className="text-xs text-muted-foreground">Görsel başına 10 MB · Görseller rapora 6'şarlı sayfalar halinde eklenir.</p>
+          {uploadingPhotos && <p className="text-sm">Görseller yükleniyor…</p>}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{photos.map(photo => <div key={photo.id} className="space-y-2 rounded-lg border p-2"><img src={photo.url} alt={photo.note || photo.name} className="h-32 w-full object-contain" /><Label htmlFor={`gkk-photo-note-${photo.id}`}>Görsel açıklaması</Label><Textarea id={`gkk-photo-note-${photo.id}`} rows={3} className="min-h-20 resize-y text-base" placeholder="Görsele ilişkin açıklama yazın" maxLength={150} value={photo.note || ''} onChange={event => setPhotos(previous => previous.map(item => item.id === photo.id ? { ...item, note: event.target.value } : item))} /><Button variant="outline" size="sm" disabled={uploadingPhotos} onClick={() => setPhotos(previous => previous.filter(item => item.id !== photo.id))}><Trash2 className="mr-1 h-3 w-3" />Kaldır</Button></div>)}</div>
+        </section>
+
+        <div className="grid grid-cols-1 gap-2 mb-6 sm:flex sm:justify-between sm:items-center [&>button]:min-h-11">
+          <Button variant="outline" size="sm" onClick={handleAddNumune} disabled={criteriaList.length === 0} className="text-indigo-600 border-indigo-200 hover:bg-indigo-50">
+            <Plus className="h-4 w-4 mr-1" /> Numune Satırı Ekle
+          </Button>
+
+          <Button variant="outline" size="sm" onClick={handleDownloadPDF} disabled={uploadingPhotos || !item || loadedItemId !== item.id} className="text-emerald-600 border-emerald-200 hover:bg-emerald-50">
+            <FileDown className="h-4 w-4 mr-1" /> Resmi Rapor PDF İndir
+          </Button>
+        </div>
+
+        {printArea}
         <DialogFooter className="sticky -bottom-3 gap-2 border-t bg-background py-3 sm:static sm:gap-0 sm:border-0 sm:py-0 [&>button]:min-h-11">
           <Button type="button" variant="outline" disabled={uploadingPhotos || closing} onClick={() => { void handleClose(); }}>{closing ? 'Kaydediliyor…' : 'Kapat'}</Button>
         </DialogFooter>

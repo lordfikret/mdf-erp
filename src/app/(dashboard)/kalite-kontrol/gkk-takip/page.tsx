@@ -64,7 +64,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { renderToStaticMarkup } from "react-dom/server";
 import { Badge } from "@/components/ui/badge";
 import { GkkReportFormDialog } from "./gkk-report-form-dialog";
-import { FileSpreadsheet } from "lucide-react";
+import { FileDown, FileSpreadsheet } from "lucide-react";
 
 
 const GkkDialog = ({
@@ -520,6 +520,7 @@ export default function GkkTakipPage() {
   const [itemToPrint, setItemToPrint] = React.useState<GkkItem | null>(null);
   const [isReportOpen, setReportOpen] = React.useState(false);
   const [reportItem, setReportItem] = React.useState<GkkItem | null>(null);
+  const [downloadItem, setDownloadItem] = React.useState<GkkItem | null>(null);
   
   // Filtreleme State'leri
   const [searchTerm, setSearchTerm] = React.useState("");
@@ -616,6 +617,14 @@ export default function GkkTakipPage() {
   }, [gkkItems, date, searchTerm]);
 
   const renderItemActions = (item: GkkItem) => canManage ? (
+    <div className="inline-flex shrink-0 items-center gap-1">
+      {canReport && <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0"
+        title={item.report ? "Raporu PDF indir" : "Henüz kaydedilmiş rapor yok"}
+        aria-label={`${item.rawMaterialLot} raporunu PDF indir`}
+        disabled={!item.report || !!downloadItem}
+        onClick={() => setDownloadItem(item)}>
+        {downloadItem?.id === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+      </Button>}
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label={`${item.rawMaterialLot} kayıt işlemleri`}><MoreHorizontal className="h-4 w-4" /></Button>
@@ -628,6 +637,7 @@ export default function GkkTakipPage() {
         <DropdownMenuItem disabled={!canDelete} className="min-h-11 text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(item.id)}><Trash2 className="mr-2 h-4 w-4" />Sil</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    </div>
   ) : null;
 
   if (!dataLoaded.gkkItems || !dataLoaded.gkkSuppliers || !dataLoaded.gkkProducts || !dataLoaded.gkkTypes) {
@@ -813,6 +823,7 @@ export default function GkkTakipPage() {
         item={reportItem}
         onSaveSuccess={() => fetchGkkItems()}
       />
+      {canManage && canReport && downloadItem && <GkkReportFormDialog key={downloadItem.id} item={downloadItem} isOpen downloadOnly setOpen={open => { if (!open) setDownloadItem(null); }} onSaveSuccess={() => {}} />}
     </>
   );
 }

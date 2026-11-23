@@ -52,6 +52,20 @@ test('mobil ve masaüstü aynı filtreli kayıtları ve yetkili işlemleri kulla
   assert.match(page, /numberOfMonths=\{isMobile \? 1 : 2\}/);
 });
 
+test('satırdaki indirme düğmesi yetki ve kayıtlı rapor gerektirir, rapor düzenleme veya otomatik kaydı başlatmaz', () => {
+  const base = path.resolve(__dirname, '../src/app/(dashboard)/kalite-kontrol/gkk-takip');
+  const page = fs.readFileSync(path.join(base, 'page.tsx'), 'utf8');
+  const dialog = fs.readFileSync(path.join(base, 'gkk-report-form-dialog.tsx'), 'utf8');
+  const actions = page.slice(page.indexOf('const renderItemActions'), page.indexOf('if (!dataLoaded.gkkItems'));
+  assert.match(actions, /canReport && <Button/);
+  assert.match(actions, /disabled=\{!item.report \|\| !!downloadItem\}/);
+  assert.ok(actions.indexOf('setDownloadItem(item)') < actions.indexOf('<DropdownMenu>'));
+  assert.match(page, /canManage && canReport && downloadItem && <GkkReportFormDialog[^>]+isOpen downloadOnly/);
+  assert.match(dialog, /sessionKey: !downloadOnly && isOpen && item/);
+  assert.match(dialog, /if \(downloadOnly\) return printArea;/);
+  assert.match(dialog, /void handleDownloadPDF\(\).finally\(\(\) => setOpen\(false\)\)/);
+});
+
 test('mobil raporda numune seçilir, limitler ve hatalı ölçüm görünür', () => {
   const { GkkMobileMeasurements } = load('components/gkk-mobile-measurements');
   const html = renderToStaticMarkup(React.createElement(GkkMobileMeasurements, {
