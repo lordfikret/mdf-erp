@@ -12,7 +12,7 @@ import { useTaskFileSearch } from '@/hooks/use-task-file-search';
 import { TaskDetailInfo } from '@/components/task-detail-info';
 import detailStyles from '@/components/task-detail.module.css';
 import { TaskActivityLog } from '@/components/task-activity';
-import { taskCompletionVisible } from '@/lib/task-presentation';
+import { taskCompletionVisible, taskMatchesFocus, type TaskFocus } from '@/lib/task-presentation';
 import { canEditTask, canParticipateInTask } from '@/lib/task-access';
 import { TASK_FILE_ACCEPT, taskFileType } from '@/lib/task-files';
 import { discardTaskFiles, uploadTaskFile } from '@/lib/task-file-upload';
@@ -145,7 +145,7 @@ export default function TasksPage() {
   const [priorityFilter, setPriorityFilter] = React.useState<Task['priority'] | "Tümü">("Tümü");
   const [sortBy, setSortBy] = React.useState<"createdAt" | "dueDate" | "priority">("createdAt");
   const [view, setView] = React.useState<'board' | 'list' | 'archive'>('board');
-  const [focus, setFocus] = React.useState<'all' | 'today' | 'overdue'>('all');
+  const [focus, setFocus] = React.useState<TaskFocus>('all');
   const fileSearch = useTaskFileSearch(tasks, view === 'archive' ? '' : searchTerm);
   const deepLinkHandled = React.useRef('');
   const [notificationTaskId, setNotificationTaskId] = React.useState('');
@@ -243,17 +243,14 @@ export default function TasksPage() {
   };
 
   const filteredTasks = React.useMemo(() => {
-
+    const today = taskDayKey();
     const filtered = tasks.filter(task => {
         const matchesSearch = taskMatchesSearch(task, searchTerm, fileSearch.names.get(task.id), fileSearch.allowed);
 
         const matchesPriority = priorityFilter === "Tümü" || task.priority === priorityFilter;
 
         if (!matchesSearch || !matchesPriority) return false;
-        if (focus === 'today' && (!task.dueDate || taskDayKey(task.dueDate) !== taskDayKey())) return false;
-        if (focus === 'overdue' && !taskIsOverdue(task)) return false;
-
-        return taskCompletionVisible(task, showArchived);
+        return taskMatchesFocus(task, focus, today) && taskCompletionVisible(task, showArchived, today);
     });
 
     const priorityOrder: Record<Task['priority'], number> = { Yüksek: 0, Orta: 1, Düşük: 2 };
@@ -309,11 +306,11 @@ export default function TasksPage() {
       ].map(([label,value,color]) => <div key={label} className="rounded-xl border bg-card p-4"><div className="text-xs font-medium text-muted-foreground">{label}</div><div className={cn('mt-1 text-2xl font-bold tabular-nums',color)}>{value}</div></div>)}</div>
       <div className="tasks-toolbar space-y-3 rounded-xl border bg-card p-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">{view !== 'archive' && <div className="relative min-w-0 flex-1"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" aria-label="Görevlerde ara" placeholder="Görev, kişi veya yapılacak madde ara…" value={searchTerm} onChange={event => setSearchTerm(event.target.value)} /></div>}<div className="flex rounded-lg bg-muted p-1"><Button size="sm" variant={view === 'board' ? 'default' : 'ghost'} aria-pressed={view === 'board'} onClick={() => setView('board')}><Kanban className="mr-2 h-4 w-4" />Pano</Button><Button size="sm" variant={view === 'list' ? 'default' : 'ghost'} aria-pressed={view === 'list'} onClick={() => setView('list')}><List className="mr-2 h-4 w-4" />Liste</Button><Button size="sm" variant={view === 'archive' ? 'default' : 'ghost'} aria-pressed={view === 'archive'} onClick={() => setView('archive')}>Arşiv</Button></div></div>
-        {view !== 'archive' && <div className="flex flex-wrap items-center gap-2">{([['all','Tüm Görevler'],['today','Bugün'],['overdue','Gecikenler']] as const).map(([value,label]) => <Button key={value} size="sm" variant={focus === value ? 'secondary' : 'ghost'} aria-pressed={focus === value} onClick={() => setFocus(value)}>{label}</Button>)}<Select value={priorityFilter} onValueChange={value => setPriorityFilter(value as typeof priorityFilter)}><SelectTrigger className="h-9 w-40" aria-label="Öncelik filtresi"><SelectValue /></SelectTrigger><SelectContent>{(['Tümü','Yüksek','Orta','Düşük'] as const).map(value => <SelectItem key={value} value={value}>{value === 'Tümü' ? 'Tüm öncelikler' : value}</SelectItem>)}</SelectContent></Select><Select value={sortBy} onValueChange={value => setSortBy(value as typeof sortBy)}><SelectTrigger className="h-9 w-48" aria-label="Görev sıralaması"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="createdAt">En yeni görevler</SelectItem><SelectItem value="dueDate">Son teslim tarihi</SelectItem><SelectItem value="priority">Öncelik</SelectItem></SelectContent></Select><label className="flex cursor-pointer items-center gap-2 px-2 text-xs text-muted-foreground"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />Eski tamamlananlar</label><span className="ml-auto text-xs text-muted-foreground">{filteredTasks.length} görev</span></div>}
+        {view !== 'archive' && <div className="flex flex-wrap items-center gap-2">{([['all','Tüm Görevler'],['today','Bugün'],['overdue','Gecikenler'],['completed','Tamamlananlar']] as const).map(([value,label]) => <Button key={value} size="sm" variant={focus === value ? 'secondary' : 'ghost'} aria-pressed={focus === value} onClick={() => setFocus(value)}>{label}</Button>)}<Select value={priorityFilter} onValueChange={value => setPriorityFilter(value as typeof priorityFilter)}><SelectTrigger className="h-9 w-40" aria-label="Öncelik filtresi"><SelectValue /></SelectTrigger><SelectContent>{(['Tümü','Yüksek','Orta','Düşük'] as const).map(value => <SelectItem key={value} value={value}>{value === 'Tümü' ? 'Tüm öncelikler' : value}</SelectItem>)}</SelectContent></Select><Select value={sortBy} onValueChange={value => setSortBy(value as typeof sortBy)}><SelectTrigger className="h-9 w-48" aria-label="Görev sıralaması"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="createdAt">En yeni görevler</SelectItem><SelectItem value="dueDate">Son teslim tarihi</SelectItem><SelectItem value="priority">Öncelik</SelectItem></SelectContent></Select><label className="flex cursor-pointer items-center gap-2 px-2 text-xs text-muted-foreground"><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} />Eski tamamlananlar</label><span className="ml-auto text-xs text-muted-foreground">{filteredTasks.length} görev</span></div>}
       </div>
       {fileSearch.loading && <p role="status" className="text-xs text-muted-foreground">Yorum dosyalarının adları aranıyor…</p>}
       {fileSearch.error && <p role="alert" className="text-xs text-destructive">{fileSearch.error}</p>}
-      {view === 'board' ? <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}><div data-task-board className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">{Object.entries(columns).map(([id,tasks]) => <TaskColumn key={`${id}-${showArchived}`} id={id as ColumnId} title={id} tasks={tasks} onCardClick={handleCardClick} onEdit={task => { if (canEditTask(task, currentUser?.id, hasPermission('edit_own_tasks'))) { setEditingTask(task); setNewTaskDialogOpen(true); } }} onDelete={task => { if (canEditTask(task, currentUser?.id, hasPermission('delete_own_tasks'))) { setTaskToDelete(task); setDeleteDialogOpen(true); } }} />)}</div></DndContext>
+      {view === 'board' ? <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}><div data-task-board className={cn("grid items-start gap-4", focus !== "completed" && "md:grid-cols-2 xl:grid-cols-4")}>{Object.entries(columns).filter(([id]) => focus !== "completed" || id === "Tamamlandı").map(([id,tasks]) => <TaskColumn key={`${id}-${showArchived}`} id={id as ColumnId} title={id} tasks={tasks} onCardClick={handleCardClick} onEdit={task => { if (canEditTask(task, currentUser?.id, hasPermission('edit_own_tasks'))) { setEditingTask(task); setNewTaskDialogOpen(true); } }} onDelete={task => { if (canEditTask(task, currentUser?.id, hasPermission('delete_own_tasks'))) { setTaskToDelete(task); setDeleteDialogOpen(true); } }} />)}</div></DndContext>
       : view === 'archive' ? <TaskArchive tasks={tasks} onOpenDetails={handleCardClick} /> : <div className="max-h-[75dvh] space-y-2 overflow-y-auto pr-1" aria-label="Görev listesi">{filteredTasks.map(task => <TaskListRow key={task.id} task={task} onOpenDetails={() => handleCardClick(task)} />)}{!filteredTasks.length && <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">Filtrelere uygun görev bulunamadı.</p>}</div>}
       
       <NewTaskDialog

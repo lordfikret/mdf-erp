@@ -16,6 +16,22 @@ test('bir haftalık görünüm ay sınırı/Kıbrıs günü dahil yedi gündür;
   assert.equal(presentation.taskCompletionVisible(done('bad'), false, '2026-11-05'), false);
   assert.equal(presentation.taskCompletionVisible(done('2020-01-01'), true, '2026-11-05'), true);
 });
+test('Tamamlananlar filtresi yalnız bitmiş görevleri gösterir ve eski tamamlananlar seçimine uyar', () => {
+  const today = '2026-11-23';
+  const tasks = [
+    { id: 'open', status: 'To-do', dueDate: today },
+    { id: 'recent', status: 'Done', completedAt: '2026-11-21' },
+    { id: 'old', status: 'Done', completedAt: '2026-11-01' },
+  ];
+  const filtered = archived => tasks.filter(task => presentation.taskMatchesFocus(task, 'completed', today) && presentation.taskCompletionVisible(task, archived, today)).map(task => task.id);
+  assert.deepEqual(filtered(false), ['recent']);
+  assert.deepEqual(filtered(true), ['recent', 'old']);
+  assert.equal(presentation.taskMatchesFocus(tasks[0], 'today', today), true);
+  assert.equal(presentation.taskMatchesFocus({ ...tasks[0], dueDate: '2026-11-22' }, 'overdue', today), true);
+  const page = read('app/(dashboard)/tasks/page.tsx');
+  assert.match(page, /\['completed','Tamamlananlar'\]/);
+  assert.match(page, /taskMatchesFocus\(task, focus, today\) && taskCompletionVisible/);
+});
 test('başlangıç checklisti doğrulanır; tamamlanma/oluşturan bilgisi dışarıdan taklit edilemez', () => {
   const before = [{ id: 'one', text: ' Kontrol et ', completed: true, createdBy: 'fake', completedAt: 'fake' }];
   assert.deepEqual(checklist.initialTaskChecklist(before, { name: 'Sahip' }, 'now'), [{ id: 'one', text: 'Kontrol et', completed: false, createdAt: 'now', createdBy: 'Sahip' }]);

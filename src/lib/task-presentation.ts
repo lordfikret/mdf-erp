@@ -13,6 +13,13 @@ export function taskDayKey(value: Date | string = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Famagusta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
 }
 export const taskIsOverdue = (task: Task, today = taskDayKey()) => task.status !== 'Done' && !!task.dueDate && !!taskDayKey(task.dueDate) && taskDayKey(task.dueDate) < today
+export type TaskFocus = 'all' | 'today' | 'overdue' | 'completed';
+export function taskMatchesFocus(task: Task, focus: TaskFocus, today = taskDayKey()) {
+  if (focus === 'completed') return task.status === 'Done';
+  if (focus === 'today') return !!task.dueDate && taskDayKey(task.dueDate) === today;
+  if (focus === 'overdue') return taskIsOverdue(task, today);
+  return true;
+}
 export function taskCompletionVisible(task: Task, archived: boolean, today = taskDayKey()) {
   if (task.status !== 'Done' || archived) return true;
   if (!task.completedAt || !taskDayKey(task.completedAt)) return false;
