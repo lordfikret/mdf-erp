@@ -9,6 +9,7 @@ import {
   Ban,
   Box,
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
   Clock3,
   FileCheck2,
@@ -29,6 +30,7 @@ import {
 import { useStore, type QuarantineItem } from "@/lib/store"
 import type { QuarantineHistoryAction, QuarantineHistoryEntry } from "@/lib/data"
 import { quarantineHistory, type QuarantineHistoryChange } from "@/lib/quarantine-history"
+import type { QuarantineExcelFormat } from "@/lib/quarantine-inventory-excel"
 import { changeQuarantineEntryDay, quarantineEntryDay } from '@/lib/quarantine-entry-date'
 import { QuarantineAttachments } from "@/components/quarantine-attachments"
 import { QuarantineInventoryReport, fitQuarantineInventory } from "@/components/quarantine-inventory-report"
@@ -307,12 +309,12 @@ export default function KarantinaPage() {
   const pendingItems = React.useMemo(() => activeItems.filter(item => item.releaseRequest?.status === "pending"), [activeItems])
   const releasedItems = React.useMemo(() => quarantineItems.filter(item => item.status === "released"), [quarantineItems])
   const totalQuantity = React.useMemo(() => activeItems.reduce((sum, item) => sum + item.approxQuantity, 0), [activeItems])
-  const exportInventory = async () => {
+  const exportInventory = async (variant: QuarantineExcelFormat) => {
     if (!activeItems.length || exportingInventory) return
     setExportingInventory(true)
     try {
       const { downloadActiveQuarantineWorkbook } = await import('@/lib/quarantine-inventory-excel')
-      downloadActiveQuarantineWorkbook(activeItems)
+      downloadActiveQuarantineWorkbook(activeItems, variant)
     } catch (error) {
       toast({ title: 'Excel indirilemedi', description: errorMessage(error), variant: 'destructive' })
     } finally {
@@ -371,9 +373,22 @@ export default function KarantinaPage() {
 
       <TabsContent value="active"><Card className="overflow-hidden"><CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 border-b bg-muted/20">
         <CardTitle className="text-lg">Aktif Karantina Listesi</CardTitle>
-        <Button type="button" variant="outline" size="sm" onClick={exportInventory} disabled={exportingInventory || !activeItems.length}>
-          {exportingInventory ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}Excel İndir
-        </Button>
+        <div className="inline-flex shrink-0 items-center" role="group" aria-label="Karantina Excel indirme">
+          <Button type="button" variant="outline" size="sm" className="rounded-r-none" title="Detaylı Excel indir" onClick={() => void exportInventory('detailed')} disabled={exportingInventory || !activeItems.length}>
+            {exportingInventory ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}Excel İndir
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="sm" className="-ml-px w-10 rounded-l-none px-0 focus-visible:z-10" aria-label="Excel indirme seçenekleri" disabled={exportingInventory || !activeItems.length}>
+                <ChevronDown className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => void exportInventory('detailed')}>Detaylı</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void exportInventory('summary')}>Özet</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </CardHeader><CardContent className="p-0"><div className="overflow-x-auto"><Table><TableHeader><TableRow className="bg-muted/40 hover:bg-muted/40"><TableHead>Ürün Kaydı</TableHead><TableHead>Ürün / Lot</TableHead><TableHead>Miktar</TableHead><TableHead>Karantina Sebebi</TableHead><TableHead>Durum</TableHead><TableHead>Karantinaya Alan</TableHead><TableHead className="w-16 text-right">İşlem</TableHead></TableRow></TableHeader><TableBody>{activeItems.length === 0 ? <EmptyRow colSpan={7} text="Aktif karantina kaydı bulunmuyor." /> : activeItems.map(item => <TableRow key={item.id} className="align-top"><TableCell><div className="font-mono font-semibold text-primary">{item.quarantineCode}</div><div className="mt-1 text-xs text-muted-foreground">{dateTime(item.entryDate)} · İE {item.workOrderNumber || "—"}</div></TableCell><TableCell><div className="font-semibold">{item.productType} <span className="font-normal text-muted-foreground">({item.caliber})</span></div><div className="mt-1 text-xs">Lot: <span className="font-medium">{item.lotNumber}</span> · {item.marking || "—"} · {item.grain || "—"}</div></TableCell><TableCell><div className="font-semibold tabular-nums">{item.approxQuantity.toLocaleString("tr-TR")} adet</div><div className="mt-1 text-xs text-muted-foreground">{item.weightKg.toLocaleString("tr-TR")} kg</div></TableCell><TableCell className="max-w-[260px]"><p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm">{item.reason}</p></TableCell><TableCell>{statusBadge(item)}{item.releaseRequest?.status === "rejected" && item.releaseRequest.reviewNote && <p className="mt-2 max-w-[220px] text-xs text-red-700">{item.releaseRequest.reviewNote}</p>}</TableCell><TableCell><div className="font-medium">{item.quarantineTakenBy || item.enteredBy}</div><div className="mt-1 text-xs text-muted-foreground">Kaydeden: {item.enteredBy}</div></TableCell><TableCell className="text-right"><ItemActions item={item} canManage={canManage} canApprove={canApprove} onEdit={() => { setEditingItem(item); setEditorOpen(true) }} onRequest={() => setRequestItem(item)} onReview={() => setReviewItem(item)} onComplete={() => setCompleteItem(item)} onPrint={kind => showDocument(item, kind)} /></TableCell></TableRow>)}</TableBody></Table></div></CardContent></Card></TabsContent>
 
       <TabsContent value="approvals"><Card><CardHeader className="border-b bg-muted/20"><CardTitle className="text-lg">Üretim Direktörü Onayı Bekleyen Çıkışlar</CardTitle></CardHeader><CardContent className="grid gap-4 p-4 lg:grid-cols-2">{pendingItems.length === 0 ? <div className="col-span-full flex min-h-52 flex-col items-center justify-center text-center text-muted-foreground"><CheckCircle2 className="mb-3 h-10 w-10 text-emerald-500" /><p className="font-medium text-foreground">Bekleyen çıkış talebi yok</p><p className="text-sm">Yeni talepler burada incelenmek üzere listelenir.</p></div> : pendingItems.map(item => <div key={item.id} className="rounded-xl border bg-card p-5 shadow-sm"><div className="flex items-start justify-between gap-3"><div><div className="font-mono text-sm font-semibold text-primary">{item.quarantineCode}</div><h3 className="mt-1 text-lg font-semibold">{item.productType} / {item.caliber}</h3><p className="text-sm text-muted-foreground">Lot {item.lotNumber}</p></div><Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">Onay bekliyor</Badge></div><div className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-muted/40 p-3 text-sm"><div><span className="text-muted-foreground">Talep miktarı</span><div className="font-semibold">{item.releaseRequest?.quantity.toLocaleString("tr-TR")} adet</div></div><div><span className="text-muted-foreground">Talep eden</span><div className="font-semibold">{item.releaseRequest?.requestedByName}</div></div></div><div className="mt-4"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Çıkış sebebi</div><p className="mt-1 text-sm">{item.releaseRequest?.reason}</p></div><div className="mt-3"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Kalite kontrol açıklaması</div><p className="mt-1 whitespace-pre-wrap break-words text-sm">{item.releaseRequest?.qualityControlExplanation}</p></div><div className="mt-4"><QuarantineAttachments item={item} /></div><div className="mt-5 flex justify-end">{canApprove ? <Button onClick={() => setReviewItem(item)}><ClipboardCheck className="mr-2 h-4 w-4" />Talebi İncele</Button> : <p className="text-xs text-muted-foreground">Karar vermek için üretim direktörü yetkisi gerekir.</p>}</div></div>)}</CardContent></Card></TabsContent>

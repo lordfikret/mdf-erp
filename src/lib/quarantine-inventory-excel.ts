@@ -1,4 +1,6 @@
 import * as XLSX from 'xlsx'
+import { format, isValid } from 'date-fns'
+import { tr } from 'date-fns/locale'
 import type { QuarantineItem } from './data'
 import { quarantineEntryDay } from './quarantine-entry-date'
 
@@ -13,16 +15,50 @@ const releaseStatus = {
   rejected: 'Talep reddedildi',
 }
 
+export type QuarantineExcelFormat = 'detailed' | 'summary'
+
+const summaryColumns = ['Ürün Kaydı', 'Ürün / Lot', 'Miktar', 'Karantina Sebebi', 'Durum', 'Karantinaya Alan']
+
+function statusText(item: QuarantineItem) {
+  return (item.releaseRequest && releaseStatus[item.releaseRequest.status]) || 'Karantinada'
+}
+
+function buildSummarySheet(items: readonly QuarantineItem[]) {
+  const rows = items.map(item => {
+    const entry = new Date(item.entryDate)
+    const date = isValid(entry) ? format(entry, 'dd MMM yyyy HH:mm', { locale: tr }) : '—'
+    const note = item.releaseRequest?.status === 'rejected' ? item.releaseRequest.reviewNote : ''
+    return [
+      `${item.quarantineCode} · ${date} · İE ${item.workOrderNumber || '—'}`,
+      `${item.productType} (${item.caliber}) · Lot: ${item.lotNumber} · ${item.marking || '—'} · ${item.grain || '—'}`,
+      `${item.approxQuantity.toLocaleString('tr-TR')} adet · ${item.weightKg.toLocaleString('tr-TR')} kg`,
+      item.reason,
+      [statusText(item), note].filter(Boolean).join(' · '),
+      `${item.quarantineTakenBy || item.enteredBy} · Kaydeden: ${item.enteredBy}`,
+    ]
+  })
+  const sheet = XLSX.utils.aoa_to_sheet([summaryColumns, ...rows])
+  sheet['!cols'] = [49, 56, 28, 52, 39, 42].map(wch => ({ wch }))
+  sheet['!autofilter'] = { ref: sheet['!ref']! }
+  return sheet
+}
+
 function excelDate(value: string) {
   const day = quarantineEntryDay(value)
   return day ? (Date.parse(day) - Date.UTC(1899, 11, 30)) / 86_400_000 : null
 }
 
-export function buildActiveQuarantineWorkbook(items: readonly QuarantineItem[]) {
+export function buildActiveQuarantineWorkbook(items: readonly QuarantineItem[], variant: QuarantineExcelFormat = 'detailed') {
+  const workbook = XLSX.utils.book_new()
+  if (variant === 'summary') {
+    XLSX.utils.book_append_sheet(workbook, buildSummarySheet(items), 'Aktif Karantina Özeti')
+    return workbook
+  }
+
   const rows = items.map(item => [
     excelDate(item.entryDate), item.quarantineCode, item.workOrderNumber, item.productType, item.caliber,
     item.lotNumber, item.marking, item.grain, item.approxQuantity, item.weightKg, item.reason,
-    item.releaseRequest ? releaseStatus[item.releaseRequest.status] : 'Karantinada',
+    statusText(item),
     item.releaseRequest?.status === 'rejected' ? item.releaseRequest.reviewNote : undefined,
     item.quarantineTakenBy || item.enteredBy, item.enteredBy,
   ])
@@ -34,12 +70,12 @@ export function buildActiveQuarantineWorkbook(items: readonly QuarantineItem[]) 
     if (sheet[`I${row}`]) sheet[`I${row}`].z = '#,##0'
     if (sheet[`J${row}`]) sheet[`J${row}`].z = '#,##0.###'
   }
-  const workbook = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(workbook, sheet, 'Aktif Karantina')
   return workbook
 }
 
-export function downloadActiveQuarantineWorkbook(items: readonly QuarantineItem[]) {
+export function downloadActiveQuarantineWorkbook(items: readonly QuarantineItem[], variant: QuarantineExcelFormat) {
   const day = quarantineEntryDay(new Date().toISOString())
-  XLSX.writeFile(buildActiveQuarantineWorkbook(items), `Aktif_Karantina_${day}.xlsx`)
+  const suffix = variant === 'summary' ? '_Ozet' : ''
+  XLSX.writeFile(buildActiveQuarantineWorkbook(items, variant), `Aktif_Karantina${suffix}_${day}.xlsx`)
 }
