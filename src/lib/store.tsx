@@ -391,7 +391,7 @@ type StoreActions = {
   deleteShipmentLot: (shipmentId: string, lotId: string) => Promise<void>;
   addShipmentPallet: (shipmentId: string) => Promise<void>;
   deleteShipmentPallet: (shipmentId: string, palletId: string) => Promise<void>;
-  updateShipmentPallet: (shipmentId: string, palletId: string, updates: Partial<Pick<ShipmentPallet, 'witnessSampleCount' | 'notes' | 'approvalForm'>>) => Promise<void>;
+  updateShipmentPallet: (shipmentId: string, palletId: string, updates: Partial<Pick<ShipmentPallet, 'witnessSampleCount' | 'witnessSamplesByLot' | 'notes' | 'approvalForm'>>) => Promise<void>;
   updateShipmentPalletStatus: (shipmentId: string, palletId: string, status: ShipmentPalletStatus, notes?: string) => Promise<void>;
   revertShipmentPalletStatus: (shipmentId: string, palletId: string, reason: string) => Promise<void>;
   allocateShipmentBoxes: (shipmentId: string, palletId: string, lotId: string, boxCount: number, quantityPerBox: number) => Promise<void>;
@@ -3313,7 +3313,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [state.currentUser, hasShipmentPermission]);
 
-  const updateShipmentPallet = React.useCallback(async (shipmentId: string, palletId: string, updates: Partial<Pick<ShipmentPallet, 'witnessSampleCount' | 'notes' | 'approvalForm'>>) => {
+  const updateShipmentPallet = React.useCallback(async (shipmentId: string, palletId: string, updates: Partial<Pick<ShipmentPallet, 'witnessSampleCount' | 'witnessSamplesByLot' | 'notes' | 'approvalForm'>>) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Palet bilgilerini düzenleme yetkiniz bulunmuyor.');
     if (updates.witnessSampleCount !== undefined && (!Number.isFinite(updates.witnessSampleCount) || updates.witnessSampleCount < 0)) throw new Error('Şahit numune sayısı geçerli değil.');
@@ -3328,10 +3328,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const pallets = shipment.pallets || [];
       const pallet = pallets.find(item => item.id === palletId);
       if (!pallet) throw new Error('Palet bulunamadı.');
+      const sampleChanges = Object.entries(updates.witnessSamplesByLot || {});
+      const palletLotIds = new Set(pallet.allocations.map(item => item.lotId));
+      if (sampleChanges.some(([lotId, count]) => !palletLotIds.has(lotId) || !Number.isSafeInteger(count) || count < 0)) {
+        throw new Error('Şahit numune adedi geçersiz veya lot artık bu palette değil.');
+      }
       const now = new Date().toISOString();
       const updatedPallet: ShipmentPallet = removeUndefinedFields({
         ...pallet,
         ...(updates.witnessSampleCount !== undefined ? { witnessSampleCount: Math.floor(updates.witnessSampleCount) } : {}),
+        ...(sampleChanges.length ? { witnessSamplesByLot: { ...pallet.witnessSamplesByLot, ...Object.fromEntries(sampleChanges) } } : {}),
         ...(updates.notes !== undefined ? { notes: updates.notes.trim() } : {}),
         ...(updates.approvalForm !== undefined ? {
           approvalForm: {

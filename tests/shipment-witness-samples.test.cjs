@@ -27,9 +27,10 @@ const fixture = { id: 's', workOrderNumber: '2610176', sku: '919001', productNam
 test('known lot samples remain visible when another old lot has no sample field', () => {
   assert.equal(helpers.getShipmentPlanningTotals(fixture).witnessSampleCount, 200);
 });
-test('pallet shows its related lot total once, not its empty old field', () => {
+test('a shared legacy lot stays on the plan without duplicating its total on pallets', () => {
   const p = { ...fixture.pallets[0], allocations: [allocation('a'), allocation('a')] };
-  assert.equal(helpers.getPalletWitnessSampleCount(fixture, p), 200);
+  assert.equal(helpers.getPalletWitnessSampleCount(fixture, p), 0);
+  assert.equal(helpers.getPalletWitnessSampleCount({ ...fixture, pallets: [p] }, p), 200);
   assert.equal(helpers.getShipmentWitnessLots(fixture, p).length, 1);
   assert.equal(helpers.getShipmentPlanningTotals(fixture).witnessSampleCount, 200);
 });
@@ -39,8 +40,8 @@ test('legacy total is used only where no lot sample values exist', () => {
   assert.equal(helpers.getShipmentPlanningTotals({ lots: [], pallets: [old] }).witnessSampleCount, 40);
   assert.equal(helpers.getShipmentPlanningTotals({ lots: [{ ...fixture.lots[0], witnessSampleCount: 0 }], pallets: [old] }).witnessSampleCount, 0);
 });
-test('label reads lot-created counts, filters related pallet lots and escapes user text', () => {
-  const html = renderToStaticMarkup(React.createElement(components.WitnessSampleLabel, { shipment: fixture, pallet: fixture.pallets[0] }));
+test('label reads unshared lot counts and escapes user text', () => {
+  const html = renderToStaticMarkup(React.createElement(components.WitnessSampleLabel, { shipment: { ...fixture, pallets: fixture.pallets.slice(0, 1) }, pallet: fixture.pallets[0] }));
   assert.match(html, /ŞAHİT NUMUNE/); assert.match(html, /11160701/); assert.match(html, /Toplam: 200 adet/);
   assert.doesNotMatch(html, /11160702/);
   const escaped = renderToStaticMarkup(React.createElement(components.WitnessSampleLabel, { shipment: { ...fixture, productName: '<script>alert(1)</script>' } }));
@@ -56,10 +57,28 @@ test('sample details open from three-dot menus without extra data-entry buttons 
   assert.equal((page.match(/Şahit Numune Bilgileri<\/DropdownMenuItem>/g) || []).length, 2);
   assert.doesNotMatch(page, /ShipmentWitnessSamples|PalletWitnessSampleEditor|Şahit Numune Gir/);
   assert.doesNotMatch(component, /useStore|CountInput|Şahit Numune Gir/);
-  assert.doesNotMatch(store, /validatePalletWitnessSamples|witnessSamplesByLot/);
+  assert.match(store, /palletLotIds.has\(lotId\)/);
+  assert.match(page, /setSample\(row.lotId, '50'\)/);
+  const boxesDialog = fs.readFileSync(path.resolve(__dirname, '../src/components/shipment-planning/pallet-boxes-dialog.tsx'), 'utf8');
+  assert.match(boxesDialog, /onOpenAutoFocus=[\s\S]*lotNumberInput\.current\.focus\(\)/);
+  assert.match(boxesDialog, /label="Lot Numarası \*"><Input ref=\{lotNumberInput\}/);
   assert.match(component, /WitnessSampleDialog/);
 });
 module.exports = { components, fixture };
+
+test('same lot on multiple pallets has independent counts and the plan sums the saved values', () => {
+  const one = pallet('1', { a: 50 });
+  const two = pallet('2', { a: 25 });
+  const shipment = { ...fixture, pallets: [one, two] };
+  assert.equal(helpers.getPalletWitnessSampleCount(shipment, one), 50);
+  assert.equal(helpers.getPalletWitnessSampleCount(shipment, two), 25);
+  assert.equal(helpers.getShipmentPlanningTotals(shipment).witnessSampleCount, 75);
+  assert.equal(components.buildWitnessSampleLabels(shipment, one, 500)[0].count, 50);
+  assert.equal(components.buildWitnessSampleLabels(shipment, undefined, 500)[0].count, 75);
+  assert.equal(fixture.lots[0].witnessSampleCount, 200);
+  const zero = pallet('1', { a: 0 });
+  assert.equal(helpers.getPalletWitnessSampleCount({ ...fixture, pallets: [zero] }, zero), 0);
+});
 
 test('any finite long or wide label is proportionally fitted within one page without enlarging it', () => {
   const scale = components.witnessSampleFitScale;
@@ -85,8 +104,8 @@ test('sample labels fill capacity across lots with exact remainders and no sourc
   assert.deepEqual(shipment, before);
 });
 test('pallet label batches include only allocated lots and skip zero and unknown samples', () => {
-  const shipment = { ...fixture, lots: [{ ...fixture.lots[0], witnessSampleCount: 1000 }, { ...fixture.lots[1], witnessSampleCount: 500 }] };
-  assert.deepEqual(components.buildWitnessSampleLabels(shipment, fixture.pallets[0], 500).flatMap(label => label.rows.map(row => row.lotId)), ['a', 'a']);
+  const shipment = { ...fixture, pallets: [pallet('1', { a: 1000 })], lots: [{ ...fixture.lots[0], witnessSampleCount: 1000 }, { ...fixture.lots[1], witnessSampleCount: 500 }] };
+  assert.deepEqual(components.buildWitnessSampleLabels(shipment, shipment.pallets[0], 500).flatMap(label => label.rows.map(row => row.lotId)), ['a', 'a']);
   assert.equal(components.buildWitnessSampleLabels({ ...fixture, lots: [{ ...fixture.lots[0], witnessSampleCount: 0 }, fixture.lots[1]] }, undefined, 500).length, 0);
   assert.throws(() => components.buildWitnessSampleLabels(fixture, undefined, 100), /500/);
   assert.throws(() => components.buildWitnessSampleLabels({ ...fixture, lots: [{ ...fixture.lots[0], witnessSampleCount: 2000000 }] }, undefined, 500), /2.000/);

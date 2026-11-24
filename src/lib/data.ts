@@ -255,6 +255,7 @@ export type ShipmentPallet = {
   name: string;
   qrToken: string;
   witnessSampleCount: number;
+  witnessSamplesByLot?: Record<string, number>;
   notes?: string;
   approvalForm?: ShipmentPalletApprovalForm;
   allocations: ShipmentPalletAllocation[];

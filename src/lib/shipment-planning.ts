@@ -41,15 +41,38 @@ export const groupPalletAllocations = (allocations: ShipmentPalletAllocation[]):
   return [...grouped.values()];
 };
 
+const witnessCount = (count?: number) => typeof count === 'number' && Number.isFinite(count) ? Math.max(0, Math.floor(count)) : null;
+
 export const getShipmentWitnessLots = (shipment: Shipment, pallet?: ShipmentPallet) => {
-  const palletLotIds = pallet ? new Set(pallet.allocations.map(item => item.lotId)) : null;
-  return (shipment.lots || []).filter(lot => !palletLotIds || palletLotIds.has(lot.id)).map(lot => ({
+  const allocated = new Map<string, Set<string>>();
+  const assigned = new Map<string, number>();
+  for (const candidate of shipment.pallets || []) {
+    for (const lotId of new Set(candidate.allocations.map(item => item.lotId))) {
+      const owners = allocated.get(lotId) || new Set<string>();
+      owners.add(candidate.id);
+      allocated.set(lotId, owners);
+      const count = witnessCount(candidate.witnessSamplesByLot?.[lotId]);
+      if (count !== null) assigned.set(lotId, (assigned.get(lotId) || 0) + count);
+    }
+  }
+  const lots = shipment.lots || [];
+  if (!pallet) return lots.map(lot => ({
     lotId: lot.id, lotNumber: lot.lotNumber, productName: lot.productName,
-    count: typeof lot.witnessSampleCount === 'number' && Number.isFinite(lot.witnessSampleCount) ? Math.max(0, Math.floor(lot.witnessSampleCount)) : null,
+    count: assigned.get(lot.id) ?? witnessCount(lot.witnessSampleCount),
   }));
+
+  const byId = new Map(lots.map(lot => [lot.id, lot]));
+  return groupPalletAllocations(pallet.allocations).map(row => {
+    const lot = byId.get(row.lotId);
+    const count = witnessCount(pallet.witnessSamplesByLot?.[row.lotId]);
+    const isShared = [...(allocated.get(row.lotId) || [])].some(id => id !== pallet.id);
+    return {
+      lotId: row.lotId, lotNumber: lot?.lotNumber || row.lotNumber, productName: lot?.productName || row.productName,
+      count: count ?? (!isShared ? witnessCount(lot?.witnessSampleCount) : null),
+    };
+  });
 };
 
-/** Show the related lots' counts once per lot; never create a new entry method. */
 export const getPalletWitnessSampleCount = (shipment: Shipment, pallet: ShipmentPallet) => {
   const rows = getShipmentWitnessLots(shipment, pallet);
   return rows.some(row => row.count !== null)
@@ -65,8 +88,9 @@ export const getShipmentPlanningTotals = (shipment: Shipment) => {
   const boxCount = pallets.reduce((sum, pallet) => sum + getPalletBoxCount(pallet), 0);
   // Yeni lot değerlerini, başka bir eski lotta alan eksik diye gizlemeyin.
   // Palet bazındaki eski toplam yalnızca hiçbir lotta adet yoksa kullanılır.
-  const hasLotBasedSamples = lots.some(lot => typeof lot.witnessSampleCount === 'number' && Number.isFinite(lot.witnessSampleCount));
-  const lotWitnessSampleCount = lots.reduce((sum, lot) => sum + Math.max(0, lot.witnessSampleCount || 0), 0);
+  const witnessLots = getShipmentWitnessLots(shipment);
+  const hasLotBasedSamples = witnessLots.some(row => row.count !== null);
+  const lotWitnessSampleCount = witnessLots.reduce((sum, row) => sum + (row.count || 0), 0);
   // Önceki sürümde numune palet seviyesindeydi; eski sevkiyatlar için bu toplamı koruruz.
   const legacyPalletWitnessSampleCount = pallets.reduce((sum, pallet) => sum + Math.max(0, pallet.witnessSampleCount || 0), 0);
   const witnessSampleCount = hasLotBasedSamples ? lotWitnessSampleCount : legacyPalletWitnessSampleCount;
