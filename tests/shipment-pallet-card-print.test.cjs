@@ -2,11 +2,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const vm = require('node:vm');
 const ts = require('typescript');
 const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 
 const source = fs.readFileSync(path.join(__dirname, '../src/app/(dashboard)/shipments/page.tsx'), 'utf8');
+const scriptSource = fs.readFileSync(path.join(__dirname, '../src/lib/pallet-card-print.ts'), 'utf8');
+const scriptExports = {};
+new Function('exports', ts.transpileModule(scriptSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(scriptExports);
+const { palletCardLotFitScript } = scriptExports;
 const ast = ts.createSourceFile('page.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let implementation;
 function visit(node) {
@@ -20,7 +25,7 @@ test('toplu yazdırma tek pencerede her karta kendi QR kodunu ve ayrı sayfa ba�
   const qrUrls = [];
   let html = '';
   const deps = {
-    React, renderToStaticMarkup, selected: { id: 'plan-a', workOrderNumber: '001' }, workOrders: [], getShipmentMarking: () => '',
+    React, renderToStaticMarkup, palletCardLotFitScript, selected: { id: 'plan-a', workOrderNumber: '001' }, workOrders: [], getShipmentMarking: () => '',
     window: { location: { origin: 'https://example.test' }, open: (...args) => {
       opened.push(args);
       return { document: { body: {}, open() {}, write(value) { html = value; }, close() {} }, close() {} };
@@ -41,5 +46,28 @@ test('toplu yazdırma tek pencerede her karta kendi QR kodunu ve ayrı sayfa ba�
   assert.match(html, /Örnek A.*Örnek B/);
   assert.match(html, /break-before:page/);
   assert.match(html, /Tümünü Yazdır/);
+  assert.match(html, /beforeprint', fitPalletCardLots/);
   assert.match(source, /disabled=\{!pallets.length\} onSelect=\{onPrintAllCards\}/);
+});
+
+test('yalnızca taşan lot tablosu küçülür, kartın diğer alanları değişmez', () => {
+  const pages = [210, 1250].map(height => {
+    const lots = { style: {} };
+    return { lots, height, style: {}, querySelector: selector => selector === '[data-pallet-card-lots]' ? lots : null,
+      getBoundingClientRect() { return { height: 400 + this.height * Number(lots.style.zoom || 1) }; } };
+  });
+  let fit;
+  vm.runInNewContext(palletCardLotFitScript, {
+    window: { addEventListener: (type, callback) => { if (type === 'beforeprint') fit = callback; } },
+    document: { querySelectorAll: () => pages },
+  });
+  fit();
+  assert.equal(pages[0].lots.style.zoom, '');
+  assert.ok(Number(pages[1].lots.style.zoom) < 1);
+  assert.ok(pages[1].getBoundingClientRect().height <= 276 * 96 / 25.4);
+  assert.deepEqual(pages[1].style, {});
+  pages[1].height = 200;
+  fit();
+  assert.equal(pages[1].lots.style.zoom, '');
+  assert.equal(pages[1].lots.style.width, '');
 });

@@ -1,0 +1,31 @@
+// A4 is 297 mm high. The popup uses 10 mm margins on both ends; leave
+// another 1 mm for print-engine rounding at the bottom of the card.
+export const palletCardLotFitScript = `
+function fitPalletCardLots() {
+  const maxHeight = 276 * 96 / 25.4;
+  document.querySelectorAll('.pallet-card-page').forEach(page => {
+    const lots = page.querySelector('[data-pallet-card-lots]');
+    if (!lots) return;
+    const setScale = scale => {
+      lots.style.zoom = scale === 1 ? '' : String(scale);
+      lots.style.width = scale === 1 ? '' : (100 / scale) + '%';
+    };
+    const fits = () => page.getBoundingClientRect().height <= maxHeight;
+    setScale(1);
+    if (fits()) return;
+    let low = 0.01;
+    let high = 1;
+    for (let step = 0; step < 12; step++) {
+      const scale = (low + high) / 2;
+      setScale(scale);
+      if (fits()) low = scale;
+      else high = scale;
+    }
+    setScale(low);
+  });
+}
+window.addEventListener('beforeprint', fitPalletCardLots);
+window.addEventListener('load', async () => {
+  if (document.fonts) await document.fonts.ready;
+  fitPalletCardLots();
+});`;
