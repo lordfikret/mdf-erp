@@ -229,8 +229,8 @@ export default function ShipmentsPage() {
     }
   };
 
-  const printPallet = async (pallet: ShipmentPallet) => {
-    if (!selected) return;
+  const printPalletCards = async (pallets: ShipmentPallet[], preview = false) => {
+    if (!selected || !pallets.length) return;
     const marking = getShipmentMarking(selected, workOrders);
     const printWindow = window.open('', '_blank', 'width=980,height=900');
     if (!printWindow) {
@@ -238,17 +238,40 @@ export default function ShipmentsPage() {
       return;
     }
     try {
-      const url = `${window.location.origin}/shipments/pallet/${encodeURIComponent(selected.id)}/${encodeURIComponent(pallet.id)}?t=${encodeURIComponent(pallet.qrToken)}`;
-      const qr = await QRCode.toDataURL(url, { errorCorrectionLevel: 'M', margin: 2, width: 1000 });
-      const markup = renderToStaticMarkup(<PalletIntroductionCard shipment={selected} pallet={pallet} qrDataUrl={qr} marking={marking} />);
+      if (preview) printWindow.document.body.textContent = 'Palet kartları hazırlanıyor…';
+      const cards: React.ReactNode[] = [];
+      for (const pallet of pallets) {
+        const url = `${window.location.origin}/shipments/pallet/${encodeURIComponent(selected.id)}/${encodeURIComponent(pallet.id)}?t=${encodeURIComponent(pallet.qrToken)}`;
+        const qr = await QRCode.toDataURL(url, { errorCorrectionLevel: 'M', margin: 2, width: 1000 });
+        if (printWindow.closed) return;
+        cards.push(<section key={pallet.id} className="pallet-card-page"><PalletIntroductionCard shipment={selected} pallet={pallet} qrDataUrl={qr} marking={marking} /></section>);
+      }
+      const title = renderToStaticMarkup(<title>{preview ? 'Palet Tanıtım Kartları' : pallets[0].code}</title>);
+      const markup = renderToStaticMarkup(<>{preview && <header className="pallet-card-toolbar">
+        <strong>İE {selected.workOrderNumber} · {pallets.length} palet kartı</strong>
+        <button type="button" id="print-pallet-cards">Tümünü Yazdır</button>
+      </header>}<main>{cards}</main></>);
       const stylesheets = Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map(node => node.outerHTML).join('');
-      printWindow.document.write(`<!doctype html><html><head><title>${pallet.code}</title>${stylesheets}<style>@page{size:A4;margin:10mm}body{margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${markup}<script>window.onload=()=>{window.print();window.onafterprint=()=>window.close()}<\/script></body></html>`);
+      printWindow.document.open();
+      printWindow.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${title}${stylesheets}<style>
+        @page{size:A4;margin:10mm}
+        body{margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+        .pallet-card-toolbar{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;background:#f8fafc;color:#0f172a;padding:12px 20px;border-bottom:1px solid #cbd5e1;font:14px system-ui}
+        .pallet-card-toolbar button{background:#1d4ed8;color:white;border:0;border-radius:6px;padding:9px 14px;cursor:pointer}
+        @media screen{.pallet-card-page+.pallet-card-page{border-top:1px solid #cbd5e1}}
+        @media print{.pallet-card-toolbar{display:none!important}.pallet-card-page+.pallet-card-page{page-break-before:always;break-before:page}}
+      </style></head><body>${markup}<script>${preview
+        ? "document.getElementById('print-pallet-cards').addEventListener('click',()=>window.print())"
+        : "window.onload=()=>{window.onafterprint=()=>window.close();window.print()}"
+      }<\/script></body></html>`);
       printWindow.document.close();
     } catch (error) {
       printWindow.close();
       toast({ title: 'Tanıtım kartı oluşturulamadı', description: messageOf(error), variant: 'destructive' });
     }
   };
+  const printPallet = (pallet: ShipmentPallet) => printPalletCards([pallet]);
+  const previewAllPalletCards = () => printPalletCards(selected?.pallets || [], true);
 
   const printPalletQr = async (pallet: ShipmentPallet) => {
     if (!selected) return;
@@ -467,6 +490,7 @@ export default function ShipmentsPage() {
             onQr={openQr}
             onPrintQr={printPalletQr}
             onPrintCard={printPallet}
+            onPrintAllCards={previewAllPalletCards}
             onApprovalForm={setApprovalPallet}
             onWorkflow={(pallet, status) => setWorkflowTarget({ pallet, status })}
             onRevert={setRevertTarget}
@@ -540,7 +564,7 @@ export default function ShipmentsPage() {
   );
 }
 
-function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompleteProduction, canDispatchWarehouse, canCompleteExit, canRevertWorkflow, onEdit, onDelete, onAddLot, onEditLot, onDeleteLot, onAddPallet, onDeletePallet, onAllocate, onRemoveBoxes, onSettings, onQr, onPrintQr, onPrintCard, onApprovalForm, onWorkflow, onRevert, onPrintReport, onExportPalletInformation, onExportApprovalForms }: {
+function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompleteProduction, canDispatchWarehouse, canCompleteExit, canRevertWorkflow, onEdit, onDelete, onAddLot, onEditLot, onDeleteLot, onAddPallet, onDeletePallet, onAllocate, onRemoveBoxes, onSettings, onQr, onPrintQr, onPrintCard, onPrintAllCards, onApprovalForm, onWorkflow, onRevert, onPrintReport, onExportPalletInformation, onExportApprovalForms }: {
   shipment: Shipment;
   canManage: boolean;
   canDelete: boolean;
@@ -562,6 +586,7 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
   onQr: (pallet: ShipmentPallet) => void;
   onPrintQr: (pallet: ShipmentPallet) => void;
   onPrintCard: (pallet: ShipmentPallet) => void;
+  onPrintAllCards: () => void;
   onApprovalForm: (pallet: ShipmentPallet) => void;
   onWorkflow: (pallet: ShipmentPallet, status: ShipmentPalletStatus) => void;
   onRevert: (pallet: ShipmentPallet) => void;
@@ -588,7 +613,7 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
             <div className="flex flex-wrap gap-2">
               <Button variant={reportReady ? 'default' : 'outline'} disabled={!reportReady} onClick={onPrintReport} title={reportReady ? 'Nihai sevkiyat raporunu yazdır' : 'Tüm lotlar dağıtılıp palet çıkışları tamamlandığında açılır'}><FileCheck2 className="mr-2 h-4 w-4" />Sevkiyat Raporu</Button>
               {canManage && <ShipmentEditDialog shipment={shipment} onSave={onEdit} />}
-              <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="Plan işlemleri"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Plan İşlemleri</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setWitnessOpen(true)}><ShieldCheck className="mr-2 h-4 w-4" />Şahit Numune Bilgileri</DropdownMenuItem><DropdownMenuItem onSelect={onExportPalletInformation}><Download className="mr-2 h-4 w-4" />Palet bilgilerini Excel'e aktar</DropdownMenuItem><DropdownMenuItem onSelect={onExportApprovalForms}><FileCheck2 className="mr-2 h-4 w-4" />Sevkiyat formlarını Excel'e aktar</DropdownMenuItem>{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Sevkiyat planını sil</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>
+              <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="Plan işlemleri"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Plan İşlemleri</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem disabled={!pallets.length} onSelect={onPrintAllCards}><Printer className="mr-2 h-4 w-4" />Tüm Palet Kartlarını Yazdır</DropdownMenuItem><DropdownMenuItem onSelect={() => setWitnessOpen(true)}><ShieldCheck className="mr-2 h-4 w-4" />Şahit Numune Bilgileri</DropdownMenuItem><DropdownMenuItem onSelect={onExportPalletInformation}><Download className="mr-2 h-4 w-4" />Palet bilgilerini Excel'e aktar</DropdownMenuItem><DropdownMenuItem onSelect={onExportApprovalForms}><FileCheck2 className="mr-2 h-4 w-4" />Sevkiyat formlarını Excel'e aktar</DropdownMenuItem>{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Sevkiyat planını sil</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>
             </div>
           </div>
           <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-7">
