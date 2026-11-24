@@ -73,7 +73,7 @@ export function buildAttendancePdf(input: AttendancePdfInput, assets: { font: st
     const shifts = readAttendanceShifts(record?.shifts);
     const values = [
       String(index + 1), name, department || '-', shifts.morning ? 'X' : '-', shifts.evening ? 'X' : '-',
-      attendanceWasLate(record) ? 'X' : '-', attendanceDisplayStatus(record), record?.note || '-',
+      attendanceWasLate(record) ? 'Evet' : '-', attendanceDisplayStatus(record), record?.note || '-',
     ];
     if (index % 2 === 0) { pdf.setFillColor(246, 248, 251); pdf.rect(x, y, contentWidth, rowHeight, 'F'); }
     pdf.setDrawColor(225, 231, 238);

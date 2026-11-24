@@ -33,6 +33,11 @@ test('A-Z sırası birimden bağımsız, iki vardiya tek geldi sayılır ve geç
   assert.equal(core.attendanceWasLate({ status: 'late', late: false }), false);
   assert.throws(() => core.validateAttendance({ ...input, late: 'true' }), /Geç geldi/);
 });
+test('PDF durumunda yalnız geç işareti olan kayıt işaretlenmiş görünür', () => {
+  assert.equal(core.attendanceDisplayStatus({ status: '', late: true }), 'Geç Geldi');
+  assert.equal(core.attendanceDisplayStatus({ status: 'leave', late: true }), 'İzinli');
+  assert.equal(core.attendanceDisplayStatus({ status: '', late: false }), 'İşaretlenmedi');
+});
 function fixture({ role = 'Admin', customPermissions, previous, active = true, deleted = false, personId = 'person-1', rolePermissions = {}, size = 0 } = {}) {
   const data = new Map([
     ['users/actor', { name: 'Yetkili', role, customPermissions }],
@@ -194,7 +199,7 @@ test('PDF A4 dikey ve Türkçe fontlu; açıklama uzunluğundan bağımsız sayf
   const assets = { font: fs.readFileSync(path.resolve(__dirname, '../public/fonts/NotoSans-Regular.ttf'), 'base64'), logo: fs.readFileSync(path.resolve(__dirname, '../public/MEDEF_LOGO.png'), 'base64') };
   const rows = Array.from({ length: 61 }, (_, index) => ({
     name: `Örnek Personel ${index + 1}`, department: 'Kalite Kontrol',
-    record: { status: index === 2 ? 'leave' : '', late: index % 4 === 0, shifts: { morning: index % 2 === 0, evening: index % 3 === 0 }, note: index === 0 ? 'Örnek Türkçe açıklama; vardiya kaydı için uzun not. '.repeat(18) : '' },
+    record: { status: index === 2 ? 'leave' : '', late: index % 4 === 0, shifts: { morning: index < 60 && index % 2 === 0, evening: index < 60 && index % 3 === 0 }, note: index === 0 ? 'Örnek Türkçe açıklama; vardiya kaydı için uzun not. '.repeat(18) : '' },
   }));
   const report = { date: input.date, rows, department: 'Kalite Kontrol', search: '', showRemoved: false };
   const sixty = pdf.buildAttendancePdf({ ...report, rows: rows.slice(0, 60) }, assets);

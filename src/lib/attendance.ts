@@ -33,7 +33,7 @@ export function compareAttendanceNames(a: { name: string; id: string }, b: { nam
 export function attendanceDisplayStatus(record?: AttendanceMarks) {
   const status = record?.status;
   return [attendanceWasPresent(record) && 'Geldi', (status === 'leave' || status === 'sick') && attendanceStatuses[status]]
-    .filter(Boolean).join(' / ') || 'İşaretlenmedi';
+    .filter(Boolean).join(' / ') || (attendanceWasLate(record) ? attendanceStatuses.late : 'İşaretlenmedi');
 }
 export function summarizeAttendance(rows: readonly (AttendanceMarks | undefined)[]) {
   return rows.reduce((result, record) => {
