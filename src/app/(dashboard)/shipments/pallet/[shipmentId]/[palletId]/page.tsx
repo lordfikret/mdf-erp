@@ -180,7 +180,7 @@ export default function ShipmentPalletQrPage() {
               {grouped.length ? grouped.map(item => (
                 <div key={item.lotId} className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-xl border bg-muted/20 p-3">
                   <div className="min-w-0"><div className="truncate font-mono text-sm font-bold">{item.lotNumber}</div><div className="truncate text-xs text-muted-foreground">{item.productName}</div></div>
-                  <div className="text-right"><div className="text-sm font-bold">{item.boxCount} koli</div><div className="text-xs text-muted-foreground">{item.quantity.toLocaleString('tr-TR')} adet</div><div className="text-xs font-semibold text-violet-700">{(sampleCounts.get(item.lotId) ?? 0).toLocaleString('tr-TR')} şahit</div></div>
+                  <div className="text-right"><div className="text-sm font-bold">{item.boxCount} koli</div><div className="text-xs text-muted-foreground">{item.quantity.toLocaleString('tr-TR')} adet</div><div className="text-xs font-semibold text-violet-700">{(sampleCounts.get(item.lotId) ?? 0).toLocaleString('tr-TR')} şahit numune</div></div>
                   {canManage && <Button variant="outline" size="sm" className="col-span-2 h-10" disabled={submitting !== null} onClick={() => setEditContentsLotId(item.lotId)}><Pencil className="mr-2 h-4 w-4" />Lot / Koli Düzenle</Button>}
                 </div>
               )) : <div className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">Bu palete henüz koli yerleştirilmedi.</div>}
