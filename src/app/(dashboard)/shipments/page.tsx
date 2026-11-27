@@ -56,6 +56,7 @@ import {
 } from '@/lib/shipment-planning';
 import { PalletVisual } from '@/components/shipment-planning/pallet-visual';
 import { palletCardLotFitCss, palletCardLotFitScript } from '@/lib/pallet-card-print';
+import type { ShipmentApprovalExcelFields } from '@/lib/shipment-approval-excel';
 import { PalletBoxesDialog } from '@/components/shipment-planning/pallet-boxes-dialog';
 import { WitnessSampleDialog } from '@/components/shipment-planning/witness-samples';
 import { CountInput, parseCountInput } from '@/components/shipment-planning/count-input';
@@ -84,6 +85,13 @@ const palletWorkflow: Array<{ status: ShipmentPalletStatus; shortLabel: string }
 const messageOf = (error: unknown) => error instanceof Error ? error.message : 'İşlem sırasında beklenmeyen bir hata oluştu.';
 const dateInputValue = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const completedShipmentStatuses: Shipment['status'][] = ['Sevk Edildi', 'Tamamlandı'];
+const approvalExcelFields = [
+  ['heading', 'Üst başlık ve logo'],
+  ['sender', 'Sender'],
+  ['receiver', 'Receiver'],
+  ['sku', 'SKU'],
+  ['ballisticCheck', 'Ballistic Check'],
+] as const;
 const getShipmentMarking = (shipment: Shipment, workOrders: WorkOrder[]) => (
   shipment.workOrderMarking ||
   workOrders.find(order => order.id === shipment.workOrderId || order.id_custom === shipment.workOrderNumber)?.markalama ||
@@ -155,6 +163,8 @@ export default function ShipmentsPage() {
   const [removePallet, setRemovePallet] = React.useState<ShipmentPallet | null>(null);
   const [settingsPallet, setSettingsPallet] = React.useState<ShipmentPallet | null>(null);
   const [approvalPallet, setApprovalPallet] = React.useState<ShipmentPallet | null>(null);
+  const [approvalExportFields, setApprovalExportFields] = React.useState<ShipmentApprovalExcelFields | null>(null);
+  const [exportingApprovalForms, setExportingApprovalForms] = React.useState(false);
   const [qrPallet, setQrPallet] = React.useState<ShipmentPallet | null>(null);
   const [qrDataUrl, setQrDataUrl] = React.useState('');
   const [workflowTarget, setWorkflowTarget] = React.useState<{ pallet: ShipmentPallet; status: ShipmentPalletStatus } | null>(null);
@@ -370,27 +380,36 @@ export default function ShipmentsPage() {
     toast({ title: 'Palet bilgileri Excel olarak indirildi', description: `${pallets.length} palet ve ${details.length} detay satırı aktarıldı.` });
   };
 
-  const exportApprovalForms = async () => {
-    if (!selected) return;
+  const exportApprovalForms = async (fields: ShipmentApprovalExcelFields = {}) => {
+    if (!selected || exportingApprovalForms) return;
     if (!selected.pallets?.length) return toast({ title: 'Aktarılacak palet bulunmuyor' });
+    setExportingApprovalForms(true);
     try {
       const { buildShipmentApprovalWorkbook } = await import('@/lib/shipment-approval-excel');
-      const logoResponse = await fetch('/MEDEF_LOGO.png');
-      if (!logoResponse.ok) throw new Error('Form logosu yüklenemedi.');
-      const workbook = await buildShipmentApprovalWorkbook(selected, getShipmentMarking(selected, workOrders), await logoResponse.arrayBuffer());
+      let logo: ArrayBuffer | undefined;
+      if (fields.heading !== false) {
+        const logoResponse = await fetch('/MEDEF_LOGO.png');
+        if (!logoResponse.ok) throw new Error('Form logosu yüklenemedi.');
+        logo = await logoResponse.arrayBuffer();
+      }
+      const workbook = await buildShipmentApprovalWorkbook(selected, getShipmentMarking(selected, workOrders), logo, fields);
       const buffer = await workbook.xlsx.writeBuffer();
       const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `SevkiyatOnayFormlari_${selected.workOrderNumber.replace(/[^a-zA-Z0-9_-]/g, '-')}.xlsx`;
+      const suffix = Object.values(fields).includes(false) ? '_Ozel' : '';
+      anchor.download = `SevkiyatOnayFormlari_${selected.workOrderNumber.replace(/[^a-zA-Z0-9_-]/g, '-')}${suffix}.xlsx`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       toast({ title: 'Sevkiyat formları indirildi', description: `${selected.pallets.length} palet ayrı Excel sayfalarına aktarıldı.` });
+      setApprovalExportFields(null);
     } catch (error) {
       toast({ title: 'Excel oluşturulamadı', description: messageOf(error), variant: 'destructive' });
+    } finally {
+      setExportingApprovalForms(false);
     }
   };
 
@@ -499,11 +518,36 @@ export default function ShipmentsPage() {
             onRevert={setRevertTarget}
             onPrintReport={printShipmentReport}
             onExportPalletInformation={exportPalletInformation}
-            onExportApprovalForms={exportApprovalForms}
+            onExportApprovalForms={configure => configure ? setApprovalExportFields({}) : void exportApprovalForms()}
           />
         )}
       </div>
 
+      <Dialog open={approvalExportFields !== null} onOpenChange={open => { if (!open && !exportingApprovalForms) setApprovalExportFields(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Excel’e Aktarılacak Alanlar</DialogTitle>
+            <DialogDescription>Dosyada görmek istemediğin alanların işaretini kaldır.</DialogDescription>
+          </DialogHeader>
+          <fieldset className="grid gap-2" aria-label="İsteğe bağlı Excel alanları" disabled={exportingApprovalForms}>
+            {approvalExcelFields.map(([key, label]) => (
+              <label key={key} className="flex min-h-10 cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm">
+                <input className="h-4 w-4 accent-primary" type="checkbox" checked={approvalExportFields?.[key] !== false} onChange={event => {
+                  const checked = event.target.checked;
+                  setApprovalExportFields(previous => previous === null ? null : { ...previous, [key]: checked });
+                }} />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          <DialogFooter>
+            <Button variant="outline" disabled={exportingApprovalForms} onClick={() => setApprovalExportFields(null)}>Vazgeç</Button>
+            <Button disabled={!approvalExportFields || !selected?.pallets?.length || exportingApprovalForms} onClick={() => { if (approvalExportFields) void exportApprovalForms(approvalExportFields); }}>
+              {exportingApprovalForms ? 'Hazırlanıyor…' : 'Excel İndir'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <CreateShipmentDialog open={createOpen} onOpenChange={setCreateOpen} workOrders={workOrders} onSave={async data => {
         let createdId = '';
         await run(async () => { createdId = await addShipment(data as Parameters<typeof addShipment>[0]); }, 'Sevkiyat planı oluşturuldu');
@@ -595,7 +639,7 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
   onRevert: (pallet: ShipmentPallet) => void;
   onPrintReport: () => void;
   onExportPalletInformation: () => void;
-  onExportApprovalForms: () => void;
+  onExportApprovalForms: (configure?: boolean) => void;
 }) {
   const totals = getShipmentPlanningTotals(shipment);
   const pallets = shipment.pallets || [];
@@ -616,7 +660,7 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
             <div className="flex flex-wrap gap-2">
               <Button variant={reportReady ? 'default' : 'outline'} disabled={!reportReady} onClick={onPrintReport} title={reportReady ? 'Nihai sevkiyat raporunu yazdır' : 'Tüm lotlar dağıtılıp palet çıkışları tamamlandığında açılır'}><FileCheck2 className="mr-2 h-4 w-4" />Sevkiyat Raporu</Button>
               {canManage && <ShipmentEditDialog shipment={shipment} onSave={onEdit} />}
-              <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="Plan işlemleri"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Plan İşlemleri</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem disabled={!pallets.length} onSelect={onPrintAllCards}><Printer className="mr-2 h-4 w-4" />Tüm Palet Kartlarını Yazdır</DropdownMenuItem><DropdownMenuItem onSelect={() => setWitnessOpen(true)}><ShieldCheck className="mr-2 h-4 w-4" />Şahit Numune Bilgileri</DropdownMenuItem><DropdownMenuItem onSelect={onExportPalletInformation}><Download className="mr-2 h-4 w-4" />Palet bilgilerini Excel'e aktar</DropdownMenuItem><DropdownMenuItem onSelect={onExportApprovalForms}><FileCheck2 className="mr-2 h-4 w-4" />Sevkiyat formlarını Excel'e aktar</DropdownMenuItem>{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Sevkiyat planını sil</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>
+              <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="Plan işlemleri"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Plan İşlemleri</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem disabled={!pallets.length} onSelect={onPrintAllCards}><Printer className="mr-2 h-4 w-4" />Tüm Palet Kartlarını Yazdır</DropdownMenuItem><DropdownMenuItem onSelect={() => setWitnessOpen(true)}><ShieldCheck className="mr-2 h-4 w-4" />Şahit Numune Bilgileri</DropdownMenuItem><DropdownMenuItem onSelect={onExportPalletInformation}><Download className="mr-2 h-4 w-4" />Palet bilgilerini Excel'e aktar</DropdownMenuItem><DropdownMenuItem disabled={!pallets.length} onSelect={() => onExportApprovalForms()}><FileCheck2 className="mr-2 h-4 w-4" />Sevkiyat formlarını Excel'e aktar</DropdownMenuItem><DropdownMenuItem disabled={!pallets.length} onSelect={() => onExportApprovalForms(true)}><Settings2 className="mr-2 h-4 w-4" />Alan Seçerek Excel’e Aktar</DropdownMenuItem>{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Sevkiyat planını sil</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>
             </div>
           </div>
           <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-7">

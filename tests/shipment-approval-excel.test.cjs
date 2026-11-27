@@ -59,6 +59,8 @@ test('Excel formu referansın dolgularını, dış çizgilerini ve ayrı palet s
     assert.equal(sheet.getRow(4).height, 40.8);
     assert.equal(sheet.getRow(15).height, 28.8);
     assert.equal(sheet.getRow(16).height, 52.8);
+    assert.equal(sheet.getCell('B16').font.size, 10);
+    assert.equal(sheet.getCell('B16').alignment.wrapText ?? false, false);
     assert.equal(sheet.getRow(17).height, 57.6);
     for (const row of [11, 12, 13, 14]) {
       for (const column of ['G', 'J', 'M']) assert.equal(sheet.getCell(column + row).value, null);
@@ -81,4 +83,35 @@ test('Excel formu referansın dolgularını, dış çizgilerini ve ayrı palet s
   assert.equal(second.getCell('G6').value, 'Varsayılan Alıcı');
   assert.equal(second.getCell('G17').value, '');
   assert.equal(second.getCell('N17').result, 0);
+});
+
+test('beş Excel alanı birbirinden bağımsız çıkarılabilir; lot ve toplamlar korunur', async () => {
+  const { buildShipmentApprovalWorkbook } = load('shipment-approval-excel');
+  const source = {
+    sku: 'SKU-ÖZEL', productName: 'Örnek Ürün', customerName: 'Örnek Alıcı',
+    pallets: [{ allocations: [{ lotId: 'lot-1', lotNumber: '00001234', boxCount: 4, totalQuantity: 400 }], approvalForm: { netWeightKg: 120 } }],
+  };
+  const options = [
+    ['heading', 'SHIPMENT APPROVAL FORM'], ['sender', 'SENDER'], ['receiver', 'RECEIVER'],
+    ['sku', 'SKU'], ['ballisticCheck', 'Ballistic Check'],
+  ];
+  const cases = options.map(([key]) => ({ [key]: false }));
+  cases.push(Object.fromEntries(options.map(([key]) => [key, false])));
+  for (const fields of cases) {
+    const output = await buildShipmentApprovalWorkbook(source, 'Örnek Markalama', undefined, fields);
+    const reopened = new ExcelJS.Workbook();
+    await reopened.xlsx.load(await output.xlsx.writeBuffer());
+    const sheet = reopened.getWorksheet(1);
+    const values = new Set();
+    sheet.eachRow(row => row.eachCell(cell => values.add(cell.value)));
+    for (const [key, label] of options) assert.equal(values.has(label), fields[key] !== false, label);
+    assert.equal(values.has(source.sku), fields.sku !== false);
+    assert.equal(values.has(source.customerName), fields.receiver !== false);
+    if (fields.heading === false) assert.equal(sheet.getCell('B1').value, fields.sender === false ? 'NET WEIGHT (kg)' : 'SENDER');
+    const headerRow = 16 - (fields.heading === false ? 4 : 0) - ['sender', 'receiver', 'ballisticCheck'].filter(key => fields[key] === false).length;
+    assert.equal(sheet.getCell(`B${headerRow}`).value, 'PALLET');
+    assert.equal(sheet.getCell(`G${headerRow + 1}`).value, '00001234');
+    assert.equal(sheet.getCell(`E${headerRow + 1}`).value, 'Örnek Markalama');
+    assert.deepEqual(sheet.getCell(`N${headerRow + 1}`).value, { formula: `SUM(J${headerRow + 1}:J${headerRow + 1})`, result: 400 });
+  }
 });
