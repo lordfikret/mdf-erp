@@ -120,10 +120,11 @@ const actionStyles: Record<QuarantineHistoryAction, string> = {
 }
 
 const statusBadge = (item: QuarantineItem) => {
-  if (item.releaseRequest?.status === "pending") return <Badge className="border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-50"><Clock3 className="mr-1 h-3 w-3" /> Direktör onayı bekliyor</Badge>
-  if (item.releaseRequest?.status === "approved") return <Badge className="border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-50"><BadgeCheck className="mr-1 h-3 w-3" /> Çıkış onaylandı</Badge>
-  if (item.releaseRequest?.status === "rejected") return <Badge className="border-red-200 bg-red-50 text-red-700 hover:bg-red-50"><Ban className="mr-1 h-3 w-3" /> Talep reddedildi</Badge>
-  return <Badge variant="outline" className="border-blue-200 bg-blue-50 text-blue-700"><ShieldCheck className="mr-1 h-3 w-3" /> Karantinada</Badge>
+  const compactBadge = "w-max gap-1 whitespace-nowrap px-2 [&>svg]:size-3 [&>svg]:shrink-0"
+  if (item.releaseRequest?.status === "pending") return <Badge className={`${compactBadge} border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-50`}><Clock3 />Direktör onayı bekliyor</Badge>
+  if (item.releaseRequest?.status === "approved") return <Badge className={`${compactBadge} border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-50`}><BadgeCheck />Çıkış onaylandı</Badge>
+  if (item.releaseRequest?.status === "rejected") return <Badge className={`${compactBadge} border-red-200 bg-red-50 text-red-700 hover:bg-red-50`}><Ban />Talep reddedildi</Badge>
+  return <Badge variant="outline" className={`${compactBadge} border-blue-200 bg-blue-50 text-blue-700`}><ShieldCheck />Karantinada</Badge>
 }
 
 const FORM_CSS = `
@@ -421,7 +422,7 @@ export default function KarantinaPage() {
         <Table className="min-w-[1360px] table-fixed">
           <colgroup>
             <col className="w-[138px]" /><col className="w-[168px]" /><col className="w-[142px]" /><col className="w-[96px]" />
-            <col /><col className="w-[174px]" /><col className="w-[60px]" /><col className="w-[128px]" /><col className="w-[165px]" /><col className="w-16" />
+            <col /><col className="w-[174px]" /><col className="w-[60px]" /><col className="w-[192px]" /><col className="w-[165px]" /><col className="w-16" />
           </colgroup>
           <TableHeader>
             <TableRow className="bg-muted/60 hover:bg-muted/60 [&>th]:h-10 [&>th]:px-3 [&>th]:text-xs [&>th]:font-semibold [&>th]:text-foreground/80">
