@@ -20,14 +20,23 @@ export type QuarantineExcelFormat = 'detailed' | 'summary'
 const summaryColumns = ['Ürün Kaydı', 'Ürün / Lot', 'Miktar', 'Karantina Sebebi', 'Durum', 'Karantinaya Alan']
 
 function statusText(item: QuarantineItem) {
+  const request = item.releaseRequest
+  if (request?.generalManagerDecision?.status === 'rejected') return 'Genel Müdür reddetti'
+  if (request?.status === 'approved' && !request.completedAt && !request.generalManagerDecision) return 'Genel Müdür onayı bekliyor'
   return (item.releaseRequest && releaseStatus[item.releaseRequest.status]) || 'Karantinada'
+}
+
+function rejectionNote(item: QuarantineItem) {
+  const request = item.releaseRequest
+  if (request?.status !== 'rejected') return undefined
+  return request.generalManagerDecision ? request.generalManagerDecision.note : request.reviewNote
 }
 
 function buildSummarySheet(items: readonly QuarantineItem[]) {
   const rows = items.map(item => {
     const entry = new Date(item.entryDate)
     const date = isValid(entry) ? format(entry, 'dd MMM yyyy HH:mm', { locale: tr }) : '—'
-    const note = item.releaseRequest?.status === 'rejected' ? item.releaseRequest.reviewNote : ''
+    const note = rejectionNote(item)
     return [
       `${item.quarantineCode} · ${date} · İE ${item.workOrderNumber || '—'}`,
       `${item.productType} (${item.caliber}) · Lot: ${item.lotNumber} · ${item.marking || '—'} · ${item.grain || '—'}`,
@@ -59,7 +68,7 @@ export function buildActiveQuarantineWorkbook(items: readonly QuarantineItem[], 
     excelDate(item.entryDate), item.quarantineCode, item.workOrderNumber, item.productType, item.caliber,
     item.lotNumber, item.marking, item.grain, item.approxQuantity, item.weightKg, item.reason,
     statusText(item),
-    item.releaseRequest?.status === 'rejected' ? item.releaseRequest.reviewNote : undefined,
+    rejectionNote(item),
     item.quarantineTakenBy || item.enteredBy, item.enteredBy,
   ])
   const sheet = XLSX.utils.aoa_to_sheet([columns, ...rows])

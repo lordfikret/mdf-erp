@@ -29,7 +29,7 @@ import {
 
 import { useStore, type QuarantineItem } from "@/lib/store"
 import type { QuarantineHistoryAction, QuarantineHistoryEntry } from "@/lib/data"
-import { approvedQuarantineDecisions, quarantineHistory, type QuarantineHistoryChange } from "@/lib/quarantine-history"
+import { approvedQuarantineDecisions, awaitsQuarantineGeneralManager, hasFinalQuarantineApproval, isQuarantineGeneralManager, quarantineHistory, type QuarantineHistoryChange } from "@/lib/quarantine-history"
 import type { QuarantineExcelFormat } from "@/lib/quarantine-inventory-excel"
 import { changeQuarantineEntryDay, quarantineElapsedDays, quarantineEntryDay } from '@/lib/quarantine-entry-date'
 import { QuarantineAttachments } from "@/components/quarantine-attachments"
@@ -103,8 +103,10 @@ const actionLabels: Record<QuarantineHistoryAction, string> = {
   entry: "Karantinaya alındı",
   update: "Kayıt güncellendi",
   release_requested: "Çıkış talebi oluşturuldu",
-  release_approved: "Çıkış onaylandı",
-  release_rejected: "Çıkış reddedildi",
+  release_approved: "Üretim Direktörü onayladı",
+  release_rejected: "Üretim Direktörü reddetti",
+  general_manager_approved: "Genel Müdür onayladı",
+  general_manager_rejected: "Genel Müdür reddetti",
   released: "Karantinadan çıkarıldı",
   deleted: "Ürün kaydı silindi",
 }
@@ -115,6 +117,8 @@ const actionStyles: Record<QuarantineHistoryAction, string> = {
   release_requested: "bg-amber-50 text-amber-800 border-amber-200",
   release_approved: "bg-emerald-50 text-emerald-700 border-emerald-200",
   release_rejected: "bg-red-50 text-red-700 border-red-200",
+  general_manager_approved: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  general_manager_rejected: "bg-red-50 text-red-700 border-red-200",
   released: "bg-violet-50 text-violet-700 border-violet-200",
   deleted: "bg-red-50 text-red-700 border-red-200",
 }
@@ -122,8 +126,9 @@ const actionStyles: Record<QuarantineHistoryAction, string> = {
 const statusBadge = (item: QuarantineItem) => {
   const compactBadge = "w-max gap-1 whitespace-nowrap px-2 [&>svg]:size-3 [&>svg]:shrink-0"
   if (item.releaseRequest?.status === "pending") return <Badge className={`${compactBadge} border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-50`}><Clock3 />Direktör onayı bekliyor</Badge>
+  if (awaitsQuarantineGeneralManager(item)) return <Badge className={`${compactBadge} border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-50`}><Clock3 />GM onayı bekliyor</Badge>
   if (item.releaseRequest?.status === "approved") return <Badge className={`${compactBadge} border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-50`}><BadgeCheck />Çıkış onaylandı</Badge>
-  if (item.releaseRequest?.status === "rejected") return <Badge className={`${compactBadge} border-red-200 bg-red-50 text-red-700 hover:bg-red-50`}><Ban />Talep reddedildi</Badge>
+  if (item.releaseRequest?.status === "rejected") return <Badge className={`${compactBadge} border-red-200 bg-red-50 text-red-700 hover:bg-red-50`}><Ban />{item.releaseRequest.generalManagerDecision ? "GM reddetti" : "Talep reddedildi"}</Badge>
   return <Badge variant="outline" className={`${compactBadge} border-blue-200 bg-blue-50 text-blue-700`}><ShieldCheck />Karantinada</Badge>
 }
 
@@ -171,10 +176,10 @@ function QuarantineReportsButton({ item, editable }: { item: QuarantineItem; edi
   </Dialog>
 }
 
-function CeoDecisionList({ items }: { items: readonly QuarantineItem[] }) {
+function CeoDecisionList({ items, onReview }: { items: readonly QuarantineItem[]; onReview?: (item: QuarantineItem) => void }) {
   return <Card>
     <CardHeader className="border-b bg-muted/20">
-      <CardTitle className="text-lg">CEO Bilgilendirme</CardTitle>
+      <CardTitle className="text-lg">Genel Müdür Kararları</CardTitle>
       <p className="text-sm text-muted-foreground">Üretim Direktörünün onayladığı kararlar ve ekli raporlar.</p>
     </CardHeader>
     <CardContent className="divide-y p-0">
@@ -187,16 +192,42 @@ function CeoDecisionList({ items }: { items: readonly QuarantineItem[] }) {
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-semibold">{item.quarantineCode} · {item.productType}</h3>
               <Badge variant="outline" className="border-emerald-200 text-emerald-700">Direktör onayladı</Badge>
+              {awaitsQuarantineGeneralManager(item) && <Badge variant="outline" className="border-amber-200 text-amber-800">Genel Müdür onayı bekliyor</Badge>}
+              {request.generalManagerDecision && <Badge variant="outline">{request.generalManagerDecision.status === 'approved' ? 'Genel Müdür onayladı' : 'Genel Müdür reddetti'}</Badge>}
             </div>
             <p className="text-sm text-muted-foreground">Lot {item.lotNumber} · {request.reviewedByName || 'Üretim Direktörü'} · {dateTime(request.reviewedAt)}</p>
             <p className="whitespace-pre-line text-sm"><strong>Çıkış sebebi:</strong> {request.reason || '—'}</p>
             {!!request.reviewNote && <p className="whitespace-pre-line text-sm"><strong>Direktör notu:</strong> {request.reviewNote}</p>}
+            {request.generalManagerDecision?.note && <p className="whitespace-pre-line text-sm"><strong>Genel Müdür notu:</strong> {request.generalManagerDecision.note}</p>}
           </div>
-          <QuarantineReportsButton item={item} editable={false} />
+          <div className="flex flex-wrap gap-2"><QuarantineReportsButton item={item} editable={false} />
+            {onReview && awaitsQuarantineGeneralManager(item) && <Button size="sm" onClick={() => onReview(item)}>Karar Ver</Button>}
+          </div>
         </article>
       })}
     </CardContent>
   </Card>
+}
+
+function GeneralManagerDecisionDialog({ item, onClose, onSave }: { item: QuarantineItem | null; onClose: () => void; onSave: (decision: 'approved' | 'rejected', note: string) => Promise<void> }) {
+  const [note, setNote] = React.useState('')
+  const [saving, setSaving] = React.useState<'approved' | 'rejected' | null>(null)
+  const submit = async (decision: 'approved' | 'rejected') => {
+    if (saving) return
+    setSaving(decision)
+    try { await onSave(decision, note) } finally { setSaving(null) }
+  }
+  return <Dialog open={!!item} onOpenChange={open => { if (!open && !saving) onClose() }}>
+    <DialogContent>
+      <DialogHeader><DialogTitle>Genel Müdür Kararı</DialogTitle><DialogDescription>{item?.quarantineCode} · Ret halinde ürün karantinada kalır ve yeni çıkış talebi gerekir.</DialogDescription></DialogHeader>
+      <Field label="Karar notu (isteğe bağlı)"><Textarea rows={3} maxLength={2000} value={note} disabled={!!saving} onChange={event => setNote(event.target.value)} /></Field>
+      <DialogFooter className="gap-2">
+        <Button variant="outline" disabled={!!saving} onClick={onClose}>Vazgeç</Button>
+        <Button variant="destructive" disabled={!!saving} onClick={() => void submit('rejected')}>Reddet</Button>
+        <Button disabled={!!saving} onClick={() => void submit('approved')}>Onayla</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 }
 
 function Signature({ title, name, role }: { title: string; name: string; role: string }) {
@@ -295,7 +326,7 @@ function ReviewDialog({ item, open, onOpenChange, onReview }: { item: Quarantine
   const [saving, setSaving] = React.useState<"approved" | "rejected" | null>(null)
   React.useEffect(() => { if (open) setNote("") }, [open])
   const review = async (decision: "approved" | "rejected") => { setSaving(decision); try { await onReview(decision, note) } finally { setSaving(null) } }
-  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[94dvh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>Üretim Direktörü Çıkış Kararı</DialogTitle><DialogDescription>Talebi onaylamak ürünü hemen düşürmez; yetkili personel onaylı çıkışı ayrıca tamamlar.</DialogDescription></DialogHeader>{item?.releaseRequest && <div className="space-y-4"><div className="grid gap-3 rounded-xl border bg-muted/30 p-4 text-sm sm:grid-cols-3"><div><span className="text-muted-foreground">Ürün</span><div className="font-semibold">{item.productType}</div></div><div><span className="text-muted-foreground">Lot</span><div className="font-semibold">{item.lotNumber}</div></div><div><span className="text-muted-foreground">Talep miktarı</span><div className="font-semibold">{item.releaseRequest.quantity.toLocaleString("tr-TR")} adet</div></div></div><div><Label>Çıkış Sebebi</Label><p className="mt-2 rounded-lg border p-3 text-sm">{item.releaseRequest.reason}</p></div><div><Label>Kalite Kontrol Açıklaması</Label><p className="mt-2 whitespace-pre-wrap rounded-lg border p-3 text-sm">{item.releaseRequest.qualityControlExplanation}</p></div><Field label="Direktör Notu (red işleminde zorunlu)"><Textarea rows={3} value={note} onChange={e => setNote(e.target.value)} /></Field></div>}{item && <QuarantineAttachments item={item} />}<DialogFooter className="gap-2 sm:justify-between"><Button variant="destructive" onClick={() => review("rejected")} disabled={!!saving}>{saving === "rejected" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Talebi Reddet</Button><div className="flex gap-2"><Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button><Button onClick={() => review("approved")} disabled={!!saving}>{saving === "approved" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Çıkışı Onayla</Button></div></DialogFooter></DialogContent></Dialog>
+  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[94dvh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>Üretim Direktörü Çıkış Kararı</DialogTitle><DialogDescription>Onaylanan talep Genel Müdür kararına sunulur. Ürün bu aşamada karantinada kalır.</DialogDescription></DialogHeader>{item?.releaseRequest && <div className="space-y-4"><div className="grid gap-3 rounded-xl border bg-muted/30 p-4 text-sm sm:grid-cols-3"><div><span className="text-muted-foreground">Ürün</span><div className="font-semibold">{item.productType}</div></div><div><span className="text-muted-foreground">Lot</span><div className="font-semibold">{item.lotNumber}</div></div><div><span className="text-muted-foreground">Talep miktarı</span><div className="font-semibold">{item.releaseRequest.quantity.toLocaleString("tr-TR")} adet</div></div></div><div><Label>Çıkış Sebebi</Label><p className="mt-2 rounded-lg border p-3 text-sm">{item.releaseRequest.reason}</p></div><div><Label>Kalite Kontrol Açıklaması</Label><p className="mt-2 whitespace-pre-wrap rounded-lg border p-3 text-sm">{item.releaseRequest.qualityControlExplanation}</p></div><Field label="Direktör Notu (red işleminde zorunlu)"><Textarea rows={3} value={note} onChange={e => setNote(e.target.value)} /></Field></div>}{item && <QuarantineAttachments item={item} />}<DialogFooter className="gap-2 sm:justify-between"><Button variant="destructive" onClick={() => review("rejected")} disabled={!!saving}>{saving === "rejected" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Talebi Reddet</Button><div className="flex gap-2"><Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button><Button onClick={() => review("approved")} disabled={!!saving}>{saving === "approved" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Genel Müdüre Sun</Button></div></DialogFooter></DialogContent></Dialog>
 }
 
 function DocumentDialog({ item, kind, open, onOpenChange }: { item: QuarantineItem | null; kind: "label" | "decision-and-release"; open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -309,7 +340,7 @@ function DocumentDialog({ item, kind, open, onOpenChange }: { item: QuarantineIt
     qcExplanation: request?.qualityControlExplanation || item.qualityControlExplanation || "",
     decision: request?.reviewNote || "",
     directorName: request?.reviewedByName || "Mehmet Samir IŞIK",
-    gmName: "Salih Zeki AVCI",
+    gmName: request?.generalManagerDecision?.reviewedByName || "",
     releaseDate: item.releaseDate || "",
     quantity: request?.quantity?.toString() || "",
     reason: request?.reason || item.releaseReason || "",
@@ -336,7 +367,7 @@ function HistoryEditor({ entry, onClose, onSave, saving }: { entry: ActivityRow 
 }
 
 export default function KarantinaPage() {
-  const { quarantineItems, fetchQuarantineItems, addQuarantineItem, updateQuarantineItem, manageQuarantineHistory, requestQuarantineRelease, reviewQuarantineRelease, completeQuarantineRelease, hasPermission, currentUser, dataLoaded } = useStore()
+  const { quarantineItems, fetchQuarantineItems, addQuarantineItem, updateQuarantineItem, manageQuarantineHistory, requestQuarantineRelease, reviewQuarantineRelease, reviewQuarantineGeneralManager, completeQuarantineRelease, hasPermission, currentUser, dataLoaded } = useStore()
   const { toast } = useToast()
   const [tab, setTab] = React.useState("active")
   const now = new Date()
@@ -348,6 +379,7 @@ export default function KarantinaPage() {
   const [showDeletedHistory, setShowDeletedHistory] = React.useState(false)
   const [requestItem, setRequestItem] = React.useState<QuarantineItem | null>(null)
   const [reviewItem, setReviewItem] = React.useState<QuarantineItem | null>(null)
+  const [gmReviewItem, setGmReviewItem] = React.useState<QuarantineItem | null>(null)
   const [completeItem, setCompleteItem] = React.useState<QuarantineItem | null>(null)
   const [documentItem, setDocumentItem] = React.useState<QuarantineItem | null>(null)
   const [documentKind, setDocumentKind] = React.useState<"label" | "decision-and-release">("label")
@@ -355,7 +387,7 @@ export default function KarantinaPage() {
   const [inventorySinglePage, setInventorySinglePage] = React.useState(false)
   const [exportingInventory, setExportingInventory] = React.useState(false)
 
-  const isCeo = currentUser?.role?.trim().toUpperCase() === 'CEO'
+  const isCeo = isQuarantineGeneralManager(currentUser?.role)
   const canViewQuarantine = hasPermission("view_quarantine")
   React.useEffect(() => {
     if (!isCeo || canViewQuarantine) fetchQuarantineItems()
@@ -425,7 +457,17 @@ export default function KarantinaPage() {
 
   if (isCeo && !canViewQuarantine) return <p className="text-sm text-muted-foreground">Karantina görüntüleme yetkiniz bulunmuyor.</p>
   if (!dataLoaded.quarantineItems) return <div className="flex min-h-[55vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
-  if (isCeo) return <div className="space-y-4"><h1 className="text-2xl font-bold">Karantina Kararları</h1><CeoDecisionList items={ceoDecisions} /></div>
+  if (isCeo) return <div className="space-y-4"><h1 className="text-2xl font-bold">Karantina Kararları</h1><CeoDecisionList items={ceoDecisions} onReview={setGmReviewItem} />
+    <GeneralManagerDecisionDialog key={gmReviewItem?.id || 'closed'} item={gmReviewItem} onClose={() => setGmReviewItem(null)} onSave={async (decision, note) => {
+      const request = gmReviewItem?.releaseRequest
+      if (!gmReviewItem || !request) return
+      try {
+        await reviewQuarantineGeneralManager(gmReviewItem.id, request.requestedAt, decision, note)
+        toast({ title: decision === 'approved' ? 'Genel Müdür onayı kaydedildi' : 'Talep reddedildi', description: decision === 'rejected' ? 'Ürün karantinada kaldı. Yeni çıkış talebi açılabilir.' : 'Fiziksel çıkış ayrıca tamamlanır.' })
+        setGmReviewItem(null)
+      } catch (error) { toast({ title: 'Karar kaydedilemedi', description: errorMessage(error), variant: 'destructive' }) }
+    }} />
+  </div>
 
   return <div className="min-w-0 space-y-6">
     <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><h1 className="text-3xl font-bold tracking-tight">Karantina Yönetimi</h1><p className="mt-1 text-muted-foreground">Ürün kabulü, kalite değerlendirmesi, direktör onayı ve kontrollü çıkış işlemleri.</p></div><div className="flex flex-wrap gap-2"><Button size="lg" variant="outline" onClick={() => setInventoryReportDate(new Date().toISOString())}><Printer className="mr-2 h-5 w-5" />Karantina Listesi Yazdır</Button>{canManage && <Button size="lg" onClick={() => { setEditingItem(null); setEditorOpen(true) }}><PackagePlus className="mr-2 h-5 w-5" />Karantinaya Ürün Ekle</Button>}</div></div>
@@ -483,7 +525,7 @@ export default function KarantinaPage() {
                 <TableCell><p className="whitespace-pre-line text-sm leading-relaxed">{item.reason}</p></TableCell>
                 <TableCell><QuarantineReportsButton item={item} editable={canManage} /></TableCell>
                 <TableCell className="whitespace-nowrap text-xs">{days === null ? "—" : `${days} gün`}</TableCell>
-                <TableCell>{statusBadge(item)}{item.releaseRequest?.status === "rejected" && item.releaseRequest.reviewNote && <p className="mt-1 whitespace-pre-line text-xs leading-snug text-red-700">{item.releaseRequest.reviewNote}</p>}</TableCell>
+                <TableCell>{statusBadge(item)}{item.releaseRequest?.status === "rejected" && <p className="mt-1 whitespace-pre-line text-xs leading-snug text-red-700">{item.releaseRequest.generalManagerDecision ? item.releaseRequest.generalManagerDecision.note : item.releaseRequest.reviewNote}</p>}</TableCell>
                 <TableCell><div className="text-sm font-medium leading-snug">{takenBy}</div>{takenBy !== item.enteredBy && <div className="mt-0.5 text-xs leading-snug text-muted-foreground">Kaydeden: {item.enteredBy}</div>}</TableCell>
                 <TableCell className="text-right"><ItemActions item={item} canManage={canManage} canApprove={canApprove} onEdit={() => { setEditingItem(item); setEditorOpen(true) }} onRequest={() => setRequestItem(item)} onReview={() => setReviewItem(item)} onComplete={() => setCompleteItem(item)} onPrint={kind => showDocument(item, kind)} /></TableCell>
               </TableRow>
@@ -492,7 +534,7 @@ export default function KarantinaPage() {
         </Table>
       </CardContent></Card></TabsContent>
 
-      <TabsContent value="approvals" className="space-y-4"><Card><CardHeader className="border-b bg-muted/20"><CardTitle className="text-lg">Üretim Direktörü Onayı Bekleyen Çıkışlar</CardTitle><p className="text-xs text-muted-foreground">Oluşturuldu → Çıkış talebi → Direktör kararı → CEO bilgilendirme (yalnızca onaylananlar)</p></CardHeader><CardContent className="grid gap-4 p-4 lg:grid-cols-2">{pendingItems.length === 0 ? <div className="col-span-full flex min-h-52 flex-col items-center justify-center text-center text-muted-foreground"><CheckCircle2 className="mb-3 h-10 w-10 text-emerald-500" /><p className="font-medium text-foreground">Bekleyen çıkış talebi yok</p><p className="text-sm">Yeni talepler burada incelenmek üzere listelenir.</p></div> : pendingItems.map(item => <div key={item.id} className="rounded-xl border bg-card p-5 shadow-sm"><div className="flex items-start justify-between gap-3"><div><div className="font-mono text-sm font-semibold text-primary">{item.quarantineCode}</div><h3 className="mt-1 text-lg font-semibold">{item.productType} / {item.caliber}</h3><p className="text-sm text-muted-foreground">Lot {item.lotNumber}</p></div><Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">Onay bekliyor</Badge></div><div className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-muted/40 p-3 text-sm"><div><span className="text-muted-foreground">Talep miktarı</span><div className="font-semibold">{item.releaseRequest?.quantity.toLocaleString("tr-TR")} adet</div></div><div><span className="text-muted-foreground">Talep eden</span><div className="font-semibold">{item.releaseRequest?.requestedByName}</div></div></div><div className="mt-4"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Çıkış sebebi</div><p className="mt-1 text-sm">{item.releaseRequest?.reason}</p></div><div className="mt-3"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Kalite kontrol açıklaması</div><p className="mt-1 whitespace-pre-wrap break-words text-sm">{item.releaseRequest?.qualityControlExplanation}</p></div><div className="mt-4"><QuarantineAttachments item={item} /></div><div className="mt-5 flex justify-end">{canApprove ? <Button onClick={() => setReviewItem(item)}><ClipboardCheck className="mr-2 h-4 w-4" />Talebi İncele</Button> : <p className="text-xs text-muted-foreground">Karar vermek için üretim direktörü yetkisi gerekir.</p>}</div></div>)}</CardContent></Card><CeoDecisionList items={ceoDecisions} /></TabsContent>
+      <TabsContent value="approvals" className="space-y-4"><Card><CardHeader className="border-b bg-muted/20"><CardTitle className="text-lg">Üretim Direktörü Onayı Bekleyen Çıkışlar</CardTitle><p className="text-xs text-muted-foreground">Oluşturuldu → Çıkış talebi → Direktör kararı → Genel Müdür onayı veya red kararı</p></CardHeader><CardContent className="grid gap-4 p-4 lg:grid-cols-2">{pendingItems.length === 0 ? <div className="col-span-full flex min-h-52 flex-col items-center justify-center text-center text-muted-foreground"><CheckCircle2 className="mb-3 h-10 w-10 text-emerald-500" /><p className="font-medium text-foreground">Bekleyen çıkış talebi yok</p><p className="text-sm">Yeni talepler burada incelenmek üzere listelenir.</p></div> : pendingItems.map(item => <div key={item.id} className="rounded-xl border bg-card p-5 shadow-sm"><div className="flex items-start justify-between gap-3"><div><div className="font-mono text-sm font-semibold text-primary">{item.quarantineCode}</div><h3 className="mt-1 text-lg font-semibold">{item.productType} / {item.caliber}</h3><p className="text-sm text-muted-foreground">Lot {item.lotNumber}</p></div><Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">Onay bekliyor</Badge></div><div className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-muted/40 p-3 text-sm"><div><span className="text-muted-foreground">Talep miktarı</span><div className="font-semibold">{item.releaseRequest?.quantity.toLocaleString("tr-TR")} adet</div></div><div><span className="text-muted-foreground">Talep eden</span><div className="font-semibold">{item.releaseRequest?.requestedByName}</div></div></div><div className="mt-4"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Çıkış sebebi</div><p className="mt-1 text-sm">{item.releaseRequest?.reason}</p></div><div className="mt-3"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Kalite kontrol açıklaması</div><p className="mt-1 whitespace-pre-wrap break-words text-sm">{item.releaseRequest?.qualityControlExplanation}</p></div><div className="mt-4"><QuarantineAttachments item={item} /></div><div className="mt-5 flex justify-end">{canApprove ? <Button onClick={() => setReviewItem(item)}><ClipboardCheck className="mr-2 h-4 w-4" />Talebi İncele</Button> : <p className="text-xs text-muted-foreground">Karar vermek için üretim direktörü yetkisi gerekir.</p>}</div></div>)}</CardContent></Card><CeoDecisionList items={ceoDecisions} /></TabsContent>
 
       <TabsContent value="history"><Card className="overflow-hidden">
         <CardHeader className="border-b bg-muted/20"><CardTitle className="text-lg">Ürün Ekleme, Onay ve Çıkış Geçmişi</CardTitle>{isAdmin && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showDeletedHistory} onChange={event => setShowDeletedHistory(event.target.checked)} />Silinen kayıtları göster</label>}</CardHeader>
@@ -509,7 +551,7 @@ export default function KarantinaPage() {
     {isAdmin && <HistoryEditor entry={editingHistory} saving={historyBusy} onClose={() => setEditingHistory(null)} onSave={change => editingHistory ? changeActivity(editingHistory, change) : Promise.resolve(false)} />}
     <AlertDialog open={isAdmin && !!deletingHistory} onOpenChange={open => { if (!open && !historyBusy) setDeletingHistory(null) }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Geçmiş kaydı silinsin mi?</AlertDialogTitle><AlertDialogDescription>Yalnızca bu işlem geçmişi satırı listeden kaldırılır. Ürün ve stok bilgileri değişmez. Silinen kayıtları göster seçeneğinden geri alabilirsiniz.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={historyBusy}>Vazgeç</AlertDialogCancel><AlertDialogAction disabled={historyBusy} onClick={async event => { event.preventDefault(); if (deletingHistory && await changeActivity(deletingHistory, { action: 'delete' })) setDeletingHistory(null) }}>{historyBusy ? 'Siliniyor…' : 'Sil'}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     <ReleaseRequestDialog item={requestItem} open={!!requestItem} onOpenChange={open => !open && setRequestItem(null)} onSubmit={async values => { if (!requestItem) return; try { await requestQuarantineRelease(requestItem.id, values); toast({ title: "Çıkış talebi gönderildi", description: "Ürün, üretim direktörü onay verene kadar karantinada kalır." }); setRequestItem(null); setTab("approvals") } catch (error) { toast({ title: "Talep oluşturulamadı", description: errorMessage(error), variant: "destructive" }); throw error } }} />
-    <ReviewDialog item={reviewItem} open={!!reviewItem} onOpenChange={open => !open && setReviewItem(null)} onReview={async (decision, note) => { if (!reviewItem) return; try { await reviewQuarantineRelease(reviewItem.id, decision, note); toast({ title: decision === "approved" ? "Çıkış onaylandı" : "Çıkış talebi reddedildi", description: decision === "approved" ? "Yetkili personel artık ürün çıkışını tamamlayabilir." : "Ürün aktif karantinada kalmaya devam ediyor." }); setReviewItem(null); setTab("active") } catch (error) { toast({ title: "Karar kaydedilemedi", description: errorMessage(error), variant: "destructive" }); throw error } }} />
+    <ReviewDialog item={reviewItem} open={!!reviewItem} onOpenChange={open => !open && setReviewItem(null)} onReview={async (decision, note) => { if (!reviewItem) return; try { await reviewQuarantineRelease(reviewItem.id, decision, note); toast({ title: decision === "approved" ? "Genel Müdür onayına sunuldu" : "Çıkış talebi reddedildi", description: decision === "approved" ? "Yetkili personel artık ürün çıkışını tamamlayabilir." : "Ürün aktif karantinada kalmaya devam ediyor." }); setReviewItem(null); setTab("active") } catch (error) { toast({ title: "Karar kaydedilemedi", description: errorMessage(error), variant: "destructive" }); throw error } }} />
     <AlertDialog open={!!completeItem} onOpenChange={open => !open && setCompleteItem(null)}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Onaylı çıkış tamamlansın mı?</AlertDialogTitle><AlertDialogDescription>{completeItem?.releaseRequest?.quantity.toLocaleString("tr-TR")} adet ürün karantinadan çıkarılacak. Bu işlem miktarı stoktan düşürür ve hareket geçmişine kaydeder.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Vazgeç</AlertDialogCancel><AlertDialogAction onClick={async event => { event.preventDefault(); if (!completeItem) return; try { await completeQuarantineRelease(completeItem.id); toast({ title: "Karantina çıkışı tamamlandı", description: "Onaylı miktar karantinadan çıkarıldı." }); setCompleteItem(null) } catch (error) { toast({ title: "Çıkış tamamlanamadı", description: errorMessage(error), variant: "destructive" }) } }}>Çıkışı Tamamla</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     <DocumentDialog item={documentItem} kind={documentKind} open={!!documentItem} onOpenChange={open => !open && setDocumentItem(null)} />
   </div>
@@ -536,7 +578,7 @@ function ItemActions({ item, canManage, canApprove, onEdit, onRequest, onReview,
     <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /><span className="sr-only">İşlemler</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end" className="w-64"><DropdownMenuLabel>Karantina İşlemleri</DropdownMenuLabel>
       {canManage && !releaseLocked && <DropdownMenuItem onSelect={onRequest}><FileCheck2 className="mr-2 h-4 w-4" />Çıkış Talebi Oluştur</DropdownMenuItem>}
       {canApprove && item.releaseRequest?.status === "pending" && <DropdownMenuItem onSelect={onReview}><ClipboardCheck className="mr-2 h-4 w-4" />Direktör Kararı Ver</DropdownMenuItem>}
-      {canManage && item.releaseRequest?.status === "approved" && <DropdownMenuItem onSelect={onComplete} className="text-emerald-700"><CheckCircle2 className="mr-2 h-4 w-4" />Onaylı Çıkışı Tamamla</DropdownMenuItem>}
+      {canManage && hasFinalQuarantineApproval(item.releaseRequest) && <DropdownMenuItem onSelect={onComplete} className="text-emerald-700"><CheckCircle2 className="mr-2 h-4 w-4" />Onaylı Çıkışı Tamamla</DropdownMenuItem>}
       {canManage && !releaseLocked && <DropdownMenuItem onSelect={onEdit}><Pencil className="mr-2 h-4 w-4" />Kaydı Düzenle</DropdownMenuItem>}
       {currentUser?.role === 'Admin' && !releaseLocked && <DropdownMenuItem className="text-destructive" onSelect={() => setDeleteOpen(true)}><Trash2 className="mr-2 h-4 w-4" />Ürünü Sil</DropdownMenuItem>}
       <DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setFilesOpen(true)}><FileText className="mr-2 h-4 w-4" />Rapor ve Görseller</DropdownMenuItem><DropdownMenuItem onSelect={() => onPrint("label")}><Printer className="mr-2 h-4 w-4" />Karantina Etiketi</DropdownMenuItem><DropdownMenuItem onSelect={() => onPrint("decision-and-release")}><FileText className="mr-2 h-4 w-4" />Ürün Karar ve Çıkış Formu</DropdownMenuItem>

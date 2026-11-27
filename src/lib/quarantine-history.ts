@@ -1,11 +1,43 @@
-import type { QuarantineItem, QuarantineHistoryEntry } from './data';
+import type { QuarantineItem, QuarantineHistoryEntry, QuarantineReleaseRequest } from './data';
 
 export type QuarantineHistoryChange = { action: 'edit'; note: string; quantity: number | null } | { action: 'delete' | 'restore' };
 
 export function approvedQuarantineDecisions(items: readonly QuarantineItem[]) {
   return items
-    .filter(item => !item.deletedAt && item.releaseRequest?.status === 'approved')
+    .filter(item => !item.deletedAt && (item.releaseRequest?.status === 'approved' || !!item.releaseRequest?.generalManagerDecision))
     .sort((a, b) => (b.releaseRequest?.reviewedAt || '').localeCompare(a.releaseRequest?.reviewedAt || ''));
+}
+
+export const isQuarantineGeneralManager = (role?: string) => role?.trim().toUpperCase() === 'CEO' || role?.trim().toLocaleLowerCase('tr-TR') === 'genel müdür';
+export const awaitsQuarantineGeneralManager = (item: QuarantineItem) =>
+  !item.deletedAt && item.status === 'active' && item.releaseRequest?.status === 'approved' &&
+  !item.releaseRequest.completedAt && !item.releaseRequest.generalManagerDecision;
+export const hasFinalQuarantineApproval = (request?: QuarantineReleaseRequest | null) =>
+  request?.status === 'approved' && request.generalManagerDecision?.status === 'approved' && !request.completedAt;
+
+export function reviewQuarantineAsGeneralManager(
+  item: QuarantineItem, expectedRequestDate: string, status: 'approved' | 'rejected', note: string,
+  actor: { role: string; name: string; id: string }, now: string, historyId: string,
+) {
+  if (!isQuarantineGeneralManager(actor.role)) throw new Error('Bu kararı yalnızca Genel Müdür verebilir.');
+  if (status !== 'approved' && status !== 'rejected') throw new Error('Geçersiz karar.');
+  if (typeof note !== 'string' || note.trim().length > 2000) throw new Error('Karar notu en fazla 2.000 karakter olabilir.');
+  const request = item.releaseRequest;
+  if (!request || !awaitsQuarantineGeneralManager(item) || request.requestedAt !== expectedRequestDate) {
+    throw new Error('Talep değişti veya artık Genel Müdür onayı beklemiyor.');
+  }
+  if (request.reviewedById === actor.id) throw new Error('Direktör kararı ve Genel Müdür kararı farklı kişilerce verilmelidir.');
+  const releaseRequest: QuarantineReleaseRequest = {
+    ...request,
+    status: status === 'rejected' ? 'rejected' : 'approved',
+    generalManagerDecision: { status, reviewedAt: now, reviewedById: actor.id, reviewedByName: actor.name, note: note.trim() },
+  };
+  const entry: QuarantineHistoryEntry = {
+    id: historyId, action: status === 'approved' ? 'general_manager_approved' : 'general_manager_rejected',
+    timestamp: now, userId: actor.id, userName: actor.name, quantity: request.quantity,
+    note: note.trim() || (status === 'approved' ? 'Genel Müdür onayladı.' : 'Genel Müdür reddetti. Yeni çıkış talebi gerekli.'),
+  };
+  return { releaseRequest, entry };
 }
 
 export function quarantineHistory(item: QuarantineItem): QuarantineHistoryEntry[] {

@@ -428,6 +428,8 @@ export type QuarantineHistoryAction =
   | 'release_requested'
   | 'release_approved'
   | 'release_rejected'
+  | 'general_manager_approved'
+  | 'general_manager_rejected'
   | 'deleted'
   | 'released';
 
@@ -460,6 +462,13 @@ export type QuarantineReleaseRequest = {
     reviewedById?: string;
     reviewedByName?: string;
     reviewNote?: string;
+    generalManagerDecision?: {
+      status: 'approved' | 'rejected';
+      reviewedAt: string;
+      reviewedById: string;
+      reviewedByName: string;
+      note: string;
+    };
     completedAt?: string;
     completedById?: string;
     completedByName?: string;

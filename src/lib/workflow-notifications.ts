@@ -31,7 +31,7 @@ export function workflowSignal(module: WorkflowModule, before: WorkflowRecord | 
   const previous = before.releaseRequest, next = after.releaseRequest;
   if ((!previous?.completedAt && next?.completedAt) || (before.status !== 'released' && after.status === 'released')) return { kind: 'quarantine_released', status: 'released', label: 'Karantina çıkışı tamamlandı' };
   if (next?.status === 'pending' && (previous?.status !== 'pending' || previous.requestedAt !== next.requestedAt)) return { kind: 'quarantine_request', status: 'pending', label: 'Karantina çıkış onayı bekliyor' };
-  if (next && ['approved', 'rejected'].includes(next.status) && previous?.status !== next.status) return { kind: 'quarantine_result', status: next.status, label: next.status === 'approved' ? 'Karantina çıkışı onaylandı' : 'Karantina çıkışı reddedildi' };
+  if (next && ['approved', 'rejected'].includes(next.status) && previous?.status !== next.status) return { kind: 'quarantine_result', status: next.status, label: next.status === 'approved' ? 'Karantina talebi Genel Müdür onayına sunuldu' : 'Karantina çıkışı reddedildi' };
   return null;
 }
 export function workflowEvent(module: WorkflowModule, sourceId: string, before: WorkflowRecord | null, after: WorkflowRecord, actor: { id: string; name: string }, hash: string): WorkflowEvent | null {

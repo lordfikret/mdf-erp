@@ -61,3 +61,28 @@ test('CEO bilgilendirmesine yalnızca onaylanmış ve silinmemiş kararlar girer
   assert.match(page, /if \(isCeo\) return .*<CeoDecisionList items=\{ceoDecisions\}/);
   assert.match(page, /<QuarantineReportsButton item=\{item\} editable=\{false\}/);
 });
+
+test('Direktör onayı tek başına çıkışa yetmez, Genel Müdür reddi yeni talebe dönüşe izin verir', () => {
+  const { awaitsQuarantineGeneralManager, hasFinalQuarantineApproval, reviewQuarantineAsGeneralManager } = load('src/lib/quarantine-history.ts');
+  const item = { status: 'active', approxQuantity: 10, releaseRequest: { status: 'approved', quantity: 4, requestedAt: 'r1', reviewedById: 'director' } };
+  const actor = { id: 'gm', name: 'Genel Müdür', role: 'CEO' };
+  const review = (record, status, user = actor, request = 'r1') => reviewQuarantineAsGeneralManager(record, request, status, '', user, '2026-11-27T08:00:00Z', 'entry');
+  assert.equal(awaitsQuarantineGeneralManager(item), true);
+  assert.equal(hasFinalQuarantineApproval(item.releaseRequest), false);
+  assert.throws(() => review(item, 'approved', { ...actor, role: 'Admin' }), /yalnızca Genel Müdür/);
+  assert.throws(() => review(item, 'approved', { ...actor, id: 'director' }), /farklı kişilerce/);
+  assert.throws(() => review(item, 'approved', actor, 'r0'), /Talep değişti/);
+  const approved = review(item, 'approved');
+  assert.equal(hasFinalQuarantineApproval(approved.releaseRequest), true);
+  assert.equal(approved.entry.action, 'general_manager_approved');
+  assert.throws(() => review({ ...item, releaseRequest: approved.releaseRequest }, 'rejected'), /artık Genel Müdür onayı beklemiyor/);
+  const rejected = review(item, 'rejected');
+  assert.equal(rejected.releaseRequest.status, 'rejected');
+  assert.equal(rejected.releaseRequest.reviewedById, 'director');
+  assert.equal(rejected.entry.action, 'general_manager_rejected');
+  assert.equal(hasFinalQuarantineApproval(rejected.releaseRequest), false);
+  assert.equal(item.approxQuantity, 10);
+  const store = read('src/lib/store.tsx');
+  assert.match(store, /releaseRequest: result.releaseRequest, history: arrayUnion\(result.entry\)/);
+  assert.match(store, /!hasFinalQuarantineApproval\(releaseRequest\)/);
+});
