@@ -281,6 +281,8 @@ export type ShipmentActivity = {
   detail: string;
 };
 
+export type ShipmentExitTarget = Pick<ShipmentPallet, 'id' | 'warehouseDispatchedAt'>;
+
 export type Shipment = {
   id: string;
   schemaVersion?: 2;

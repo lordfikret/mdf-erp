@@ -1,4 +1,27 @@
-import type { Shipment, ShipmentLot, ShipmentPallet, ShipmentPalletAllocation } from '@/lib/data';
+import type { Shipment, ShipmentExitTarget, ShipmentLot, ShipmentPallet, ShipmentPalletAllocation } from '@/lib/data';
+
+export function shipmentStatusFromPallets(pallets: readonly ShipmentPallet[]): Shipment['status'] {
+  if (pallets.length && pallets.every(pallet => pallet.workflowStatus === 'Fabrikadan Çıkış Yapıldı')) return 'Sevk Edildi';
+  if (pallets.some(pallet => pallet.workflowStatus === 'Kalite Reddedildi')) return 'Reddedildi';
+  if (pallets.length && pallets.every(pallet => ['Kalite Onaylandı', 'Depoya Sevk Edildi', 'Fabrikadan Çıkış Yapıldı'].includes(pallet.workflowStatus || ''))) return 'Onaylandı';
+  return 'Hazırlanıyor';
+}
+
+export function recordBulkPalletExit(pallets: readonly ShipmentPallet[], targets: readonly ShipmentExitTarget[], timestamp: string, actor: string) {
+  if (!targets.length) throw new Error('Çıkışı kaydedilecek paletleri seçin.');
+  const selected = new Map(targets.map(target => [target.id, target]));
+  if (selected.size !== targets.length) throw new Error('Aynı palet birden fazla seçilemez.');
+  const current = new Map(pallets.map(pallet => [pallet.id, pallet]));
+  for (const target of targets) {
+    const pallet = current.get(target.id);
+    if (!pallet || pallet.workflowStatus !== 'Depoya Sevk Edildi' || (pallet.warehouseDispatchedAt ?? null) !== (target.warehouseDispatchedAt ?? null)) {
+      throw new Error(`${pallet?.name || 'Seçilen palet'} artık seçildiği durumda değil. Listeyi yeniden açıp kontrol edin.`);
+    }
+  }
+  return pallets.map(pallet => selected.has(pallet.id) ? {
+    ...pallet, workflowStatus: 'Fabrikadan Çıkış Yapıldı' as const, factoryExitedAt: timestamp, factoryExitedBy: actor,
+  } : pallet);
+}
 
 export type PalletLotSummary = {
   lotId: string;

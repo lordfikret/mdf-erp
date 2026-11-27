@@ -37,6 +37,7 @@ import {
   type ShipmentPalletStatus as ShipmentPalletStatusType,
   type ShipmentPalletAllocation as ShipmentPalletAllocationType,
   type ShipmentActivity,
+  type ShipmentExitTarget,
   type CupShipment as CupShipmentType,
   type Downtime as DowntimeType,
   type Role as RoleType,
@@ -111,6 +112,7 @@ import { readTaskComments } from '@/lib/task-comments-data';
 import { createCupShipmentBadgeReader, cupShipmentDateBounds } from '@/lib/cup-shipment-reads';
 import { createScopedReader, createReadCoalescer, dateReadBounds } from '@/lib/scoped-reader';
 import { gkkProductHistoryPatch, snapshotGkkReportTemplate } from './gkk-report-criteria';
+import { recordBulkPalletExit, shipmentStatusFromPallets } from './shipment-planning';
 
 const createCupShipmentQrToken = () => Array.from(
   crypto.getRandomValues(new Uint8Array(8)),
@@ -396,7 +398,7 @@ type StoreActions = {
   addShipmentPallet: (shipmentId: string) => Promise<void>;
   deleteShipmentPallet: (shipmentId: string, palletId: string) => Promise<void>;
   updateShipmentPallet: (shipmentId: string, palletId: string, updates: Partial<Pick<ShipmentPallet, 'witnessSampleCount' | 'witnessSamplesByLot' | 'witnessSamplesCollectedByLot' | 'notes' | 'approvalForm'>>) => Promise<void>;
-  updateShipmentPalletStatus: (shipmentId: string, palletId: string, status: ShipmentPalletStatus, notes?: string) => Promise<void>;
+  updateShipmentPalletStatus: (shipmentId: string, palletId: string | readonly ShipmentExitTarget[], status: ShipmentPalletStatus, notes?: string) => Promise<void>;
   revertShipmentPalletStatus: (shipmentId: string, palletId: string, reason: string) => Promise<void>;
   allocateShipmentBoxes: (shipmentId: string, palletId: string, lotId: string, boxCount: number, quantityPerBox: number) => Promise<void>;
   saveShipmentPalletBoxes: (shipmentId: string, palletId: string, input: PalletBoxesInput) => Promise<void>;
@@ -3382,9 +3384,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [state.currentUser, hasShipmentPermission]);
 
-  const updateShipmentPalletStatus = React.useCallback(async (shipmentId: string, palletId: string, status: ShipmentPalletStatus, notes?: string) => {
+  const updateShipmentPalletStatus = React.useCallback(async (shipmentId: string, palletId: string | readonly ShipmentExitTarget[], status: ShipmentPalletStatus, notes?: string) => {
     const currentUser = state.currentUser;
     if (!currentUser) throw new Error('Oturum bilgisi bulunamadı.');
+    if (typeof palletId !== 'string' && status !== 'Fabrikadan Çıkış Yapıldı') throw new Error('Toplu kayıt yalnızca fabrika çıkışı için kullanılabilir.');
     const isQualityAction = status === 'Kalite Onaylandı' || status === 'Kalite Reddedildi';
     const requiredPermission: Permission = status === 'Üretim Tamamlandı'
       ? 'complete_shipment_production'
@@ -3406,6 +3409,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!snapshot.exists()) throw new Error('Sevkiyat kaydı bulunamadı.');
       const shipment = snapshot.data() as Shipment;
       const pallets = shipment.pallets || [];
+      if (typeof palletId !== 'string') {
+        const now = new Date().toISOString();
+        const updated = recordBulkPalletExit(pallets, palletId, now, currentUser.name);
+        const selectedIds = new Set(palletId.map(target => target.id));
+        const activities: ShipmentActivity[] = updated.filter(item => selectedIds.has(item.id)).map(item => ({
+          id: createShipmentEntityId('SHA'), action: 'pallet_workflow_updated', timestamp: now,
+          userName: currentUser.name, detail: `${item.name}: Fabrikadan Çıkış Yapıldı (toplu kayıt)`,
+        }));
+        transaction.update(shipmentRef, {
+          pallets: updated, status: shipmentStatusFromPallets(updated),
+          activityHistory: [...(shipment.activityHistory || []), ...activities].slice(-200),
+        });
+        return;
+      }
       const pallet = pallets.find(item => item.id === palletId);
       if (!pallet) throw new Error('Palet bulunamadı.');
       const currentStatus = pallet.workflowStatus || 'Hazırlanıyor';
@@ -3437,10 +3454,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         updatedPallet = { ...pallet, workflowStatus: status, factoryExitedAt: now, factoryExitedBy: currentUser.name };
       }
       const updatedPallets = pallets.map(item => item.id === palletId ? updatedPallet : item);
-      const allExited = updatedPallets.length > 0 && updatedPallets.every(item => item.workflowStatus === 'Fabrikadan Çıkış Yapıldı');
-      const anyRejected = updatedPallets.some(item => item.workflowStatus === 'Kalite Reddedildi');
-      const allQualityApproved = updatedPallets.length > 0 && updatedPallets.every(item => ['Kalite Onaylandı', 'Depoya Sevk Edildi', 'Fabrikadan Çıkış Yapıldı'].includes(item.workflowStatus || 'Hazırlanıyor'));
-      const shipmentStatus: Shipment['status'] = allExited ? 'Sevk Edildi' : anyRejected ? 'Reddedildi' : allQualityApproved ? 'Onaylandı' : 'Hazırlanıyor';
+      const shipmentStatus = shipmentStatusFromPallets(updatedPallets);
       const activity: ShipmentActivity = {
         id: createShipmentEntityId('SHA'), action: 'pallet_workflow_updated', timestamp: now,
         userName: currentUser.name, detail: `${pallet.name}: ${status}${qualityNotes ? ` — ${qualityNotes}` : ''}`,

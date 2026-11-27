@@ -59,6 +59,7 @@ import {
 import { PalletVisual } from '@/components/shipment-planning/pallet-visual';
 import { palletCardLotFitCss, palletCardLotFitScript } from '@/lib/pallet-card-print';
 import type { ShipmentApprovalExcelFields } from '@/lib/shipment-approval-excel';
+import type { ShipmentExitTarget } from '@/lib/data';
 import { PalletBoxesDialog } from '@/components/shipment-planning/pallet-boxes-dialog';
 import { WitnessSampleDialog } from '@/components/shipment-planning/witness-samples';
 import { WitnessCollectedCheckbox } from '@/components/shipment-planning/witness-collected-checkbox';
@@ -138,6 +139,8 @@ export default function ShipmentsPage() {
   const {
     shipments,
     workOrders,
+    currentUser,
+    roles,
     dataLoaded,
     isFetchingShipments,
     fetchAndSetShipments,
@@ -209,7 +212,11 @@ export default function ShipmentsPage() {
   const canReview = hasPermission('review_shipments');
   const canCompleteProduction = hasPermission('complete_shipment_production') || hasPermission('manage_shipments');
   const canDispatchWarehouse = hasPermission('dispatch_shipments_to_warehouse') || hasPermission('manage_shipments');
-  const canCompleteExit = hasPermission('complete_shipments_exit') || hasPermission('manage_shipments');
+  const rolePermissions = roles.find(role => role.id === currentUser?.role)?.permissions;
+  const canCompleteExit = hasPermission('complete_shipments_exit') || (
+    currentUser?.customPermissions?.complete_shipments_exit === undefined &&
+    rolePermissions?.complete_shipments_exit === undefined && hasPermission('manage_shipments')
+  );
   const canRevertWorkflow = hasPermission('revert_shipment_workflow');
   const canViewShipments = hasPermission('view_general_shipments') || hasPermission('manage_shipments');
   const overall = React.useMemo(() => orderedShipments.reduce((result, shipment) => {
@@ -521,6 +528,7 @@ export default function ShipmentsPage() {
             onPrintAllCards={previewAllPalletCards}
             onApprovalForm={setApprovalPallet}
             onWorkflow={(pallet, status) => setWorkflowTarget({ pallet, status })}
+            onBulkExit={targets => run(() => updateShipmentPalletStatus(selected.id, targets, 'Fabrikadan Çıkış Yapıldı'), `${targets.length} paletin fabrika çıkışı kaydedildi`)}
             onRevert={setRevertTarget}
             onPrintReport={printShipmentReport}
             onExportPalletInformation={exportPalletInformation}
@@ -617,7 +625,7 @@ export default function ShipmentsPage() {
   );
 }
 
-function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompleteProduction, canDispatchWarehouse, canCompleteExit, canRevertWorkflow, onEdit, onDelete, onAddLot, onEditLot, onDeleteLot, onAddPallet, onDeletePallet, onAllocate, onRemoveBoxes, onSettings, onQr, onPrintQr, onPrintCard, onPrintAllCards, onApprovalForm, onWorkflow, onRevert, onPrintReport, onExportPalletInformation, onExportApprovalForms }: {
+function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompleteProduction, canDispatchWarehouse, canCompleteExit, canRevertWorkflow, onEdit, onDelete, onAddLot, onEditLot, onDeleteLot, onAddPallet, onDeletePallet, onAllocate, onRemoveBoxes, onSettings, onQr, onPrintQr, onPrintCard, onPrintAllCards, onApprovalForm, onWorkflow, onBulkExit, onRevert, onPrintReport, onExportPalletInformation, onExportApprovalForms }: {
   shipment: Shipment;
   canManage: boolean;
   canDelete: boolean;
@@ -642,6 +650,7 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
   onPrintAllCards: () => void;
   onApprovalForm: (pallet: ShipmentPallet) => void;
   onWorkflow: (pallet: ShipmentPallet, status: ShipmentPalletStatus) => void;
+  onBulkExit: (targets: readonly ShipmentExitTarget[]) => Promise<void>;
   onRevert: (pallet: ShipmentPallet) => void;
   onPrintReport: () => void;
   onExportPalletInformation: () => void;
@@ -709,7 +718,13 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
         </div>
 
         <div className="min-w-0 space-y-3">
-          <div className="flex items-center justify-between"><div><h3 className="font-semibold">Paletler</h3><p className="text-xs text-muted-foreground">İçerik ve sevkiyat aşamaları palet bazında yönetilir.</p></div>{canManage && <Button variant="outline" onClick={onAddPallet}><Plus className="mr-2 h-4 w-4" />Palet Ekle</Button>}</div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><h3 className="font-semibold">Paletler</h3><p className="text-xs text-muted-foreground">İçerik ve sevkiyat aşamaları palet bazında yönetilir.</p></div>
+            <div className="flex flex-wrap gap-2">
+              {canCompleteExit && <BulkPalletExit key={shipment.id} pallets={pallets} onConfirm={onBulkExit} />}
+              {canManage && <Button variant="outline" onClick={onAddPallet}><Plus className="mr-2 h-4 w-4" />Palet Ekle</Button>}
+            </div>
+          </div>
           {pallets.length === 0 ? <Card><EmptyState icon={<Layers3 />} title="Palet bulunmuyor" text="Bu sevkiyata yeni bir palet ekleyin." /></Card> : <div className="grid gap-3 xl:grid-cols-2 2xl:grid-cols-3 min-[1800px]:grid-cols-4">{pallets.map(pallet => <PalletCard key={pallet.id} shipment={shipment} pallet={pallet} canManage={canManage} canDelete={canDelete} canReview={canReview} canCompleteProduction={canCompleteProduction} canDispatchWarehouse={canDispatchWarehouse} canCompleteExit={canCompleteExit} canRevertWorkflow={canRevertWorkflow} onAllocate={() => onAllocate(pallet)} onRemove={() => onRemoveBoxes(pallet)} onSettings={() => onSettings(pallet)} onQr={() => onQr(pallet)} onPrintQr={() => onPrintQr(pallet)} onPrintCard={() => onPrintCard(pallet)} onApprovalForm={() => onApprovalForm(pallet)} onDelete={() => onDeletePallet(pallet)} onWorkflow={status => onWorkflow(pallet, status)} onRevert={() => onRevert(pallet)} />)}</div>}
         </div>
       </div>
@@ -818,6 +833,65 @@ function PalletSettingsDialog({ shipment, pallet, open, onOpenChange, onSave }: 
       <DialogFooter><Button variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>İptal</Button><Button onClick={submit} disabled={saving || !valid}>{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Kaydet</Button></DialogFooter>
     </DialogContent>
   </Dialog>;
+}
+
+function BulkPalletExit({ pallets, onConfirm }: { pallets: readonly ShipmentPallet[]; onConfirm: (targets: readonly ShipmentExitTarget[]) => Promise<void> }) {
+  const eligible = pallets.filter(pallet => pallet.workflowStatus === 'Depoya Sevk Edildi');
+  const [candidates, setCandidates] = React.useState<ShipmentPallet[] | null>(null);
+  const [selected, setSelected] = React.useState<Set<string>>(() => new Set());
+  const [saving, setSaving] = React.useState(false);
+  const submitting = React.useRef(false);
+  const [error, setError] = React.useState('');
+  const submit = async () => {
+    if (!candidates || !selected.size || submitting.current) return;
+    submitting.current = true;
+    setSaving(true);
+    setError('');
+    try {
+      await onConfirm(candidates.filter(pallet => selected.has(pallet.id)).map(({ id, warehouseDispatchedAt }) => ({ id, warehouseDispatchedAt })));
+      setCandidates(null);
+    } catch (error) {
+      setError(messageOf(error));
+    } finally {
+      submitting.current = false;
+      setSaving(false);
+    }
+  };
+  return <>
+    <Button variant="outline" disabled={!eligible.length || saving} onClick={() => { setSelected(new Set()); setError(''); setCandidates(eligible); }}>
+      <Factory className="mr-2 h-4 w-4" />Toplu Fabrika Çıkışı
+    </Button>
+    <Dialog open={candidates !== null} onOpenChange={open => { if (!open && !submitting.current) setCandidates(null); }}>
+      <DialogContent className="flex max-h-[85dvh] max-w-md flex-col">
+        <DialogHeader>
+          <DialogTitle>Toplu Fabrika Çıkışı</DialogTitle>
+          <DialogDescription>Yalnızca depoya sevk edilmiş ve fiilen fabrikadan çıkmış paletleri seç. Bu işlem gerçekleşen çıkışı kaydeder.</DialogDescription>
+        </DialogHeader>
+        <div className="flex justify-between gap-2">
+          <Button variant="outline" size="sm" disabled={saving} onClick={() => setSelected(new Set(candidates?.map(pallet => pallet.id)))}>Tümünü Seç</Button>
+          <Button variant="ghost" size="sm" disabled={saving || !selected.size} onClick={() => setSelected(new Set())}>Seçimi Temizle</Button>
+        </div>
+        <fieldset aria-label="Çıkışı kaydedilecek paletler" disabled={saving} className="min-h-0 divide-y overflow-y-auto rounded-md border">
+          {candidates?.map(pallet => <label key={pallet.id} className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm">
+            <input className="h-4 w-4 shrink-0 accent-primary" type="checkbox" checked={selected.has(pallet.id)} onChange={event => {
+              const checked = event.target.checked;
+              setSelected(previous => {
+                const next = new Set(previous);
+                if (checked) next.add(pallet.id); else next.delete(pallet.id);
+                return next;
+              });
+            }} />
+            <span className="font-medium">{pallet.name}</span><span className="break-all text-xs text-muted-foreground">{pallet.code}</span>
+          </label>)}
+        </fieldset>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        <DialogFooter>
+          <Button variant="outline" disabled={saving} onClick={() => setCandidates(null)}>Vazgeç</Button>
+          <Button disabled={!selected.size || saving} onClick={() => void submit()}>{saving ? 'Kaydediliyor…' : `${selected.size} Paletin Çıkışını Kaydet`}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </>;
 }
 
 function PalletWorkflowDialog({ target, open, onOpenChange, onConfirm }: { target: { pallet: ShipmentPallet; status: ShipmentPalletStatus } | null; open: boolean; onOpenChange: (open: boolean) => void; onConfirm: (notes: string) => Promise<void> }) {
