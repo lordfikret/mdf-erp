@@ -437,7 +437,7 @@ export default function KarantinaPage() {
       const entries = quarantineHistory(item)
       entries.filter(entry => !entry.deletedAt || (isAdmin && showDeletedHistory)).forEach(entry => map.set(`${item.id}:${entry.id}`, { ...entry, itemId: item.id, quarantineCode: item.quarantineCode, productType: item.productType, lotNumber: item.lotNumber }))
     })
-    return [...map.values()].sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+    return [...map.values()].sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, 30)
   }, [quarantineItems, isAdmin, showDeletedHistory])
 
   const changeActivity = async (entry: ActivityRow, change: QuarantineHistoryChange) => {
@@ -579,7 +579,7 @@ export default function KarantinaPage() {
       </TabsContent>
 
       <TabsContent value="history"><Card className="overflow-hidden">
-        <CardHeader className="border-b bg-muted/20"><CardTitle className="text-lg">Ürün Ekleme, Onay ve Çıkış Geçmişi</CardTitle>{isAdmin && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showDeletedHistory} onChange={event => setShowDeletedHistory(event.target.checked)} />Silinen kayıtları göster</label>}</CardHeader>
+        <CardHeader className="border-b bg-muted/20"><CardTitle className="text-lg">Ürün Ekleme, Onay ve Çıkış Geçmişi</CardTitle><p className="text-sm text-muted-foreground">En yeni 30 kayıt gösterilir.</p>{isAdmin && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showDeletedHistory} onChange={event => setShowDeletedHistory(event.target.checked)} />Silinen kayıtları göster</label>}</CardHeader>
         <CardContent className="p-0"><div className="overflow-x-auto"><Table><TableHeader><TableRow className="bg-muted/40 hover:bg-muted/40"><TableHead>Tarih</TableHead><TableHead>İşlem</TableHead><TableHead>Kayıt / Ürün</TableHead><TableHead>Miktar</TableHead><TableHead>İşlemi Yapan</TableHead><TableHead>Açıklama</TableHead>{isAdmin && <TableHead className="text-right">İşlemler</TableHead>}</TableRow></TableHeader>
         <TableBody>{activities.length === 0 ? <EmptyRow colSpan={isAdmin ? 7 : 6} text="Henüz işlem geçmişi bulunmuyor." /> : activities.map(activity => <TableRow key={`${activity.itemId}:${activity.id}`} className={activity.deletedAt ? 'bg-muted/40' : undefined}>
           <TableCell className="whitespace-nowrap text-sm">{dateTime(activity.timestamp)}</TableCell><TableCell><Badge variant="outline" className={actionStyles[activity.action]}>{actionLabels[activity.action]}</Badge>{activity.deletedAt && <div className="mt-1 text-xs text-destructive">Silindi · {activity.deletedBy}</div>}</TableCell><TableCell><div className="font-mono text-sm font-semibold">{activity.quarantineCode}</div><div className="text-xs text-muted-foreground">{activity.productType} · Lot {activity.lotNumber}</div></TableCell><TableCell className="tabular-nums">{activity.quantity != null ? `${activity.quantity.toLocaleString("tr-TR")} adet` : '—'}</TableCell><TableCell>{activity.userName}</TableCell><TableCell className="max-w-[360px] whitespace-pre-wrap text-sm">{activity.note || '—'}{activity.editedAt && <div className="mt-1 text-xs text-muted-foreground">Düzenleyen: {activity.editedBy} · {dateTime(activity.editedAt)}</div>}</TableCell>
