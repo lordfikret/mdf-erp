@@ -9,21 +9,44 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 
+const ink = '#182230';
+const rule = '#aab4bf';
+const band = '#e9eef3';
+
+function SampleHeading({ shipment, pallet, compact = false }: { shipment: Shipment; pallet?: ShipmentPallet; compact?: boolean }) {
+  const metadata = [
+    ['İş Emri:', shipment.workOrderNumber],
+    ['SKU:', shipment.sku || '—'],
+    ...(pallet ? [['Palet:', compact ? pallet.name : `${pallet.name} · ${pallet.code}`]] : []),
+  ];
+  return <header className="sample-heading" style={{ overflowWrap: 'anywhere', border: `1px solid ${rule}`, borderRadius: compact ? 4 : 6, overflow: 'hidden' }}>
+    <h1 style={{ margin: 0, padding: compact ? '4px 6px' : '10px 12px', textAlign: 'center', fontSize: compact ? 16 : 23, letterSpacing: '0.06em', background: band, borderBottom: `1px solid ${rule}` }}>ŞAHİT NUMUNE{!compact && ' BİLGİLERİ'}</h1>
+    <div style={{ padding: compact ? '5px 6px' : '8px 12px', lineHeight: 1.25 }}>
+      <div style={{ fontSize: compact ? 11 : 14 }}><strong>Ürün:</strong> {shipment.productName || shipment.product || '—'}</div>
+      <div style={{ marginTop: compact ? 4 : 6, paddingTop: compact ? 4 : 6, borderTop: `1px solid ${band}`, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: '2px 8px', fontSize: compact ? 10 : 13 }}>
+        {metadata.map(([key, value], index) => <div key={key} style={index === 2 ? { gridColumn: '1 / -1' } : undefined}><strong>{key}</strong> {value}</div>)}
+      </div>
+    </div>
+  </header>;
+}
+
 export function WitnessSampleLabel({ shipment, pallet }: { shipment: Shipment; pallet?: ShipmentPallet }) {
   const rows = getShipmentWitnessLots(shipment, pallet);
   const total = pallet ? getPalletWitnessSampleCount(shipment, pallet) : getShipmentPlanningTotals(shipment).witnessSampleCount;
   const legacy = !rows.some(row => row.count !== null) && total > 0;
-  return <section className="sample-label" style={{ border: '2px solid #111', borderRadius: 16, padding: 22, color: '#111', background: '#fff', fontFamily: 'Arial, sans-serif', boxSizing: 'border-box', width: '100%' }}>
-    <h1 style={{ fontSize: 26, margin: '0 0 16px', textAlign: 'center' }}>ŞAHİT NUMUNE</h1>
-    <div style={{ fontSize: 17, lineHeight: 1.5, overflowWrap: 'anywhere' }}><div><strong>İş Emri:</strong> {shipment.workOrderNumber}</div><div><strong>Ürün:</strong> {shipment.productName || shipment.product || '—'}</div><div><strong>SKU:</strong> {shipment.sku || '—'}</div>{pallet && <div><strong>Palet:</strong> {pallet.name} · {pallet.code}</div>}</div>
-    <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 18, fontSize: 17, tableLayout: 'fixed' }}><thead><tr><th style={{ textAlign: 'left', borderBottom: '2px solid #111', padding: 9 }}>Lot Numarası</th><th style={{ textAlign: 'left', borderBottom: '2px solid #111', padding: 9 }}>Ürün</th><th style={{ textAlign: 'right', borderBottom: '2px solid #111', padding: 9, width: '22%' }}>Numune Adedi</th></tr></thead><tbody>{rows.map(row => <tr key={row.lotId}><td style={{ padding: 9, borderBottom: '1px solid #999', overflowWrap: 'anywhere', fontWeight: 700 }}>{row.lotNumber}</td><td style={{ padding: 9, borderBottom: '1px solid #999', overflowWrap: 'anywhere' }}>{row.productName}</td><td style={{ padding: 9, borderBottom: '1px solid #999', textAlign: 'right' }}>{row.count === null ? '—' : row.count.toLocaleString('tr-TR')}</td></tr>)}</tbody></table>
+  return <section className="sample-label" style={{ border: `1px solid ${rule}`, borderRadius: 8, padding: 12, color: ink, background: '#fff', fontFamily: 'Arial, sans-serif', boxSizing: 'border-box', width: '100%' }}>
+    <SampleHeading shipment={shipment} pallet={pallet} />
+    <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 10, fontSize: 13, tableLayout: 'fixed' }}>
+      <thead><tr style={{ background: band, borderBottom: `2px solid ${rule}` }}><th style={{ textAlign: 'left', padding: '6px 8px', width: '26%' }}>Lot Numarası</th><th style={{ textAlign: 'left', padding: '6px 8px' }}>Ürün</th><th style={{ textAlign: 'right', padding: '6px 8px', width: '22%' }}>Numune Adedi</th></tr></thead>
+      <tbody>{rows.map((row, index) => <tr key={row.lotId} style={{ background: index % 2 ? '#f4f6f8' : '#fff', borderBottom: `1px solid ${rule}` }}><td style={{ padding: '5px 8px', overflowWrap: 'anywhere', fontFamily: 'Consolas, monospace', fontWeight: 700 }}>{row.lotNumber}</td><td style={{ padding: '5px 8px', overflowWrap: 'anywhere' }}>{row.productName}</td><td style={{ padding: '5px 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.count === null ? '—' : row.count.toLocaleString('tr-TR')}</td></tr>)}</tbody>
+    </table>
     {legacy && <p>Eski kayıt numune toplamı; lot bazında adet bilgisi bulunmuyor.</p>}
-    <div style={{ marginTop: 18, fontSize: 22, fontWeight: 700, textAlign: 'right' }}>Toplam: {total.toLocaleString('tr-TR')} adet</div>
+    <div style={{ marginTop: 8, fontSize: 15, fontWeight: 700, textAlign: 'right' }}>Toplam: {total.toLocaleString('tr-TR')} adet</div>
     {pallet && <p style={{ fontSize: 12, marginBottom: 0 }}>Adetler lot oluşturulurken girilen numune toplamlarıdır.</p>}
   </section>;
 }
 
-export const witnessSamplePrintCss = '@page{size:A4 portrait;margin:8mm}html,body{margin:0;background:white;color:black}.sample-print-page{position:relative;width:194mm;height:280mm;box-sizing:border-box;overflow:hidden;break-inside:avoid}.sample-print-page>.sample-label{position:absolute;left:0;top:0}.sample-label{transform-origin:top left;break-inside:avoid}.sample-label th,.sample-label td{overflow-wrap:anywhere}';
+export const witnessSamplePrintCss = '@page{size:A4 portrait;margin:8mm}html,body{margin:0;background:white;color:black;-webkit-print-color-adjust:exact;print-color-adjust:exact}.sample-print-page{position:relative;width:193mm;height:280mm;box-sizing:border-box;overflow:hidden;break-inside:avoid}.sample-print-page>.sample-label{position:absolute;left:0;top:0!important}.sample-label{transform-origin:top left;break-inside:avoid}.sample-label th,.sample-label td{overflow-wrap:anywhere}';
 
 export function witnessSampleFitScale(pageWidth: number, pageHeight: number, labelWidth: number, labelHeight: number, enlarge = false) {
   if (![pageWidth, pageHeight, labelWidth, labelHeight].every(value => Number.isFinite(value) && value > 2)) throw new Error('Etiket ölçüleri geçersiz.');
@@ -63,11 +86,14 @@ export function buildWitnessSampleLabels(shipment: Shipment, pallet: ShipmentPal
 }
 
 export function WitnessSampleBatchLabel({ shipment, pallet, label, size = '70x100' }: { shipment: Shipment; pallet?: ShipmentPallet; label: ReturnType<typeof buildWitnessSampleLabels>[number]; size?: '70x100' | '100x70' }) {
-  return <section className="sample-label" style={{ width: '100%', boxSizing: 'border-box', padding: 10, border: '1.5px solid black', borderRadius: 9, fontFamily: 'Arial, sans-serif', overflowWrap: 'anywhere', color: '#000', background: '#fff' }}>
-    <h1 style={{ margin: '0 0 8px', textAlign: 'center', fontSize: 18 }}>ŞAHİT NUMUNE</h1>
-    <div style={{ fontSize: 14, lineHeight: 1.3, display: 'grid', gridTemplateColumns: size === '100x70' ? 'minmax(0,1fr) minmax(0,1fr)' : 'minmax(0,1fr)', gap: '2px 8px' }}><div style={{ gridColumn: '1 / -1' }}><strong>Ürün:</strong> {shipment.productName || shipment.product || '—'}</div><div><strong>İş Emri:</strong> {shipment.workOrderNumber}</div><div><strong>SKU:</strong> {shipment.sku || '—'}</div>{pallet && <div><strong>Palet:</strong> {pallet.name}</div>}</div>
-    <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', marginTop: 6, fontSize: label.rows.length > 8 ? 12 : 14 }}><thead><tr><th style={{ textAlign: 'left', borderBottom: '1px solid black', padding: '3px 0' }}>Lot Numarası</th><th style={{ textAlign: 'right', borderBottom: '1px solid black', width: '30%' }}>Adet</th></tr></thead><tbody>{label.rows.map((row, index) => <tr key={`${row.lotId}-${index}`}><td style={{ borderBottom: '1px solid #999', padding: '3px 0', overflowWrap: 'anywhere' }}><strong>{row.lotNumber}</strong>{row.productName && row.productName !== (shipment.productName || shipment.product) && <div style={{ fontSize: 11 }}>{row.productName}</div>}</td><td style={{ textAlign: 'right', borderBottom: '1px solid #999' }}>{row.count.toLocaleString('tr-TR')}</td></tr>)}</tbody></table>
-    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4, marginTop: 6 }}><strong style={{ fontSize: 22 }}>Toplam: {label.count.toLocaleString('tr-TR')} adet</strong><span style={{ fontSize: 12 }}>Etiket {label.part} / {label.parts}</span></div>
+  const dense = size === '100x70' || label.rows.length > 8;
+  return <section className="sample-label" style={{ width: '100%', boxSizing: 'border-box', padding: 8, border: `1px solid ${rule}`, borderRadius: 6, fontFamily: 'Arial, sans-serif', overflowWrap: 'anywhere', color: ink, background: '#fff', printColorAdjust: 'exact' }}>
+    <SampleHeading shipment={shipment} pallet={pallet} compact />
+    <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', marginTop: 6, fontSize: dense ? 12 : 14, lineHeight: 1.2 }}>
+      <thead><tr style={{ background: band, borderBottom: `1px solid ${ink}` }}><th style={{ textAlign: 'left', padding: '3px 5px' }}>Lot Numarası</th><th style={{ textAlign: 'right', width: '26%', padding: '3px 5px' }}>Adet</th></tr></thead>
+      <tbody>{label.rows.map((row, index) => <tr key={`${row.lotId}-${index}`} style={{ background: index % 2 ? '#f4f6f8' : '#fff', borderBottom: `1px solid ${rule}` }}><td style={{ padding: dense ? '2px 5px' : '3px 5px', overflowWrap: 'anywhere' }}><strong style={{ fontFamily: 'Consolas, monospace' }}>{row.lotNumber}</strong>{row.productName && row.productName !== (shipment.productName || shipment.product) && <div style={{ fontSize: 10 }}>{row.productName}</div>}</td><td style={{ padding: '0 5px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.count.toLocaleString('tr-TR')}</td></tr>)}</tbody>
+    </table>
+    <footer style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4, marginTop: 5, padding: '3px 5px', borderTop: `1px solid ${ink}` }}><strong style={{ fontSize: 13 }}>Toplam: {label.count.toLocaleString('tr-TR')} adet</strong><span style={{ fontSize: 10 }}>Etiket {label.part} / {label.parts}</span></footer>
   </section>;
 }
 
@@ -94,7 +120,7 @@ export function WitnessSamplePrintButton({ shipment, pallet, batchSize, size = '
     popup.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Şahit Numune</title><style>${batchSize ? witnessSampleBatchPrintCss(size) : witnessSamplePrintCss}</style></head><body>${markup}<script>${witnessSamplePrintScript}<\/script></body></html>`);
     popup.document.close();
   };
-  return <Button variant="outline" onClick={print}><Printer className="mr-2 h-4 w-4" />{batchSize ? 'Etiketleri Yazdır' : 'Bilgileri Yazdır (1 sayfa)'}</Button>;
+  return <Button variant="outline" onClick={print}><Printer className="mr-2 h-4 w-4" />{batchSize ? 'Etiketleri Yazdır' : 'Bilgileri Yazdır (A4)'}</Button>;
 }
 
 export function WitnessSampleDialog({ shipment, pallet, open, onOpenChange }: { shipment: Shipment; pallet?: ShipmentPallet; open: boolean; onOpenChange: (open: boolean) => void }) {

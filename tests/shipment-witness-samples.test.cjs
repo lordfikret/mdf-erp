@@ -237,3 +237,43 @@ test('landscape metadata uses two columns without losing long lot or quantity de
   assert.match(html, /LONG-LOT-19/); assert.match(html, /Toplam: 500 adet/);
   assert.equal(label.rows.length, 20);
 });
+
+test('bilgileri yazdır A4 çıktı kullanır, etiket ölçüsü seçimini devralmaz', () => {
+  const previous = global.window;
+  let html;
+  try {
+    global.window = { open: () => ({ document: { write: value => { html = value; }, close() {} } }) };
+    components.WitnessSamplePrintButton({ shipment: fixture, size: '100x70' }).props.onClick();
+  } finally { if (previous === undefined) delete global.window; else global.window = previous; }
+  assert.match(html, /@page\{size:A4 portrait;margin:8mm\}/);
+  assert.match(html, /width:193mm;height:280mm/);
+  assert.match(html, /top:0!important/);
+  assert.match(html, /ŞAHİT NUMUNE BİLGİLERİ/);
+  assert.match(html, /Toplam: 200 adet/);
+  assert.doesNotMatch(html, /<foreignObject|<svg/);
+});
+
+const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+test('Chrome yerleşimi uzun A4 listesini ve 20 lotlu etiketin toplamını kesmez', { skip: !fs.existsSync(chrome) }, () => {
+  const { spawnSync } = require('node:child_process');
+  const shipment = { ...fixture, lots: Array.from({ length: 48 }, (_, i) => ({
+    ...fixture.lots[0], id: String(i), lotNumber: `ORNEK-LOT-${i + 1}`, witnessSampleCount: 50,
+  })) };
+  let report, batch;
+  const previous = global.window;
+  try {
+    global.window = { open: () => ({ document: { write: value => { report = value; }, close() {} } }) };
+    components.WitnessSamplePrintButton({ shipment }).props.onClick();
+    global.window = { open: () => ({ document: { write: value => { batch = value; }, close() {} } }) };
+    components.WitnessSamplePrintButton({ shipment, batchSize: 1000 }).props.onClick();
+  } finally { if (previous === undefined) delete global.window; else global.window = previous; }
+  for (const [source, isBatch] of [[report, false], [batch, true]]) {
+    const html = source.replace('</body>', `<script>window.onload=()=>{fitLabel();const page=document.querySelector('.sample-print-page'),label=page.querySelector('.sample-label'),tail=label.lastElementChild,p=page.getBoundingClientRect(),t=tail.getBoundingClientRect();const verdict={rows:label.querySelectorAll('tbody tr').length,top:label.getBoundingClientRect().top-p.top,bottom:t.bottom-p.bottom,total:tail.textContent};document.body.innerHTML='<pre>'+JSON.stringify(verdict)+'</pre>'}</script></body>`);
+    const result = spawnSync(chrome, ['--headless', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--dump-dom', 'data:text/html;charset=utf-8,' + encodeURIComponent(html)], { encoding: 'utf8', timeout: 20000, maxBuffer: 2e6 });
+    assert.equal(result.status, 0, result.stderr);
+    const verdict = JSON.parse(result.stdout.match(/<pre>([^<]+)<\/pre>/)[1]);
+    assert.equal(verdict.rows, isBatch ? 20 : 48);
+    assert.ok(verdict.top >= 0 && verdict.bottom <= 1);
+    assert.match(verdict.total, isBatch ? /Toplam: 1\.000 adet/ : /Toplam: 2\.400 adet/);
+  }
+});
