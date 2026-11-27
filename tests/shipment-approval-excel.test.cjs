@@ -26,7 +26,7 @@ test('Excel formu referansın dolgularını, dış çizgilerini ve ayrı palet s
   const source = {
     sku: 'SKU-001', productName: 'Örnek Ürün', customerName: 'Varsayılan Alıcı',
     pallets: [
-      { allocations: [allocation('LOT-001', 4), allocation('LOT-002', 6)], notes: 'Örnek not', approvalForm: { receiver: 'Örnek Alıcı', netWeightKg: 120, grossWeightKg: 145 } },
+      { allocations: [allocation('LOT-001', 4), allocation('00001234', 6)], notes: 'Örnek not', approvalForm: { receiver: 'Örnek Alıcı', netWeightKg: 120, grossWeightKg: 145 } },
       { allocations: [] },
     ],
   };
@@ -38,41 +38,49 @@ test('Excel formu referansın dolgularını, dış çizgilerini ve ayrı palet s
   assert.deepEqual(reopened.worksheets.map(sheet => sheet.name), ['Palet 1', 'Palet 2']);
   const [first, second] = reopened.worksheets;
   for (const sheet of [first, second]) {
-    for (const address of ['B4', 'G15', 'J15', 'M15', 'B26', 'N26']) {
+    for (const address of ['B2', 'G8', 'J8', 'M8', 'B14', 'N14']) {
       assert.equal(sheet.getCell(address).fill.fgColor.argb, 'FFD0CECE');
     }
-    assert.equal(sheet.getCell('O4').border.right.style, 'medium');
-    assert.equal(sheet.getCell('O24').border.bottom.style, 'medium');
-    assert.equal(sheet.getCell('C27').border.bottom.style, 'thin');
+    assert.equal(sheet.getCell('O2').border.right.style, 'medium');
+    assert.equal(sheet.getCell('O12').border.bottom.style, 'medium');
+    assert.equal(sheet.getCell('C15').border.bottom.style, 'thin');
     assert.equal(sheet.getImages().length, 1);
     assert.deepEqual(sheet.getImages()[0].range.ext, { width: 155, height: 55 });
     assert.equal(sheet.pageSetup.paperSize, 9);
     assert.equal(sheet.pageSetup.fitToWidth, 1);
     assert.equal(sheet.pageSetup.fitToHeight, 1);
-    assert.equal(sheet.properties.defaultRowHeight, 31.2);
-    assert.deepEqual([1, 2, 3].map(row => sheet.getRow(row).height), [33, 33, 33]);
-    assert.equal(sheet.getRow(4).height, 40.8);
-    assert.equal(sheet.getRow(25).height, 28.8);
-    assert.equal(sheet.getRow(26).height, 52.8);
-    assert.equal(sheet.getRow(27).height, 57.6);
-    for (const row of [17, 19, 21, 23]) {
+    assert.equal(sheet.properties.defaultRowHeight, 20);
+    assert.equal(sheet.getRow(1).height, 48);
+    assert.equal(sheet.getRow(2).height, 26);
+    assert.equal(sheet.getRow(13).height, 8);
+    assert.equal(sheet.getRow(14).height, 24);
+    assert.equal(sheet.getRow(15).height, 20);
+    assert.equal(sheet.getCell('C15').alignment.wrapText ?? false, false);
+    for (const merge of sheet.model.merges) {
+      const [start, end] = merge.split(':').map(cell => cell.match(/\d+$/)[0]);
+      assert.equal(start, end, `Dikey birleşim olmamalı: ${merge}`);
+    }
+    for (const row of [9, 10, 11, 12]) {
       for (const column of ['G', 'J', 'M']) assert.equal(sheet.getCell(column + row).value, null);
     }
   }
-  assert.equal(first.getCell('G7').value, 'Örnek Alıcı');
-  assert.equal(first.getCell('G9').value, 120);
-  assert.equal(first.getCell('G11').value, 145);
-  assert.equal(first.getCell('G9').alignment.horizontal, 'left');
-  assert.equal(first.getCell('G11').alignment.horizontal, 'left');
-  assert.equal(first.getCell('I27').alignment.horizontal, 'center');
-  assert.equal(first.getCell('F27').value, 'SKU-001');
-  assert.equal(first.getCell('G28').value, 'LOT-002');
-  assert.deepEqual(first.getCell('L27').value, { formula: 'SUM(I27:I28)', result: 10 });
-  assert.deepEqual(first.getCell('N27').value, { formula: 'SUM(J27:J28)', result: 1000 });
-  assert.match(first.getCell('B30').value, /Örnek not/);
-  assert.equal(first.getRow(30).height, 66);
-  assert.equal(first.pageSetup.printArea, 'B1:O30');
-  assert.equal(second.getCell('G7').value, 'Varsayılan Alıcı');
-  assert.equal(second.getCell('G27').value, '');
-  assert.equal(second.getCell('N27').result, 0);
+  assert.equal(first.getCell('G4').value, 'Örnek Alıcı');
+  assert.equal(first.getCell('G5').value, 120);
+  assert.equal(first.getCell('G6').value, 145);
+  assert.equal(first.getCell('G5').alignment.horizontal, 'left');
+  assert.equal(first.getCell('G6').alignment.horizontal, 'left');
+  assert.equal(first.getCell('I15').alignment.horizontal, 'center');
+  assert.equal(first.getCell('F15').value, 'SKU-001');
+  assert.equal(first.getCell('F15').numFmt, '@');
+  assert.equal(first.getCell('G16').value, '00001234');
+  assert.equal(first.getCell('G16').numFmt, '@');
+  assert.deepEqual(first.getCell('L15').value, { formula: 'SUM(I15:I16)', result: 10 });
+  assert.deepEqual(first.getCell('N15').value, { formula: 'SUM(J15:J16)', result: 1000 });
+  assert.equal(first.getCell('N16').value, null);
+  assert.match(first.getCell('B18').value, /Örnek not/);
+  assert.equal(first.getRow(18).height, 38);
+  assert.equal(first.pageSetup.printArea, 'B1:O18');
+  assert.equal(second.getCell('G4').value, 'Varsayılan Alıcı');
+  assert.equal(second.getCell('G15').value, '');
+  assert.equal(second.getCell('N15').result, 0);
 });
