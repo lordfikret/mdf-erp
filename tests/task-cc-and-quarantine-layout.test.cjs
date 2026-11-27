@@ -86,3 +86,14 @@ test('Direktör onayı tek başına çıkışa yetmez, Genel Müdür reddi yeni 
   assert.match(store, /releaseRequest: result.releaseRequest, history: arrayUnion\(result.entry\)/);
   assert.match(store, /!hasFinalQuarantineApproval\(releaseRequest\)/);
 });
+
+test('çıkış onayı kartlarında ekler ve uzun açıklamalar inceleme penceresinde kalır', () => {
+  const page = read('src/app/(dashboard)/karantina/page.tsx');
+  const approvals = page.slice(page.indexOf('<TabsContent value="approvals"'), page.indexOf('<TabsContent value="history"'));
+  const review = page.slice(page.indexOf('function ReviewDialog'), page.indexOf('function DocumentDialog'));
+  assert.match(approvals, /gap-2 p-3 lg:grid-cols-2 2xl:grid-cols-3/);
+  assert.match(approvals, /canApprove \? "Talebi İncele" : "Ayrıntılar"/);
+  assert.doesNotMatch(approvals, /<QuarantineAttachments|qualityControlExplanation/);
+  assert.match(review, /<QuarantineAttachments item=\{item\} \/>/);
+  assert.match(review, /canDecide && <Button/);
+});
