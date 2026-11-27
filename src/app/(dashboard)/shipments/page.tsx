@@ -58,6 +58,8 @@ import {
 } from '@/lib/shipment-planning';
 import { PalletVisual } from '@/components/shipment-planning/pallet-visual';
 import { palletCardLotFitCss, palletCardLotFitScript } from '@/lib/pallet-card-print';
+import { PalletIntroductionCard } from '@/components/shipment-planning/pallet-introduction-card';
+import { PalletCardPrintDialog, type PalletCardPrintTarget } from '@/components/shipment-planning/pallet-card-print-dialog';
 import type { ShipmentApprovalExcelFields } from '@/lib/shipment-approval-excel';
 import type { ShipmentExitTarget } from '@/lib/data';
 import { PalletBoxesDialog } from '@/components/shipment-planning/pallet-boxes-dialog';
@@ -172,6 +174,7 @@ export default function ShipmentsPage() {
   const [approvalExportFields, setApprovalExportFields] = React.useState<ShipmentApprovalExcelFields | null>(null);
   const [exportingApprovalForms, setExportingApprovalForms] = React.useState(false);
   const [qrPallet, setQrPallet] = React.useState<ShipmentPallet | null>(null);
+  const [palletPrintTarget, setPalletPrintTarget] = React.useState<PalletCardPrintTarget | null>(null);
   const [qrDataUrl, setQrDataUrl] = React.useState('');
   const [workflowTarget, setWorkflowTarget] = React.useState<{ pallet: ShipmentPallet; status: ShipmentPalletStatus } | null>(null);
   const [revertTarget, setRevertTarget] = React.useState<ShipmentPallet | null>(null);
@@ -293,8 +296,17 @@ export default function ShipmentsPage() {
       toast({ title: 'Tanıtım kartı oluşturulamadı', description: messageOf(error), variant: 'destructive' });
     }
   };
-  const printPallet = (pallet: ShipmentPallet) => printPalletCards([pallet]);
-  const previewAllPalletCards = () => printPalletCards(selected?.pallets || [], true);
+  const requestPalletCardPrint = (pallets: ShipmentPallet[], preview = false) => {
+    if (!selected || !pallets.length) return;
+    if (window.matchMedia('(pointer: coarse), (max-width: 767px)').matches) {
+      setQrPallet(null);
+      setPalletPrintTarget({ shipment: selected, pallets, marking: getShipmentMarking(selected, workOrders) });
+    } else {
+      void printPalletCards(pallets, preview);
+    }
+  };
+  const printPallet = (pallet: ShipmentPallet) => requestPalletCardPrint([pallet]);
+  const previewAllPalletCards = () => requestPalletCardPrint(selected?.pallets || [], true);
 
   const printPalletQr = async (pallet: ShipmentPallet) => {
     if (!selected) return;
@@ -562,6 +574,7 @@ export default function ShipmentsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <PalletCardPrintDialog target={palletPrintTarget} onClose={() => setPalletPrintTarget(null)} />
       <CreateShipmentDialog open={createOpen} onOpenChange={setCreateOpen} workOrders={workOrders} onSave={async data => {
         let createdId = '';
         await run(async () => { createdId = await addShipment(data as Parameters<typeof addShipment>[0]); }, 'Sevkiyat planı oluşturuldu');
@@ -933,12 +946,6 @@ function PalletQrPrint({ shipment, pallet, qrDataUrl, marking }: { shipment: Shi
   return <div className="qr-print-page bg-white p-2 text-slate-950"><div className="mx-auto flex w-full max-w-[185mm] flex-col items-center rounded-[6mm] border-[3px] border-slate-950 p-[5mm] text-center"><img src={qrDataUrl} alt="Palet QR" className="aspect-square w-full max-w-[148mm] object-contain" /><div className="mt-[3mm] grid w-full grid-cols-[34mm_1fr] gap-x-[4mm] gap-y-[1.5mm] border-t-[2px] border-slate-950 pt-[3mm] text-left text-[13pt] leading-tight"><div className="font-bold text-slate-600">Palet</div><div className="font-mono font-black">{pallet.code}</div><div className="font-bold text-slate-600">İş Emri</div><div className="font-black">{shipment.workOrderNumber}</div><div className="font-bold text-slate-600">Markalama</div><div className="font-black">{marking || '—'}</div></div></div></div>;
 }
 
-function PalletIntroductionCard({ shipment, pallet, qrDataUrl, marking }: { shipment: Shipment; pallet: ShipmentPallet; qrDataUrl: string; marking: string }) {
-  const grouped = groupPalletAllocations(pallet.allocations);
-  const sampleCounts = new Map(getShipmentWitnessLots(shipment, pallet).map(row => [row.lotId, row.count]));
-  return <div className="mx-auto min-h-[270mm] w-[190mm] bg-white p-8 text-slate-950"><div className="rounded-2xl border-2 border-slate-900 p-6"><div className="flex items-start justify-between gap-6 border-b-2 border-slate-900 pb-5"><div><div className="text-sm font-bold tracking-[0.25em]">MEDEF DEFENCE</div><h1 className="mt-2 text-3xl font-black">PALET TANITIM KARTI</h1><div className="mt-3 font-mono text-xl font-bold text-blue-700">{pallet.code}</div></div><img src={qrDataUrl} alt="Palet QR" className="h-40 w-40" /></div><div className="mt-6 grid grid-cols-2 gap-x-8 gap-y-4 text-sm"><PrintField label="İş Emri" value={shipment.workOrderNumber} /><PrintField label="SKU Kodu" value={shipment.sku || '—'} /><PrintField label="Markalama" value={marking || '—'} /><PrintField label="Palet" value={pallet.name} /><PrintField label="Ürün" value={shipment.productName || shipment.product || '—'} /><PrintField label="Müşteri" value={shipment.customerName} /><PrintField label="Toplam Koli" value={getPalletBoxCount(pallet).toLocaleString('tr-TR')} /><PrintField label="Toplam Adet" value={getPalletQuantity(pallet).toLocaleString('tr-TR')} /></div><div data-pallet-card-lots className="mt-7 overflow-hidden rounded-xl border-2 border-slate-900"><div className="pallet-lot-head bg-slate-900 font-bold uppercase text-white"><div>Lot</div><div>Ürün</div><div className="text-right">Koli</div><div className="text-right">Adet</div><div className="text-right">Şahit Numune</div></div>{grouped.length ? grouped.map(item => <div key={item.lotId} className="pallet-lot-row border-t"><div className="font-mono font-bold">{item.lotNumber}</div><div>{item.productName}</div><div className="text-right font-semibold">{item.boxCount}</div><div className="text-right font-semibold">{item.quantity.toLocaleString('tr-TR')}</div><div className="text-right font-semibold">{(sampleCounts.get(item.lotId) ?? 0).toLocaleString('tr-TR')}</div></div>) : <div className="p-8 text-center text-sm text-slate-500">Palet içeriği boş</div>}</div>{pallet.qualityNotes && <div className="mt-6 rounded-xl border border-slate-400 p-4"><div className="text-xs font-bold uppercase text-slate-500">Kalite Kontrol Notu</div><div className="mt-2 whitespace-pre-wrap text-sm">{pallet.qualityNotes}</div></div>}{pallet.notes && <div className="mt-4 rounded-xl border border-dashed border-slate-500 p-4"><div className="text-xs font-bold uppercase text-slate-500">Palet Notu</div><div className="mt-2 whitespace-pre-wrap text-sm">{pallet.notes}</div></div>}</div></div>;
-}
-
 function ShipmentFinalReport({ shipment, marking }: { shipment: Shipment; marking: string }) {
   const pallets = shipment.pallets || [];
   const totals = getShipmentPlanningTotals(shipment);
@@ -955,7 +962,6 @@ function ShipmentFinalReport({ shipment, marking }: { shipment: Shipment; markin
 
 const formatPrintDate = (value?: string | null) => value ? new Date(value).toLocaleString('tr-TR') : '—';
 
-function PrintField({ label, value }: { label: string; value: string }) { return <div className="border-b border-slate-300 pb-2"><div className="text-[10px] font-bold uppercase text-slate-500">{label}</div><div className="mt-1 font-semibold">{value}</div></div>; }
 function Field({ label, children }: { label: string; children: React.ReactNode }) { return <div className="space-y-2"><Label>{label}</Label>{children}</div>; }
 function MiniMetric({ label, value }: { label: string; value: string }) { return <div className="rounded-lg bg-muted/60 p-2"><div className="text-[10px] uppercase text-muted-foreground">{label}</div><div className="mt-1 font-semibold">{value}</div></div>; }
 function Metric({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) { return <div className="flex items-center gap-3 rounded-xl border bg-muted/20 p-3"><div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary [&>svg]:h-4 [&>svg]:w-4">{icon}</div><div><div className="text-xs text-muted-foreground">{label}</div><div className="font-bold">{value}</div></div></div>; }

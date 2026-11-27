@@ -14,6 +14,7 @@ import {
   PackageMinus,
   PackagePlus,
   Pencil,
+  Printer,
   ScanLine,
   ShieldCheck,
   TestTube2,
@@ -23,6 +24,7 @@ import {
 
 import { PalletVisual } from '@/components/shipment-planning/pallet-visual';
 import { PalletBoxesDialog } from '@/components/shipment-planning/pallet-boxes-dialog';
+import { PalletCardPrintDialog, type PalletCardPrintTarget } from '@/components/shipment-planning/pallet-card-print-dialog';
 import { WitnessCollectedCheckbox } from '@/components/shipment-planning/witness-collected-checkbox';
 import { CountInput, parseCountInput } from '@/components/shipment-planning/count-input';
 import { Button } from '@/components/ui/button';
@@ -70,6 +72,7 @@ export default function ShipmentPalletQrPage() {
   const [qualityNotes, setQualityNotes] = React.useState('');
   const [addBoxesOpen, setAddBoxesOpen] = React.useState(false);
   const [editContentsLotId, setEditContentsLotId] = React.useState<string | null>(null);
+  const [palletPrintTarget, setPalletPrintTarget] = React.useState<PalletCardPrintTarget | null>(null);
   const [submitting, setSubmitting] = React.useState<'add' | 'remove' | 'settings' | 'workflow' | null>(null);
 
   React.useEffect(() => {
@@ -145,6 +148,7 @@ export default function ShipmentPalletQrPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-3 px-1 pb-8 sm:space-y-5 sm:px-0">
+      <PalletCardPrintDialog target={palletPrintTarget} onClose={() => setPalletPrintTarget(null)} />
       <PalletBoxesDialog shipment={shipment} pallet={pallet} open={addBoxesOpen} onOpenChange={setAddBoxesOpen} />
       <PalletBoxesDialog shipment={shipment} pallet={pallet} editLotId={editContentsLotId || undefined} open={!!editContentsLotId} onOpenChange={open => !open && setEditContentsLotId(null)} />
       <div className="flex items-start justify-between gap-3">
@@ -155,6 +159,9 @@ export default function ShipmentPalletQrPage() {
         </div>
         <Button asChild variant="outline" size="sm" className="shrink-0"><Link href="/shipments"><ArrowLeft className="mr-1 h-4 w-4" />Geri</Link></Button>
       </div>
+      <Button variant="outline" className="w-full sm:w-auto" onClick={() => setPalletPrintTarget({ shipment, pallets: [pallet], marking: shipment.workOrderMarking || '' })}>
+        <Printer className="mr-2 h-4 w-4" />Palet Tanıtım Kartı
+      </Button>
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(330px,.9fr)] lg:gap-5">
         <div className="space-y-3 sm:space-y-5">

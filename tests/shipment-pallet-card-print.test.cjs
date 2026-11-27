@@ -8,10 +8,13 @@ const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 
 const source = fs.readFileSync(path.join(__dirname, '../src/app/(dashboard)/shipments/page.tsx'), 'utf8');
+const qrSource = fs.readFileSync(path.join(__dirname, '../src/app/(dashboard)/shipments/pallet/[shipmentId]/[palletId]/page.tsx'), 'utf8');
+const dialogSource = fs.readFileSync(path.join(__dirname, '../src/components/shipment-planning/pallet-card-print-dialog.tsx'), 'utf8');
+const cardSource = fs.readFileSync(path.join(__dirname, '../src/components/shipment-planning/pallet-introduction-card.tsx'), 'utf8');
 const scriptSource = fs.readFileSync(path.join(__dirname, '../src/lib/pallet-card-print.ts'), 'utf8');
 const scriptExports = {};
 new Function('exports', ts.transpileModule(scriptSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(scriptExports);
-const { palletCardLotFitCss, palletCardLotFitScript } = scriptExports;
+const { palletCardLotFitCss, palletCardLotFitScript, palletCardInPagePrintCss } = scriptExports;
 const ast = ts.createSourceFile('page.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let implementation;
 function visit(node) {
@@ -46,10 +49,21 @@ test('toplu yazdırma tek pencerede her karta kendi QR kodunu ve ayrı sayfa ba�
   assert.match(html, /Örnek A.*Örnek B/);
   assert.match(html, /break-before:page/);
   assert.match(html, /Tümünü Yazdır/);
-  assert.match(html, /beforeprint', fitPalletCardLots/);
+  assert.match(html, /beforeprint', \(\) => fitPalletCardLots\(\)/);
   assert.match(html, /max-width:100%;min-width:0/);
-  assert.match(source, /data-pallet-card-lots[\s\S]*?>Şahit Numune<\/div>/);
+  assert.match(cardSource, /data-pallet-card-lots[\s\S]*?>Şahit Numune<\/div>/);
   assert.match(source, /disabled=\{!pallets.length\} onSelect=\{onPrintAllCards\}/);
+});
+
+test('mobil sevkiyat ve QR sayfası aynı sekmede hazır kartı kullanıcı dokunuşuyla yazdırır', () => {
+  assert.match(source, /matchMedia\('\(pointer: coarse\), \(max-width: 767px\)'\)[\s\S]*?setPalletPrintTarget/);
+  assert.match(qrSource, /if \(!isTokenValid\)[\s\S]*?<PalletCardPrintDialog[\s\S]*?>Palet Tanıtım Kartı/);
+  assert.match(dialogSource, /await loadPrintImage\(dataUrl\)[\s\S]*?setPrepared/);
+  assert.match(dialogSource, /const print = \(\) => \{[\s\S]*?fitPalletCardLots\(root\);\s*window.print\(\);/);
+  assert.match(dialogSource, /<Button disabled=\{!ready\} onClick=\{print\}/);
+  assert.doesNotMatch(dialogSource, /window\.open|window\.onload|window\.onafterprint/);
+  assert.match(palletCardInPagePrintCss, /body\.pallet-card-printing>\*:not\(\.pallet-card-print-root\)\{display:none!important/);
+  assert.match(palletCardInPagePrintCss, /@page\{size:A4 portrait;margin:10mm\}/);
 });
 
 test('yalnızca taşan lot tablosu küçülür, kartın diğer alanları değişmez', () => {
