@@ -29,7 +29,7 @@ import {
 
 import { useStore, type QuarantineItem } from "@/lib/store"
 import type { QuarantineHistoryAction, QuarantineHistoryEntry } from "@/lib/data"
-import { quarantineHistory, type QuarantineHistoryChange } from "@/lib/quarantine-history"
+import { approvedQuarantineDecisions, quarantineHistory, type QuarantineHistoryChange } from "@/lib/quarantine-history"
 import type { QuarantineExcelFormat } from "@/lib/quarantine-inventory-excel"
 import { changeQuarantineEntryDay, quarantineElapsedDays, quarantineEntryDay } from '@/lib/quarantine-entry-date'
 import { QuarantineAttachments } from "@/components/quarantine-attachments"
@@ -169,6 +169,34 @@ function QuarantineReportsButton({ item, editable }: { item: QuarantineItem; edi
       <DialogFooter><Button variant="outline" disabled={uploading} onClick={() => setOpen(false)}>Kapat</Button></DialogFooter>
     </DialogContent>
   </Dialog>
+}
+
+function CeoDecisionList({ items }: { items: readonly QuarantineItem[] }) {
+  return <Card>
+    <CardHeader className="border-b bg-muted/20">
+      <CardTitle className="text-lg">CEO Bilgilendirme</CardTitle>
+      <p className="text-sm text-muted-foreground">Üretim Direktörünün onayladığı kararlar ve ekli raporlar.</p>
+    </CardHeader>
+    <CardContent className="divide-y p-0">
+      {!items.length && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Henüz onaylanmış karar yok.</p>}
+      {items.map(item => {
+        const request = item.releaseRequest
+        if (!request) return null
+        return <article key={item.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
+          <div className="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold">{item.quarantineCode} · {item.productType}</h3>
+              <Badge variant="outline" className="border-emerald-200 text-emerald-700">Direktör onayladı</Badge>
+            </div>
+            <p className="text-sm text-muted-foreground">Lot {item.lotNumber} · {request.reviewedByName || 'Üretim Direktörü'} · {dateTime(request.reviewedAt)}</p>
+            <p className="whitespace-pre-line text-sm"><strong>Çıkış sebebi:</strong> {request.reason || '—'}</p>
+            {!!request.reviewNote && <p className="whitespace-pre-line text-sm"><strong>Direktör notu:</strong> {request.reviewNote}</p>}
+          </div>
+          <QuarantineReportsButton item={item} editable={false} />
+        </article>
+      })}
+    </CardContent>
+  </Card>
 }
 
 function Signature({ title, name, role }: { title: string; name: string; role: string }) {
@@ -327,7 +355,11 @@ export default function KarantinaPage() {
   const [inventorySinglePage, setInventorySinglePage] = React.useState(false)
   const [exportingInventory, setExportingInventory] = React.useState(false)
 
-  React.useEffect(() => { fetchQuarantineItems() }, [fetchQuarantineItems])
+  const isCeo = currentUser?.role?.trim().toUpperCase() === 'CEO'
+  const canViewQuarantine = hasPermission("view_quarantine")
+  React.useEffect(() => {
+    if (!isCeo || canViewQuarantine) fetchQuarantineItems()
+  }, [fetchQuarantineItems, isCeo, canViewQuarantine])
 
   const canManage = hasPermission("manage_quarantine")
   const isAdmin = currentUser?.role === 'Admin'
@@ -335,6 +367,7 @@ export default function KarantinaPage() {
   const canApprove = hasPermission("approve_quarantine_release") || !!isProductionDirector
   const activeItems = React.useMemo(() => quarantineItems.filter(item => item.status === "active" && !item.deletedAt).sort((a, b) => b.entryDate.localeCompare(a.entryDate)), [quarantineItems])
   const pendingItems = React.useMemo(() => activeItems.filter(item => item.releaseRequest?.status === "pending"), [activeItems])
+  const ceoDecisions = React.useMemo(() => approvedQuarantineDecisions(quarantineItems), [quarantineItems])
   const releasedItems = React.useMemo(() => quarantineItems.filter(item => item.status === "released"), [quarantineItems])
   const totalQuantity = React.useMemo(() => activeItems.reduce((sum, item) => sum + item.approxQuantity, 0), [activeItems])
   const exportInventory = async (variant: QuarantineExcelFormat) => {
@@ -390,7 +423,9 @@ export default function KarantinaPage() {
     } catch (error) { toast({ title: "İşlem tamamlanamadı", description: errorMessage(error), variant: "destructive" }); throw error }
   }
 
+  if (isCeo && !canViewQuarantine) return <p className="text-sm text-muted-foreground">Karantina görüntüleme yetkiniz bulunmuyor.</p>
   if (!dataLoaded.quarantineItems) return <div className="flex min-h-[55vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+  if (isCeo) return <div className="space-y-4"><h1 className="text-2xl font-bold">Karantina Kararları</h1><CeoDecisionList items={ceoDecisions} /></div>
 
   return <div className="min-w-0 space-y-6">
     <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><h1 className="text-3xl font-bold tracking-tight">Karantina Yönetimi</h1><p className="mt-1 text-muted-foreground">Ürün kabulü, kalite değerlendirmesi, direktör onayı ve kontrollü çıkış işlemleri.</p></div><div className="flex flex-wrap gap-2"><Button size="lg" variant="outline" onClick={() => setInventoryReportDate(new Date().toISOString())}><Printer className="mr-2 h-5 w-5" />Karantina Listesi Yazdır</Button>{canManage && <Button size="lg" onClick={() => { setEditingItem(null); setEditorOpen(true) }}><PackagePlus className="mr-2 h-5 w-5" />Karantinaya Ürün Ekle</Button>}</div></div>
@@ -457,7 +492,7 @@ export default function KarantinaPage() {
         </Table>
       </CardContent></Card></TabsContent>
 
-      <TabsContent value="approvals"><Card><CardHeader className="border-b bg-muted/20"><CardTitle className="text-lg">Üretim Direktörü Onayı Bekleyen Çıkışlar</CardTitle></CardHeader><CardContent className="grid gap-4 p-4 lg:grid-cols-2">{pendingItems.length === 0 ? <div className="col-span-full flex min-h-52 flex-col items-center justify-center text-center text-muted-foreground"><CheckCircle2 className="mb-3 h-10 w-10 text-emerald-500" /><p className="font-medium text-foreground">Bekleyen çıkış talebi yok</p><p className="text-sm">Yeni talepler burada incelenmek üzere listelenir.</p></div> : pendingItems.map(item => <div key={item.id} className="rounded-xl border bg-card p-5 shadow-sm"><div className="flex items-start justify-between gap-3"><div><div className="font-mono text-sm font-semibold text-primary">{item.quarantineCode}</div><h3 className="mt-1 text-lg font-semibold">{item.productType} / {item.caliber}</h3><p className="text-sm text-muted-foreground">Lot {item.lotNumber}</p></div><Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">Onay bekliyor</Badge></div><div className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-muted/40 p-3 text-sm"><div><span className="text-muted-foreground">Talep miktarı</span><div className="font-semibold">{item.releaseRequest?.quantity.toLocaleString("tr-TR")} adet</div></div><div><span className="text-muted-foreground">Talep eden</span><div className="font-semibold">{item.releaseRequest?.requestedByName}</div></div></div><div className="mt-4"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Çıkış sebebi</div><p className="mt-1 text-sm">{item.releaseRequest?.reason}</p></div><div className="mt-3"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Kalite kontrol açıklaması</div><p className="mt-1 whitespace-pre-wrap break-words text-sm">{item.releaseRequest?.qualityControlExplanation}</p></div><div className="mt-4"><QuarantineAttachments item={item} /></div><div className="mt-5 flex justify-end">{canApprove ? <Button onClick={() => setReviewItem(item)}><ClipboardCheck className="mr-2 h-4 w-4" />Talebi İncele</Button> : <p className="text-xs text-muted-foreground">Karar vermek için üretim direktörü yetkisi gerekir.</p>}</div></div>)}</CardContent></Card></TabsContent>
+      <TabsContent value="approvals" className="space-y-4"><Card><CardHeader className="border-b bg-muted/20"><CardTitle className="text-lg">Üretim Direktörü Onayı Bekleyen Çıkışlar</CardTitle><p className="text-xs text-muted-foreground">Oluşturuldu → Çıkış talebi → Direktör kararı → CEO bilgilendirme (yalnızca onaylananlar)</p></CardHeader><CardContent className="grid gap-4 p-4 lg:grid-cols-2">{pendingItems.length === 0 ? <div className="col-span-full flex min-h-52 flex-col items-center justify-center text-center text-muted-foreground"><CheckCircle2 className="mb-3 h-10 w-10 text-emerald-500" /><p className="font-medium text-foreground">Bekleyen çıkış talebi yok</p><p className="text-sm">Yeni talepler burada incelenmek üzere listelenir.</p></div> : pendingItems.map(item => <div key={item.id} className="rounded-xl border bg-card p-5 shadow-sm"><div className="flex items-start justify-between gap-3"><div><div className="font-mono text-sm font-semibold text-primary">{item.quarantineCode}</div><h3 className="mt-1 text-lg font-semibold">{item.productType} / {item.caliber}</h3><p className="text-sm text-muted-foreground">Lot {item.lotNumber}</p></div><Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">Onay bekliyor</Badge></div><div className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-muted/40 p-3 text-sm"><div><span className="text-muted-foreground">Talep miktarı</span><div className="font-semibold">{item.releaseRequest?.quantity.toLocaleString("tr-TR")} adet</div></div><div><span className="text-muted-foreground">Talep eden</span><div className="font-semibold">{item.releaseRequest?.requestedByName}</div></div></div><div className="mt-4"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Çıkış sebebi</div><p className="mt-1 text-sm">{item.releaseRequest?.reason}</p></div><div className="mt-3"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Kalite kontrol açıklaması</div><p className="mt-1 whitespace-pre-wrap break-words text-sm">{item.releaseRequest?.qualityControlExplanation}</p></div><div className="mt-4"><QuarantineAttachments item={item} /></div><div className="mt-5 flex justify-end">{canApprove ? <Button onClick={() => setReviewItem(item)}><ClipboardCheck className="mr-2 h-4 w-4" />Talebi İncele</Button> : <p className="text-xs text-muted-foreground">Karar vermek için üretim direktörü yetkisi gerekir.</p>}</div></div>)}</CardContent></Card><CeoDecisionList items={ceoDecisions} /></TabsContent>
 
       <TabsContent value="history"><Card className="overflow-hidden">
         <CardHeader className="border-b bg-muted/20"><CardTitle className="text-lg">Ürün Ekleme, Onay ve Çıkış Geçmişi</CardTitle>{isAdmin && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showDeletedHistory} onChange={event => setShowDeletedHistory(event.target.checked)} />Silinen kayıtları göster</label>}</CardHeader>

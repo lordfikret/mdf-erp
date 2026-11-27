@@ -40,9 +40,24 @@ test('karantina süresi KKTC takvimine göre ve karantina formu tek menü giriş
   assert.doesNotMatch(page, /onPrint\("(decision|release)"\)/);
   assert.match(page, /src="\/MEDEF_LOGO.png"/);
   assert.match(page, /<QuarantineReportsButton item=\{item\} editable=\{canManage\}/);
-  const activeTable = page.slice(page.indexOf('<TabsContent value="active">'), page.indexOf('<TabsContent value="approvals">'));
+  const activeTable = page.slice(page.indexOf('<TabsContent value="active">'), page.indexOf('<TabsContent value="approvals"'));
   assert.match(activeTable, /min-w-\[1360px\] table-fixed/);
   assert.match(activeTable, /<colgroup>[\s\S]*w-\[168px\][\s\S]*w-\[142px\]/);
   assert.match(activeTable, /<p className="whitespace-pre-line text-sm leading-relaxed">\{item.reason\}<\/p>/);
   assert.doesNotMatch(activeTable, /truncate|line-clamp|decoration-dotted|<details/);
+});
+
+test('CEO bilgilendirmesine yalnızca onaylanmış ve silinmemiş kararlar girer', () => {
+  const { approvedQuarantineDecisions } = load('src/lib/quarantine-history.ts');
+  const records = [
+    { id: 'old', releaseRequest: { status: 'approved', reviewedAt: '2026-11-20' } },
+    { id: 'pending', releaseRequest: { status: 'pending' } },
+    { id: 'red', releaseRequest: { status: 'rejected' } },
+    { id: 'new', releaseRequest: { status: 'approved', reviewedAt: '2026-11-27' } },
+    { id: 'deleted', deletedAt: '2026-11-26', releaseRequest: { status: 'approved' } },
+  ];
+  assert.deepEqual(approvedQuarantineDecisions(records).map(item => item.id), ['new', 'old']);
+  const page = read('src/app/(dashboard)/karantina/page.tsx');
+  assert.match(page, /if \(isCeo\) return .*<CeoDecisionList items=\{ceoDecisions\}/);
+  assert.match(page, /<QuarantineReportsButton item=\{item\} editable=\{false\}/);
 });

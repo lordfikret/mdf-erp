@@ -2,6 +2,12 @@ import type { QuarantineItem, QuarantineHistoryEntry } from './data';
 
 export type QuarantineHistoryChange = { action: 'edit'; note: string; quantity: number | null } | { action: 'delete' | 'restore' };
 
+export function approvedQuarantineDecisions(items: readonly QuarantineItem[]) {
+  return items
+    .filter(item => !item.deletedAt && item.releaseRequest?.status === 'approved')
+    .sort((a, b) => (b.releaseRequest?.reviewedAt || '').localeCompare(a.releaseRequest?.reviewedAt || ''));
+}
+
 export function quarantineHistory(item: QuarantineItem): QuarantineHistoryEntry[] {
   if (item.history?.length) return item.history;
   return [
