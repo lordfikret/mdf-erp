@@ -30,6 +30,7 @@ import {
 import { useStore, type QuarantineItem } from "@/lib/store"
 import type { QuarantineHistoryAction, QuarantineHistoryEntry } from "@/lib/data"
 import { approvedQuarantineDecisions, awaitsQuarantineGeneralManager, hasFinalQuarantineApproval, isOpenQuarantineRelease, isQuarantineGeneralManager, quarantineHistory, quarantineReleaseVersion, type QuarantineHistoryChange } from "@/lib/quarantine-history"
+import { loadQuarantineHistoryRange, quarantineEventsInRange, validQuarantineHistoryRange, type ArchivedQuarantineItem, type QuarantineHistoryRange } from "@/lib/quarantine-history-range"
 import type { QuarantineExcelFormat } from "@/lib/quarantine-inventory-excel"
 import { changeQuarantineEntryDay, quarantineElapsedDays, quarantineEntryDay } from '@/lib/quarantine-entry-date'
 import { QuarantineAttachments } from "@/components/quarantine-attachments"
@@ -392,6 +393,12 @@ export default function KarantinaPage() {
   const [deletingHistory, setDeletingHistory] = React.useState<ActivityRow | null>(null)
   const [historyBusy, setHistoryBusy] = React.useState(false)
   const [showDeletedHistory, setShowDeletedHistory] = React.useState(false)
+  const [historyRange, setHistoryRange] = React.useState<QuarantineHistoryRange>({ from: '', to: '' })
+  const [historyArchive, setHistoryArchive] = React.useState<{ owner: string; range: QuarantineHistoryRange; items: ArchivedQuarantineItem[] } | null>(null)
+  const [historyLimit, setHistoryLimit] = React.useState(30)
+  const [historyReading, setHistoryReading] = React.useState(false)
+  const [historyError, setHistoryError] = React.useState('')
+  const historyQuery = React.useRef<AbortController | null>(null)
   const [requestItem, setRequestItem] = React.useState<QuarantineItem | null>(null)
   const [reviewItem, setReviewItem] = React.useState<QuarantineItem | null>(null)
   const [gmReviewItem, setGmReviewItem] = React.useState<QuarantineItem | null>(null)
@@ -406,6 +413,23 @@ export default function KarantinaPage() {
 
   const isCeo = isQuarantineGeneralManager(currentUser?.role)
   const canViewQuarantine = hasPermission("view_quarantine")
+  const archive = canViewQuarantine && historyArchive?.owner === currentUser?.id ? historyArchive : null
+  const resetHistory = React.useCallback(() => {
+    historyQuery.current?.abort()
+    historyQuery.current = null
+    setHistoryArchive(null)
+    setHistoryReading(false)
+    setHistoryLimit(30)
+    setHistoryError('')
+    setHistoryRange({ from: '', to: '' })
+  }, [])
+  React.useEffect(() => {
+    resetHistory()
+    return () => {
+      historyQuery.current?.abort()
+      historyQuery.current = null
+    }
+  }, [currentUser?.id, canViewQuarantine, resetHistory])
   React.useEffect(() => {
     if (!isCeo || canViewQuarantine) fetchQuarantineItems()
   }, [fetchQuarantineItems, isCeo, canViewQuarantine])
@@ -431,19 +455,53 @@ export default function KarantinaPage() {
       setExportingInventory(false)
     }
   }
+  const loadHistory = async () => {
+    if (!currentUser || !canViewQuarantine || historyQuery.current || historyBusy) return
+    if (!validQuarantineHistoryRange(historyRange)) {
+      setHistoryError('Geçerli bir başlangıç ve bitiş tarihi seçin.')
+      return
+    }
+    const controller = new AbortController()
+    historyQuery.current = controller
+    setHistoryReading(true)
+    setHistoryError('')
+    try {
+      const items = await loadQuarantineHistoryRange(historyRange, controller.signal)
+      if (controller.signal.aborted) return
+      setHistoryArchive({ owner: currentUser.id, range: historyRange, items })
+      setHistoryLimit(30)
+    } catch {
+      if (!controller.signal.aborted) setHistoryError('İşlem geçmişi yüklenemedi. Lütfen tekrar deneyin.')
+    } finally {
+      if (historyQuery.current === controller) {
+        historyQuery.current = null
+        setHistoryReading(false)
+      }
+    }
+  }
   const activities = React.useMemo<ActivityRow[]>(() => {
     const map = new Map<string, ActivityRow>()
-    quarantineItems.forEach(item => {
-      const entries = quarantineHistory(item)
+    const addEntries = (item: Pick<QuarantineItem, 'id' | 'quarantineCode' | 'productType' | 'lotNumber'>, entries: QuarantineHistoryEntry[]) => {
       entries.filter(entry => !entry.deletedAt || (isAdmin && showDeletedHistory)).forEach(entry => map.set(`${item.id}:${entry.id}`, { ...entry, itemId: item.id, quarantineCode: item.quarantineCode, productType: item.productType, lotNumber: item.lotNumber }))
-    })
-    return [...map.values()].sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, 30)
-  }, [quarantineItems, isAdmin, showDeletedHistory])
+    }
+    if (archive) archive.items.forEach(item => addEntries(item, item.history))
+    else quarantineItems.forEach(item => addEntries(item, quarantineHistory(item)))
+    return [...map.values()].sort((a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0))
+  }, [archive, quarantineItems, isAdmin, showDeletedHistory])
+  const visibleActivities = activities.slice(0, archive ? historyLimit : 30)
 
   const changeActivity = async (entry: ActivityRow, change: QuarantineHistoryChange) => {
-    if (!isAdmin || historyBusy) return false
+    if (!isAdmin || historyBusy || historyReading) return false
     setHistoryBusy(true)
-    try { await manageQuarantineHistory(entry.itemId, entry.id, change); toast({ title: change.action === 'edit' ? 'Geçmiş kaydı güncellendi' : change.action === 'delete' ? 'Geçmiş kaydı silindi' : 'Geçmiş kaydı geri alındı' }); return true }
+    try {
+      const updated = await manageQuarantineHistory(entry.itemId, entry.id, change)
+      setHistoryArchive(previous => previous && previous.owner === currentUser?.id ? {
+        ...previous,
+        items: previous.items.map(item => item.id === entry.itemId ? { ...item, history: quarantineEventsInRange(updated, previous.range) } : item),
+      } : previous)
+      toast({ title: change.action === 'edit' ? 'Geçmiş kaydı güncellendi' : change.action === 'delete' ? 'Geçmiş kaydı silindi' : 'Geçmiş kaydı geri alındı' })
+      return true
+    }
     catch (error) { toast({ title: 'İşlem tamamlanamadı', description: errorMessage(error), variant: 'destructive' }); return false }
     finally { setHistoryBusy(false) }
   }
@@ -579,12 +637,35 @@ export default function KarantinaPage() {
       </TabsContent>
 
       <TabsContent value="history"><Card className="overflow-hidden">
-        <CardHeader className="border-b bg-muted/20"><CardTitle className="text-lg">Ürün Ekleme, Onay ve Çıkış Geçmişi</CardTitle><p className="text-sm text-muted-foreground">En yeni 30 kayıt gösterilir.</p>{isAdmin && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showDeletedHistory} onChange={event => setShowDeletedHistory(event.target.checked)} />Silinen kayıtları göster</label>}</CardHeader>
+        <CardHeader className="border-b bg-muted/20">
+          <CardTitle className="text-lg">Ürün Ekleme, Onay ve Çıkış Geçmişi</CardTitle>
+          <p className="text-sm text-muted-foreground" aria-live="polite">{archive
+            ? `${archive.range.from.split('-').reverse().join('.')} – ${archive.range.to.split('-').reverse().join('.')} · ${activities.length} kayıt bulundu.`
+            : 'En yeni 30 kayıt gösterilir.'}</p>
+          {canViewQuarantine && <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); void loadHistory() }}>
+            <label className="min-w-0 flex-1 space-y-1 text-sm sm:flex-none">
+              Başlangıç tarihi
+              <Input type="date" required className="h-9 min-w-0" value={historyRange.from} disabled={historyReading} onChange={event => setHistoryRange({ ...historyRange, from: event.target.value })} />
+            </label>
+            <label className="min-w-0 flex-1 space-y-1 text-sm sm:flex-none">
+              Bitiş tarihi
+              <Input type="date" required className="h-9 min-w-0" value={historyRange.to} min={historyRange.from || undefined} disabled={historyReading} onChange={event => setHistoryRange({ ...historyRange, to: event.target.value })} />
+            </label>
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+              <Button size="sm" type="submit" disabled={historyReading || historyBusy || !historyRange.from || !historyRange.to}>{historyReading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Yükleniyor…</> : 'Geçmişi Getir'}</Button>
+              {(archive || historyReading || historyError) && <Button size="sm" type="button" variant="outline" onClick={resetHistory}>Son 30 Kayda Dön</Button>}
+            </div>
+          </form>}
+          {historyError && <p role="alert" className="text-sm text-destructive">{historyError}</p>}
+          {isAdmin && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showDeletedHistory} onChange={event => setShowDeletedHistory(event.target.checked)} />Silinen kayıtları göster</label>}
+        </CardHeader>
         <CardContent className="p-0"><div className="overflow-x-auto"><Table><TableHeader><TableRow className="bg-muted/40 hover:bg-muted/40"><TableHead>Tarih</TableHead><TableHead>İşlem</TableHead><TableHead>Kayıt / Ürün</TableHead><TableHead>Miktar</TableHead><TableHead>İşlemi Yapan</TableHead><TableHead>Açıklama</TableHead>{isAdmin && <TableHead className="text-right">İşlemler</TableHead>}</TableRow></TableHeader>
-        <TableBody>{activities.length === 0 ? <EmptyRow colSpan={isAdmin ? 7 : 6} text="Henüz işlem geçmişi bulunmuyor." /> : activities.map(activity => <TableRow key={`${activity.itemId}:${activity.id}`} className={activity.deletedAt ? 'bg-muted/40' : undefined}>
+        <TableBody>{visibleActivities.length === 0 ? <EmptyRow colSpan={isAdmin ? 7 : 6} text={archive ? "Seçilen tarihlerde işlem bulunmuyor." : "Henüz işlem geçmişi bulunmuyor."} /> : visibleActivities.map(activity => <TableRow key={`${activity.itemId}:${activity.id}`} className={activity.deletedAt ? 'bg-muted/40' : undefined}>
           <TableCell className="whitespace-nowrap text-sm">{dateTime(activity.timestamp)}</TableCell><TableCell><Badge variant="outline" className={actionStyles[activity.action]}>{actionLabels[activity.action]}</Badge>{activity.deletedAt && <div className="mt-1 text-xs text-destructive">Silindi · {activity.deletedBy}</div>}</TableCell><TableCell><div className="font-mono text-sm font-semibold">{activity.quarantineCode}</div><div className="text-xs text-muted-foreground">{activity.productType} · Lot {activity.lotNumber}</div></TableCell><TableCell className="tabular-nums">{activity.quantity != null ? `${activity.quantity.toLocaleString("tr-TR")} adet` : '—'}</TableCell><TableCell>{activity.userName}</TableCell><TableCell className="max-w-[360px] whitespace-pre-wrap text-sm">{activity.note || '—'}{activity.editedAt && <div className="mt-1 text-xs text-muted-foreground">Düzenleyen: {activity.editedBy} · {dateTime(activity.editedAt)}</div>}</TableCell>
-          {isAdmin && <TableCell><div className="flex justify-end gap-1">{activity.deletedAt ? <Button variant="outline" size="sm" disabled={historyBusy} onClick={() => { void changeActivity(activity, { action: 'restore' }) }}><Undo2 className="mr-1 h-4 w-4" />Geri Al</Button> : <><Button variant="ghost" size="icon" disabled={historyBusy} aria-label={`${activity.quarantineCode} geçmiş kaydını düzenle`} onClick={() => setEditingHistory(activity)}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" disabled={historyBusy} className="text-destructive" aria-label={`${activity.quarantineCode} geçmiş kaydını sil`} onClick={() => setDeletingHistory(activity)}><Trash2 className="h-4 w-4" /></Button></>}</div></TableCell>}
-        </TableRow>)}</TableBody></Table></div></CardContent>
+          {isAdmin && <TableCell><div className="flex justify-end gap-1">{activity.deletedAt ? <Button variant="outline" size="sm" disabled={historyBusy || historyReading} onClick={() => { void changeActivity(activity, { action: 'restore' }) }}><Undo2 className="mr-1 h-4 w-4" />Geri Al</Button> : <><Button variant="ghost" size="icon" disabled={historyBusy || historyReading} aria-label={`${activity.quarantineCode} geçmiş kaydını düzenle`} onClick={() => setEditingHistory(activity)}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" disabled={historyBusy || historyReading} className="text-destructive" aria-label={`${activity.quarantineCode} geçmiş kaydını sil`} onClick={() => setDeletingHistory(activity)}><Trash2 className="h-4 w-4" /></Button></>}</div></TableCell>}
+        </TableRow>)}</TableBody></Table></div>
+          {archive && historyLimit < activities.length && <div className="flex justify-center border-t p-3"><Button variant="outline" size="sm" onClick={() => setHistoryLimit(value => value + 30)}>30 Kayıt Daha Göster</Button></div>}
+        </CardContent>
       </Card></TabsContent>
     </Tabs>
 

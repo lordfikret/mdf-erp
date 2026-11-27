@@ -435,7 +435,7 @@ type StoreActions = {
   completeQuarantineRelease: (itemId: string) => Promise<void>;
   removeQuarantineReleaseApproval: (itemId: string, expectedVersion: string) => Promise<void>;
   deleteQuarantineItem: (itemId: string) => Promise<void>;
-  manageQuarantineHistory: (itemId: string, entryId: string, change: QuarantineHistoryChange) => Promise<void>;
+  manageQuarantineHistory: (itemId: string, entryId: string, change: QuarantineHistoryChange) => Promise<QuarantineHistoryEntry[]>;
   addQuarantineAttachment: (itemId: string, attachment: QuarantineAttachment) => Promise<void>;
   removeQuarantineAttachment: (itemId: string, attachmentId: string) => Promise<void>;
   addChemicalLog: (newItemData: Omit<ChemicalLog, 'id' | 'timestamp' | 'userName'>, operationId?: string) => Promise<void>;
@@ -4243,12 +4243,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const manageQuarantineHistory = React.useCallback(async (itemId: string, entryId: string, change: QuarantineHistoryChange) => {
     const actor = state.currentUser;
     if (!actor || actor.role !== 'Admin') throw new Error('İşlem geçmişini yalnızca Admin düzenleyebilir veya silebilir.');
-    await runTransaction(db, async transaction => {
+    return runTransaction(db, async transaction => {
       const itemRef = doc(db, 'quarantineItems', itemId);
       const snapshot = await transaction.get(itemRef);
       if (!snapshot.exists()) throw new Error('Karantina kaydı bulunamadı.');
       const item = { ...snapshot.data(), id: itemId } as QuarantineItem;
-      transaction.update(itemRef, { history: changeQuarantineHistory(item, entryId, change, actor, new Date().toISOString()) });
+      const history = changeQuarantineHistory(item, entryId, change, actor, new Date().toISOString());
+      transaction.update(itemRef, { history });
+      return history;
     });
   }, [state.currentUser]);
 
