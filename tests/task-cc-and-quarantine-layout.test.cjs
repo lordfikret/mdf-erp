@@ -93,6 +93,7 @@ test('çıkış onayı kartlarında ekler ve uzun açıklamalar inceleme pencere
   const review = page.slice(page.indexOf('function ReviewDialog'), page.indexOf('function DocumentDialog'));
   assert.match(approvals, /gap-2 p-3 lg:grid-cols-2 2xl:grid-cols-3/);
   assert.match(approvals, /canApprove \? "Talebi İncele" : "Ayrıntılar"/);
+  assert.doesNotMatch(approvals, /onClick=\{\(\) => setApprovalToRemove\(item\)\}/);
   assert.doesNotMatch(approvals, /<QuarantineAttachments|qualityControlExplanation/);
   assert.match(review, /<QuarantineAttachments item=\{item\} \/>/);
   assert.match(review, /canDecide && <Button/);

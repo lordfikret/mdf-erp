@@ -569,11 +569,8 @@ export default function KarantinaPage() {
                   <p className="text-xs text-muted-foreground">Lot {item.lotNumber} · {request.quantity.toLocaleString("tr-TR")} adet</p>
                   <p className="text-xs text-muted-foreground">Talep eden: {request.requestedByName}</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-1">
-                  <Button type="button" variant={canApprove ? "default" : "outline"} size="sm" className="h-8"
-                    onClick={() => setReviewItem(item)}><ClipboardCheck className="mr-1.5 h-4 w-4" />{canApprove ? "Talebi İncele" : "Ayrıntılar"}</Button>
-                  {isAdmin && <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setApprovalToRemove(item)} title="Talebi kaldır" aria-label={`${item.quarantineCode} talebini kaldır`}><Trash2 className="h-4 w-4" /></Button>}
-                </div>
+                <Button type="button" variant={canApprove ? "default" : "outline"} size="sm" className="h-8 justify-self-start"
+                  onClick={() => setReviewItem(item)}><ClipboardCheck className="mr-1.5 h-4 w-4" />{canApprove ? "Talebi İncele" : "Ayrıntılar"}</Button>
               </article>
             })}
           </CardContent>
