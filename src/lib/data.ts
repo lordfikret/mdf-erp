@@ -550,6 +550,7 @@ export type Task = {
   priority: 'Düşük' | 'Orta' | 'Yüksek';
   dueDate?: string; // ISO string
   assigneeIds: string[];
+  ccIds?: string[];
   assigneeNames: string[];
   assigneeAvatars: (string | undefined)[];
   creatorId: string;

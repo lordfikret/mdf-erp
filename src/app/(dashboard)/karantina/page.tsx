@@ -31,7 +31,7 @@ import { useStore, type QuarantineItem } from "@/lib/store"
 import type { QuarantineHistoryAction, QuarantineHistoryEntry } from "@/lib/data"
 import { quarantineHistory, type QuarantineHistoryChange } from "@/lib/quarantine-history"
 import type { QuarantineExcelFormat } from "@/lib/quarantine-inventory-excel"
-import { changeQuarantineEntryDay, quarantineEntryDay } from '@/lib/quarantine-entry-date'
+import { changeQuarantineEntryDay, quarantineElapsedDays, quarantineEntryDay } from '@/lib/quarantine-entry-date'
 import { QuarantineAttachments } from "@/components/quarantine-attachments"
 import { QuarantineInventoryReport, fitQuarantineInventory } from "@/components/quarantine-inventory-report"
 import { fitQuarantineLabel, quarantineLabelPageStyle } from "@/lib/quarantine-label"
@@ -130,7 +130,7 @@ const FORM_CSS = `
   .q-print-root,.q-print-root *{box-sizing:border-box}.q-print-root{background:#fff;color:#111827;font-family:Arial,sans-serif}
   .q-form{width:190mm;min-height:270mm;margin:0 auto;padding:8mm;font-size:11px}
   .q-head{display:grid;grid-template-columns:31mm 1fr 50mm;border:1.5px solid #111827}
-  .q-logo{display:flex;align-items:center;justify-content:center;border-right:1px solid #111827;font-size:22px;font-weight:900}
+  .q-logo img{max-width:26mm;max-height:20mm;object-fit:contain}.q-logo{display:flex;align-items:center;justify-content:center;border-right:1px solid #111827;font-size:22px;font-weight:900}
   .q-title{display:flex;align-items:center;justify-content:center;text-align:center;font-size:18px;font-weight:800;padding:6mm;border-right:1px solid #111827}
   .q-meta{display:grid;grid-template-columns:1fr 1fr}.q-meta div{padding:2mm;border-bottom:1px solid #111827}.q-meta div:nth-child(odd){font-weight:700;background:#f3f4f6}.q-meta div:nth-last-child(-n+2){border-bottom:0}
   .q-section{margin-top:5mm}.q-section-title{padding:2mm 3mm;background:#111827;color:#fff;font-weight:800;letter-spacing:.04em}
@@ -142,7 +142,7 @@ const FORM_CSS = `
 `
 
 function PrintHeader({ title, documentNo }: { title: string; documentNo: string }) {
-  return <div className="q-head"><div className="q-logo">MEDEF</div><div className="q-title">{title}</div><div className="q-meta"><div>Doküman No</div><div>{documentNo}</div><div>Tarih</div><div>{dateOnly(new Date().toISOString())}</div></div></div>
+  return <div className="q-head"><div className="q-logo"><img src="/MEDEF_LOGO.png" alt="MEDEF DEFENCE" /></div><div className="q-title">{title}</div><div className="q-meta"><div>Doküman No</div><div>{documentNo}</div><div>Tarih</div><div>{dateOnly(new Date().toISOString())}</div></div></div>
 }
 
 function ProductFields({ item }: { item: QuarantineItem }) {
@@ -155,6 +155,35 @@ function ProductFields({ item }: { item: QuarantineItem }) {
   return <div className="q-grid">{fields.map(([label, value]) => <div className="q-field" key={label}><b>{label}</b><span>{value}</span></div>)}</div>
 }
 
+function QuarantineReportDownloads({ item }: { item: QuarantineItem }) {
+  const [downloading, setDownloading] = React.useState<string | null>(null)
+  const { toast } = useToast()
+  const files = (item.attachments || []).filter(file => !file.deletedAt)
+  if (!files.length) return <span className="text-muted-foreground">—</span>
+  return <div className="grid min-w-32 max-w-52 gap-1">
+    {files.map(file => <div key={file.id} className="flex items-center gap-1">
+      <a href={file.url} target="_blank" rel="noopener noreferrer" title={file.name} className="min-w-0 truncate text-xs font-medium underline">{file.name}</a>
+      <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0"
+        title={`${file.name} indir`} aria-label={`${file.name} indir`} disabled={downloading !== null}
+        onClick={async () => {
+          if (downloading) return
+          setDownloading(file.id)
+          try {
+            const response = await fetch(file.url, { credentials: 'omit' })
+            if (!response.ok) throw new Error('Dosya indirilemedi.')
+            const objectUrl = URL.createObjectURL(await response.blob())
+            const link = document.createElement('a')
+            link.href = objectUrl; link.download = file.name
+            document.body.append(link); link.click(); link.remove()
+            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000)
+          } catch {
+            toast({ title: 'Dosya indirilemedi', description: 'Dosya adına tıklayıp açmayı deneyin.', variant: 'destructive' })
+          } finally { setDownloading(null) }
+        }}>{downloading === file.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}</Button>
+    </div>)}
+  </div>
+}
+
 function Signature({ title, name, role }: { title: string; name: string; role: string }) {
   return <div className="q-sign"><h4>{title}</h4><div className="name">{name || "—"}</div><div>{role || "—"}</div><div className="line">Tarih / İmza</div></div>
 }
@@ -165,12 +194,23 @@ function LabelDocument({ item, width, height }: { item: QuarantineItem; width: n
   return <><style dangerouslySetInnerHTML={{ __html: FORM_CSS }} /><div ref={root} className="q-label q-print-root" style={{ width: `${width}mm`, height: `${height}mm`, minHeight: 0 }}><div data-q-label-content><h1>KARANTİNA ETİKETİ</h1><div className="q-label-grid"><b>Kod</b><strong>{item.quarantineCode}</strong><b>Ürün</b><span>{item.productType} / {item.caliber}</span><b>Lot</b><strong>{item.lotNumber}</strong><b>Miktar</b><span>{item.approxQuantity.toLocaleString("tr-TR")} adet</span><b>Ağırlık</b><span>{item.weightKg.toLocaleString("tr-TR")} kg</span><b>Karantinaya Alan</b><span>{item.quarantineTakenBy || item.enteredBy}</span></div><div className="q-reason"><b>Karantina Sebebi</b><br />{item.reason}</div></div></div></>
 }
 
-function DecisionDocument({ item, values }: { item: QuarantineItem; values: Record<string, string> }) {
-  return <><style dangerouslySetInnerHTML={{ __html: FORM_CSS }} /><div className="q-form q-print-root"><PrintHeader title="KARANTİNA ÜRÜN KARAR FORMU" documentNo="KK-FR-24" /><div className="q-section"><div className="q-section-title">ÜRÜN BİLGİLERİ</div><ProductFields item={item} /></div><div className="q-section"><div className="q-section-title">KARANTİNA SEBEBİ</div><div className="q-box">{item.reason}</div></div><div className="q-section"><div className="q-section-title">KALİTE KONTROL BİLGİSİ VE AÇIKLAMASI</div><div className="q-box tall">{values.qcExplanation || "—"}</div></div><div className="q-section"><div className="q-section-title">ÜRÜN HAKKINDA KARAR / TALİMAT</div><div className="q-box tall">{values.decision || "—"}</div></div><div className="q-signatures"><Signature title="Karantinaya Alan" name={values.quarantineTakenBy} role="Karantina Teslimi" /><Signature title="Kalite Kontrol" name={values.qcName} role={values.qcRole} /><Signature title="Üretim Direktörü Kararı" name={values.directorName} role="Üretim Direktörü" /></div><div className="q-signatures" style={{ gridTemplateColumns: "1fr", marginTop: "4mm" }}><Signature title="Genel Müdür" name={values.gmName} role="Genel Müdür" /></div></div></>
-}
-
-function ReleaseDocument({ item, values }: { item: QuarantineItem; values: Record<string, string> }) {
-  return <><style dangerouslySetInnerHTML={{ __html: FORM_CSS }} /><div className="q-form q-print-root"><PrintHeader title="KARANTİNA ALANI ÜRÜN ÇIKIŞ FORMU" documentNo="KK-FR-25" /><div className="q-section"><div className="q-section-title">ÜRÜN BİLGİLERİ</div><ProductFields item={item} /></div><div className="q-section"><div className="q-section-title">ÇIKIŞ BİLGİLERİ</div><div className="q-grid"><div className="q-field"><b>Çıkış Tarihi</b><span>{dateOnly(values.releaseDate)}</span></div><div className="q-field"><b>Çıkış Miktarı</b><span>{values.quantity} adet</span></div></div></div><div className="q-section"><div className="q-section-title">ÇIKIŞ SEBEBİ</div><div className="q-box">{values.reason || "—"}</div></div><div className="q-section"><div className="q-section-title">KALİTE KONTROL AÇIKLAMASI</div><div className="q-box tall">{values.qcExplanation || "—"}</div></div><div className="q-signatures"><Signature title="Kalite Kontrol" name={values.qcName} role={values.qcRole} /><Signature title="Üretim Direktörü Onayı" name={values.directorName} role="Üretim Direktörü" /><Signature title="Genel Müdür" name={values.gmName} role="Genel Müdür" /></div></div></>
+function DecisionAndReleaseDocument({ item, values }: { item: QuarantineItem; values: Record<string, string> }) {
+  return <><style dangerouslySetInnerHTML={{ __html: FORM_CSS }} /><div className="q-form q-print-root">
+    <PrintHeader title="KARANTİNA ÜRÜN KARAR VE ÇIKIŞ FORMU" documentNo="KK-FR-24 / KK-FR-25" />
+    <div className="q-section"><div className="q-section-title">ÜRÜN BİLGİLERİ</div><ProductFields item={item} /></div>
+    <div className="q-section"><div className="q-section-title">KARANTİNA SEBEBİ</div><div className="q-box">{item.reason}</div></div>
+    <div className="q-section"><div className="q-section-title">KALİTE KONTROL AÇIKLAMASI</div><div className="q-box">{values.qcExplanation || "—"}</div></div>
+    <div className="q-section"><div className="q-section-title">ÜRÜN KARARI VE ÇIKIŞ BİLGİLERİ</div>
+      <div className="q-grid"><div className="q-field"><b>Çıkış Tarihi</b><span>{dateOnly(values.releaseDate)}</span></div><div className="q-field"><b>Çıkış Miktarı</b><span>{values.quantity ? values.quantity + " adet" : "—"}</span></div></div>
+      <div className="q-box"><b>Karar / Talimat:</b> {values.decision || "—"}<br /><b>Çıkış Sebebi:</b> {values.reason || "—"}</div>
+    </div>
+    <div className="q-signatures" style={{ gridTemplateColumns: "repeat(4,1fr)" }}>
+      <Signature title="Karantinaya Alan" name={values.quarantineTakenBy} role="Karantina Teslimi" />
+      <Signature title="Kalite Kontrol" name={values.qcName} role={values.qcRole} />
+      <Signature title="Üretim Direktörü" name={values.directorName} role="Üretim Direktörü" />
+      <Signature title="Genel Müdür" name={values.gmName} role="Genel Müdür" />
+    </div>
+  </div></>
 }
 
 function printElement(elementId: string, title: string, labelSize?: { width: number; height: number }) {
@@ -243,7 +283,7 @@ function ReviewDialog({ item, open, onOpenChange, onReview }: { item: Quarantine
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[94dvh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>Üretim Direktörü Çıkış Kararı</DialogTitle><DialogDescription>Talebi onaylamak ürünü hemen düşürmez; yetkili personel onaylı çıkışı ayrıca tamamlar.</DialogDescription></DialogHeader>{item?.releaseRequest && <div className="space-y-4"><div className="grid gap-3 rounded-xl border bg-muted/30 p-4 text-sm sm:grid-cols-3"><div><span className="text-muted-foreground">Ürün</span><div className="font-semibold">{item.productType}</div></div><div><span className="text-muted-foreground">Lot</span><div className="font-semibold">{item.lotNumber}</div></div><div><span className="text-muted-foreground">Talep miktarı</span><div className="font-semibold">{item.releaseRequest.quantity.toLocaleString("tr-TR")} adet</div></div></div><div><Label>Çıkış Sebebi</Label><p className="mt-2 rounded-lg border p-3 text-sm">{item.releaseRequest.reason}</p></div><div><Label>Kalite Kontrol Açıklaması</Label><p className="mt-2 whitespace-pre-wrap rounded-lg border p-3 text-sm">{item.releaseRequest.qualityControlExplanation}</p></div><Field label="Direktör Notu (red işleminde zorunlu)"><Textarea rows={3} value={note} onChange={e => setNote(e.target.value)} /></Field></div>}{item && <QuarantineAttachments item={item} />}<DialogFooter className="gap-2 sm:justify-between"><Button variant="destructive" onClick={() => review("rejected")} disabled={!!saving}>{saving === "rejected" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Talebi Reddet</Button><div className="flex gap-2"><Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button><Button onClick={() => review("approved")} disabled={!!saving}>{saving === "approved" && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Çıkışı Onayla</Button></div></DialogFooter></DialogContent></Dialog>
 }
 
-function DocumentDialog({ item, kind, open, onOpenChange }: { item: QuarantineItem | null; kind: "label" | "decision" | "release"; open: boolean; onOpenChange: (open: boolean) => void }) {
+function DocumentDialog({ item, kind, open, onOpenChange }: { item: QuarantineItem | null; kind: "label" | "decision-and-release"; open: boolean; onOpenChange: (open: boolean) => void }) {
   const request = item?.releaseRequest
   const [values, setValues] = React.useState<Record<string, string>>({})
   const [labelSize, setLabelSize] = React.useState({ width: 100, height: 70 })
@@ -252,25 +292,25 @@ function DocumentDialog({ item, kind, open, onOpenChange }: { item: QuarantineIt
     qcName: request?.qualityControllerName || item.qualityControllerName || "",
     qcRole: request?.qualityControllerRole || item.qualityControllerRole || "Kalite Kontrol",
     qcExplanation: request?.qualityControlExplanation || item.qualityControlExplanation || "",
-    decision: "",
+    decision: request?.reviewNote || "",
     directorName: request?.reviewedByName || "Mehmet Samir IŞIK",
     gmName: "Salih Zeki AVCI",
-    releaseDate: item.releaseDate || new Date().toISOString(),
-    quantity: String(request?.quantity || item.approxQuantity),
+    releaseDate: item.releaseDate || "",
+    quantity: request?.quantity?.toString() || "",
     reason: request?.reason || item.releaseReason || "",
   }) }, [open, item, request])
   if (!item) return null
   const set = (key: string, value: string) => setValues(previous => ({ ...previous, [key]: value }))
   const id = `quarantine-document-${kind}`
-  const title = kind === "label" ? "Karantina Etiketi" : kind === "decision" ? "Ürün Karar Formu" : "Ürün Çıkış Formu"
+  const title = kind === "label" ? "Karantina Etiketi" : "Ürün Karar ve Çıkış Formu"
   return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[94vh] max-w-6xl overflow-y-auto" aria-describedby={kind === 'label' ? `${id}-description` : undefined}><DialogHeader><DialogTitle>{title}</DialogTitle>{kind === "label" && <DialogDescription id={`${id}-description`}>{labelSize.width}×{labelSize.height} mm</DialogDescription>}</DialogHeader>{kind !== "label" && <div className="grid gap-4 rounded-xl border bg-muted/20 p-4 md:grid-cols-3">
-    {kind === "decision" && <Field label="Karantinaya Alan"><Input value={values.quarantineTakenBy || ""} onChange={e => set("quarantineTakenBy", e.target.value)} /></Field>}
+    {<Field label="Karantinaya Alan"><Input value={values.quarantineTakenBy || ""} onChange={e => set("quarantineTakenBy", e.target.value)} /></Field>}
     <Field label="Kalite Kontrol Personeli"><Input value={values.qcName || ""} onChange={e => set("qcName", e.target.value)} /></Field><Field label="Kalite Kontrol Görevi"><Input value={values.qcRole || ""} onChange={e => set("qcRole", e.target.value)} /></Field>
-    {kind === "release" && <><Field label="Çıkış Tarihi"><Input type="date" value={(values.releaseDate || "").slice(0, 10)} onChange={e => set("releaseDate", e.target.value)} /></Field><Field label="Çıkış Miktarı"><Input type="number" value={values.quantity || ""} onChange={e => set("quantity", e.target.value)} /></Field><div /></>}
-    <div className="space-y-2 md:col-span-3"><Label>{kind === "decision" ? "Kalite Kontrol Bilgisi ve Açıklaması" : "Kalite Kontrol Açıklaması"}</Label><Textarea rows={3} value={values.qcExplanation || ""} onChange={e => set("qcExplanation", e.target.value)} /></div>
-    {kind === "decision" ? <div className="space-y-2 md:col-span-3"><Label>Ürün Hakkında Karar / Talimat</Label><Textarea rows={3} value={values.decision || ""} onChange={e => set("decision", e.target.value)} /></div> : <div className="space-y-2 md:col-span-3"><Label>Çıkış Sebebi</Label><Textarea rows={3} value={values.reason || ""} onChange={e => set("reason", e.target.value)} /></div>}
+    {<><Field label="Çıkış Tarihi"><Input type="date" value={(values.releaseDate || "").slice(0, 10)} onChange={e => set("releaseDate", e.target.value)} /></Field><Field label="Çıkış Miktarı"><Input type="number" value={values.quantity || ""} onChange={e => set("quantity", e.target.value)} /></Field><div /></>}
+    <div className="space-y-2 md:col-span-3"><Label>Kalite Kontrol Açıklaması</Label><Textarea rows={3} value={values.qcExplanation || ""} onChange={e => set("qcExplanation", e.target.value)} /></div>
+    {<div className="space-y-2 md:col-span-3"><Label>Ürün Hakkında Karar / Talimat</Label><Textarea rows={3} value={values.decision || ""} onChange={e => set("decision", e.target.value)} /></div>}{<div className="space-y-2 md:col-span-3"><Label>Çıkış Sebebi</Label><Textarea rows={3} value={values.reason || ""} onChange={e => set("reason", e.target.value)} /></div>}
     <Field label="Üretim Direktörü"><Input value={values.directorName || ""} onChange={e => set("directorName", e.target.value)} /></Field><Field label="Genel Müdür"><Input value={values.gmName || ""} onChange={e => set("gmName", e.target.value)} /></Field>
-  </div>}{kind === 'label' && <div className="flex flex-wrap items-center gap-2" aria-label="Karantina etiketi boyutu"><Button variant={labelSize.width === 70 ? 'default' : 'outline'} onClick={() => setLabelSize({ width: 70, height: 100 })}>70×100 mm</Button><Button variant={labelSize.width === 100 ? 'default' : 'outline'} onClick={() => setLabelSize({ width: 100, height: 70 })}>100×70 mm</Button><Button variant="outline" onClick={() => fitQuarantineLabel(document.getElementById(id)?.querySelector<HTMLElement>('.q-label') || null)}>Sayfaya Sığdır</Button></div>}<div className="overflow-auto rounded-xl border bg-slate-100 p-4"><div id={id} className="mx-auto w-fit bg-white shadow-sm">{kind === "label" ? <LabelDocument item={item} width={labelSize.width} height={labelSize.height} /> : kind === "decision" ? <DecisionDocument item={item} values={values} /> : <ReleaseDocument item={item} values={values} />}</div></div><DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button><Button onClick={() => printElement(id, title, kind === 'label' ? labelSize : undefined)}><Printer className="mr-2 h-4 w-4" />Yazdır</Button></DialogFooter></DialogContent></Dialog>
+  </div>}{kind === 'label' && <div className="flex flex-wrap items-center gap-2" aria-label="Karantina etiketi boyutu"><Button variant={labelSize.width === 70 ? 'default' : 'outline'} onClick={() => setLabelSize({ width: 70, height: 100 })}>70×100 mm</Button><Button variant={labelSize.width === 100 ? 'default' : 'outline'} onClick={() => setLabelSize({ width: 100, height: 70 })}>100×70 mm</Button><Button variant="outline" onClick={() => fitQuarantineLabel(document.getElementById(id)?.querySelector<HTMLElement>('.q-label') || null)}>Sayfaya Sığdır</Button></div>}<div className="overflow-auto rounded-xl border bg-slate-100 p-4"><div id={id} className="mx-auto w-fit bg-white shadow-sm">{kind === "label" ? <LabelDocument item={item} width={labelSize.width} height={labelSize.height} /> : <DecisionAndReleaseDocument item={item} values={values} />}</div></div><DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button><Button onClick={() => printElement(id, title, kind === 'label' ? labelSize : undefined)}><Printer className="mr-2 h-4 w-4" />Yazdır</Button></DialogFooter></DialogContent></Dialog>
 }
 
 function HistoryEditor({ entry, onClose, onSave, saving }: { entry: ActivityRow | null; onClose: () => void; onSave: (change: QuarantineHistoryChange) => Promise<boolean>; saving: boolean }) {
@@ -284,6 +324,7 @@ export default function KarantinaPage() {
   const { quarantineItems, fetchQuarantineItems, addQuarantineItem, updateQuarantineItem, manageQuarantineHistory, requestQuarantineRelease, reviewQuarantineRelease, completeQuarantineRelease, hasPermission, currentUser, dataLoaded } = useStore()
   const { toast } = useToast()
   const [tab, setTab] = React.useState("active")
+  const now = new Date()
   const [editorOpen, setEditorOpen] = React.useState(false)
   const [editingItem, setEditingItem] = React.useState<QuarantineItem | null>(null)
   const [editingHistory, setEditingHistory] = React.useState<ActivityRow | null>(null)
@@ -294,7 +335,7 @@ export default function KarantinaPage() {
   const [reviewItem, setReviewItem] = React.useState<QuarantineItem | null>(null)
   const [completeItem, setCompleteItem] = React.useState<QuarantineItem | null>(null)
   const [documentItem, setDocumentItem] = React.useState<QuarantineItem | null>(null)
-  const [documentKind, setDocumentKind] = React.useState<"label" | "decision" | "release">("label")
+  const [documentKind, setDocumentKind] = React.useState<"label" | "decision-and-release">("label")
   const [inventoryReportDate, setInventoryReportDate] = React.useState<string | null>(null)
   const [inventorySinglePage, setInventorySinglePage] = React.useState(false)
   const [exportingInventory, setExportingInventory] = React.useState(false)
@@ -338,7 +379,7 @@ export default function KarantinaPage() {
     finally { setHistoryBusy(false) }
   }
 
-  const showDocument = (item: QuarantineItem, kind: "label" | "decision" | "release") => { setDocumentItem(item); setDocumentKind(kind) }
+  const showDocument = (item: QuarantineItem, kind: "label" | "decision-and-release") => { setDocumentItem(item); setDocumentKind(kind) }
   const saveItem = async (itemId: string | null, values: ItemFormData) => {
     const quantity = parseNumber(values.approxQuantity)
     const weight = values.weightKg.trim() ? parseNumber(values.weightKg) : 0
@@ -389,7 +430,7 @@ export default function KarantinaPage() {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-      </CardHeader><CardContent className="p-0"><div className="overflow-x-auto"><Table><TableHeader><TableRow className="bg-muted/40 hover:bg-muted/40"><TableHead>Ürün Kaydı</TableHead><TableHead>Ürün / Lot</TableHead><TableHead>Miktar</TableHead><TableHead>Karantina Sebebi</TableHead><TableHead>Durum</TableHead><TableHead>Karantinaya Alan</TableHead><TableHead className="w-16 text-right">İşlem</TableHead></TableRow></TableHeader><TableBody>{activeItems.length === 0 ? <EmptyRow colSpan={7} text="Aktif karantina kaydı bulunmuyor." /> : activeItems.map(item => <TableRow key={item.id} className="align-top"><TableCell><div className="font-mono font-semibold text-primary">{item.quarantineCode}</div><div className="mt-1 text-xs text-muted-foreground">{dateTime(item.entryDate)} · İE {item.workOrderNumber || "—"}</div></TableCell><TableCell><div className="font-semibold">{item.productType} <span className="font-normal text-muted-foreground">({item.caliber})</span></div><div className="mt-1 text-xs">Lot: <span className="font-medium">{item.lotNumber}</span> · {item.marking || "—"} · {item.grain || "—"}</div></TableCell><TableCell><div className="font-semibold tabular-nums">{item.approxQuantity.toLocaleString("tr-TR")} adet</div><div className="mt-1 text-xs text-muted-foreground">{item.weightKg.toLocaleString("tr-TR")} kg</div></TableCell><TableCell className="max-w-[260px]"><p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm">{item.reason}</p></TableCell><TableCell>{statusBadge(item)}{item.releaseRequest?.status === "rejected" && item.releaseRequest.reviewNote && <p className="mt-2 max-w-[220px] text-xs text-red-700">{item.releaseRequest.reviewNote}</p>}</TableCell><TableCell><div className="font-medium">{item.quarantineTakenBy || item.enteredBy}</div><div className="mt-1 text-xs text-muted-foreground">Kaydeden: {item.enteredBy}</div></TableCell><TableCell className="text-right"><ItemActions item={item} canManage={canManage} canApprove={canApprove} onEdit={() => { setEditingItem(item); setEditorOpen(true) }} onRequest={() => setRequestItem(item)} onReview={() => setReviewItem(item)} onComplete={() => setCompleteItem(item)} onPrint={kind => showDocument(item, kind)} /></TableCell></TableRow>)}</TableBody></Table></div></CardContent></Card></TabsContent>
+      </CardHeader><CardContent className="p-0"><div className="overflow-x-auto"><Table><TableHeader><TableRow className="bg-muted/40 hover:bg-muted/40"><TableHead>Ürün Kaydı</TableHead><TableHead>Ürün</TableHead><TableHead>Lot</TableHead><TableHead>Miktar</TableHead><TableHead>Karantina Sebebi</TableHead><TableHead>Raporlar</TableHead><TableHead>Süre</TableHead><TableHead>Durum</TableHead><TableHead>Karantinaya Alan</TableHead><TableHead className="w-16 text-right">İşlem</TableHead></TableRow></TableHeader><TableBody>{activeItems.length === 0 ? <EmptyRow colSpan={10} text="Aktif karantina kaydı bulunmuyor." /> : activeItems.map(item => <TableRow key={item.id} className="align-top"><TableCell><div className="font-mono font-semibold text-primary">{item.quarantineCode}</div><div className="mt-1 text-xs text-muted-foreground">{dateTime(item.entryDate)} · İE {item.workOrderNumber || "—"}</div></TableCell><TableCell><div className="font-semibold">{item.productType} <span className="font-normal text-muted-foreground">({item.caliber})</span></div></TableCell><TableCell><div className="mt-1 text-xs"> <span className="font-medium">{item.lotNumber}</span> · {item.marking || "—"} · {item.grain || "—"}</div></TableCell><TableCell><div className="font-semibold tabular-nums">{item.approxQuantity.toLocaleString("tr-TR")} adet</div><div className="mt-1 text-xs text-muted-foreground">{item.weightKg.toLocaleString("tr-TR")} kg</div></TableCell><TableCell className="max-w-[260px]"><p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm">{item.reason}</p></TableCell><TableCell><QuarantineReportDownloads item={item} /></TableCell><TableCell className="whitespace-nowrap">{(() => { const days = quarantineElapsedDays(item.entryDate, now); return days === null ? "—" : `${days} gün` })()}</TableCell><TableCell>{statusBadge(item)}{item.releaseRequest?.status === "rejected" && item.releaseRequest.reviewNote && <p className="mt-2 max-w-[220px] text-xs text-red-700">{item.releaseRequest.reviewNote}</p>}</TableCell><TableCell><div className="font-medium">{item.quarantineTakenBy || item.enteredBy}</div><div className="mt-1 text-xs text-muted-foreground">Kaydeden: {item.enteredBy}</div></TableCell><TableCell className="text-right"><ItemActions item={item} canManage={canManage} canApprove={canApprove} onEdit={() => { setEditingItem(item); setEditorOpen(true) }} onRequest={() => setRequestItem(item)} onReview={() => setReviewItem(item)} onComplete={() => setCompleteItem(item)} onPrint={kind => showDocument(item, kind)} /></TableCell></TableRow>)}</TableBody></Table></div></CardContent></Card></TabsContent>
 
       <TabsContent value="approvals"><Card><CardHeader className="border-b bg-muted/20"><CardTitle className="text-lg">Üretim Direktörü Onayı Bekleyen Çıkışlar</CardTitle></CardHeader><CardContent className="grid gap-4 p-4 lg:grid-cols-2">{pendingItems.length === 0 ? <div className="col-span-full flex min-h-52 flex-col items-center justify-center text-center text-muted-foreground"><CheckCircle2 className="mb-3 h-10 w-10 text-emerald-500" /><p className="font-medium text-foreground">Bekleyen çıkış talebi yok</p><p className="text-sm">Yeni talepler burada incelenmek üzere listelenir.</p></div> : pendingItems.map(item => <div key={item.id} className="rounded-xl border bg-card p-5 shadow-sm"><div className="flex items-start justify-between gap-3"><div><div className="font-mono text-sm font-semibold text-primary">{item.quarantineCode}</div><h3 className="mt-1 text-lg font-semibold">{item.productType} / {item.caliber}</h3><p className="text-sm text-muted-foreground">Lot {item.lotNumber}</p></div><Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">Onay bekliyor</Badge></div><div className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-muted/40 p-3 text-sm"><div><span className="text-muted-foreground">Talep miktarı</span><div className="font-semibold">{item.releaseRequest?.quantity.toLocaleString("tr-TR")} adet</div></div><div><span className="text-muted-foreground">Talep eden</span><div className="font-semibold">{item.releaseRequest?.requestedByName}</div></div></div><div className="mt-4"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Çıkış sebebi</div><p className="mt-1 text-sm">{item.releaseRequest?.reason}</p></div><div className="mt-3"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Kalite kontrol açıklaması</div><p className="mt-1 whitespace-pre-wrap break-words text-sm">{item.releaseRequest?.qualityControlExplanation}</p></div><div className="mt-4"><QuarantineAttachments item={item} /></div><div className="mt-5 flex justify-end">{canApprove ? <Button onClick={() => setReviewItem(item)}><ClipboardCheck className="mr-2 h-4 w-4" />Talebi İncele</Button> : <p className="text-xs text-muted-foreground">Karar vermek için üretim direktörü yetkisi gerekir.</p>}</div></div>)}</CardContent></Card></TabsContent>
 
@@ -423,7 +464,7 @@ function EmptyRow({ colSpan, text }: { colSpan: number; text: string }) {
   return <TableRow><TableCell colSpan={colSpan} className="h-52 text-center text-muted-foreground">{text}</TableCell></TableRow>
 }
 
-function ItemActions({ item, canManage, canApprove, onEdit, onRequest, onReview, onComplete, onPrint }: { item: QuarantineItem; canManage: boolean; canApprove: boolean; onEdit: () => void; onRequest: () => void; onReview: () => void; onComplete: () => void; onPrint: (kind: "label" | "decision" | "release") => void }) {
+function ItemActions({ item, canManage, canApprove, onEdit, onRequest, onReview, onComplete, onPrint }: { item: QuarantineItem; canManage: boolean; canApprove: boolean; onEdit: () => void; onRequest: () => void; onReview: () => void; onComplete: () => void; onPrint: (kind: "label" | "decision-and-release") => void }) {
   const { currentUser, deleteQuarantineItem } = useStore()
   const { toast } = useToast()
   const [deleteOpen, setDeleteOpen] = React.useState(false)
@@ -438,7 +479,7 @@ function ItemActions({ item, canManage, canApprove, onEdit, onRequest, onReview,
       {canManage && item.releaseRequest?.status === "approved" && <DropdownMenuItem onSelect={onComplete} className="text-emerald-700"><CheckCircle2 className="mr-2 h-4 w-4" />Onaylı Çıkışı Tamamla</DropdownMenuItem>}
       {canManage && !releaseLocked && <DropdownMenuItem onSelect={onEdit}><Pencil className="mr-2 h-4 w-4" />Kaydı Düzenle</DropdownMenuItem>}
       {currentUser?.role === 'Admin' && !releaseLocked && <DropdownMenuItem className="text-destructive" onSelect={() => setDeleteOpen(true)}><Trash2 className="mr-2 h-4 w-4" />Ürünü Sil</DropdownMenuItem>}
-      <DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setFilesOpen(true)}><FileText className="mr-2 h-4 w-4" />Rapor ve Görseller</DropdownMenuItem><DropdownMenuItem onSelect={() => onPrint("label")}><Printer className="mr-2 h-4 w-4" />Karantina Etiketi</DropdownMenuItem><DropdownMenuItem onSelect={() => onPrint("decision")}><FileText className="mr-2 h-4 w-4" />Ürün Karar Formu</DropdownMenuItem><DropdownMenuItem onSelect={() => onPrint("release")}><FileCheck2 className="mr-2 h-4 w-4" />Ürün Çıkış Formu</DropdownMenuItem>
+      <DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setFilesOpen(true)}><FileText className="mr-2 h-4 w-4" />Rapor ve Görseller</DropdownMenuItem><DropdownMenuItem onSelect={() => onPrint("label")}><Printer className="mr-2 h-4 w-4" />Karantina Etiketi</DropdownMenuItem><DropdownMenuItem onSelect={() => onPrint("decision-and-release")}><FileText className="mr-2 h-4 w-4" />Ürün Karar ve Çıkış Formu</DropdownMenuItem>
     </DropdownMenuContent></DropdownMenu>
     <Dialog open={filesOpen} onOpenChange={open => { if (!filesUploading) setFilesOpen(open) }}><DialogContent className="max-h-[94dvh] overflow-auto sm:max-w-2xl"><DialogHeader><DialogTitle>Rapor ve Görseller</DialogTitle><DialogDescription>{item.quarantineCode} · {item.productType} · Lot {item.lotNumber}</DialogDescription></DialogHeader><QuarantineAttachments item={item} editable onUploadingChange={setFilesUploading} /><DialogFooter><Button variant="outline" disabled={filesUploading} onClick={() => setFilesOpen(false)}>Kapat</Button></DialogFooter></DialogContent></Dialog>
     <AlertDialog open={deleteOpen} onOpenChange={open => { if (!deleting) setDeleteOpen(open) }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Aktif ürün kaydı silinsin mi?</AlertDialogTitle><AlertDialogDescription>{item.quarantineCode} · {item.productType} · Lot {item.lotNumber}. Ürün aktif karantina listesinden kaldırılır. İşlem geçmişi ve karantina kodu korunur. Bu işlem fiziksel ürün çıkışı veya direktör onayı yerine geçmez.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={deleting}>Vazgeç</AlertDialogCancel><AlertDialogAction disabled={deleting} onClick={async event => { event.preventDefault(); if (deleting) return; setDeleting(true); try { await deleteQuarantineItem(item.id); setDeleteOpen(false); toast({ title: 'Ürün aktif listeden silindi', description: 'İşlem geçmişi korunmuştur.' }) } catch (error) { toast({ title: 'Ürün silinemedi', description: errorMessage(error), variant: 'destructive' }) } finally { setDeleting(false) } }}>{deleting ? 'Siliniyor…' : 'Ürünü Sil'}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>

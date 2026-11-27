@@ -13,7 +13,7 @@ import { TaskDetailInfo } from '@/components/task-detail-info';
 import detailStyles from '@/components/task-detail.module.css';
 import { TaskActivityLog } from '@/components/task-activity';
 import { taskCompletionVisible, taskMatchesFocus, type TaskFocus } from '@/lib/task-presentation';
-import { canEditTask, canParticipateInTask } from '@/lib/task-access';
+import { canEditTask, canParticipateInTask, isTaskCcOnly } from '@/lib/task-access';
 import { TASK_FILE_ACCEPT, taskFileType } from '@/lib/task-files';
 import { discardTaskFiles, uploadTaskFile } from '@/lib/task-file-upload';
 import { normalizeTaskAttachmentDescription, TASK_ATTACHMENT_DESCRIPTION_LIMIT } from '@/lib/task-attachment-description';
@@ -100,13 +100,14 @@ type ColumnId = 'Yapılacak' | 'Devam Ediyor' | 'İncelemede' | 'Tamamlandı';
 const TaskCard = ({ task, onCardClick, onEdit, onDelete }: { task: Task, onCardClick: () => void, onEdit?: () => void, onDelete?: () => void }) => {
   const { hasPermission, currentUser } = useStore();
   const canManage = hasPermission('update_task_status') && canParticipateInTask(task, currentUser?.id);
+  const ccOnly = isTaskCcOnly(task, currentUser?.id);
   const canEdit = canEditTask(task, currentUser?.id, hasPermission('edit_own_tasks'));
   const canDelete = canEditTask(task, currentUser?.id, hasPermission('delete_own_tasks'));
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: task.id, disabled: !canManage, data: { status: task.status } });
   const progress = taskChecklistProgress(task);
   const overdue = taskIsOverdue(task);
-  return <article ref={setNodeRef} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as Element).closest('button,a,input,[role="combobox"]')) onCardClick(); }} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn("group min-w-0 cursor-pointer rounded-xl border bg-card px-3 py-1.5 shadow-sm transition-shadow hover:shadow-md", task.status === 'Done' ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/30' : overdue && "border-red-200 dark:border-red-900")}>
-    <div className="flex items-start gap-2"><button type="button" onClick={onCardClick} aria-label={`${task.title} görev bilgilerini aç`} className="flex min-w-0 flex-1 items-start gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><h3 className={cn("min-w-0 flex-1 break-words text-sm font-semibold leading-5 line-clamp-2", task.status === 'Done' && "text-emerald-800 dark:text-emerald-300")}>{task.title}</h3></button>{canManage && <button type="button" {...attributes} {...listeners} className="touch-none rounded p-1 text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary cursor-grab" aria-label={task.title + ' görevini taşı'} onClick={event => event.stopPropagation()}><GripVertical className="h-3.5 w-3.5" /></button>}</div>
+  return <article ref={setNodeRef} onClick={event => { if (event.currentTarget.contains(event.target as Node) && !(event.target as Element).closest('button,a,input,[role="combobox"]')) onCardClick(); }} style={{ transform: CSS.Transform.toString(transform), transition }} className={cn("group min-w-0 cursor-pointer rounded-xl border bg-card px-3 py-1.5 shadow-sm transition-shadow hover:shadow-md", ccOnly ? 'border-sky-300 bg-sky-50 dark:border-sky-900 dark:bg-sky-950/40' : task.status === 'Done' ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/30' : overdue && "border-red-200 dark:border-red-900")}>
+    <div className="flex items-start gap-2"><button type="button" onClick={onCardClick} aria-label={`${task.title} görev bilgilerini aç`} className="flex min-w-0 flex-1 items-start gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><h3 className={cn("min-w-0 flex-1 break-words text-sm font-semibold leading-5 line-clamp-2", task.status === 'Done' && "text-emerald-800 dark:text-emerald-300")}>{task.title}</h3>{ccOnly && <Badge variant="secondary" className="shrink-0 bg-sky-100 text-sky-900">Bilgi</Badge>}</button>{canManage && <button type="button" {...attributes} {...listeners} className="touch-none rounded p-1 text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary cursor-grab" aria-label={task.title + ' görevini taşı'} onClick={event => event.stopPropagation()}><GripVertical className="h-3.5 w-3.5" /></button>}</div>
     <button type="button" onClick={onCardClick} className="mt-1.5 flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t pt-1.5 text-left text-xs" aria-label={task.title + ' ayrıntılarını aç'}><span className={cn('font-medium',task.priority === 'Yüksek' ? 'text-red-600' : task.priority === 'Orta' ? 'text-amber-600' : 'text-muted-foreground')}>{task.priority}</span><span className={cn(overdue ? 'font-semibold text-red-600' : 'text-muted-foreground')}>{task.dueDate && taskDayKey(task.dueDate) ? format(new Date(taskDayKey(task.dueDate) + 'T12:00:00'), 'd MMM', { locale: tr }) : 'Tarihsiz'}{overdue && ' · Gecikti'}</span>{!!progress.total && <span className="ml-auto font-semibold text-muted-foreground">{progress.completed}/{progress.total} madde</span>}</button>
     <TaskPeopleMeta task={task} className="mt-1 flex w-full" />
     {(canEdit || canDelete) && <div className="mt-1 flex justify-end gap-1 border-t pt-0.5">{canEdit && <Button size="sm" variant="ghost" className="h-8" onClick={onEdit || onCardClick}>Düzenle</Button>}{canDelete && <Button size="sm" variant="ghost" className="h-8 text-destructive" onClick={onDelete || onCardClick}>Sil</Button>}</div>}
@@ -375,6 +376,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
     const [priority, setPriority] = React.useState<Task['priority']>('Orta');
     const [dueDate, setDueDate] = React.useState<Date | undefined>();
     const [assigneeIds, setAssigneeIds] = React.useState<string[]>([]);
+    const [ccIds, setCcIds] = React.useState<string[]>([]);
     const [openCombobox, setOpenCombobox] = React.useState(false);
 
     const { saveTaskAssigneeGroups } = useStore();
@@ -400,6 +402,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
             setStatus(task?.status || "To-do"); setPriority(task?.priority || "Orta");
             setDueDate(task?.dueDate ? new Date(task.dueDate) : undefined);
             setAssigneeIds(task?.assigneeIds || []); setUserSearch(""); setOpenCombobox(false); setGroupName(""); setEditingGroupId(null);
+            setCcIds([]);
             setFiles([]); setDraftChecklist([]); setChecklistText(''); setEditingGroups(false);
             setPollEnabled(false); setPollQuestion(''); setPollOptions(['', '']);
         }
@@ -418,7 +421,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
             files.forEach(pending => normalizeTaskAttachmentDescription(pending.description));
             if (!task) for (const pending of files) attachments.push(await uploadTaskFile(pending.file, folder, currentUser.name, pending.description));
             taskWriteStarted = true;
-            await onSave({ title: title.trim(), description, status, priority, ...(dueDate ? { dueDate: dueDate.toISOString() } : {}), assigneeIds, ...(poll ? { initialPoll: { question: poll.question, options: poll.options.map(option => option.text) } } : {}), ...(!task && attachments.length ? { attachments } : {}), ...(!task && checklistItems.length ? { checklist: checklistItems.map(item => ({ ...item, completed: false, createdAt: new Date().toISOString(), createdBy: currentUser.name })) } : {}) });
+            await onSave({ title: title.trim(), description, status, priority, ...(dueDate ? { dueDate: dueDate.toISOString() } : {}), assigneeIds, ...(!task ? { ccIds: ccIds.filter(id => !assigneeIds.includes(id)) } : {}), ...(poll ? { initialPoll: { question: poll.question, options: poll.options.map(option => option.text) } } : {}), ...(!task && attachments.length ? { attachments } : {}), ...(!task && checklistItems.length ? { checklist: checklistItems.map(item => ({ ...item, completed: false, createdAt: new Date().toISOString(), createdBy: currentUser.name })) } : {}) });
         } catch (error) {
             // A commit may succeed even when its response is lost. Never delete
             // files that could already belong to the saved task.
@@ -532,6 +535,19 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                                 </Command>
                               </PopoverContent>
                             </Popover>
+                            {!task && <div className="space-y-2 border-t pt-2">
+                              <Label htmlFor="task-cc">CC · Bilgi</Label>
+                              <select id="task-cc" value="" disabled={saving} className="h-10 w-full rounded-md border bg-background px-2 text-sm"
+                                onChange={event => { const id = event.target.value; if (id) setCcIds(previous => [...new Set([...previous, id])]); }}>
+                                <option value="">Bilgi alacak kişiyi seçin</option>
+                                {assignableUsers.filter(user => user.id !== currentUser.id && !assigneeIds.includes(user.id) && !ccIds.includes(user.id)).map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
+                              </select>
+                              <div className="flex flex-wrap gap-1.5">{assignableUsers.filter(user => ccIds.includes(user.id) && !assigneeIds.includes(user.id)).map(user =>
+                                <Button key={user.id} type="button" size="sm" variant="outline" disabled={saving}
+                                  onClick={() => setCcIds(previous => previous.filter(id => id !== user.id))} aria-label={`${user.name} kişisini bilgi listesinden çıkar`}>
+                                  {user.name}<X className="ml-1 h-3 w-3" />
+                                </Button>)}</div>
+                            </div>}
                             <div className="space-y-1 border-t pt-2">
                                 <Label htmlFor="dueDate">Son Teslim Tarihi</Label>
                                 <Input id="dueDate" type="date" value={dueDate ? taskDayKey(dueDate) : ''} disabled={saving} onChange={event => setDueDate(event.target.value ? new Date(event.target.value + 'T12:00:00') : undefined)} />
@@ -609,6 +625,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
     const { hasPermission } = useStore();
     if (!task) return null;
 
+    const ccOnly = isTaskCcOnly(task, currentUser.id);
     const statusMap: Record<string, string> = {
         'To-do': 'Yapılacak',
         'In Progress': 'Devam Ediyor',
@@ -625,6 +642,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
                         <Badge variant={task.status === 'Done' ? 'default' : 'secondary'} className={cn(task.status === 'In Progress' && "bg-amber-100 text-amber-700")}>
                             {statusMap[task.status]}
                         </Badge>
+                        {ccOnly && <Badge variant="secondary" className="bg-sky-100 text-sky-900">Bilgi · Salt okunur</Badge>}
                         <span className="text-slate-400 dark:text-slate-500 text-xs flex items-center gap-1">
                             <Clock className="h-3 w-3" /> Oluşturan: {task.creatorName}
                         </span>
@@ -636,7 +654,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
                         <TaskDetailInfo task={task} />
                         <TaskAttachments task={task} />
                         <TaskChecklist key={task.id} task={task} />
-                        <TaskPolls key={`polls-${task.id}`} task={task} />
+                        {!ccOnly && <TaskPolls key={`polls-${task.id}`} task={task} />}
                         <TaskFileLibrary key={task.id} task={task} />
                     </div>
                     <div className={detailStyles.discussion}>

@@ -1,0 +1,40 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const ts = require('typescript');
+
+const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
+function load(file) {
+  const exports = {};
+  const js = ts.transpileModule(read(file), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  new Function('exports', js)(exports);
+  return exports;
+}
+
+test('CC salt okunur kalır; görev sahibi ve atanan kişilerin yetkileri değişmez', () => {
+  const { isTaskCcOnly, canEditTask, canParticipateInTask } = load('src/lib/task-access.ts');
+  const task = { creatorId: 'owner', assigneeIds: ['assignee'], ccIds: ['cc', 'owner', 'assignee'] };
+  assert.equal(isTaskCcOnly(task, 'cc'), true);
+  assert.equal(canParticipateInTask(task, 'cc'), false);
+  assert.equal(canEditTask(task, 'cc', true), false);
+  assert.equal(isTaskCcOnly(task, 'owner'), false);
+  assert.equal(isTaskCcOnly(task, 'assignee'), false);
+  assert.equal(isTaskCcOnly(task, 'outsider'), false);
+  const store = read('src/lib/store.tsx');
+  assert.match(store, /where\("ccIds", "array-contains", currentUser.id\)/);
+  assert.match(store, /t.assigneeIds.includes\(currentUser.id\) && t.status/);
+});
+
+test('karantina süresi KKTC takvimine göre ve karantina formu tek menü girişiyle gösterilir', () => {
+  const { quarantineElapsedDays } = load('src/lib/quarantine-entry-date.ts');
+  assert.equal(quarantineElapsedDays('2026-11-23T21:55:00Z', new Date('2026-11-23T22:05:00Z')), 1);
+  assert.equal(quarantineElapsedDays('2026-11-23T22:00:00Z', new Date('2026-11-23T22:05:00Z')), 0);
+  assert.equal(quarantineElapsedDays('bozuk', new Date()), null);
+  const page = read('src/app/(dashboard)/karantina/page.tsx');
+  assert.match(page, /<TableHead>Ürün<\/TableHead><TableHead>Lot<\/TableHead>/);
+  assert.match(page, /<TableHead>Karantina Sebebi<\/TableHead><TableHead>Raporlar<\/TableHead>/);
+  assert.match(page, /onPrint\("decision-and-release"\)/);
+  assert.doesNotMatch(page, /onPrint\("(decision|release)"\)/);
+  assert.match(page, /src="\/MEDEF_LOGO.png"/);
+});

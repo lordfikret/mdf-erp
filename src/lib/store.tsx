@@ -1614,7 +1614,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if ((window as any).tasksAssignedUnsubscribe) (window as any).tasksAssignedUnsubscribe();
     if ((window as any).tasksCreatedUnsubscribe) (window as any).tasksCreatedUnsubscribe();
     
-    const assignedQuery = query(collection(db, "tasks"), where("assigneeIds", "array-contains", currentUser.id));
+    const assignedQuery = query(collection(db, "tasks"), or(
+      where("assigneeIds", "array-contains", currentUser.id),
+      where("ccIds", "array-contains", currentUser.id),
+    ));
     const createdQuery = query(collection(db, "tasks"), where("creatorId", "==", currentUser.id));
 
     let assignedTasks: Task[] = [];
@@ -1658,7 +1661,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           errorEmitter.emit('permission-error', new FirestorePermissionError({
               path: 'tasks',
               operation: 'list',
-              queryConstraints: `where("assigneeIds", "array-contains", "${currentUser.id}")`
+              queryConstraints: 'assigneeIds or ccIds contains current user'
           }));
       }
     );
@@ -4471,8 +4474,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const checklist = initialTaskChecklist(data.checklist, currentUser, new Date().toISOString());
     if (!data.title.trim()) throw new Error('Görev başlığı gerekli.');
     const assignees = state.users.filter(u => data.assigneeIds.includes(u.id));
+    const knownUsers = new Set(state.users.map(user => user.id));
+    const ccIds = [...new Set(data.ccIds || [])].filter(id => id !== currentUser.id && !data.assigneeIds.includes(id) && knownUsers.has(id));
+    if (ccIds.length > 100) throw new Error('Bilgi alanına en fazla 100 kişi eklenebilir.');
     const newTaskData = {
       ...taskFields,
+      ccIds,
       pollCount: poll ? 1 : 0,
       ...(checklist.length ? { checklist } : {}),
       title: data.title.trim(),
