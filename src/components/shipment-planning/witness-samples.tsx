@@ -85,15 +85,23 @@ export function buildWitnessSampleLabels(shipment: Shipment, pallet: ShipmentPal
   return result;
 }
 
-export function WitnessSampleBatchLabel({ shipment, pallet, label, size = '70x100' }: { shipment: Shipment; pallet?: ShipmentPallet; label: ReturnType<typeof buildWitnessSampleLabels>[number]; size?: '70x100' | '100x70' }) {
+export function WitnessSampleBatchLabel({ shipment, pallet, label, size = '70x100', batchSize = 500 }: { shipment: Shipment; pallet?: ShipmentPallet; label: ReturnType<typeof buildWitnessSampleLabels>[number]; size?: '70x100' | '100x70'; batchSize?: 500 | 1000 }) {
   const dense = size === '100x70' || label.rows.length > 8;
+  const twoColumns = batchSize === 1000 && label.rows.length > 10;
+  const split = Math.ceil(label.rows.length / 2);
+  const columns = twoColumns ? [label.rows.slice(0, split), label.rows.slice(split)] : [label.rows];
   return <section className="sample-label" style={{ width: '100%', boxSizing: 'border-box', padding: 8, border: `1px solid ${rule}`, borderRadius: 6, fontFamily: 'Arial, sans-serif', overflowWrap: 'anywhere', color: ink, background: '#fff', printColorAdjust: 'exact' }}>
     <SampleHeading shipment={shipment} pallet={pallet} compact />
-    <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', marginTop: 6, fontSize: dense ? 12 : 14, lineHeight: 1.2 }}>
-      <thead><tr style={{ background: band, borderBottom: `1px solid ${ink}` }}><th style={{ textAlign: 'left', padding: '3px 5px' }}>Lot Numarası</th><th style={{ textAlign: 'right', width: '26%', padding: '3px 5px' }}>Adet</th></tr></thead>
-      <tbody>{label.rows.map((row, index) => <tr key={`${row.lotId}-${index}`} style={{ background: index % 2 ? '#f4f6f8' : '#fff', borderBottom: `1px solid ${rule}` }}><td style={{ padding: dense ? '2px 5px' : '3px 5px', overflowWrap: 'anywhere' }}><strong style={{ fontFamily: 'Consolas, monospace' }}>{row.lotNumber}</strong>{row.productName && row.productName !== (shipment.productName || shipment.product) && <div style={{ fontSize: 10 }}>{row.productName}</div>}</td><td style={{ padding: '0 5px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.count.toLocaleString('tr-TR')}</td></tr>)}</tbody>
-    </table>
-    <footer style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4, marginTop: 5, padding: '3px 5px', borderTop: `1px solid ${ink}` }}><strong style={{ fontSize: 13 }}>Toplam: {label.count.toLocaleString('tr-TR')} adet</strong><span style={{ fontSize: 10 }}>Etiket {label.part} / {label.parts}</span></footer>
+    <div className="sample-lot-columns" style={{ display: twoColumns ? 'grid' : 'block', gridTemplateColumns: twoColumns ? 'repeat(2, minmax(0,1fr))' : undefined, alignItems: 'start', gap: 6, marginTop: 6 }}>
+      {columns.map((rows, column) => <table key={column} style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: dense ? 12 : 14, lineHeight: 1.2 }}>
+        <thead><tr style={{ background: band, borderBottom: `1px solid ${ink}` }}><th style={{ textAlign: 'left', padding: twoColumns ? '3px 3px' : '3px 5px' }}>{twoColumns ? 'Lot No' : 'Lot Numarası'}</th><th style={{ textAlign: 'right', width: twoColumns ? '34%' : '26%', padding: twoColumns ? '3px 3px' : '3px 5px' }}>Adet</th></tr></thead>
+        <tbody>{rows.map((row, index) => <tr key={`${row.lotId}-${index}`} style={{ background: index % 2 ? '#f4f6f8' : '#fff', borderBottom: `1px solid ${rule}` }}>
+          <td style={{ padding: twoColumns ? '2px 3px' : dense ? '2px 5px' : '3px 5px', overflowWrap: 'anywhere' }}><strong style={{ fontFamily: 'Consolas, monospace' }}>{row.lotNumber}</strong>{row.productName && row.productName !== (shipment.productName || shipment.product) && <div style={{ fontSize: 10 }}>{row.productName}</div>}</td>
+          <td style={{ padding: twoColumns ? '0 3px' : '0 5px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.count.toLocaleString('tr-TR')}</td>
+        </tr>)}</tbody>
+      </table>)}
+    </div>
+    <footer style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4, marginTop: 5, padding: '3px 5px', borderTop: `1px solid ${ink}`, background: twoColumns ? band : undefined }}><strong style={{ fontSize: 13 }}>Toplam: {label.count.toLocaleString('tr-TR')} adet</strong><span style={{ fontSize: 10 }}>Etiket {label.part} / {label.parts}</span></footer>
   </section>;
 }
 
@@ -115,7 +123,7 @@ export function WitnessSamplePrintButton({ shipment, pallet, batchSize, size = '
     if (!popup) { toast({ title: 'Yazdırma penceresi açılamadı', description: 'Tarayıcıda açılır pencerelere izin verin.', variant: 'destructive' }); return; }
     const markup = batchSize ? labels.map((label, index) => {
       const width = ((size === '100x70' ? 100 : 70) - 4) * 96 / 25.4;
-      return renderToStaticMarkup(<div key={index} className="sample-print-page" data-label-width={width}><div className="sample-print-area"><svg className="sample-print-svg" viewBox={`0 0 ${width} 1000`} preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg"><foreignObject width={width} height={100000}><WitnessSampleBatchLabel shipment={shipment} pallet={pallet} label={label} size={size} /></foreignObject></svg></div></div>);
+      return renderToStaticMarkup(<div key={index} className="sample-print-page" data-label-width={width}><div className="sample-print-area"><svg className="sample-print-svg" viewBox={`0 0 ${width} 1000`} preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg"><foreignObject width={width} height={100000}><WitnessSampleBatchLabel shipment={shipment} pallet={pallet} label={label} size={size} batchSize={batchSize} /></foreignObject></svg></div></div>);
     }).join('') : renderToStaticMarkup(<div className="sample-print-page"><WitnessSampleLabel shipment={shipment} pallet={pallet} /></div>);
     popup.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Şahit Numune</title><style>${batchSize ? witnessSampleBatchPrintCss(size) : witnessSamplePrintCss}</style></head><body>${markup}<script>${witnessSamplePrintScript}<\/script></body></html>`);
     popup.document.close();

@@ -253,6 +253,27 @@ test('bilgileri yazdır A4 çıktı kullanır, etiket ölçüsü seçimini devra
   assert.doesNotMatch(html, /<foreignObject|<svg/);
 });
 
+test('yalnız yoğun 1.000’lik etiket iki dengeli sütuna ayrılır, lot sırası korunur', () => {
+  const lots = Array.from({ length: 22 }, (_, i) => ({
+    ...fixture.lots[0], id: String(i), lotNumber: `ORNEK-LOT-${String(i + 1).padStart(2, '0')}`, witnessSampleCount: i === 20 ? 25 : 50,
+  }));
+  const shipment = { ...fixture, lots };
+  const [first, last] = components.buildWitnessSampleLabels(shipment, undefined, 1000);
+  for (const size of ['70x100', '100x70']) {
+    const output = label => renderToStaticMarkup(React.createElement(components.WitnessSampleBatchLabel, { shipment, label, size, batchSize: 1000 }));
+    const dense = output(first);
+    const columns = [...dense.matchAll(/<tbody>(.*?)<\/tbody>/g)].map(match => match[1].match(/ORNEK-LOT-\d+/g));
+    assert.deepEqual(columns, [lots.slice(0, 10).map(lot => lot.lotNumber), lots.slice(10, 20).map(lot => lot.lotNumber)]);
+    assert.match(dense, /Toplam: 1\.000 adet/);
+    assert.match(dense, /Etiket 1 \/ 2/);
+    assert.equal((output(last).match(/<tbody>/g) || []).length, 1);
+    assert.match(output(last), /Toplam: 75 adet/);
+  }
+  const halfBatch = components.buildWitnessSampleLabels(shipment, undefined, 500)[0];
+  const html = renderToStaticMarkup(React.createElement(components.WitnessSampleBatchLabel, { shipment, label: halfBatch, batchSize: 500 }));
+  assert.equal((html.match(/<tbody>/g) || []).length, 1);
+});
+
 const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 test('Chrome yerleşimi uzun A4 listesini ve 20 lotlu etiketin toplamını kesmez', { skip: !fs.existsSync(chrome) }, () => {
   const { spawnSync } = require('node:child_process');
