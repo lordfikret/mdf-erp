@@ -4379,6 +4379,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [state.currentUser, hasPermission]);
 
+  const completeQuarantineRelease = React.useCallback(async (itemId: string) => {
+    const currentUser = state.currentUser;
+    if (!currentUser || !hasPermission('manage_quarantine')) throw new Error('Karantina çıkışını tamamlama yetkiniz bulunmuyor.');
+
+    const notification = await prepareWorkflowNotification(currentUser, 'quarantine', itemId);
+    await runTransaction(db, async (transaction) => {
+      const itemRef = doc(db, 'quarantineItems', itemId);
+      const itemSnapshot = await transaction.get(itemRef);
+      if (!itemSnapshot.exists()) throw new Error('Karantina kaydı bulunamadı.');
+      const item = itemSnapshot.data() as QuarantineItem;
+      const releaseRequest = item.releaseRequest;
+      if (item.status !== 'active' || item.deletedAt || !releaseRequest || !hasFinalQuarantineApproval(releaseRequest)) {
+        throw new Error('Çıkış için Üretim Direktörü ve Genel Müdür onayı gereklidir.');
       }
       if (releaseRequest.quantity <= 0 || releaseRequest.quantity > item.approxQuantity) {
         throw new Error('Onaylanan çıkış miktarı güncel karantina miktarıyla uyuşmuyor.');
@@ -5068,7 +5081,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateQuarantineItem,
     requestQuarantineRelease,
     reviewQuarantineRelease,
+    reviewQuarantineGeneralManager,
     completeQuarantineRelease,
+    removeQuarantineReleaseApproval,
     deleteQuarantineItem,
     manageQuarantineHistory,
     addQuarantineAttachment,
@@ -5081,7 +5096,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateTask,
     saveTaskAssigneeGroups,
     saveNotificationPreferences,
-    reviewQuarantineGeneralManager,
     addComment,
     updateTaskChecklist,
     deleteTask,
@@ -5096,7 +5110,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     fetchGkkItems,
     fetchGkkSuppliers,
     fetchGkkProducts,
-    removeQuarantineReleaseApproval,
     fetchGkkTypes,
     addGkkItem,
     updateGkkItem,
