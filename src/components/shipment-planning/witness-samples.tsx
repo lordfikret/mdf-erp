@@ -2,7 +2,7 @@
 
 import { renderToStaticMarkup } from 'react-dom/server';
 import { useState } from 'react';
-import { Printer } from 'lucide-react';
+import { FileDown, Printer } from 'lucide-react';
 import type { Shipment, ShipmentPallet } from '@/lib/data';
 import { getPalletWitnessSampleCount, getShipmentPlanningTotals, getShipmentWitnessLots } from '@/lib/shipment-planning';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -30,16 +30,21 @@ function SampleHeading({ shipment, pallet, compact = false }: { shipment: Shipme
   </header>;
 }
 
-export function WitnessSampleLabel({ shipment, pallet }: { shipment: Shipment; pallet?: ShipmentPallet }) {
+export function WitnessSampleLabel({ shipment, pallet, a4 = false }: { shipment: Shipment; pallet?: ShipmentPallet; a4?: boolean }) {
   const rows = getShipmentWitnessLots(shipment, pallet);
   const total = pallet ? getPalletWitnessSampleCount(shipment, pallet) : getShipmentPlanningTotals(shipment).witnessSampleCount;
   const legacy = !rows.some(row => row.count !== null) && total > 0;
+  const twoColumns = a4 && rows.length > 10;
+  const mid = Math.ceil(rows.length / 2);
+  const columns = twoColumns ? [rows.slice(0, mid), rows.slice(mid)] : [rows];
   return <section className="sample-label" style={{ border: `1px solid ${rule}`, borderRadius: 8, padding: 12, color: ink, background: '#fff', fontFamily: 'Arial, sans-serif', boxSizing: 'border-box', width: '100%' }}>
     <SampleHeading shipment={shipment} pallet={pallet} />
-    <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 10, fontSize: 13, tableLayout: 'fixed' }}>
-      <thead><tr style={{ background: band, borderBottom: `2px solid ${rule}` }}><th style={{ textAlign: 'left', padding: '6px 8px', width: '26%' }}>Lot Numarası</th><th style={{ textAlign: 'left', padding: '6px 8px' }}>Ürün</th><th style={{ textAlign: 'right', padding: '6px 8px', width: '22%' }}>Numune Adedi</th></tr></thead>
-      <tbody>{rows.map((row, index) => <tr key={row.lotId} style={{ background: index % 2 ? '#f4f6f8' : '#fff', borderBottom: `1px solid ${rule}` }}><td style={{ padding: '5px 8px', overflowWrap: 'anywhere', fontFamily: 'Consolas, monospace', fontWeight: 700 }}>{row.lotNumber}</td><td style={{ padding: '5px 8px', overflowWrap: 'anywhere' }}>{row.productName}</td><td style={{ padding: '5px 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.count === null ? '—' : row.count.toLocaleString('tr-TR')}</td></tr>)}</tbody>
-    </table>
+    <div className="sample-report-columns" style={{ display: twoColumns ? 'grid' : 'block', gridTemplateColumns: twoColumns ? 'repeat(2, minmax(0,1fr))' : undefined, alignItems: 'start', gap: 12, marginTop: 10 }}>
+      {columns.map((column, i) => <table key={i} style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, tableLayout: 'fixed' }}>
+        <thead><tr style={{ background: band, borderBottom: `2px solid ${rule}` }}><th style={{ textAlign: 'left', padding: '6px 8px', width: twoColumns ? '29%' : '26%' }}>{twoColumns ? 'Lot No' : 'Lot Numarası'}</th><th style={{ textAlign: 'left', padding: '6px 8px' }}>Ürün</th><th style={{ textAlign: 'right', padding: '6px 8px', width: twoColumns ? '18%' : '22%' }}>{twoColumns ? 'Adet' : 'Numune Adedi'}</th></tr></thead>
+        <tbody>{column.map((row, index) => <tr key={row.lotId} style={{ background: index % 2 ? '#f4f6f8' : '#fff', borderBottom: `1px solid ${rule}` }}><td style={{ padding: '5px 8px', overflowWrap: 'anywhere', fontFamily: 'Consolas, monospace', fontWeight: 700 }}>{row.lotNumber}</td><td style={{ padding: '5px 8px', overflowWrap: 'anywhere' }}>{row.productName}</td><td style={{ padding: '5px 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.count === null ? '—' : row.count.toLocaleString('tr-TR')}</td></tr>)}</tbody>
+      </table>)}
+    </div>
     {legacy && <p>Eski kayıt numune toplamı; lot bazında adet bilgisi bulunmuyor.</p>}
     <div style={{ marginTop: 8, fontSize: 15, fontWeight: 700, textAlign: 'right' }}>Toplam: {total.toLocaleString('tr-TR')} adet</div>
     {pallet && <p style={{ fontSize: 12, marginBottom: 0 }}>Adetler lot oluşturulurken girilen numune toplamlarıdır.</p>}
@@ -124,7 +129,7 @@ export function WitnessSamplePrintButton({ shipment, pallet, batchSize, size = '
     const markup = batchSize ? labels.map((label, index) => {
       const width = ((size === '100x70' ? 100 : 70) - 4) * 96 / 25.4;
       return renderToStaticMarkup(<div key={index} className="sample-print-page" data-label-width={width}><div className="sample-print-area"><svg className="sample-print-svg" viewBox={`0 0 ${width} 1000`} preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg"><foreignObject width={width} height={100000}><WitnessSampleBatchLabel shipment={shipment} pallet={pallet} label={label} size={size} batchSize={batchSize} /></foreignObject></svg></div></div>);
-    }).join('') : renderToStaticMarkup(<div className="sample-print-page"><WitnessSampleLabel shipment={shipment} pallet={pallet} /></div>);
+    }).join('') : renderToStaticMarkup(<div className="sample-print-page"><WitnessSampleLabel shipment={shipment} pallet={pallet} a4 /></div>);
     popup.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Şahit Numune</title><style>${batchSize ? witnessSampleBatchPrintCss(size) : witnessSamplePrintCss}</style></head><body>${markup}<script>${witnessSamplePrintScript}<\/script></body></html>`);
     popup.document.close();
   };
@@ -134,5 +139,29 @@ export function WitnessSamplePrintButton({ shipment, pallet, batchSize, size = '
 export function WitnessSampleDialog({ shipment, pallet, open, onOpenChange }: { shipment: Shipment; pallet?: ShipmentPallet; open: boolean; onOpenChange: (open: boolean) => void }) {
   const [batchSize, setBatchSize] = useState<500 | 1000>(500);
   const [size, setSize] = useState<'70x100' | '100x70'>('70x100');
-  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>Şahit Numune Bilgileri{pallet ? ` · ${pallet.name}` : ''}</DialogTitle></DialogHeader><WitnessSampleLabel shipment={shipment} pallet={pallet} /><div className="space-y-3 rounded-lg border p-3"><div className="flex flex-wrap items-center gap-2"><span className="mr-2 text-sm font-medium">Etiket başına</span>{([500, 1000] as const).map(count => <Button key={count} size="sm" variant={batchSize === count ? 'default' : 'outline'} aria-pressed={batchSize === count} onClick={() => setBatchSize(count)}>{count.toLocaleString('tr-TR')} adet</Button>)}</div><div className="flex flex-wrap items-center gap-2"><span className="mr-2 text-sm font-medium">Etiket yönü</span>{(['70x100', '100x70'] as const).map(format => <Button key={format} size="sm" variant={size === format ? 'default' : 'outline'} aria-pressed={size === format} onClick={() => setSize(format)}>{format === '100x70' ? 'Yatay' : 'Dikey'}</Button>)}</div><WitnessSamplePrintButton shipment={shipment} pallet={pallet} batchSize={batchSize} size={size} /></div><DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button><WitnessSamplePrintButton shipment={shipment} pallet={pallet} /></DialogFooter></DialogContent></Dialog>;
+  const [exporting, setExporting] = useState(false);
+  const { toast } = useToast();
+  const downloadExcel = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const { buildWitnessSampleWorkbook } = await import('@/lib/shipment-witness-excel');
+      const workbook = await buildWitnessSampleWorkbook(shipment, pallet);
+      const blob = new Blob([await workbook.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const identifier = [shipment.workOrderNumber, pallet?.code].filter(Boolean).join('_').replace(/[^a-zA-Z0-9_-]/g, '-');
+      link.href = url;
+      link.download = `SahitNumune_${identifier}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      toast({ title: 'Excel indirilemedi', description: error instanceof Error ? error.message : 'Tekrar deneyin.', variant: 'destructive' });
+    } finally {
+      setExporting(false);
+    }
+  };
+  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>Şahit Numune Bilgileri{pallet ? ` · ${pallet.name}` : ''}</DialogTitle></DialogHeader><WitnessSampleLabel shipment={shipment} pallet={pallet} /><div className="space-y-3 rounded-lg border p-3"><div className="flex flex-wrap items-center gap-2"><span className="mr-2 text-sm font-medium">Etiket başına</span>{([500, 1000] as const).map(count => <Button key={count} size="sm" variant={batchSize === count ? 'default' : 'outline'} aria-pressed={batchSize === count} onClick={() => setBatchSize(count)}>{count.toLocaleString('tr-TR')} adet</Button>)}</div><div className="flex flex-wrap items-center gap-2"><span className="mr-2 text-sm font-medium">Etiket yönü</span>{(['70x100', '100x70'] as const).map(format => <Button key={format} size="sm" variant={size === format ? 'default' : 'outline'} aria-pressed={size === format} onClick={() => setSize(format)}>{format === '100x70' ? 'Yatay' : 'Dikey'}</Button>)}</div><WitnessSamplePrintButton shipment={shipment} pallet={pallet} batchSize={batchSize} size={size} /></div><DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button><Button variant="outline" disabled={exporting} onClick={() => void downloadExcel()}><FileDown className="mr-2 h-4 w-4" />{exporting ? 'Hazırlanıyor…' : 'Excel İndir'}</Button><WitnessSamplePrintButton shipment={shipment} pallet={pallet} /></DialogFooter></DialogContent></Dialog>;
 }

@@ -10,7 +10,7 @@ function load(relative) {
   const filename = path.resolve(__dirname, '../src', relative);
   const compiled = new Module(filename, module); compiled.paths = module.paths;
   const original = compiled.require.bind(compiled);
-  compiled.require = id => id === '@/lib/shipment-planning' ? helpers
+  compiled.require = id => id === '@/lib/shipment-planning' || id === './shipment-planning' ? helpers
     : id === '@/lib/store' ? { useStore: () => ({}) }
     : id === '@/hooks/use-toast' ? { useToast: () => ({ toast: () => {} }) }
     : id === './count-input' ? { CountInput: () => null, parseCountInput: Number }
@@ -251,6 +251,46 @@ test('bilgileri yazdır A4 çıktı kullanır, etiket ölçüsü seçimini devra
   assert.match(html, /ŞAHİT NUMUNE BİLGİLERİ/);
   assert.match(html, /Toplam: 200 adet/);
   assert.doesNotMatch(html, /<foreignObject|<svg/);
+});
+
+test('uzun A4 bilgi çıktısı lot sırasını koruyarak ikiye ayrılır, ekran listesi değişmez', () => {
+  const lots = Array.from({ length: 21 }, (_, i) => ({
+    ...fixture.lots[0], id: String(i), lotNumber: `A4-LOT-${i + 1}`, witnessSampleCount: 50,
+  }));
+  const shipment = { ...fixture, lots };
+  const render = (a4 = false) => renderToStaticMarkup(React.createElement(components.WitnessSampleLabel, { shipment, a4 }));
+  const tables = [...render(true).matchAll(/<tbody>(.*?)<\/tbody>/g)].map(match => match[1].match(/A4-LOT-\d+/g));
+  assert.deepEqual(tables, [lots.slice(0, 11).map(lot => lot.lotNumber), lots.slice(11).map(lot => lot.lotNumber)]);
+  assert.equal((render(true).match(/Toplam: 1\.050 adet/g) || []).length, 1);
+  assert.equal((render().match(/<tbody>/g) || []).length, 1);
+});
+
+test('şahit numune Excel’i plan ve palet kapsamını ayırır, lotu metin ve adedi sayı tutar', async () => {
+  const ExcelJS = require('exceljs');
+  const { buildWitnessSampleWorkbook } = load('lib/shipment-witness-excel.ts');
+  const one = { ...pallet('1', { a: 50 }), allocations: [allocation('a')] };
+  const two = { ...pallet('2', { a: 25, b: 40 }), allocations: [allocation('a'), allocation('b')] };
+  const shipment = { ...fixture, lots: [{ ...fixture.lots[0], lotNumber: '00001234' }, fixture.lots[1]], pallets: [one, two] };
+  const read = async (plan, selected) => {
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(await (await buildWitnessSampleWorkbook(plan, selected)).xlsx.writeBuffer());
+    return book.getWorksheet(1);
+  };
+  const plan = await read(shipment);
+  assert.equal(plan.getCell('A6').value, '00001234');
+  assert.equal(plan.getCell('A6').numFmt, '@');
+  assert.equal(plan.getCell('C6').value, 75);
+  assert.equal(plan.getCell('C7').value, 40);
+  assert.deepEqual(plan.getCell('C8').value, { formula: 'SUM(C6:C7)', result: 115 });
+  const individual = await read(shipment, one);
+  assert.match(individual.getCell('B5').value, /Palet 1/);
+  assert.equal(individual.getCell('C7').value, 50);
+  assert.deepEqual(individual.getCell('C8').value, { formula: 'SUM(C7:C7)', result: 50 });
+  const legacy = { ...pallet('legacy'), witnessSampleCount: 20 };
+  const old = await read({ ...fixture, lots: [], pallets: [legacy] }, legacy);
+  assert.equal(old.getCell('C7').value, null);
+  assert.equal(old.getCell('C8').value, 20);
+  assert.match(old.getCell('A9').value, /yalnızca toplam/);
 });
 
 test('yalnız yoğun 1.000’lik etiket iki dengeli sütuna ayrılır, lot sırası korunur', () => {
