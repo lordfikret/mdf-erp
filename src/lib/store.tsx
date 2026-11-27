@@ -126,6 +126,10 @@ const appendShipmentActivity = (history: ShipmentActivity[] | undefined, entry: 
 
 const resetShipmentPalletWorkflow = (pallet: ShipmentPalletType): ShipmentPalletType => ({
   ...pallet,
+  ...(pallet.witnessSamplesCollectedByLot ? {
+    witnessSamplesCollectedByLot: Object.fromEntries(pallet.allocations
+      .filter(item => pallet.witnessSamplesCollectedByLot?.[item.lotId] === true).map(item => [item.lotId, true])),
+  } : {}),
   workflowStatus: 'Hazırlanıyor',
   productionCompletedAt: null,
   productionCompletedBy: null,
@@ -391,7 +395,7 @@ type StoreActions = {
   deleteShipmentLot: (shipmentId: string, lotId: string) => Promise<void>;
   addShipmentPallet: (shipmentId: string) => Promise<void>;
   deleteShipmentPallet: (shipmentId: string, palletId: string) => Promise<void>;
-  updateShipmentPallet: (shipmentId: string, palletId: string, updates: Partial<Pick<ShipmentPallet, 'witnessSampleCount' | 'witnessSamplesByLot' | 'notes' | 'approvalForm'>>) => Promise<void>;
+  updateShipmentPallet: (shipmentId: string, palletId: string, updates: Partial<Pick<ShipmentPallet, 'witnessSampleCount' | 'witnessSamplesByLot' | 'witnessSamplesCollectedByLot' | 'notes' | 'approvalForm'>>) => Promise<void>;
   updateShipmentPalletStatus: (shipmentId: string, palletId: string, status: ShipmentPalletStatus, notes?: string) => Promise<void>;
   revertShipmentPalletStatus: (shipmentId: string, palletId: string, reason: string) => Promise<void>;
   allocateShipmentBoxes: (shipmentId: string, palletId: string, lotId: string, boxCount: number, quantityPerBox: number) => Promise<void>;
@@ -3318,7 +3322,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [state.currentUser, hasShipmentPermission]);
 
-  const updateShipmentPallet = React.useCallback(async (shipmentId: string, palletId: string, updates: Partial<Pick<ShipmentPallet, 'witnessSampleCount' | 'witnessSamplesByLot' | 'notes' | 'approvalForm'>>) => {
+  const updateShipmentPallet = React.useCallback(async (shipmentId: string, palletId: string, updates: Partial<Pick<ShipmentPallet, 'witnessSampleCount' | 'witnessSamplesByLot' | 'witnessSamplesCollectedByLot' | 'notes' | 'approvalForm'>>) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Palet bilgilerini düzenleme yetkiniz bulunmuyor.');
     if (updates.witnessSampleCount !== undefined && (!Number.isFinite(updates.witnessSampleCount) || updates.witnessSampleCount < 0)) throw new Error('Şahit numune sayısı geçerli değil.');
@@ -3338,11 +3342,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (sampleChanges.some(([lotId, count]) => !palletLotIds.has(lotId) || !Number.isSafeInteger(count) || count < 0)) {
         throw new Error('Şahit numune adedi geçersiz veya lot artık bu palette değil.');
       }
+      const collectionChanges = Object.entries(updates.witnessSamplesCollectedByLot || {});
+      if (collectionChanges.some(([lotId, checked]) => !palletLotIds.has(lotId) || typeof checked !== 'boolean')) {
+        throw new Error('Şahit numune durumu geçersiz veya lot artık bu palette değil.');
+      }
+      const changedChecks = collectionChanges.filter(([lotId, checked]) => (pallet.witnessSamplesCollectedByLot?.[lotId] === true) !== checked);
+      if (collectionChanges.length && !changedChecks.length && Object.keys(updates).length === 1) return;
+      const collected = new Set(Object.keys(pallet.witnessSamplesCollectedByLot || {}).filter(lotId => palletLotIds.has(lotId) && pallet.witnessSamplesCollectedByLot?.[lotId] === true));
+      for (const [lotId, checked] of changedChecks) {
+        if (checked) collected.add(lotId); else collected.delete(lotId);
+      }
       const now = new Date().toISOString();
       const updatedPallet: ShipmentPallet = removeUndefinedFields({
         ...pallet,
         ...(updates.witnessSampleCount !== undefined ? { witnessSampleCount: Math.floor(updates.witnessSampleCount) } : {}),
         ...(sampleChanges.length ? { witnessSamplesByLot: { ...pallet.witnessSamplesByLot, ...Object.fromEntries(sampleChanges) } } : {}),
+        ...(changedChecks.length ? { witnessSamplesCollectedByLot: Object.fromEntries([...collected].map(lotId => [lotId, true])) } : {}),
         ...(updates.notes !== undefined ? { notes: updates.notes.trim() } : {}),
         ...(updates.approvalForm !== undefined ? {
           approvalForm: {
@@ -3356,7 +3371,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }) as ShipmentPallet;
       const activity: ShipmentActivity = {
         id: createShipmentEntityId('SHA'), action: 'pallet_updated', timestamp: now,
-        userName: currentUser.name, detail: `${pallet.name} bilgileri güncellendi.`,
+        userName: currentUser.name, detail: changedChecks.length
+          ? `${pallet.name} · ${changedChecks.map(([lotId, checked]) => `${pallet.allocations.find(item => item.lotId === lotId)?.lotNumber || lotId}: ${checked ? 'şahit numune alındı' : 'şahit numune işareti kaldırıldı'}`).join(' · ')}`
+          : `${pallet.name} bilgileri güncellendi.`,
       };
       transaction.update(shipmentRef, {
         pallets: pallets.map(item => item.id === palletId ? updatedPallet : item),
@@ -3381,6 +3398,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     const qualityNotes = notes?.trim() || '';
     if (status === 'Kalite Reddedildi' && !qualityNotes) throw new Error('Kalite reddi için açıklama zorunludur.');
+    const notice = status === 'Üretim Tamamlandı' || status === 'Depoya Sevk Edildi'
+      ? await prepareWorkflowNotification(currentUser, 'shipment', shipmentId) : null;
     await runTransaction(db, async transaction => {
       const shipmentRef = doc(db, 'shipments', shipmentId);
       const snapshot = await transaction.get(shipmentRef);
@@ -3431,7 +3450,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         status: shipmentStatus,
         activityHistory: appendShipmentActivity(shipment.activityHistory, activity),
       });
+      notice?.write(transaction, shipment, { ...shipment, pallets: updatedPallets, status: shipmentStatus });
     });
+    notice?.dispatch();
   }, [state.currentUser, hasPermission, hasShipmentPermission]);
 
   const revertShipmentPalletStatus = React.useCallback(async (shipmentId: string, palletId: string, reason: string) => {

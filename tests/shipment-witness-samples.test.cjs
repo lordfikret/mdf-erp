@@ -80,6 +80,42 @@ test('same lot on multiple pallets has independent counts and the plan sums the 
   assert.equal(helpers.getPalletWitnessSampleCount({ ...fixture, pallets: [zero] }, zero), 0);
 });
 
+test('numune alındı işareti sadece seçilen palette kaydedilir ve miktarları değiştirmez', async () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/lib/store.tsx'), 'utf8');
+  const ast = ts.createSourceFile('store.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const expressions = {};
+  const walk = node => {
+    if (ts.isVariableDeclaration(node) && ['updateShipmentPallet', 'resetShipmentPalletWorkflow'].includes(node.name.getText(ast))) {
+      expressions[node.name.getText(ast)] = node.initializer.getText(ast);
+    }
+    ts.forEachChild(node, walk);
+  };
+  walk(ast);
+  const run = ts.transpileModule(`const update = ${expressions.updateShipmentPallet}; const reset = ${expressions.resetShipmentPalletWorkflow}; return { update, reset };`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  let record = { ...fixture, pallets: [pallet('1', { a: 50 }), pallet('2', { a: 25 })] };
+  let allowed = true;
+  let writes = 0;
+  const transaction = { get: async () => ({ exists: () => true, data: () => record }), update: (_, fields) => { writes++; record = { ...record, ...fields }; } };
+  const { update, reset } = new Function('React', 'state', 'hasShipmentPermission', 'runTransaction', 'db', 'doc', 'removeUndefinedFields', 'createShipmentEntityId', 'appendShipmentActivity', run)(
+    { useCallback: cb => cb }, { currentUser: { name: 'Kalite' } }, () => allowed,
+    (_, callback) => callback(transaction), {}, () => ({}), value => value, () => 'event', (history, item) => [...(history || []), item],
+  );
+  await update('s', '1', { witnessSamplesCollectedByLot: { a: true } });
+  assert.deepEqual(record.pallets[0].witnessSamplesCollectedByLot, { a: true });
+  assert.equal(record.pallets[1].witnessSamplesCollectedByLot, undefined);
+  assert.equal(helpers.getShipmentPlanningTotals(record).witnessSampleCount, 75);
+  assert.match(record.activityHistory.at(-1).detail, /numune alındı/);
+  assert.deepEqual(reset({ ...record.pallets[0], allocations: [] }).witnessSamplesCollectedByLot, {});
+  await update('s', '1', { witnessSamplesCollectedByLot: { a: true } });
+  assert.equal(writes, 1);
+  await assert.rejects(update('s', '1', { witnessSamplesCollectedByLot: { b: true } }), /lot artık/);
+  await update('s', '1', { witnessSamplesCollectedByLot: { a: false } });
+  assert.deepEqual(record.pallets[0].witnessSamplesCollectedByLot, {});
+  allowed = false;
+  await assert.rejects(update('s', '2', { witnessSamplesCollectedByLot: { a: true } }), /yetkiniz/);
+  assert.equal(writes, 2);
+});
+
 test('any finite long or wide label is proportionally fitted within one page without enlarging it', () => {
   const scale = components.witnessSampleFitScale;
   for (const [width, height] of [[400, 300], [730, 6000], [1200, 1050], [3000, 25000]]) {

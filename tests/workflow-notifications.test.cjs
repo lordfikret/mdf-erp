@@ -103,6 +103,51 @@ test('kanallar kapatıldığında gönderim ve cihaz okuması yapılmaz; sahte a
   await assert.rejects(denied.server.dispatchWorkflowNotification('event1', 'secret'), /yetkisi/);
 });
 
+test('sevkiyat bildirimi yalnız ileri palet geçişlerinde üretilir ve eski tercihler değişmez', () => {
+  const at = new Date().toISOString();
+  const pallet = { id: 'p1', name: 'Palet 1' };
+  const before = status => ({ pallets: [{ ...pallet, workflowStatus: status }] });
+  for (const [oldStatus, status, kind, key] of [
+    ['Hazırlanıyor', 'Üretim Tamamlandı', 'shipment_production', 'productionCompletedAt'],
+    ['Kalite Onaylandı', 'Depoya Sevk Edildi', 'shipment_warehouse', 'warehouseDispatchedAt'],
+  ]) {
+    const after = { pallets: [{ ...pallet, workflowStatus: status, [key]: at }] };
+    assert.equal(workflow.workflowSignal('shipment', before(oldStatus), after).kind, kind);
+    assert.equal(workflow.workflowSignal('shipment', before('Fabrikadan Çıkış Yapıldı'), after), null);
+    assert.equal(workflow.workflowSignal('shipment', after, after), null);
+    assert.deepEqual(preferences.normalizeNotificationPreferences({ comment: { push: false } })[kind], { site: false, push: false, email: false });
+    assert.equal(preferences.notificationVisible(kind, key => key === 'view_general_shipments'), true);
+    assert.equal(preferences.notificationVisible(kind, key => key === 'view_shipments'), false);
+  }
+});
+
+test('sevkiyat bildirimi yetkili ve açmış alıcıya bir kez gider; geri alınan olay gönderilmez', async () => {
+  const f = fixture(), at = new Date().toISOString();
+  const pallet = { id: 'p1', name: 'Palet 1', workflowStatus: 'Depoya Sevk Edildi', warehouseDispatchedAt: at, warehouseDispatchedBy: 'Operatör' };
+  const source = { workOrderNumber: 'İE-01', pallets: [pallet] };
+  const event = workflow.workflowEvent('shipment', 's1', { pallets: [{ ...pallet, workflowStatus: 'Kalite Onaylandı', warehouseDispatchedAt: null }] }, source, { id: 'creator', name: 'Operatör' }, 'hash');
+  f.records.set('workflowNotificationEvents/shipment1', event);
+  f.records.set('shipments/s1', source);
+  f.records.get('roles/Operator').permissions = { view_general_shipments: true, dispatch_shipments_to_warehouse: true };
+  f.records.get('roles/QC').permissions = { view_general_shipments: true };
+  f.records.get('users/qc').notificationPreferences = { shipment_warehouse: { site: true, push: true } };
+  f.records.get('users/denied').customPermissions = { view_general_shipments: false };
+  f.records.get('users/denied').notificationPreferences = { shipment_warehouse: { site: true } };
+  f.records.set('users/optout', { role: 'QC' });
+  assert.equal(await f.server.dispatchWorkflowNotification('shipment1', 'secret'), true);
+  const saved = f.records.get('users/qc/taskNotifications/wf-shipment1');
+  assert.equal(saved.url, '/shipments');
+  assert.equal(saved.kind, 'shipment_warehouse');
+  assert.equal(f.records.has('users/denied/taskNotifications/wf-shipment1'), false);
+  assert.equal(f.records.has('users/optout/taskNotifications/wf-shipment1'), false);
+  assert.equal(await f.server.dispatchWorkflowNotification('shipment1', 'secret'), true);
+  assert.equal(f.pushed.length, 1);
+  f.records.set('workflowNotificationEvents/shipment2', event);
+  f.records.set('shipments/s1', { ...source, pallets: [{ ...pallet, warehouseDispatchedAt: null }] });
+  assert.equal(await f.server.dispatchWorkflowNotification('shipment2', 'secret'), true);
+  assert.equal(f.records.has('users/qc/taskNotifications/wf-shipment2'), false);
+});
+
 function pendingOvertimeFixture() {
   const f = fixture();
   const source = { id: 'request', number: 'MS-20261118-01', createdBy: 'creator', revision: 1, rows: [{ id: 'row', personId: 'user-person', name: 'Kişisel İsim', decision: 'pending' }] };

@@ -1,6 +1,6 @@
 import { FieldPath, FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { notificationAllowed } from './notification-preferences';
-import { workflowCandidatePermissions, workflowCollections, workflowPublisher, workflowRecipient, type WorkflowEvent } from './workflow-notifications';
+import { shipmentNoticeMatches, workflowCandidatePermissions, workflowCollections, workflowPublisher, workflowRecipient, type WorkflowEvent } from './workflow-notifications';
 import { equalPushSecret, openSubscription, PushError, pushDatabase, pushSettings, sendDevicePush, retirePushDevice } from './push-server';
 import { sendTaskSmtp, taskSmtpPassword, taskSmtpRecipients } from './task-smtp';
 import { taskEmailPublicOrigin } from './task-assignment-email';
@@ -36,7 +36,8 @@ export async function workflowTargets(db: Firestore, event: WorkflowEvent, roles
   for (let i = 0; i < roleIds.length; i += 10) await collect(db.collection('users').where('role', 'in', roleIds.slice(i, i + 10)));
   // Kişiye özel izinler farklı bir roldeki yetkiliyi de alıcı yapabilir.
   for (const key of overtimePending ? ['view_overtime', 'approve_overtime'] : workflowCandidatePermissions(event.module)) await collect(db.collection('users').where(`customPermissions.${key}`, '==', true));
-  return [...new Set([...participants, ...[...candidates].filter(([id, data]) => id !== event.actorId && eligible(String(data.role || ''), permissionsFor(data, roles))).map(([id]) => id)])];
+  return [...new Set([...participants, ...[...candidates].filter(([id, data]) => id !== event.actorId && eligible(String(data.role || ''), permissionsFor(data, roles)) &&
+    (event.module !== 'shipment' || (['site', 'push', 'email'] as const).some(channel => notificationAllowed(data.notificationPreferences, event.kind, channel)))).map(([id]) => id)])];
 }
 
 export async function dispatchWorkflowNotification(eventId: unknown, secret: unknown) {
@@ -44,13 +45,19 @@ export async function dispatchWorkflowNotification(eventId: unknown, secret: unk
   const db = pushDatabase(), ref = db.collection('workflowNotificationEvents').doc(eventId);
   const snapshot = await ref.get(), event = snapshot.data() as WorkflowEvent | undefined;
   const age = event ? Date.now() - Date.parse(event.createdAt) : NaN;
-  const moduleKinds = { cup: ['cup_pending', 'cup_conditional', 'cup_result'], gkk: ['gkk_created', 'gkk_result'], quarantine: ['quarantine_created', 'quarantine_request', 'quarantine_result', 'quarantine_released'], overtime: ['overtime_result', 'overtime_pending'] };
+  const moduleKinds = { cup: ['cup_pending', 'cup_conditional', 'cup_result'], gkk: ['gkk_created', 'gkk_result'], quarantine: ['quarantine_created', 'quarantine_request', 'quarantine_result', 'quarantine_released'], overtime: ['overtime_result', 'overtime_pending'], shipment: ['shipment_production', 'shipment_warehouse'] };
   if (!event || !Object.hasOwn(moduleKinds, event.module) || !moduleKinds[event.module].includes(event.kind) || typeof event.created !== 'boolean' || typeof event.previousStatus !== 'string' || !validId(event.sourceId) || !validId(event.actorId) || !Number.isFinite(age) || age < -60000 || age > 30 * 60000 || !equalPushSecret(secret, event.pushDispatchHash)) throw new PushError('Bildirim doğrulanamadı veya süresi doldu.', 403);
   if (snapshot.data()?.complete) return true;
   const [source, actor, roleSnapshot] = await Promise.all([db.collection(workflowCollections[event.module]).doc(event.sourceId).get(), db.collection('users').doc(event.actorId).get(), db.collection('roles').select('permissions').get()]);
   const roles = new Map(roleSnapshot.docs.map(doc => [doc.id, doc.data().permissions || {}]));
   const actorProfile = actor.data();
   if (!source.exists || source.data()?.deletedAt || source.data()?.deleted === true || !actorProfile || !workflowPublisher(event, String(actorProfile.role || ''), permissionsFor(actorProfile, roles))) throw new PushError('Bildirim kaydına erişim yetkisi bulunmuyor.', 403);
+  if (event.module === 'shipment' && !shipmentNoticeMatches(event, source.data()!)) {
+    await ref.update({ complete: true });
+    return true;
+  }
+  const shipment = event.module === 'shipment' ? source.data() : undefined;
+  const shipmentPallet = shipment?.pallets?.find((pallet: { id: string }) => pallet.id === event.palletId);
   const overtimeSource = event.module === 'overtime' ? { ...source.data(), id: source.id } as import('./overtime').OvertimeRecord : undefined;
   const overtimePending = event.kind === 'overtime_pending';
   let pendingParticipants: string[] = [];
@@ -88,8 +95,10 @@ export async function dispatchWorkflowNotification(eventId: unknown, secret: unk
       const ledger = ref.collection('deliveries').doc(id), notification = db.collection('users').doc(id).collection('taskNotifications').doc(`wf-${eventId}`);
       const path = event.module === 'cup' ? '/cup-ors-sevkiyat' : event.module === 'gkk' ? '/kalite-kontrol/gkk-takip' : '/karantina';
       const overtime = overtimeSource ? (await import('./overtime-delivery-server')).overtimeNotice(overtimeSource, overtimeSource.rows.filter(row => event.overtimeRowIds?.includes(row.id)), id, user.role === 'Admin' || permissions.view_overtime === true, overtimePending, canApproveOvertime) : null;
-      const url = overtime?.url || `${path}?notificationRecord=${encodeURIComponent(event.sourceId)}`;
-      const title = String(overtime?.title || event.title || 'ERP bildirimi').slice(0, 180), body = String(overtime?.body || event.body || '').slice(0, 240);
+      const url = overtime?.url || (event.module === 'shipment' ? '/shipments' : `${path}?notificationRecord=${encodeURIComponent(event.sourceId)}`);
+      const shipmentTitle = shipment ? (event.kind === 'shipment_production' ? 'Palet üretimi tamamlandı' : 'Palet depoya sevk edildi') : null;
+      const shipmentBody = shipment ? [shipment.workOrderNumber, shipmentPallet?.name, actorProfile.name].filter(Boolean).join(' · ') : null;
+      const title = String(overtime?.title || shipmentTitle || event.title || 'ERP bildirimi').slice(0, 180), body = String(shipmentBody ?? overtime?.body ?? event.body ?? '').slice(0, 240);
       await db.runTransaction(async tx => {
         const state = (await tx.get(ledger)).data();
         if (!state?.siteDone) {

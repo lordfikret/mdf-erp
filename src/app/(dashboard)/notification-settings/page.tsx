@@ -32,6 +32,9 @@ export default function NotificationSettingsPage() {
   const groups = notificationGroups.filter(group => group.rows.some(row => notificationVisible(row.kind, hasPermission)));
   const activeGroup = groups.find(group => group.label === selectedGroup) || groups[0];
   React.useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('group') === 'shipments') setSelectedGroup('Sevkiyatlar');
+  }, []);
+  React.useEffect(() => {
     if (owner.current !== currentUser?.id || !dirty) {
       setDraft(normalizeNotificationPreferences(currentUser?.notificationPreferences));
       if (owner.current !== currentUser?.id) setDirty(false);

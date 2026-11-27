@@ -2,12 +2,34 @@ import { normalizeIncomingQualityPermissions } from './incoming-quality-permissi
 import type { Permission } from './permissions';
 import type { NotificationKind } from './notification-preferences';
 
-export type WorkflowModule = 'cup' | 'gkk' | 'quarantine' | 'overtime';
+export type WorkflowModule = 'cup' | 'gkk' | 'quarantine' | 'overtime' | 'shipment';
 export type WorkflowRecord = Record<string, any>;
-export type WorkflowEvent = { module: WorkflowModule; sourceId: string; kind: NotificationKind; status: string; created: boolean; previousStatus: string; title: string; body: string; url: string; actorId: string; actorName: string; createdAt: string; pushDispatchHash: string; overtimeRevision?: number; overtimeRowIds?: string[]; auditId?: string };
-export const workflowCollections = { cup: 'cupShipments', gkk: 'gkkItems', quarantine: 'quarantineItems', overtime: 'overtimeRequests' } as const;
-export const workflowViews: Record<WorkflowModule, Permission> = { cup: 'view_shipments', gkk: 'view_gkk_tracking', quarantine: 'view_quarantine', overtime: 'view_overtime' };
+export type WorkflowEvent = { module: WorkflowModule; sourceId: string; kind: NotificationKind; status: string; created: boolean; previousStatus: string; title: string; body: string; url: string; actorId: string; actorName: string; createdAt: string; pushDispatchHash: string; overtimeRevision?: number; overtimeRowIds?: string[]; auditId?: string; palletId?: string; palletTransitionAt?: string };
+export const workflowCollections = { cup: 'cupShipments', gkk: 'gkkItems', quarantine: 'quarantineItems', overtime: 'overtimeRequests', shipment: 'shipments' } as const;
+export const workflowViews: Record<WorkflowModule, Permission> = { cup: 'view_shipments', gkk: 'view_gkk_tracking', quarantine: 'view_quarantine', overtime: 'view_overtime', shipment: 'view_general_shipments' };
+const shipmentTransitions = [
+  { kind: 'shipment_production', status: 'Üretim Tamamlandı', label: 'Palet üretimi tamamlandı', previous: ['Hazırlanıyor', 'Kalite Reddedildi'], date: 'productionCompletedAt', actor: 'productionCompletedBy', permission: 'complete_shipment_production' },
+  { kind: 'shipment_warehouse', status: 'Depoya Sevk Edildi', label: 'Palet depoya sevk edildi', previous: ['Kalite Onaylandı'], date: 'warehouseDispatchedAt', actor: 'warehouseDispatchedBy', permission: 'dispatch_shipments_to_warehouse' },
+] as const;
+function shipmentSignal(before: WorkflowRecord | null, after: WorkflowRecord) {
+  if (!Array.isArray(before?.pallets) || !Array.isArray(after.pallets)) return null;
+  const previous = new Map(before.pallets.map(pallet => [pallet.id, pallet]));
+  for (const pallet of after.pallets) {
+    const old = previous.get(pallet.id);
+    if (!old) continue;
+    const previousStatus = String(old.workflowStatus || 'Hazırlanıyor');
+    const rule = shipmentTransitions.find(rule => rule.status === pallet.workflowStatus && rule.previous.some(status => status === previousStatus));
+    if (rule && typeof pallet[rule.date] === 'string' && pallet[rule.date] !== old[rule.date]) return { ...rule, pallet, previousStatus };
+  }
+  return null;
+}
+export function shipmentNoticeMatches(event: WorkflowEvent, shipment: WorkflowRecord) {
+  const rule = shipmentTransitions.find(item => item.kind === event.kind && item.status === event.status && item.previous.some(status => status === event.previousStatus));
+  const pallet = Array.isArray(shipment.pallets) ? shipment.pallets.find(item => item.id === event.palletId) : null;
+  return Boolean(rule && pallet && event.palletTransitionAt && pallet[rule.date] === event.palletTransitionAt && pallet[rule.actor] === event.actorName);
+}
 export function workflowSignal(module: WorkflowModule, before: WorkflowRecord | null, after: WorkflowRecord): { kind: NotificationKind; status: string; label: string } | null {
+  if (module === 'shipment') return shipmentSignal(before, after);
   if (module === 'overtime') {
     if (!before && Array.isArray(after.rows) && after.rows.some((row: any) => row.decision === 'pending'))
       return { kind: 'overtime_pending', status: 'pending', label: 'Onay bekleyen mesai' };
@@ -35,6 +57,11 @@ export function workflowSignal(module: WorkflowModule, before: WorkflowRecord | 
   return null;
 }
 export function workflowEvent(module: WorkflowModule, sourceId: string, before: WorkflowRecord | null, after: WorkflowRecord, actor: { id: string; name: string }, hash: string): WorkflowEvent | null {
+  if (module === 'shipment') {
+    const signal = shipmentSignal(before, after);
+    if (!signal) return null;
+    return { module, sourceId, kind: signal.kind, status: signal.status, created: false, previousStatus: signal.previousStatus, title: signal.label, body: [after.workOrderNumber, signal.pallet.name, actor.name].filter(Boolean).join(' · ').slice(0, 240), url: '/shipments', actorId: actor.id, actorName: actor.name, createdAt: new Date().toISOString(), pushDispatchHash: hash, palletId: signal.pallet.id, palletTransitionAt: signal.pallet[signal.date] };
+  }
   const signal = workflowSignal(module, before, after); if (!signal) return null;
   if (module === 'overtime') {
     const rows = after.rows.filter((row: any) => before ? before.rows.some((old: any) => old.id === row.id && old.decision === 'pending') && ['approved', 'rejected'].includes(row.decision) : row.decision === 'pending');
@@ -51,6 +78,7 @@ export function workflowPermissions(role: string, permissions: Partial<Record<Pe
 }
 export function workflowRecipient(event: Pick<WorkflowEvent, 'module' | 'kind' | 'status'>, role: string, permissions: Partial<Record<Permission, boolean>>) {
   const has = workflowPermissions(role, permissions);
+  if (event.module === 'shipment') return has('view_general_shipments') || has('manage_shipments');
   if (event.module === 'overtime') return has('view_overtime') || has('view_own_overtime');
   if (!has(workflowViews[event.module])) return false;
   if (event.module === 'cup') {
@@ -65,6 +93,10 @@ export function workflowRecipient(event: Pick<WorkflowEvent, 'module' | 'kind' |
 }
 export function workflowPublisher(event: WorkflowEvent, role: string, permissions: Partial<Record<Permission, boolean>>) {
   const has = workflowPermissions(role, permissions);
+  if (event.module === 'shipment') {
+    const rule = shipmentTransitions.find(item => item.kind === event.kind);
+    return !!rule && (has(rule.permission) || (permissions[rule.permission] === undefined && has('manage_shipments')));
+  }
   if (event.module === 'overtime') return has('view_overtime') && has(event.kind === 'overtime_pending' ? 'create_overtime' : 'approve_overtime');
   if (event.module === 'cup') {
     if (event.created) return has('create_cup_shipment');
@@ -75,10 +107,11 @@ export function workflowPublisher(event: WorkflowEvent, role: string, permission
   return event.kind === 'quarantine_result' ? has('approve_quarantine_release') || role.toLocaleLowerCase('tr-TR').includes('üretim direktör') : has('manage_quarantine');
 }
 export function workflowCandidatePermissions(module: WorkflowModule): Permission[] {
+  if (module === 'shipment') return ['view_general_shipments', 'manage_shipments'];
   if (module === 'overtime') return ['view_overtime', 'view_own_overtime'];
   return module === 'cup' ? ['view_shipments', 'create_cup_shipment', 'review_cup_shipment_qc', 'review_cup_shipment_kf', 'review_cup_shipment_conditional'] : module === 'gkk' ? ['view_gkk_tracking', 'view_quality_control', 'create_gkk_item', 'edit_gkk_item', 'edit_gkk_reports', 'manage_gkk_definitions'] : ['view_quarantine', 'manage_quarantine', 'approve_quarantine_release'];
 }
 export function hasNotificationAccess(role: string, permissions: Partial<Record<Permission, boolean>>) {
   const has = workflowPermissions(role, permissions);
-  return ['view_tasks', 'view_shipments', 'view_gkk_tracking', 'view_quarantine', 'view_overtime', 'view_own_overtime'].some(key => has(key as Permission));
+  return ['view_tasks', 'view_shipments', 'view_general_shipments', 'manage_shipments', 'view_gkk_tracking', 'view_quarantine', 'view_overtime', 'view_own_overtime'].some(key => has(key as Permission));
 }
