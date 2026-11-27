@@ -60,14 +60,15 @@ export async function buildShipmentApprovalWorkbook(shipment: Shipment, marking:
       cellBlock(sheet, 1, 5, 3, 15, 'MEDEF SAVUNMA SANAYİ VE DIŞ TİCARET A.Ş.', {
         bold: true, center: true, size: 20, border: { ...outline, left: undefined },
       });
-      cellBlock(sheet, 4, 2, 4, 15, 'SHIPMENT APPROVAL FORM', {
-        bold: true, center: true, size: 14, fill: gray, border: outline,
-      });
       for (const row of [1, 2, 3]) sheet.getRow(row).height = 30;
-      sheet.getRow(4).height = rowHeight(34);
       if (logoId !== undefined) sheet.addImage(logoId, { tl: { col: 1.18, row: 0.875 }, ext: { width: 155, height: 55 } });
     }
-    const firstInfoRow = includeHeading ? 5 : 1;
+    const titleRow = includeHeading ? 4 : 1;
+    cellBlock(sheet, titleRow, 2, titleRow, 15, 'SHIPMENT APPROVAL FORM', {
+      bold: true, center: true, size: 14, fill: gray, border: outline,
+    });
+    sheet.getRow(titleRow).height = rowHeight(34);
+    const firstInfoRow = titleRow + 1;
     const form = pallet.approvalForm || {};
     const info: [string, string | number | null][] = [
       ['NET WEIGHT (kg)', form.netWeightKg ?? null],

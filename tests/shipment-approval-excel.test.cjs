@@ -92,7 +92,7 @@ test('beş Excel alanı birbirinden bağımsız çıkarılabilir; lot ve toplaml
     pallets: [{ allocations: [{ lotId: 'lot-1', lotNumber: '00001234', boxCount: 4, totalQuantity: 400 }], approvalForm: { netWeightKg: 120 } }],
   };
   const options = [
-    ['heading', 'SHIPMENT APPROVAL FORM'], ['sender', 'SENDER'], ['receiver', 'RECEIVER'],
+    ['heading', 'MEDEF SAVUNMA SANAYİ VE DIŞ TİCARET A.Ş.'], ['sender', 'SENDER'], ['receiver', 'RECEIVER'],
     ['sku', 'SKU'], ['ballisticCheck', 'Ballistic Check'],
   ];
   const cases = options.map(([key]) => ({ [key]: false }));
@@ -107,8 +107,11 @@ test('beş Excel alanı birbirinden bağımsız çıkarılabilir; lot ve toplaml
     for (const [key, label] of options) assert.equal(values.has(label), fields[key] !== false, label);
     assert.equal(values.has(source.sku), fields.sku !== false);
     assert.equal(values.has(source.customerName), fields.receiver !== false);
-    if (fields.heading === false) assert.equal(sheet.getCell('B1').value, fields.sender === false ? 'NET WEIGHT (kg)' : 'SENDER');
-    const headerRow = 16 - (fields.heading === false ? 4 : 0) - ['sender', 'receiver', 'ballisticCheck'].filter(key => fields[key] === false).length;
+    const title = sheet.getCell(fields.heading === false ? 'B1' : 'B4');
+    assert.equal(title.value, 'SHIPMENT APPROVAL FORM');
+    assert.equal(title.fill.fgColor.argb, 'FFD0CECE');
+    if (fields.heading === false) assert.equal(sheet.getCell('B2').value, fields.sender === false ? 'NET WEIGHT (kg)' : 'SENDER');
+    const headerRow = 16 - (fields.heading === false ? 3 : 0) - ['sender', 'receiver', 'ballisticCheck'].filter(key => fields[key] === false).length;
     assert.equal(sheet.getCell(`B${headerRow}`).value, 'PALLET');
     assert.equal(sheet.getCell(`G${headerRow + 1}`).value, '00001234');
     assert.equal(sheet.getCell(`E${headerRow + 1}`).value, 'Örnek Markalama');

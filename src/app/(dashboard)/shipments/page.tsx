@@ -86,7 +86,7 @@ const messageOf = (error: unknown) => error instanceof Error ? error.message : '
 const dateInputValue = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const completedShipmentStatuses: Shipment['status'][] = ['Sevk Edildi', 'Tamamlandı'];
 const approvalExcelFields = [
-  ['heading', 'Üst başlık ve logo'],
+  ['heading', 'Firma adı ve logo'],
   ['sender', 'Sender'],
   ['receiver', 'Receiver'],
   ['sku', 'SKU'],
