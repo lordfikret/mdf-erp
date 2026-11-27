@@ -2,6 +2,7 @@ import { normalizeTaskPermissions } from '@/lib/task-permissions';
 import { notificationAllowed } from '@/lib/notification-preferences';
 import { readTaskComments } from '@/lib/task-comments-data';
 import { NextResponse } from 'next/server';
+import { canDiscussTask } from '@/lib/task-access';
 import { PushError, pushActor, pushDatabase, readPushBody } from '@/lib/push-server';
 import { taskAssignmentMailText, taskEmailPublicOrigin, type TaskEmailIssue } from '@/lib/task-assignment-email';
 import { taskNotificationUrl } from '@/lib/task-notifications';
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
     if (isComment && !validId(assignment?.commentId)) throw new PushError('Yorum bilgisi geçersiz.');
     const commentRef = isComment ? taskRef.collection('comments').doc(assignment.commentId) : null;
     const comment = isComment ? (await commentRef!.get()).data() || readTaskComments(task?.comments).find(item => item.id === assignment.commentId) : null;
-    const isParticipant = (data: FirebaseFirestore.DocumentData | undefined) => !!data && (data.creatorId === actor.id || data.assigneeIds?.includes(actor.id));
+    const isParticipant = (data: FirebaseFirestore.DocumentData | undefined) => canDiscussTask(data, actor.id);
     if (isComment ? actorPermissions.comment_tasks !== true || comment?.authorId !== actor.id || !isParticipant(task) : task?.creatorId !== actor.id || (actorPermissions.create_tasks !== true && actorPermissions.edit_own_tasks !== true)) throw new PushError('Görev bildirimini gönderme yetkiniz yok.', 403);
     if (typeof assignment?.deliveryJobId === 'string') {
       const expected = isComment ? `${taskId}--comment--${assignment.commentId}` : isUpdate ? `${taskId}--update--${assignmentId}` : `${taskId}--assignment`;

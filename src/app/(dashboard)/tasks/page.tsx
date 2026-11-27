@@ -13,7 +13,7 @@ import { TaskDetailInfo } from '@/components/task-detail-info';
 import detailStyles from '@/components/task-detail.module.css';
 import { TaskActivityLog } from '@/components/task-activity';
 import { taskCompletionVisible, taskMatchesFocus, type TaskFocus } from '@/lib/task-presentation';
-import { canEditTask, canParticipateInTask, isTaskCcOnly } from '@/lib/task-access';
+import { canEditTask, canParticipateInTask, isTaskCcOnly, taskCcNames } from '@/lib/task-access';
 import { TASK_FILE_ACCEPT, taskFileType } from '@/lib/task-files';
 import { discardTaskFiles, uploadTaskFile } from '@/lib/task-file-upload';
 import { normalizeTaskAttachmentDescription, TASK_ATTACHMENT_DESCRIPTION_LIMIT } from '@/lib/task-attachment-description';
@@ -377,6 +377,8 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
     const [dueDate, setDueDate] = React.useState<Date | undefined>();
     const [assigneeIds, setAssigneeIds] = React.useState<string[]>([]);
     const [ccIds, setCcIds] = React.useState<string[]>([]);
+    const [ccOpen, setCcOpen] = React.useState(false);
+    const [ccSearch, setCcSearch] = React.useState("");
     const [openCombobox, setOpenCombobox] = React.useState(false);
 
     const { saveTaskAssigneeGroups } = useStore();
@@ -402,7 +404,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
             setStatus(task?.status || "To-do"); setPriority(task?.priority || "Orta");
             setDueDate(task?.dueDate ? new Date(task.dueDate) : undefined);
             setAssigneeIds(task?.assigneeIds || []); setUserSearch(""); setOpenCombobox(false); setGroupName(""); setEditingGroupId(null);
-            setCcIds([]);
+            setCcIds([]); setCcOpen(false); setCcSearch("");
             setFiles([]); setDraftChecklist([]); setChecklistText(''); setEditingGroups(false);
             setPollEnabled(false); setPollQuestion(''); setPollOptions(['', '']);
         }
@@ -437,6 +439,8 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
 
     const filteredUsers = filterTaskUsers(assignableUsers, userSearch);
     const selectedUsers = users.filter(user => assigneeIds.includes(user.id));
+    const ccCandidates = assignableUsers.filter(user => user.id !== currentUser.id && !assigneeIds.includes(user.id));
+    const toggleCc = (id: string) => setCcIds(previous => previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id]);
     
     const persistGroup = async (removeId?: string) => {
         if (groupLock.current || !hasPermission('manage_task_groups')) return;
@@ -537,14 +541,26 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                             </Popover>
                             {!task && <div className="space-y-2 border-t pt-2">
                               <Label htmlFor="task-cc">CC · Bilgi</Label>
-                              <select id="task-cc" value="" disabled={saving} className="h-10 w-full rounded-md border bg-background px-2 text-sm"
-                                onChange={event => { const id = event.target.value; if (id) setCcIds(previous => [...new Set([...previous, id])]); }}>
-                                <option value="">Bilgi alacak kişiyi seçin</option>
-                                {assignableUsers.filter(user => user.id !== currentUser.id && !assigneeIds.includes(user.id) && !ccIds.includes(user.id)).map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
-                              </select>
-                              <div className="flex flex-wrap gap-1.5">{assignableUsers.filter(user => ccIds.includes(user.id) && !assigneeIds.includes(user.id)).map(user =>
+                              <Popover open={ccOpen} onOpenChange={open => { setCcOpen(open); if (!open) setCcSearch(""); }}>
+                                <PopoverTrigger asChild><Button id="task-cc" type="button" variant="outline" role="combobox" aria-expanded={ccOpen} disabled={saving}
+                                  className="h-auto min-h-10 w-full justify-start whitespace-normal text-left">
+                                  {ccCandidates.filter(user => ccIds.includes(user.id)).map(user => user.name).join(', ') || 'Kullanıcı seçin'}
+                                </Button></PopoverTrigger>
+                                <PopoverContent className="w-[300px] max-w-[calc(100vw-2rem)] p-0" align="start">
+                                  <Command shouldFilter={false}>
+                                    <CommandInput placeholder="Kullanıcı ara..." value={ccSearch} onValueChange={setCcSearch} />
+                                    <CommandList><CommandEmpty>Kullanıcı bulunamadı.</CommandEmpty><CommandGroup>
+                                      {filterTaskUsers(ccCandidates, ccSearch).map(user => <CommandItem key={user.id} value={user.id} onSelect={() => toggleCc(user.id)} className="min-h-10 cursor-pointer" disabled={saving}>
+                                        <div className={cn("mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary", ccIds.includes(user.id) ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible")}><Check className="h-4 w-4" /></div>
+                                        {user.name}
+                                      </CommandItem>)}
+                                    </CommandGroup></CommandList>
+                                  </Command>
+                                </PopoverContent>
+                              </Popover>
+                              <div className="flex flex-wrap gap-1.5">{ccCandidates.filter(user => ccIds.includes(user.id)).map(user =>
                                 <Button key={user.id} type="button" size="sm" variant="outline" disabled={saving}
-                                  onClick={() => setCcIds(previous => previous.filter(id => id !== user.id))} aria-label={`${user.name} kişisini bilgi listesinden çıkar`}>
+                                  onClick={() => toggleCc(user.id)} aria-label={`${user.name} kişisini bilgi listesinden çıkar`}>
                                   {user.name}<X className="ml-1 h-3 w-3" />
                                 </Button>)}</div>
                             </div>}
@@ -622,7 +638,7 @@ type TaskDetailDialogProps = {
 };
 
 function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, canDelete, onEdit }: TaskDetailDialogProps) {
-    const { hasPermission } = useStore();
+    const { hasPermission, users } = useStore();
     if (!task) return null;
 
     const ccOnly = isTaskCcOnly(task, currentUser.id);
@@ -642,7 +658,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
                         <Badge variant={task.status === 'Done' ? 'default' : 'secondary'} className={cn(task.status === 'In Progress' && "bg-amber-100 text-amber-700")}>
                             {statusMap[task.status]}
                         </Badge>
-                        {ccOnly && <Badge variant="secondary" className="bg-sky-100 text-sky-900">Bilgi · Salt okunur</Badge>}
+                        {ccOnly && <Badge variant="secondary" className="bg-sky-100 text-sky-900">Bilgi · CC</Badge>}
                         <span className="text-slate-400 dark:text-slate-500 text-xs flex items-center gap-1">
                             <Clock className="h-3 w-3" /> Oluşturan: {task.creatorName}
                         </span>
@@ -651,7 +667,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
                 </DialogHeader>
                 <div className={detailStyles.body}>
                     <div className="min-w-0 space-y-3 py-1">
-                        <TaskDetailInfo task={task} />
+                        <TaskDetailInfo task={task} ccNames={taskCcNames(task, users, currentUser)} />
                         <TaskAttachments task={task} />
                         <TaskChecklist key={task.id} task={task} />
                         {!ccOnly && <TaskPolls key={`polls-${task.id}`} task={task} />}

@@ -3,7 +3,7 @@ import * as React from 'react';
 import { collection, getDocs, limit, orderBy, query, startAfter, type QueryDocumentSnapshot, type DocumentData } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
 import { useStore } from '@/lib/store';
-import { canParticipateInTask } from '@/lib/task-access';
+import { canDiscussTask } from '@/lib/task-access';
 import { readTaskComments } from '@/lib/task-comments-data';
 import type { Task, TaskAttachment } from '@/lib/data';
 import { TaskFileTile } from '@/components/task-file-tile';
@@ -15,7 +15,7 @@ export function TaskFileLibrary({ task }: { task: Task }) {
   const [open, setOpen] = React.useState(false), [busy, setBusy] = React.useState(false), [more, setMore] = React.useState(false), [error, setError] = React.useState(''), [search, setSearch] = React.useState('');
   const [loaded, setLoaded] = React.useState<TaskAttachment[]>([]);
   const cursor = React.useRef<QueryDocumentSnapshot<DocumentData>>(), lock = React.useRef(false), version = React.useRef(0);
-  const allowed = hasPermission('view_task_attachments') && canParticipateInTask(task, currentUser?.id);
+  const allowed = hasPermission('view_tasks') && hasPermission('view_task_attachments') && canDiscussTask(task, currentUser?.id);
   const load = React.useCallback(async (reset = false) => {
     if (lock.current || !allowed) return;
     lock.current = true; setBusy(true); const request = version.current;

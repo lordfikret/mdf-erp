@@ -10,7 +10,7 @@ import { TaskFileLibrary } from '@/components/task-file-library';
 import { TaskDetailInfo } from '@/components/task-detail-info';
 import detailStyles from '@/components/task-detail.module.css';
 import { TaskActivityLog } from '@/components/task-activity';
-import { canEditTask, canParticipateInTask } from '@/lib/task-access';
+import { canEditTask, canParticipateInTask, taskCcNames } from '@/lib/task-access';
 import { TaskStatusSelect } from "@/components/task-status-select";
 import { taskChecklistProgress } from "@/lib/task-checklist";
 import { taskDayKey, taskIsOverdue, taskMatchesSearch, TASK_STATUS_LABELS } from "@/lib/task-presentation";
@@ -155,7 +155,7 @@ type TaskDetailDialogProps = {
 };
 
 function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, canDelete }: TaskDetailDialogProps) {
-    const { hasPermission } = useStore();
+    const { hasPermission, users } = useStore();
     if (!task) return null;
 
     const statusMap: Record<string, string> = {
@@ -182,7 +182,7 @@ function TaskDetailDialog({ isOpen, onOpenChange, task, currentUser, onDelete, c
                 </DialogHeader>
                 <div className={detailStyles.body}>
                     <div className="min-w-0 space-y-3 py-1">
-                        <TaskDetailInfo task={task} />
+                        <TaskDetailInfo task={task} ccNames={taskCcNames(task, users, currentUser)} />
                         <TaskAttachments task={task} />
                         <TaskChecklist key={task.id} task={task} />
                         <TaskFileLibrary key={task.id} task={task} />

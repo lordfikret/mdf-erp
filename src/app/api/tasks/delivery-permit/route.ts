@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { pushActor,pushDatabase,pushSettings,readPushBody,PushError } from '@/lib/push-server';
 import { normalizeTaskPermissions } from '@/lib/task-permissions';
 import { signTaskMail, type TaskMailScope } from '@/lib/task-delivery-permit';
+import { canDiscussTask } from '@/lib/task-access';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
 export async function POST(request:Request) {
@@ -15,7 +16,7 @@ export async function POST(request:Request) {
     if(actor.data.role!=='Admin'&&(!allowed.view_tasks||!(body.kind==='assignment'?allowed.create_tasks:body.kind==='comment'?allowed.comment_tasks:allowed.edit_own_tasks))) throw new PushError('Görev bildirimi yetkiniz yok.',403);
     if(body.kind!=='assignment') {
       const task=(await db.collection('tasks').doc(body.taskId).get()).data();
-      if(!task||task.deleted||(body.kind==='update'?task.creatorId!==actor.id:task.creatorId!==actor.id&&!task.assigneeIds?.includes(actor.id))) throw new PushError('Görev bildirimine erişilemiyor.',403);
+      if(!task||task.deleted||(body.kind==='update'?task.creatorId!==actor.id:!canDiscussTask(task, actor.id))) throw new PushError('Görev bildirimine erişilemiyor.',403);
       if(body.kind==='comment'&&body.recipientIds.some((id:string)=>id!==task.creatorId&&!task.assigneeIds?.includes(id))) throw new PushError('Görevin atanan kişileri değişti. Tekrar deneyin.',409);
     }
     const scope:TaskMailScope={taskId:body.taskId,kind:body.kind,sourceId:body.sourceId,actorId:actor.id,assignmentId:body.assignmentId,recipientIds:body.recipientIds};

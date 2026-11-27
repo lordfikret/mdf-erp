@@ -4,7 +4,7 @@ const root = path.resolve(__dirname, '../src');
 const read = name => fs.readFileSync(path.join(root, name), 'utf8');
 function load(name, overrides = {}) {
   const file = path.join(root, name), m = new Module(file, module); m.paths = module.paths;
-  m.require = key => Object.hasOwn(overrides, key) ? overrides[key] : key.startsWith('./') ? load(path.join(path.dirname(name), key) + '.ts', overrides) : require(key);
+  m.require = key => Object.hasOwn(overrides, key) ? overrides[key] : key.startsWith('./') ? load(path.join(path.dirname(name), key) + '.ts', overrides) : key.startsWith('@/') ? load(key.slice(2) + '.ts', overrides) : require(key);
   m._compile(ts.transpileModule(read(name), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText, file); return m.exports;
 }
 const presentation = load('lib/task-presentation.ts'), checklist = load('lib/task-checklist.ts'), files = load('lib/task-files.ts'), mail = load('lib/task-assignment-email.ts');

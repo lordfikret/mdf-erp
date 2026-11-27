@@ -25,5 +25,9 @@ test('onay ucu mevcut oturumu ve yetkiyi denetler; istemcinin aktör veya e-post
  const ref=p=>({path:p,doc:id=>ref(p+'/'+id),get:async()=>({data:()=>docs[p]})});
  const route=load('app/api/tasks/delivery-permit/route',{'@/lib/push-server':{PushError,pushActor:async()=>{if(!authenticated)throw new PushError('Oturum gerekli.',401);return{id:'actor',data:{role}}},readPushBody:async()=>scopeBody,pushSettings:()=>({privateKey:key}),pushDatabase:()=>({collection:ref,getAll:async(...refs)=>refs.map(r=>({data:()=>docs[r.path]}))})}});
  const req=()=>new Request('https://erp.test/api',{method:'POST'});const response=await route.POST(req());assert.equal(response.status,200);const permit=await response.json();assert(api.verifyTaskMail(scope,permit,key));assert.deepEqual(permit.recipients,emails);
- role='Other';assert.equal((await route.POST(req())).status,403);role='Admin';scopeBody={...scopeBody,kind:'comment'};assert.equal((await route.POST(req())).status,409);authenticated=false;assert.equal((await route.POST(req())).status,401);
+ role='Other';assert.equal((await route.POST(req())).status,403);role='Admin';scopeBody={...scopeBody,kind:'comment'};assert.equal((await route.POST(req())).status,409);
+ docs['tasks/task']={creatorId:'u',assigneeIds:['v'],ccIds:['actor']};
+ assert.equal((await route.POST(req())).status,200);
+ scopeBody={...scopeBody,kind:'update'};assert.equal((await route.POST(req())).status,403);
+ authenticated=false;assert.equal((await route.POST(req())).status,401);
 });

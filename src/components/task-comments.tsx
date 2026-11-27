@@ -7,7 +7,7 @@ import { useStore } from '@/lib/store';
 import { db } from '@/lib/firebase/config';
 import type { Task, TaskAttachment, TaskComment } from '@/lib/data';
 import { readTaskComments } from '@/lib/task-comments-data';
-import { canParticipateInTask } from '@/lib/task-access';
+import { canDiscussTask } from '@/lib/task-access';
 import { taskFileType, TASK_FILE_ACCEPT } from '@/lib/task-files';
 import { uploadTaskFile } from '@/lib/task-file-upload';
 import { normalizeTaskAttachmentDescription, TASK_ATTACHMENT_DESCRIPTION_LIMIT } from '@/lib/task-attachment-description';
@@ -32,7 +32,7 @@ function TaskCommentComposer({ task }: { task: Task }) {
   const [busy, setBusy] = React.useState(false);
   const [progress, setProgress] = React.useState('');
   const lock = React.useRef(false), id = React.useRef(''), uploaded = React.useRef(new Map<string, TaskAttachment>()), alive = React.useRef(true);
-  const canComment = !!currentUser && hasPermission('comment_tasks') && canParticipateInTask(task, currentUser.id);
+  const canComment = !!currentUser && hasPermission('view_tasks') && hasPermission('comment_tasks') && canDiscussTask(task, currentUser.id);
   const canAttach = canComment && hasPermission('attach_task_comment_files') && hasPermission('view_task_attachments');
   const session = React.useRef({ id: currentUser?.id, canComment, canAttach });
   session.current = { id: currentUser?.id, canComment, canAttach };
@@ -86,7 +86,7 @@ export function TaskComments({ task, active = true }: { task: Task; active?: boo
   const cursor = React.useRef<QueryDocumentSnapshot<DocumentData>>(), initialized = React.useRef(false), version = React.useRef(0), lock = React.useRef(false);
   const viewport = React.useRef<HTMLDivElement>(null), followTail = React.useRef(true), firstScroll = React.useRef(true), newest = React.useRef('');
   const anchor = React.useRef<{ id?: string; offset: number; height: number; top: number; ready: boolean }>();
-  const allowed = active && hasPermission('view_tasks') && canParticipateInTask(task, currentUser?.id);
+  const allowed = active && hasPermission('view_tasks') && canDiscussTask(task, currentUser?.id);
   const merge = (next: TaskComment[]) => setLoaded(previous => [...new Map([...previous, ...next].map(item => [item.id, item])).values()]);
   React.useEffect(() => {
     version.current++; initialized.current = false; cursor.current = undefined; lock.current = false; setLoaded([]); setMore(false); setError('');

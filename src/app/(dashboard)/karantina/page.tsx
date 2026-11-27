@@ -155,33 +155,19 @@ function ProductFields({ item }: { item: QuarantineItem }) {
   return <div className="q-grid">{fields.map(([label, value]) => <div className="q-field" key={label}><b>{label}</b><span>{value}</span></div>)}</div>
 }
 
-function QuarantineReportDownloads({ item }: { item: QuarantineItem }) {
-  const [downloading, setDownloading] = React.useState<string | null>(null)
-  const { toast } = useToast()
-  const files = (item.attachments || []).filter(file => !file.deletedAt)
-  if (!files.length) return <span className="text-muted-foreground">—</span>
-  return <div className="grid min-w-32 max-w-52 gap-1">
-    {files.map(file => <div key={file.id} className="flex items-center gap-1">
-      <a href={file.url} target="_blank" rel="noopener noreferrer" title={file.name} className="min-w-0 truncate text-xs font-medium underline">{file.name}</a>
-      <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0"
-        title={`${file.name} indir`} aria-label={`${file.name} indir`} disabled={downloading !== null}
-        onClick={async () => {
-          if (downloading) return
-          setDownloading(file.id)
-          try {
-            const response = await fetch(file.url, { credentials: 'omit' })
-            if (!response.ok) throw new Error('Dosya indirilemedi.')
-            const objectUrl = URL.createObjectURL(await response.blob())
-            const link = document.createElement('a')
-            link.href = objectUrl; link.download = file.name
-            document.body.append(link); link.click(); link.remove()
-            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000)
-          } catch {
-            toast({ title: 'Dosya indirilemedi', description: 'Dosya adına tıklayıp açmayı deneyin.', variant: 'destructive' })
-          } finally { setDownloading(null) }
-        }}>{downloading === file.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}</Button>
-    </div>)}
-  </div>
+function QuarantineReportsButton({ item, editable }: { item: QuarantineItem; editable: boolean }) {
+  const [open, setOpen] = React.useState(false)
+  const [uploading, setUploading] = React.useState(false)
+  return <Dialog open={open} onOpenChange={value => { if (!uploading) setOpen(value) }}>
+    <Button type="button" variant="outline" size="sm" className="h-8 whitespace-nowrap px-2 text-xs" onClick={() => setOpen(true)}>
+      <FileText className="mr-1.5 h-4 w-4" />Raporlar ve Görseller
+    </Button>
+    <DialogContent className="max-h-[94dvh] overflow-y-auto sm:max-w-2xl">
+      <DialogHeader><DialogTitle>Raporlar ve Görseller</DialogTitle><DialogDescription>{item.quarantineCode} · {item.productType} · Lot {item.lotNumber}</DialogDescription></DialogHeader>
+      {open && <QuarantineAttachments item={item} editable={editable} downloadable onUploadingChange={setUploading} />}
+      <DialogFooter><Button variant="outline" disabled={uploading} onClick={() => setOpen(false)}>Kapat</Button></DialogFooter>
+    </DialogContent>
+  </Dialog>
 }
 
 function Signature({ title, name, role }: { title: string; name: string; role: string }) {
@@ -430,7 +416,46 @@ export default function KarantinaPage() {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-      </CardHeader><CardContent className="p-0"><div className="overflow-x-auto"><Table><TableHeader><TableRow className="bg-muted/40 hover:bg-muted/40"><TableHead>Ürün Kaydı</TableHead><TableHead>Ürün</TableHead><TableHead>Lot</TableHead><TableHead>Miktar</TableHead><TableHead>Karantina Sebebi</TableHead><TableHead>Raporlar</TableHead><TableHead>Süre</TableHead><TableHead>Durum</TableHead><TableHead>Karantinaya Alan</TableHead><TableHead className="w-16 text-right">İşlem</TableHead></TableRow></TableHeader><TableBody>{activeItems.length === 0 ? <EmptyRow colSpan={10} text="Aktif karantina kaydı bulunmuyor." /> : activeItems.map(item => <TableRow key={item.id} className="align-top"><TableCell><div className="font-mono font-semibold text-primary">{item.quarantineCode}</div><div className="mt-1 text-xs text-muted-foreground">{dateTime(item.entryDate)} · İE {item.workOrderNumber || "—"}</div></TableCell><TableCell><div className="font-semibold">{item.productType} <span className="font-normal text-muted-foreground">({item.caliber})</span></div></TableCell><TableCell><div className="mt-1 text-xs"> <span className="font-medium">{item.lotNumber}</span> · {item.marking || "—"} · {item.grain || "—"}</div></TableCell><TableCell><div className="font-semibold tabular-nums">{item.approxQuantity.toLocaleString("tr-TR")} adet</div><div className="mt-1 text-xs text-muted-foreground">{item.weightKg.toLocaleString("tr-TR")} kg</div></TableCell><TableCell className="max-w-[260px]"><p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm">{item.reason}</p></TableCell><TableCell><QuarantineReportDownloads item={item} /></TableCell><TableCell className="whitespace-nowrap">{(() => { const days = quarantineElapsedDays(item.entryDate, now); return days === null ? "—" : `${days} gün` })()}</TableCell><TableCell>{statusBadge(item)}{item.releaseRequest?.status === "rejected" && item.releaseRequest.reviewNote && <p className="mt-2 max-w-[220px] text-xs text-red-700">{item.releaseRequest.reviewNote}</p>}</TableCell><TableCell><div className="font-medium">{item.quarantineTakenBy || item.enteredBy}</div><div className="mt-1 text-xs text-muted-foreground">Kaydeden: {item.enteredBy}</div></TableCell><TableCell className="text-right"><ItemActions item={item} canManage={canManage} canApprove={canApprove} onEdit={() => { setEditingItem(item); setEditorOpen(true) }} onRequest={() => setRequestItem(item)} onReview={() => setReviewItem(item)} onComplete={() => setCompleteItem(item)} onPrint={kind => showDocument(item, kind)} /></TableCell></TableRow>)}</TableBody></Table></div></CardContent></Card></TabsContent>
+      </CardHeader>
+      <CardContent className="p-0">
+        <Table className="min-w-[1260px] table-fixed">
+          <colgroup>
+            <col className="w-[126px]" /><col className="w-[154px]" /><col className="w-[138px]" /><col className="w-[96px]" />
+            <col /><col className="w-[174px]" /><col className="w-[60px]" /><col className="w-[128px]" /><col className="w-[145px]" /><col className="w-[48px]" />
+          </colgroup>
+          <TableHeader>
+            <TableRow className="bg-muted/40 hover:bg-muted/40 [&>th]:h-10 [&>th]:px-2 [&>th]:text-xs">
+              <TableHead>Ürün Kaydı</TableHead><TableHead>Ürün</TableHead><TableHead>Lot</TableHead><TableHead>Miktar</TableHead>
+              <TableHead>Karantina Sebebi</TableHead><TableHead>Raporlar</TableHead><TableHead>Süre</TableHead><TableHead>Durum</TableHead>
+              <TableHead>Karantinaya Alan</TableHead><TableHead className="text-right">İşlem</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {activeItems.length === 0 ? <EmptyRow colSpan={10} text="Aktif karantina kaydı bulunmuyor." /> : activeItems.map(item => {
+              const days = quarantineElapsedDays(item.entryDate, now)
+              const takenBy = item.quarantineTakenBy || item.enteredBy
+              const lotMeta = [item.marking, item.grain].filter(Boolean).join(" · ")
+              const entryDay = quarantineEntryDay(item.entryDate)
+              const shortDate = entryDay ? entryDay.split("-").reverse().join(".") : "—"
+              return <TableRow key={item.id} className="[&>td]:px-2 [&>td]:py-2 [&>td]:align-middle">
+                <TableCell>
+                  <div title={item.quarantineCode} className="truncate font-mono text-sm font-semibold text-primary">{item.quarantineCode}</div>
+                  <div title={`${dateTime(item.entryDate)} · İE ${item.workOrderNumber || "—"}`} className="truncate text-[11px] text-muted-foreground">{shortDate} · İE {item.workOrderNumber || "—"}</div>
+                </TableCell>
+                <TableCell><div title={`${item.productType} (${item.caliber})`} className="line-clamp-2 break-words text-sm font-semibold leading-snug">{item.productType} <span className="font-normal text-muted-foreground">({item.caliber})</span></div></TableCell>
+                <TableCell><div title={item.lotNumber} className="truncate font-mono text-sm font-medium">{item.lotNumber}</div>{lotMeta && <div title={lotMeta} className="truncate text-xs text-muted-foreground">{lotMeta}</div>}</TableCell>
+                <TableCell className="whitespace-nowrap"><div className="text-sm font-semibold tabular-nums">{item.approxQuantity.toLocaleString("tr-TR")} adet</div><div className="text-xs text-muted-foreground">{item.weightKg.toLocaleString("tr-TR")} kg</div></TableCell>
+                <TableCell><details className="group text-sm"><summary title="Karantina sebebinin tamamını göster" className="cursor-pointer list-none"><span className="line-clamp-2 break-words leading-snug underline decoration-dotted underline-offset-2 group-open:line-clamp-none group-open:whitespace-pre-wrap">{item.reason}</span></summary></details></TableCell>
+                <TableCell><QuarantineReportsButton item={item} editable={canManage} /></TableCell>
+                <TableCell className="whitespace-nowrap text-xs">{days === null ? "—" : `${days} gün`}</TableCell>
+                <TableCell>{statusBadge(item)}{item.releaseRequest?.status === "rejected" && item.releaseRequest.reviewNote && <p title={item.releaseRequest.reviewNote} className="mt-1 line-clamp-1 text-xs text-red-700">{item.releaseRequest.reviewNote}</p>}</TableCell>
+                <TableCell><div title={takenBy} className="truncate text-sm font-medium">{takenBy}</div>{takenBy !== item.enteredBy && <div title={`Kaydeden: ${item.enteredBy}`} className="truncate text-xs text-muted-foreground">Kaydeden: {item.enteredBy}</div>}</TableCell>
+                <TableCell className="text-right"><ItemActions item={item} canManage={canManage} canApprove={canApprove} onEdit={() => { setEditingItem(item); setEditorOpen(true) }} onRequest={() => setRequestItem(item)} onReview={() => setReviewItem(item)} onComplete={() => setCompleteItem(item)} onPrint={kind => showDocument(item, kind)} /></TableCell>
+              </TableRow>
+            })}
+          </TableBody>
+        </Table>
+      </CardContent></Card></TabsContent>
 
       <TabsContent value="approvals"><Card><CardHeader className="border-b bg-muted/20"><CardTitle className="text-lg">Üretim Direktörü Onayı Bekleyen Çıkışlar</CardTitle></CardHeader><CardContent className="grid gap-4 p-4 lg:grid-cols-2">{pendingItems.length === 0 ? <div className="col-span-full flex min-h-52 flex-col items-center justify-center text-center text-muted-foreground"><CheckCircle2 className="mb-3 h-10 w-10 text-emerald-500" /><p className="font-medium text-foreground">Bekleyen çıkış talebi yok</p><p className="text-sm">Yeni talepler burada incelenmek üzere listelenir.</p></div> : pendingItems.map(item => <div key={item.id} className="rounded-xl border bg-card p-5 shadow-sm"><div className="flex items-start justify-between gap-3"><div><div className="font-mono text-sm font-semibold text-primary">{item.quarantineCode}</div><h3 className="mt-1 text-lg font-semibold">{item.productType} / {item.caliber}</h3><p className="text-sm text-muted-foreground">Lot {item.lotNumber}</p></div><Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100">Onay bekliyor</Badge></div><div className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-muted/40 p-3 text-sm"><div><span className="text-muted-foreground">Talep miktarı</span><div className="font-semibold">{item.releaseRequest?.quantity.toLocaleString("tr-TR")} adet</div></div><div><span className="text-muted-foreground">Talep eden</span><div className="font-semibold">{item.releaseRequest?.requestedByName}</div></div></div><div className="mt-4"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Çıkış sebebi</div><p className="mt-1 text-sm">{item.releaseRequest?.reason}</p></div><div className="mt-3"><div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Kalite kontrol açıklaması</div><p className="mt-1 whitespace-pre-wrap break-words text-sm">{item.releaseRequest?.qualityControlExplanation}</p></div><div className="mt-4"><QuarantineAttachments item={item} /></div><div className="mt-5 flex justify-end">{canApprove ? <Button onClick={() => setReviewItem(item)}><ClipboardCheck className="mr-2 h-4 w-4" />Talebi İncele</Button> : <p className="text-xs text-muted-foreground">Karar vermek için üretim direktörü yetkisi gerekir.</p>}</div></div>)}</CardContent></Card></TabsContent>
 

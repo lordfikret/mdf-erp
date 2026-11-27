@@ -68,11 +68,21 @@ test('yetkisiz, ilişkisiz veya başarısız işlem yorum/dosya referansı ve bi
   await assert.rejects(denied.run('t', '', { id: 'c1', attachments: [file()] }), /yetki/);
   assert.equal(denied.records.size, 1);
   const stranger = fixture(); stranger.deps.state.currentUser.id = 'other';
-  await assert.rejects(stranger.run('t', 'Test', { id: 'c1' }), /Yalnız/); assert.equal(stranger.records.size, 1);
+  await assert.rejects(stranger.run('t', 'Test', { id: 'c1' }), /yorum yazma yetkiniz yok/); assert.equal(stranger.records.size, 1);
   const failed = fixture(); failed.fail(true);
   await assert.rejects(failed.run('t', 'Test', { id: 'c1' }), /Bağlantı/);
   assert.equal(failed.records.size, 1); assert.equal(failed.queue.length, 0);
   await assert.rejects(failed.run('t', '', { id: 'c1' }), /dosya ekleyin/);
+});
+test('CC alıcısı mevcut yorum ve dosya yetkileriyle bir dosyalı yorum gönderebilir', async () => {
+  const f = fixture();
+  f.deps.state.currentUser.id = 'cc-user';
+  f.records.get('tasks/t').ccIds = ['cc-user'];
+  await f.run('t', 'Bilgi notu', { id: 'c1', attachments: [file()] });
+  const comment = f.records.get('tasks/t/comments/c1');
+  assert.equal(comment.authorId, 'cc-user');
+  assert.equal(comment.attachments.length, 1);
+  assert.equal(f.records.get('tasks/t').assigneeIds.includes('cc-user'), false);
 });
 test('arşiv üç günle sınırlı değildir; Kıbrıs tarih sınırları ve tarihsiz eski kayıtlar korunur', () => {
   const task = { id: 't', title: 'Eski önemli rapor', status: 'Done', completedAt: '2026-01-10T23:30:00Z' };

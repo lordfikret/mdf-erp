@@ -7,6 +7,7 @@ import { taskAssignmentMailText, taskEmailPublicOrigin, type TaskEmailIssue } fr
 import { taskSmtpPassword, taskSmtpRecipients, sendTaskSmtp } from './task-smtp';
 import { taskNotificationUrl } from './task-notifications';
 import { verifyTaskMail, type TaskMailPermit } from './task-delivery-permit';
+import { canDiscussTask } from './task-access';
 
 const validId = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,128}$/.test(value);
 const validProfileId = (value: unknown): value is string => typeof value === 'string' && !!value && value !== '.' && value !== '..' && !/[\/\u0000-\u001f]/.test(value) && Buffer.byteLength(value, 'utf8') <= 1500;
@@ -70,7 +71,7 @@ export async function runTaskDeliveryJob(id: string, db: Firestore = pushDatabas
     if (!task || !source || !actor || task.deleted || !Array.isArray(task.assigneeIds) || source.deliveryJobId !== id) return finish('cancelled');
     const actorPermission = await permissions(db, actor);
     const participant = (userId: string) => task.creatorId === userId || task.assigneeIds.includes(userId);
-    if (!actorPermission.view_tasks || (job.kind === 'comment' ? source.authorId !== job.actorId || !participant(job.actorId) || !actorPermission.comment_tasks : task.creatorId !== job.actorId || (!actorPermission.create_tasks && !actorPermission.edit_own_tasks))) return finish('cancelled');
+    if (!actorPermission.view_tasks || (job.kind === 'comment' ? source.authorId !== job.actorId || !canDiscussTask(task, job.actorId) || !actorPermission.comment_tasks : task.creatorId !== job.actorId || (!actorPermission.create_tasks && !actorPermission.edit_own_tasks))) return finish('cancelled');
     if (job.kind === 'update' && (source.kind !== 'update' || source.actorId !== job.actorId || !Array.isArray(source.changes) || !source.changes.length || source.changes.length > 6 || !source.changes.every((value: unknown) => typeof value === 'string' && value.length <= 1000))) return finish('cancelled');
     const sourceTime = job.kind === 'update' ? Number(source.assignedAt) : Date.parse(job.kind === 'comment' ? source.timestamp : task.createdAt);
     if (!Number.isFinite(sourceTime) || Math.abs(sourceTime - job.createdAt) > 300000) return finish('cancelled');

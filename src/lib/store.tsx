@@ -104,7 +104,7 @@ import { enqueueTaskPush, taskPushCapability } from '@/lib/push-client';
 import { newTaskEmailRecipients, taskMailDate } from '@/lib/task-assignment-email';
 import { TASK_STATUS_LABELS } from '@/lib/task-presentation';
 import { hasTaskEmailSession, sendTaskAssignmentEmail, authorizeTaskDelivery } from '@/lib/task-assignment-email-client';
-import { canEditTask, canParticipateInTask } from '@/lib/task-access';
+import { canDiscussTask, canEditTask, canParticipateInTask } from '@/lib/task-access';
 import { taskActivity } from '@/lib/task-activity';
 import { validateTaskCommentFiles, type TaskCommentSubmission } from '@/lib/task-comment-files';
 import { readTaskComments } from '@/lib/task-comments-data';
@@ -4616,7 +4616,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   
   const addComment = React.useCallback(async (taskId: string, commentText: string, submission?: TaskCommentSubmission) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('comment_tasks')) throw new Error('Yorum yazma yetkiniz yok.');
+    if (!currentUser || !hasPermission('view_tasks') || !hasPermission('comment_tasks')) throw new Error('Yorum yazma yetkiniz yok.');
     if (typeof commentText !== 'string' || commentText.length > 5000) throw new Error('Yorum en fazla 5000 karakter olabilir.');
     const commentId = submission?.id || crypto.randomUUID();
     if (!/^[\w-]{1,128}$/.test(commentId)) throw new Error('Yorum kimliği geçersiz.');
@@ -4644,7 +4644,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const target = doc(db, 'tasks', taskId), snapshot = await transaction.get(target);
       if (!snapshot.exists()) throw new Error('Görev bulunamadı.');
       const task = { ...snapshot.data(), id: taskId } as Task;
-      if (!canParticipateInTask(task, currentUser.id)) throw new Error('Yalnız görevi açan ve atanan kişiler yorum yazabilir.');
+      if (!canDiscussTask(task, currentUser.id)) throw new Error('Bu göreve yorum yazma yetkiniz yok.');
       const existing = await transaction.get(commentRef);
       const existingComment = existing.exists() ? existing.data() : readTaskComments(task.comments).find(comment => comment.id === commentId);
       if (existingComment) {

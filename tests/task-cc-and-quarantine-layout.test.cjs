@@ -12,12 +12,14 @@ function load(file) {
   return exports;
 }
 
-test('CC salt okunur kalır; görev sahibi ve atanan kişilerin yetkileri değişmez', () => {
-  const { isTaskCcOnly, canEditTask, canParticipateInTask } = load('src/lib/task-access.ts');
+test('CC yorum yazabilir, ancak atanan veya düzenleyebilen kişi sayılmaz', () => {
+  const { isTaskCcOnly, canEditTask, canParticipateInTask, canDiscussTask } = load('src/lib/task-access.ts');
   const task = { creatorId: 'owner', assigneeIds: ['assignee'], ccIds: ['cc', 'owner', 'assignee'] };
   assert.equal(isTaskCcOnly(task, 'cc'), true);
   assert.equal(canParticipateInTask(task, 'cc'), false);
   assert.equal(canEditTask(task, 'cc', true), false);
+  assert.equal(canDiscussTask(task, 'cc'), true);
+  assert.equal(canDiscussTask(task, 'outsider'), false);
   assert.equal(isTaskCcOnly(task, 'owner'), false);
   assert.equal(isTaskCcOnly(task, 'assignee'), false);
   assert.equal(isTaskCcOnly(task, 'outsider'), false);
@@ -37,4 +39,8 @@ test('karantina süresi KKTC takvimine göre ve karantina formu tek menü giriş
   assert.match(page, /onPrint\("decision-and-release"\)/);
   assert.doesNotMatch(page, /onPrint\("(decision|release)"\)/);
   assert.match(page, /src="\/MEDEF_LOGO.png"/);
+  assert.match(page, /<QuarantineReportsButton item=\{item\} editable=\{canManage\}/);
+  assert.match(page, /min-w-\[1260px\] table-fixed/);
+  assert.match(page, /<colgroup>[\s\S]*w-\[154px\][\s\S]*w-\[138px\]/);
+  assert.match(page, /group-open:line-clamp-none/);
 });
