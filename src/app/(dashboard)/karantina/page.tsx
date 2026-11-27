@@ -29,7 +29,7 @@ import {
 
 import { useStore, type QuarantineItem } from "@/lib/store"
 import type { QuarantineHistoryAction, QuarantineHistoryEntry } from "@/lib/data"
-import { approvedQuarantineDecisions, awaitsQuarantineGeneralManager, hasFinalQuarantineApproval, isQuarantineGeneralManager, quarantineHistory, type QuarantineHistoryChange } from "@/lib/quarantine-history"
+import { approvedQuarantineDecisions, awaitsQuarantineGeneralManager, hasFinalQuarantineApproval, isOpenQuarantineRelease, isQuarantineGeneralManager, quarantineHistory, quarantineReleaseVersion, type QuarantineHistoryChange } from "@/lib/quarantine-history"
 import type { QuarantineExcelFormat } from "@/lib/quarantine-inventory-excel"
 import { changeQuarantineEntryDay, quarantineElapsedDays, quarantineEntryDay } from '@/lib/quarantine-entry-date'
 import { QuarantineAttachments } from "@/components/quarantine-attachments"
@@ -103,6 +103,7 @@ const actionLabels: Record<QuarantineHistoryAction, string> = {
   entry: "Karantinaya alındı",
   update: "Kayıt güncellendi",
   release_requested: "Çıkış talebi oluşturuldu",
+  release_request_removed: "Talep listeden kaldırıldı",
   release_approved: "Üretim Direktörü onayladı",
   release_rejected: "Üretim Direktörü reddetti",
   general_manager_approved: "Genel Müdür onayladı",
@@ -115,6 +116,7 @@ const actionStyles: Record<QuarantineHistoryAction, string> = {
   entry: "bg-blue-50 text-blue-700 border-blue-200",
   update: "bg-slate-50 text-slate-700 border-slate-200",
   release_requested: "bg-amber-50 text-amber-800 border-amber-200",
+  release_request_removed: "bg-slate-50 text-slate-700 border-slate-200",
   release_approved: "bg-emerald-50 text-emerald-700 border-emerald-200",
   release_rejected: "bg-red-50 text-red-700 border-red-200",
   general_manager_approved: "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -176,7 +178,7 @@ function QuarantineReportsButton({ item, editable }: { item: QuarantineItem; edi
   </Dialog>
 }
 
-function CeoDecisionList({ items, onReview }: { items: readonly QuarantineItem[]; onReview?: (item: QuarantineItem) => void }) {
+function CeoDecisionList({ items, onReview, onRemove }: { items: readonly QuarantineItem[]; onReview?: (item: QuarantineItem) => void; onRemove?: (item: QuarantineItem) => void }) {
   return <Card>
     <CardHeader className="space-y-1 border-b bg-muted/20 px-4 py-3">
       <CardTitle className="text-base">Genel Müdür Kararları</CardTitle>
@@ -208,6 +210,7 @@ function CeoDecisionList({ items, onReview }: { items: readonly QuarantineItem[]
           </div>
           <div className="flex flex-wrap gap-2"><QuarantineReportsButton item={item} editable={false} />
             {onReview && awaitsQuarantineGeneralManager(item) && <Button size="sm" className="h-8" onClick={() => onReview(item)}>Karar Ver</Button>}
+            {onRemove && <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => onRemove(item)} title="Listeden kaldır" aria-label={`${item.quarantineCode} kararını listeden kaldır`}><Trash2 className="h-4 w-4" /></Button>}
           </div>
         </article>
       })}
@@ -379,7 +382,7 @@ function HistoryEditor({ entry, onClose, onSave, saving }: { entry: ActivityRow 
 }
 
 export default function KarantinaPage() {
-  const { quarantineItems, fetchQuarantineItems, addQuarantineItem, updateQuarantineItem, manageQuarantineHistory, requestQuarantineRelease, reviewQuarantineRelease, reviewQuarantineGeneralManager, completeQuarantineRelease, hasPermission, currentUser, dataLoaded } = useStore()
+  const { quarantineItems, fetchQuarantineItems, addQuarantineItem, updateQuarantineItem, manageQuarantineHistory, requestQuarantineRelease, reviewQuarantineRelease, reviewQuarantineGeneralManager, completeQuarantineRelease, removeQuarantineReleaseApproval, hasPermission, currentUser, dataLoaded } = useStore()
   const { toast } = useToast()
   const [tab, setTab] = React.useState("active")
   const now = new Date()
@@ -392,6 +395,8 @@ export default function KarantinaPage() {
   const [requestItem, setRequestItem] = React.useState<QuarantineItem | null>(null)
   const [reviewItem, setReviewItem] = React.useState<QuarantineItem | null>(null)
   const [gmReviewItem, setGmReviewItem] = React.useState<QuarantineItem | null>(null)
+  const [approvalToRemove, setApprovalToRemove] = React.useState<QuarantineItem | null>(null)
+  const [removingApproval, setRemovingApproval] = React.useState(false)
   const [completeItem, setCompleteItem] = React.useState<QuarantineItem | null>(null)
   const [documentItem, setDocumentItem] = React.useState<QuarantineItem | null>(null)
   const [documentKind, setDocumentKind] = React.useState<"label" | "decision-and-release">("label")
@@ -564,13 +569,16 @@ export default function KarantinaPage() {
                   <p className="text-xs text-muted-foreground">Lot {item.lotNumber} · {request.quantity.toLocaleString("tr-TR")} adet</p>
                   <p className="text-xs text-muted-foreground">Talep eden: {request.requestedByName}</p>
                 </div>
-                <Button type="button" variant={canApprove ? "default" : "outline"} size="sm" className="h-8 justify-self-start"
-                  onClick={() => setReviewItem(item)}><ClipboardCheck className="mr-1.5 h-4 w-4" />{canApprove ? "Talebi İncele" : "Ayrıntılar"}</Button>
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button type="button" variant={canApprove ? "default" : "outline"} size="sm" className="h-8"
+                    onClick={() => setReviewItem(item)}><ClipboardCheck className="mr-1.5 h-4 w-4" />{canApprove ? "Talebi İncele" : "Ayrıntılar"}</Button>
+                  {isAdmin && <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setApprovalToRemove(item)} title="Talebi kaldır" aria-label={`${item.quarantineCode} talebini kaldır`}><Trash2 className="h-4 w-4" /></Button>}
+                </div>
               </article>
             })}
           </CardContent>
         </Card>
-        <CeoDecisionList items={ceoDecisions} />
+        <CeoDecisionList items={ceoDecisions} onRemove={isAdmin ? setApprovalToRemove : undefined} />
       </TabsContent>
 
       <TabsContent value="history"><Card className="overflow-hidden">
@@ -586,6 +594,31 @@ export default function KarantinaPage() {
     <Dialog open={!!inventoryReportDate} onOpenChange={open => { if (!open) setInventoryReportDate(null) }}><DialogContent className="flex max-h-[94dvh] max-w-[96vw] flex-col" aria-describedby={undefined}><DialogHeader><DialogTitle>Karantina Listesi · A4 Yatay</DialogTitle></DialogHeader><div className="min-h-0 flex-1 overflow-auto rounded-md border bg-muted p-3"><div id="quarantine-inventory-report" className="mx-auto w-fit bg-white p-4">{inventoryReportDate && <QuarantineInventoryReport items={activeItems} generatedAt={inventoryReportDate} singlePage={inventorySinglePage} />}</div></div><DialogFooter className="flex-wrap gap-2"><Button variant="outline" onClick={() => setInventoryReportDate(null)}>Kapat</Button><Button variant={inventorySinglePage ? 'default' : 'outline'} aria-pressed={inventorySinglePage} onClick={() => setInventorySinglePage(value => !value)}>{inventorySinglePage ? 'Normal Boyuta Dön' : 'Tek Sayfaya Sığdır'}</Button><Button onClick={() => printElement('quarantine-inventory-report', 'Karantina Alanı Ürün Listesi')}><Printer className="mr-2 h-4 w-4" />Yazdır</Button></DialogFooter></DialogContent></Dialog>
     <ItemDialog open={editorOpen} onOpenChange={setEditorOpen} item={editingItem} defaultPerson={currentUser?.name || ""} onSave={saveItem} />
     {isAdmin && <HistoryEditor entry={editingHistory} saving={historyBusy} onClose={() => setEditingHistory(null)} onSave={change => editingHistory ? changeActivity(editingHistory, change) : Promise.resolve(false)} />}
+    <AlertDialog open={isAdmin && !!approvalToRemove} onOpenChange={open => { if (!open && !removingApproval) setApprovalToRemove(null) }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Çıkış kaydı listeden kaldırılsın mı?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {approvalToRemove?.quarantineCode} · {approvalToRemove && isOpenQuarantineRelease(approvalToRemove) ? 'Açık talep iptal edilir. Ürün karantinada kalır; gerekirse yeni talep açılabilir.' : 'Karar yalnızca bu listeden kaldırılır.'} Stok ve işlem geçmişi korunur.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={removingApproval}>Vazgeç</AlertDialogCancel>
+          <AlertDialogAction disabled={removingApproval} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={async event => {
+            event.preventDefault()
+            if (!isAdmin || !approvalToRemove || removingApproval) return
+            setRemovingApproval(true)
+            try {
+              await removeQuarantineReleaseApproval(approvalToRemove.id, quarantineReleaseVersion(approvalToRemove.releaseRequest))
+              setApprovalToRemove(null)
+              toast({ title: 'Çıkış kaydı listeden kaldırıldı' })
+            } catch (error) {
+              toast({ title: 'Kayıt kaldırılamadı', description: errorMessage(error), variant: 'destructive' })
+            } finally { setRemovingApproval(false) }
+          }}>{removingApproval ? 'Kaldırılıyor…' : 'Kaldır'}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
     <AlertDialog open={isAdmin && !!deletingHistory} onOpenChange={open => { if (!open && !historyBusy) setDeletingHistory(null) }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Geçmiş kaydı silinsin mi?</AlertDialogTitle><AlertDialogDescription>Yalnızca bu işlem geçmişi satırı listeden kaldırılır. Ürün ve stok bilgileri değişmez. Silinen kayıtları göster seçeneğinden geri alabilirsiniz.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={historyBusy}>Vazgeç</AlertDialogCancel><AlertDialogAction disabled={historyBusy} onClick={async event => { event.preventDefault(); if (deletingHistory && await changeActivity(deletingHistory, { action: 'delete' })) setDeletingHistory(null) }}>{historyBusy ? 'Siliniyor…' : 'Sil'}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
     <ReleaseRequestDialog item={requestItem} open={!!requestItem} onOpenChange={open => !open && setRequestItem(null)} onSubmit={async values => { if (!requestItem) return; try { await requestQuarantineRelease(requestItem.id, values); toast({ title: "Çıkış talebi gönderildi", description: "Ürün, üretim direktörü onay verene kadar karantinada kalır." }); setRequestItem(null); setTab("approvals") } catch (error) { toast({ title: "Talep oluşturulamadı", description: errorMessage(error), variant: "destructive" }); throw error } }} />
     <ReviewDialog item={reviewItem} canDecide={canApprove} open={!!reviewItem} onOpenChange={open => !open && setReviewItem(null)} onReview={async (decision, note) => { if (!reviewItem) return; try { await reviewQuarantineRelease(reviewItem.id, decision, note); toast({ title: decision === "approved" ? "Genel Müdür onayına sunuldu" : "Çıkış talebi reddedildi", description: decision === "approved" ? "Yetkili personel artık ürün çıkışını tamamlayabilir." : "Ürün aktif karantinada kalmaya devam ediyor." }); setReviewItem(null); setTab("active") } catch (error) { toast({ title: "Karar kaydedilemedi", description: errorMessage(error), variant: "destructive" }); throw error } }} />

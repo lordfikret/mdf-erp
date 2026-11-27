@@ -4,8 +4,36 @@ export type QuarantineHistoryChange = { action: 'edit'; note: string; quantity: 
 
 export function approvedQuarantineDecisions(items: readonly QuarantineItem[]) {
   return items
-    .filter(item => !item.deletedAt && (item.releaseRequest?.status === 'approved' || !!item.releaseRequest?.generalManagerDecision))
+    .filter(item => !item.deletedAt && !item.releaseRequest?.removedFromApprovalsAt && (item.releaseRequest?.status === 'approved' || !!item.releaseRequest?.generalManagerDecision))
     .sort((a, b) => (b.releaseRequest?.reviewedAt || '').localeCompare(a.releaseRequest?.reviewedAt || ''));
+}
+
+export function quarantineReleaseVersion(request?: QuarantineReleaseRequest | null) {
+  return request ? JSON.stringify([request.requestedAt, request.status, request.reviewedAt, request.generalManagerDecision?.reviewedAt, request.completedAt, request.removedFromApprovalsAt]) : '';
+}
+
+export function isOpenQuarantineRelease(item: QuarantineItem) {
+  const request = item.releaseRequest;
+  return item.status === 'active' && !!request && !request.completedAt && (request.status === 'pending' || request.status === 'approved');
+}
+
+export function removeQuarantineReleaseFromApprovals(
+  item: QuarantineItem, expectedVersion: string,
+  actor: { role: string; name: string; id: string }, now: string, historyId: string,
+) {
+  if (actor.role !== 'Admin') throw new Error('Talepleri yalnızca Admin kaldırabilir.');
+  const request = item.releaseRequest;
+  if (item.deletedAt || !request || request.removedFromApprovalsAt || quarantineReleaseVersion(request) !== expectedVersion) {
+    throw new Error('Talep değişti veya listeden kaldırılmış. Listeyi yenileyin.');
+  }
+  const cancel = isOpenQuarantineRelease(item);
+  const entry: QuarantineHistoryEntry = {
+    id: historyId, action: 'release_request_removed', timestamp: now, userId: actor.id, userName: actor.name,
+    quantity: request.quantity,
+    note: cancel ? 'Çıkış talebi Admin tarafından iptal edildi. Ürün karantinada kaldı.' : 'Karar Admin tarafından Çıkış Onayları listesinden kaldırıldı.',
+    ...(cancel ? { releaseRequestSnapshot: request } : {}),
+  };
+  return { releaseRequest: cancel ? null : { ...request, removedFromApprovalsAt: now }, history: [...quarantineHistory(item), entry] };
 }
 
 export const isQuarantineGeneralManager = (role?: string) => role?.trim().toUpperCase() === 'CEO' || role?.trim().toLocaleLowerCase('tr-TR') === 'genel müdür';

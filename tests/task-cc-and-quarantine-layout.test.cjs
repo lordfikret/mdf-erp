@@ -97,3 +97,28 @@ test('çıkış onayı kartlarında ekler ve uzun açıklamalar inceleme pencere
   assert.match(review, /<QuarantineAttachments item=\{item\} \/>/);
   assert.match(review, /canDecide && <Button/);
 });
+
+test('Admin açık talebi iptal eder; tamamlanan kararın yalnızca liste görünümü kaldırılır', () => {
+  const { approvedQuarantineDecisions, quarantineReleaseVersion, removeQuarantineReleaseFromApprovals, hasFinalQuarantineApproval } = load('src/lib/quarantine-history.ts');
+  const actor = { id: 'a', name: 'Admin', role: 'Admin' };
+  const request = { status: 'pending', requestedAt: '2026-11-27T08:00:00Z', quantity: 4 };
+  const item = { id: 'a', status: 'active', approxQuantity: 10, releaseRequest: request, history: [{ id: 'first' }] };
+  const remove = (record, user = actor, version = quarantineReleaseVersion(record.releaseRequest)) =>
+    removeQuarantineReleaseFromApprovals(record, version, user, '2026-11-27T09:00:00Z', 'remove');
+  const cancelled = remove(item);
+  assert.deepEqual(Object.keys(cancelled).sort(), ['history', 'releaseRequest']);
+  assert.equal(cancelled.releaseRequest, null);
+  assert.equal(hasFinalQuarantineApproval(cancelled.releaseRequest), false);
+  assert.equal(cancelled.history[0].id, 'first');
+  assert.deepEqual(cancelled.history[1].releaseRequestSnapshot, request);
+  assert.throws(() => remove(item, { ...actor, role: 'CEO' }), /yalnızca Admin/);
+  const completed = { ...item, status: 'released', releaseRequest: { ...request, status: 'approved', completedAt: '2026-11-27T08:30:00Z' } };
+  assert.throws(() => remove(completed, actor, quarantineReleaseVersion(request)), /Talep değişti/);
+  const hidden = remove(completed);
+  assert.equal(hidden.releaseRequest.completedAt, completed.releaseRequest.completedAt);
+  assert.equal(hidden.releaseRequest.status, 'approved');
+  assert.deepEqual(approvedQuarantineDecisions([{ ...completed, ...hidden }]), []);
+  const page = read('src/app/(dashboard)/karantina/page.tsx');
+  assert.match(page, /onRemove=\{isAdmin \? setApprovalToRemove : undefined\}/);
+  assert.match(page, /open=\{isAdmin && !!approvalToRemove\}/);
+});

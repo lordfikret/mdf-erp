@@ -426,6 +426,7 @@ export type QuarantineHistoryAction =
   | 'entry'
   | 'update'
   | 'release_requested'
+  | 'release_request_removed'
   | 'release_approved'
   | 'release_rejected'
   | 'general_manager_approved'
@@ -441,6 +442,7 @@ export type QuarantineHistoryEntry = {
     userName: string;
     note?: string;
     quantity?: number;
+    releaseRequestSnapshot?: QuarantineReleaseRequest;
     deletedAt?: string | null;
     deletedBy?: string | null;
     editedAt?: string;
@@ -472,6 +474,7 @@ export type QuarantineReleaseRequest = {
     completedAt?: string;
     completedById?: string;
     completedByName?: string;
+    removedFromApprovalsAt?: string;
 };
 
 export type QuarantineItem = {
