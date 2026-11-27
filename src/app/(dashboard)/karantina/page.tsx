@@ -418,13 +418,13 @@ export default function KarantinaPage() {
         </div>
       </CardHeader>
       <CardContent className="p-0">
-        <Table className="min-w-[1260px] table-fixed">
+        <Table className="min-w-[1360px] table-fixed">
           <colgroup>
-            <col className="w-[126px]" /><col className="w-[154px]" /><col className="w-[138px]" /><col className="w-[96px]" />
-            <col /><col className="w-[174px]" /><col className="w-[60px]" /><col className="w-[128px]" /><col className="w-[145px]" /><col className="w-[48px]" />
+            <col className="w-[138px]" /><col className="w-[168px]" /><col className="w-[142px]" /><col className="w-[96px]" />
+            <col /><col className="w-[174px]" /><col className="w-[60px]" /><col className="w-[128px]" /><col className="w-[165px]" /><col className="w-16" />
           </colgroup>
           <TableHeader>
-            <TableRow className="bg-muted/40 hover:bg-muted/40 [&>th]:h-10 [&>th]:px-2 [&>th]:text-xs">
+            <TableRow className="bg-muted/60 hover:bg-muted/60 [&>th]:h-10 [&>th]:px-3 [&>th]:text-xs [&>th]:font-semibold [&>th]:text-foreground/80">
               <TableHead>Ürün Kaydı</TableHead><TableHead>Ürün</TableHead><TableHead>Lot</TableHead><TableHead>Miktar</TableHead>
               <TableHead>Karantina Sebebi</TableHead><TableHead>Raporlar</TableHead><TableHead>Süre</TableHead><TableHead>Durum</TableHead>
               <TableHead>Karantinaya Alan</TableHead><TableHead className="text-right">İşlem</TableHead>
@@ -436,20 +436,19 @@ export default function KarantinaPage() {
               const takenBy = item.quarantineTakenBy || item.enteredBy
               const lotMeta = [item.marking, item.grain].filter(Boolean).join(" · ")
               const entryDay = quarantineEntryDay(item.entryDate)
-              const shortDate = entryDay ? entryDay.split("-").reverse().join(".") : "—"
-              return <TableRow key={item.id} className="[&>td]:px-2 [&>td]:py-2 [&>td]:align-middle">
+              return <TableRow key={item.id} className="even:bg-muted/20 hover:bg-muted/45 [&>td]:px-3 [&>td]:py-2.5 [&>td]:align-middle [&>td]:[overflow-wrap:anywhere]">
                 <TableCell>
-                  <div title={item.quarantineCode} className="truncate font-mono text-sm font-semibold text-primary">{item.quarantineCode}</div>
-                  <div title={`${dateTime(item.entryDate)} · İE ${item.workOrderNumber || "—"}`} className="truncate text-[11px] text-muted-foreground">{shortDate} · İE {item.workOrderNumber || "—"}</div>
+                  <div className="font-mono text-sm font-semibold text-primary">{item.quarantineCode}</div>
+                  <div className="text-xs leading-snug text-muted-foreground">{entryDay ? dateTime(item.entryDate) : "—"}<span className="block">İE {item.workOrderNumber || "—"}</span></div>
                 </TableCell>
-                <TableCell><div title={`${item.productType} (${item.caliber})`} className="line-clamp-2 break-words text-sm font-semibold leading-snug">{item.productType} <span className="font-normal text-muted-foreground">({item.caliber})</span></div></TableCell>
-                <TableCell><div title={item.lotNumber} className="truncate font-mono text-sm font-medium">{item.lotNumber}</div>{lotMeta && <div title={lotMeta} className="truncate text-xs text-muted-foreground">{lotMeta}</div>}</TableCell>
-                <TableCell className="whitespace-nowrap"><div className="text-sm font-semibold tabular-nums">{item.approxQuantity.toLocaleString("tr-TR")} adet</div><div className="text-xs text-muted-foreground">{item.weightKg.toLocaleString("tr-TR")} kg</div></TableCell>
-                <TableCell><details className="group text-sm"><summary title="Karantina sebebinin tamamını göster" className="cursor-pointer list-none"><span className="line-clamp-2 break-words leading-snug underline decoration-dotted underline-offset-2 group-open:line-clamp-none group-open:whitespace-pre-wrap">{item.reason}</span></summary></details></TableCell>
+                <TableCell><div className="text-sm font-semibold leading-snug">{item.productType} <span className="font-normal text-muted-foreground">({item.caliber})</span></div></TableCell>
+                <TableCell><div className="font-mono text-sm font-medium">{item.lotNumber}</div>{lotMeta && <div className="text-xs leading-snug text-muted-foreground">{lotMeta}</div>}</TableCell>
+                <TableCell><div className="text-sm font-semibold tabular-nums">{item.approxQuantity.toLocaleString("tr-TR")} adet</div><div className="text-xs text-muted-foreground">{item.weightKg.toLocaleString("tr-TR")} kg</div></TableCell>
+                <TableCell><p className="whitespace-pre-line text-sm leading-relaxed">{item.reason}</p></TableCell>
                 <TableCell><QuarantineReportsButton item={item} editable={canManage} /></TableCell>
                 <TableCell className="whitespace-nowrap text-xs">{days === null ? "—" : `${days} gün`}</TableCell>
-                <TableCell>{statusBadge(item)}{item.releaseRequest?.status === "rejected" && item.releaseRequest.reviewNote && <p title={item.releaseRequest.reviewNote} className="mt-1 line-clamp-1 text-xs text-red-700">{item.releaseRequest.reviewNote}</p>}</TableCell>
-                <TableCell><div title={takenBy} className="truncate text-sm font-medium">{takenBy}</div>{takenBy !== item.enteredBy && <div title={`Kaydeden: ${item.enteredBy}`} className="truncate text-xs text-muted-foreground">Kaydeden: {item.enteredBy}</div>}</TableCell>
+                <TableCell>{statusBadge(item)}{item.releaseRequest?.status === "rejected" && item.releaseRequest.reviewNote && <p className="mt-1 whitespace-pre-line text-xs leading-snug text-red-700">{item.releaseRequest.reviewNote}</p>}</TableCell>
+                <TableCell><div className="text-sm font-medium leading-snug">{takenBy}</div>{takenBy !== item.enteredBy && <div className="mt-0.5 text-xs leading-snug text-muted-foreground">Kaydeden: {item.enteredBy}</div>}</TableCell>
                 <TableCell className="text-right"><ItemActions item={item} canManage={canManage} canApprove={canApprove} onEdit={() => { setEditingItem(item); setEditorOpen(true) }} onRequest={() => setRequestItem(item)} onReview={() => setReviewItem(item)} onComplete={() => setCompleteItem(item)} onPrint={kind => showDocument(item, kind)} /></TableCell>
               </TableRow>
             })}

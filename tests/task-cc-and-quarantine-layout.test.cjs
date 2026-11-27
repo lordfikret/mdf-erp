@@ -40,7 +40,9 @@ test('karantina süresi KKTC takvimine göre ve karantina formu tek menü giriş
   assert.doesNotMatch(page, /onPrint\("(decision|release)"\)/);
   assert.match(page, /src="\/MEDEF_LOGO.png"/);
   assert.match(page, /<QuarantineReportsButton item=\{item\} editable=\{canManage\}/);
-  assert.match(page, /min-w-\[1260px\] table-fixed/);
-  assert.match(page, /<colgroup>[\s\S]*w-\[154px\][\s\S]*w-\[138px\]/);
-  assert.match(page, /group-open:line-clamp-none/);
+  const activeTable = page.slice(page.indexOf('<TabsContent value="active">'), page.indexOf('<TabsContent value="approvals">'));
+  assert.match(activeTable, /min-w-\[1360px\] table-fixed/);
+  assert.match(activeTable, /<colgroup>[\s\S]*w-\[168px\][\s\S]*w-\[142px\]/);
+  assert.match(activeTable, /<p className="whitespace-pre-line text-sm leading-relaxed">\{item.reason\}<\/p>/);
+  assert.doesNotMatch(activeTable, /truncate|line-clamp|decoration-dotted|<details/);
 });
