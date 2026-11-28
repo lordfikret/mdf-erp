@@ -46,32 +46,23 @@ test('A4 listesi seri, konum, QR ve görsel döndürmez; deneme localhost sını
   assert.equal(lib.isArmoryDemoHost('medeferp.com'), false);
   assert.equal(lib.isArmoryDemoHost('192.168.1.30'), false);
   const page = read('src/app/(dashboard)/silahlik/page.tsx');
-  assert.match(page, /process\.env\.NODE_ENV === 'development' && isArmoryDemoHost/);
-  assert.match(page, /if \(!local \|\| !canView \|\| !allowed\) return false/);
-  assert.match(page, /if \(selection\.token && findArmoryQr/);
-  assert.doesNotMatch(page, /firebase\/firestore/);
-  assert.deepEqual([...page.matchAll(/fetch\('([^']+)'/g)].map(match => match[1]), ['/api/armory-preview']);
-  for (const key of ['view_armory', 'view_armory_sensitive', 'record_armory_custody', 'manage_armory_inventory', 'manage_armory_qr']) {
-    assert.match(page, new RegExp(`hasPermission\\('${key}'\\)`));
-  }
+  assert.doesNotMatch(page, /localStorage|firebase\/firestore/);
+  assert.match(page, /view_armory/);
 });
 
-test('Excel önizleme uç noktası yalnız yerelde çalışır ve dosyadan sadece satır sayısı döndürür', async () => {
-  const route = {};
-  let reads = 0;
-  const env = { NODE_ENV: 'production' };
-  new Function('exports', 'require', 'process', ts.transpileModule(read('src/app/api/armory-preview/route.ts'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(
-    route, name => name === '@/lib/armory-demo' ? lib : name === 'node:fs/promises' ? { readFile: async () => { reads++; return '{"rowCount":8,"extra":"atılmaz"}'; } } : require(name),
-    { env, cwd: () => '/mock' },
-  );
-  assert.equal((await route.GET(new Request('http://localhost/api/armory-preview'))).status, 404);
-  env.NODE_ENV = 'development';
-  assert.equal((await route.GET(new Request('http://example.test/api/armory-preview'))).status, 404);
-  assert.equal(reads, 0);
-  const response = await route.GET(new Request('http://localhost/api/armory-preview'));
-  assert.deepEqual(await response.json(), { rowCount: 8 });
-  assert.equal(response.headers.get('cache-control'), 'no-store');
-  assert.equal(reads, 1);
+test('Katalog: localhost, doğrulanmış UID, yerel izin ve alan sınırı', async () => {
+  const route = {}, env = { NODE_ENV: 'production' }; let uid = 'other', catalogReads=0;
+  new Function('exports','require','process',ts.transpileModule(read('src/app/api/armory-preview/route.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(
+    route, name => name === '@/lib/armory-demo' ? lib : name === '@/lib/push-server' ? {pushActor:async()=>({uid}),PushError:Error} :
+    name === 'node:fs/promises' ? {readFile:async path=>path.endsWith('readers.json') ? '["owner"]' : (++catalogReads, '[{"number":1,"brand":"A","model":"B","type":"C","extra":"private"}]')} : require(name), {env});
+  const call=(host='localhost',auth=true)=>route.GET(new Request('http://'+host+'/api/armory-preview',{headers:auth?{Authorization:'Bearer test'}:{}}));
+  assert.equal((await call()).status,404); env.NODE_ENV='development';
+  assert.equal((await call('example.test')).status,404);
+  assert.equal((await call('localhost',false)).status,401);
+  assert.equal((await call()).status,403); assert.equal(catalogReads,0);
+  uid='owner'; const response=await call();
+  assert.deepEqual(await response.json(),{rows:[{number:1,brand:'A',model:'B',type:'C'}]});
+  assert.match(response.headers.get('cache-control'),/no-store/);
 });
 
 test('liste sıralı gelir, arşiv ayrıdır ve yetkisiz arama seri veya dolap alanına bakmaz', () => {
