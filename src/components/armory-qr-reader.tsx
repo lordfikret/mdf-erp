@@ -52,9 +52,9 @@ export function ArmoryQrReader({ onFound, onClose }: {onFound:(number:number)=>b
       <Button variant="outline" size="sm" onClick={onClose}>Kapat</Button>
     </div>
     <div className="mx-auto max-w-md space-y-3 p-4">
-      <div className="relative overflow-hidden rounded-xl bg-slate-950 text-white">
+      <div className={'relative overflow-hidden rounded-xl border '+(ready?'bg-black':'bg-primary/5 text-muted-foreground')}>
         <div id={readerId} className={running?'min-h-28':'hidden'}/>
-        {!ready&&<div className="grid min-h-32 place-items-center gap-2 p-5 text-sm"><ScanLine aria-hidden className="size-10 text-sky-300"/>{running?'Kamera başlatılıyor…':'Kamera kapalı'}</div>}
+        {!ready&&<div className="grid min-h-28 place-items-center content-center gap-2 p-4 text-sm"><ScanLine aria-hidden className="size-9 text-primary"/>{running?'Kamera başlatılıyor…':'Kamera kapalı'}</div>}
       </div>
       {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
       {!running ? <Button className="w-full" onClick={()=>{

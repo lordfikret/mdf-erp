@@ -138,16 +138,18 @@ function Catalog({email}:{email:string}) {
     </>}
   </div>;
   const emptyText=scan!==null?'QR koduyla eşleşen kayıt yok.':query?'Aramayla eşleşen kayıt yok.':archived?'Arşiv boş.':'Henüz kayıt yok.';
-  return <main className="min-w-0 max-w-full space-y-4">
-    <header className="overflow-hidden rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-950 via-slate-900 to-sky-950 p-4 text-white shadow-sm sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3"><ShieldCheck aria-hidden className="size-11 rounded-xl border border-sky-300/20 bg-sky-400/10 p-2.5 text-sky-200"/><div><p className="text-xs font-medium text-sky-200">Envanter yönetimi</p><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Silahlık</h1></div></div>
+  return <main className="min-w-0 max-w-full space-y-3 pb-6 sm:space-y-4">
+    <header className="rounded-2xl border bg-card p-3.5 text-card-foreground shadow-sm sm:p-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3"><ShieldCheck aria-hidden className="size-11 shrink-0 rounded-xl bg-primary/10 p-2.5 text-primary"/><div><h1 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Silahlık</h1><p className="text-xs text-muted-foreground sm:text-sm">Envanter yönetimi</p></div></div>
         <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
-          <Button className="bg-sky-300 text-slate-950 hover:bg-sky-200" disabled={!!message} onClick={()=>toggleScanner(!scanner)} aria-expanded={scanner}><ScanLine className="mr-2 size-4"/>{scanner?'Tarayıcıyı kapat':'QR Oku'}</Button>
-          <Button className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white" variant="outline" disabled={!!message} onClick={()=>open({action:'add'})}><Plus className="mr-2 size-4"/>Yeni kayıt</Button>
+          <Button className="h-11 text-sm sm:h-10" disabled={!!message} onClick={()=>toggleScanner(!scanner)} aria-expanded={scanner}><ScanLine className="mr-2 size-4 shrink-0"/>{scanner?'QR’ı kapat':'QR Oku'}</Button>
+          <Button className="h-11 text-sm sm:h-10" variant="outline" disabled={!!message} onClick={()=>open({action:'add'})}><Plus className="mr-2 size-4 shrink-0"/>Yeni kayıt</Button>
         </div>
       </div>
-      {!message&&<div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-white/15 pt-3 text-sm text-slate-200"><span><strong className="text-white">{rows.length}</strong> toplam</span><span><strong className="text-white">{active}</strong> aktif</span><span><strong className="text-white">{rows.length-active}</strong> arşivde</span></div>}
+      {!message&&<dl className="mt-3 grid grid-cols-3 divide-x rounded-xl border bg-muted/30 text-center sm:max-w-md">
+        {[['Toplam',rows.length],['Aktif',active],['Arşiv',rows.length-active]].map(([label,count])=><div key={label} className="flex flex-col-reverse px-1 py-2"><dt className="text-[11px] text-muted-foreground sm:text-xs">{label}</dt><dd className="text-base font-semibold tabular-nums">{count}</dd></div>)}
+      </dl>}
     </header>
     {scanner&&!message&&<ArmoryQrReader onFound={scanned} onClose={()=>toggleScanner(false)}/>}
     {selected&&!message&&<section className="flex flex-wrap items-center gap-3 rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 sm:p-4" aria-live="polite">
@@ -156,21 +158,24 @@ function Catalog({email}:{email:string}) {
       <Button size="sm" variant="outline" onClick={()=>toggleScanner(true)}>Tekrar tara</Button>
     </section>}
     <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
-      <h2 className="border-b px-4 py-3 text-sm font-semibold">Envanter listesi</h2>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant={!archived&&!scan?'secondary':'ghost'} aria-pressed={!archived&&!scan} onClick={()=>{clearScan();setArchived(false);}}>Aktif</Button>
-          <Button size="sm" variant={archived&&!scan?'secondary':'ghost'} aria-pressed={archived&&!scan} onClick={()=>{clearScan();setArchived(true);}}>Arşiv</Button>
-          <Button size="sm" variant="outline" aria-pressed={full} onClick={()=>setFull(!full)}><List className="mr-1.5 size-4"/>{full?'Özet sütunlar':'Excel sütunları'}</Button>
+      <h2 className="px-3.5 pt-3.5 text-sm font-semibold sm:px-4">Envanter listesi</h2>
+      <div className="flex flex-col gap-2 border-b p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center justify-between gap-2 sm:justify-start">
+          <div className="inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-muted/60 p-0.5">
+            <Button size="sm" className={'h-9 px-3 '+(!archived&&!scan?'bg-card shadow-sm':'')} variant="ghost" aria-pressed={!archived&&!scan} onClick={()=>{clearScan();setArchived(false);}}>Aktif</Button>
+            <Button size="sm" className={'h-9 px-3 '+(archived&&!scan?'bg-card shadow-sm':'')} variant="ghost" aria-pressed={archived&&!scan} onClick={()=>{clearScan();setArchived(true);}}>Arşiv</Button>
+          </div>
+          <Button size="sm" className="h-9 min-w-0 px-2 sm:px-3" variant="outline" aria-pressed={full} onClick={()=>setFull(!full)}><List className="mr-1.5 size-4 shrink-0"/>{full?'Özet sütunlar':'Excel sütunları'}</Button>
         </div>
-        <div className="relative w-full sm:w-64"><Search aria-hidden className="absolute left-2.5 top-2.5 size-4 text-muted-foreground"/><Input className="h-9 pl-8" aria-label="Listede ara" placeholder="Envanterde ara…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
+        <div className="relative w-full sm:w-64"><Search aria-hidden className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/><Input className="h-11 pl-9 sm:h-9" type="search" aria-label="Listede ara" placeholder="Envanterde ara…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
       </div>
       {scan!==null&&<div className="flex items-center justify-between border-b px-3 py-2 text-sm">QR kaydı #{scan}<Button size="sm" variant="outline" onClick={clearScan}>Tüm liste</Button></div>}
-      {!message&&!full&&<ul className="divide-y md:hidden">{visible.map(row=><li key={row.number} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      {!message&&!full&&<ul className="space-y-2 bg-muted/25 p-2.5 md:hidden">{visible.map(row=><li key={row.number} className="rounded-xl border bg-card">
+        <div className="flex min-w-0 items-center gap-2.5 px-3 py-2">
           {row.image?<img src={row.image} alt="" loading="lazy" className="size-10 shrink-0 rounded-lg border object-contain"/>:<Box aria-hidden className="size-10 shrink-0 rounded-lg bg-muted p-2.5 text-muted-foreground"/>}
-          <div className="min-w-0"><p className="text-[11px] text-muted-foreground">#{row.number} {row.brand}</p><p className="break-words text-sm font-semibold">{row.model||'—'}</p><p className="text-xs text-muted-foreground">{[row.type,row.caliber].filter(Boolean).join(' · ')}</p></div>
-        </div>{actions(row)}
+          <div className="min-w-0 flex-1"><p className="text-[11px] text-muted-foreground">{row.brand || 'Envanter kaydı'}</p><p className="break-words text-sm font-semibold leading-snug">{row.model||'—'}</p><p className="text-xs text-muted-foreground">{[row.type,row.caliber].filter(Boolean).join(' · ')}</p></div>
+          <span className="self-start rounded-md bg-muted px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">#{row.number}</span>
+        </div><div className="flex justify-end border-t px-2">{actions(row)}</div>
       </li>)}{!visible.length&&<li className="p-5 text-center text-sm text-muted-foreground">{emptyText}</li>}</ul>}
       {message ? <p role="status" className="p-4 text-sm">{message}</p> : <div role="region" tabIndex={0} aria-label="Silahlık listesi, yatay kaydırılabilir" className={'max-h-[72vh] overflow-auto '+(full?'':'hidden md:block')}><table className="w-max min-w-full text-left text-sm"><thead className="sticky top-0 z-10 border-b bg-muted"><tr>{shown.map(([key,label])=><th scope="col" key={key} className="whitespace-nowrap px-3 py-2.5">{label}</th>)}<th scope="col" className="px-3 py-2.5">İşlemler</th></tr></thead>
       <tbody className="divide-y">{visible.map(r=><tr key={r.number} className="even:bg-muted/20 hover:bg-muted/40">{shown.map(([key])=><td key={key} className={'whitespace-nowrap px-3 py-2 '+(key==='number'?'sticky left-0 bg-card font-medium':'')}>{key==='image'?(r.image?<img src={r.image} alt={r.model || 'Kayıt görseli'} loading="lazy" className="size-10 rounded border object-contain"/>:'—'):r[key as keyof Row] || <span className="text-xs text-muted-foreground">—</span>}</td>)}
