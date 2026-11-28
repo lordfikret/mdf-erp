@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Calendar, CheckCircle2, Clock, Download, FileSpreadsheet, LogOut, Search, User, Wrench, X } from 'lucide-react';
+import { Calendar, Clock, Download, FileSpreadsheet, Search, User, Wrench, X } from 'lucide-react';
 import type { CatalogRow } from '@/lib/armory-catalog';
 
 type PairedRecord = {
@@ -197,7 +197,6 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
     try {
       const XLSX = await import('xlsx');
       const data = filtered.map(m => ({
-        'Durum': m.isOpen ? 'Çıkışta' : 'Tamamlandı',
         'Silah No': `#${m.number}`,
         'Marka': m.brand,
         'Model': m.model,
@@ -216,7 +215,7 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
       }));
       const ws = XLSX.utils.json_to_sheet(data);
       ws['!cols'] = [
-        { wch: 12 }, { wch: 10 }, { wch: 16 }, { wch: 18 }, { wch: 12 }, { wch: 18 },
+        { wch: 10 }, { wch: 16 }, { wch: 18 }, { wch: 12 }, { wch: 18 },
         { wch: 24 }, { wch: 12 }, { wch: 10 }, { wch: 20 },
         { wch: 12 }, { wch: 10 }, { wch: 20 },
         { wch: 12 }, { wch: 28 }, { wch: 32 },
@@ -340,15 +339,6 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
           <li key={m.id} className="rounded-xl border bg-card p-3 shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                {m.isOpen ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
-                    <LogOut className="size-3" /> Çıkışta
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                    <CheckCircle2 className="size-3" /> Tamamlandı
-                  </span>
-                )}
                 <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-muted-foreground">#{m.number}</span>
                 {m.maintenance === 'Yapıldı' && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-400">
@@ -411,7 +401,6 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
         <table className="w-max min-w-full border-collapse text-left text-sm">
           <thead className="sticky top-0 z-20 border-b bg-muted/80 backdrop-blur-sm">
             <tr>
-              <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Durum</th>
               <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Silah</th>
               <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Seri No</th>
               <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Amaç</th>
@@ -424,17 +413,6 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
           <tbody className="divide-y divide-border/70">
             {filtered.map(m => (
               <tr key={m.id} className="transition-colors even:bg-muted/20 hover:bg-muted/45">
-                <td className="whitespace-nowrap px-3.5 py-2.5 align-middle">
-                  {m.isOpen ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
-                      <LogOut className="size-3" /> Çıkışta
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                      <CheckCircle2 className="size-3" /> Tamamlandı
-                    </span>
-                  )}
-                </td>
                 <td className="whitespace-nowrap px-3.5 py-2.5 align-middle">
                   <button
                     type="button"
@@ -489,7 +467,7 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
             ))}
             {!filtered.length && (
               <tr>
-                <td colSpan={8} className="px-6 py-12 text-center">
+                <td colSpan={7} className="px-6 py-12 text-center">
                   <div className="mx-auto flex max-w-xs flex-col items-center gap-2">
                     <FileSpreadsheet aria-hidden className="size-8 text-muted-foreground/45" />
                     <p className="text-sm font-medium text-muted-foreground">
