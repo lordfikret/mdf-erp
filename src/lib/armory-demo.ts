@@ -51,3 +51,11 @@ export function rotateArmoryQr(state: ArmoryDemo, itemId: string, token: string,
 export function armoryPrintRows(state: ArmoryDemo) {
   return state.items.filter(row => !row.archived).map(({ name, maintenance, custody }) => ({ name, maintenance, custody }));
 }
+
+export function armoryListRows(state: ArmoryDemo, archived: boolean, search: string, sensitive: boolean) {
+  const normalize = (value: string) => value.normalize('NFC').toLocaleLowerCase('tr-TR');
+  const query = normalize(search.trim());
+  return state.items.filter(item => Boolean(item.archived) === archived)
+    .filter(item => !query || [item.name, item.accessories, ...(sensitive ? [item.serial, item.cabinet] : [])].some(value => normalize(value).includes(query)))
+    .sort((a, b) => a.name.localeCompare(b.name, 'tr-TR', { numeric: true }));
+}

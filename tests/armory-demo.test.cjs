@@ -50,3 +50,13 @@ test('A4 listesi seri, konum, QR ve görsel döndürmez; deneme localhost sını
     assert.match(page, new RegExp(`hasPermission\\('${key}'\\)`));
   }
 });
+
+test('liste sıralı gelir, arşiv ayrıdır ve yetkisiz arama seri veya dolap alanına bakmaz', () => {
+  const demo = lib.createArmoryDemo();
+  const state = { ...demo, items: [demo.items[1], demo.items[0], { ...demo.items[0], id: 'archived', archived: true }] };
+  assert.deepEqual(lib.armoryListRows(state, false, '', false).map(row => row.id), ['demo-1', 'demo-2']);
+  assert.deepEqual(lib.armoryListRows(state, true, '', false).map(row => row.id), ['archived']);
+  assert.deepEqual(lib.armoryListRows(state, false, 'test-001', false), []);
+  assert.deepEqual(lib.armoryListRows(state, false, 'test-001', true).map(row => row.id), ['demo-1']);
+  assert.deepEqual(lib.armoryListRows(state, false, 'EKİPMAN 02', false).map(row => row.id), ['demo-2']);
+});

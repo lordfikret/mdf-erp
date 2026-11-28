@@ -3,11 +3,11 @@
 import * as React from 'react';
 import QRCode from 'qrcode';
 import { createPortal } from 'react-dom';
-import { Archive, ClipboardList, Plus, Printer, QrCode, ShieldCheck } from 'lucide-react';
+import { Archive, ClipboardList, Plus, Printer, QrCode, Search, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useStore } from '@/lib/store';
-import { archiveArmoryItem, armoryDemoKey, armoryPrintRows, createArmoryDemo, findArmoryQr, isArmoryDemoHost, recordArmoryCustody, rotateArmoryQr, type ArmoryDemo, type ArmoryEvent, type ArmoryItem } from '@/lib/armory-demo';
+import { archiveArmoryItem, armoryDemoKey, armoryListRows, armoryPrintRows, createArmoryDemo, findArmoryQr, isArmoryDemoHost, recordArmoryCustody, rotateArmoryQr, type ArmoryDemo, type ArmoryEvent, type ArmoryItem } from '@/lib/armory-demo';
 
 const readDemo = () => {
   const saved = localStorage.getItem(armoryDemoKey);
@@ -28,6 +28,7 @@ export default function ArmoryDemoPage() {
   const [corrects, setCorrects] = React.useState('');
   const [message, setMessage] = React.useState('');
   const [archived, setArchived] = React.useState(false);
+  const [search, setSearch] = React.useState('');
   const canView = !!currentUser && hasPermission('view_armory');
   const canLog = hasPermission('record_armory_custody');
   const canEdit = hasPermission('manage_armory_inventory');
@@ -80,7 +81,7 @@ export default function ArmoryDemoPage() {
   if (!local || !canView) return <p className="rounded-lg border p-5 text-sm">Silahlık denemesi yalnızca localhost’ta ve görüntüleme yetkisiyle açılır.</p>;
   if (!demo) return <p className="text-sm">{message || 'Deneme kayıtları yükleniyor…'}</p>;
   const selected = demo.items.find(item => item.id === selection?.id && !item.archived);
-  const list = demo.items.filter(item => Boolean(item.archived) === archived);
+  const list = armoryListRows(demo, archived, search, sensitive);
   const record = (action: 'Teslim' | 'İade') => {
     if (!selection) return;
     if (change(canLog, before => {
@@ -130,25 +131,39 @@ export default function ArmoryDemoPage() {
     </header>
     <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">Yerel deneme: Yalnızca kurmaca veri girin. Canlı ERP’ye kayıt gönderilmez. QR erişim veya teslim yetkisi vermez.</p>
     {message && <p role="status" className="rounded-lg border bg-muted p-3 text-sm">{message}</p>}
-    <div className="flex gap-2"><Button size="sm" variant={archived ? 'outline' : 'default'} onClick={() => setArchived(false)}>Aktif</Button><Button size="sm" variant={archived ? 'default' : 'outline'} onClick={() => setArchived(true)}>Arşiv</Button></div>
-    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-      {list.map(item => <article key={item.id} className="space-y-3 rounded-xl border bg-card p-4">
-        <div className="flex items-start gap-3">
-          {item.image && /^data:image\/(?:png|jpeg|webp);base64,/.test(item.image) && <img className="h-16 w-16 rounded-lg object-cover" src={item.image} alt="" />}
-          <div className="min-w-0"><h2 className="break-words font-semibold">{item.name}</h2><p className="text-sm text-muted-foreground">{custodyText(item.custody)} · {item.maintenance}</p></div>
-        </div>
-        {sensitive && <p className="break-words text-sm">Seri: {item.serial || '—'} · Dolap: {item.cabinet || '—'}</p>}
-        <p className="break-words text-sm text-muted-foreground">Aparatlar: {item.accessories || '—'}</p>
-        {!item.archived && <div className="flex flex-wrap gap-2">
+    <div className="rounded-xl border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
+        <div className="flex items-center gap-2"><Button size="sm" variant={archived ? 'outline' : 'default'} aria-pressed={!archived} onClick={() => setArchived(false)}>Aktif</Button><Button size="sm" variant={archived ? 'default' : 'outline'} aria-pressed={archived} onClick={() => setArchived(true)}>Arşiv</Button><span className="text-xs text-muted-foreground">{list.length} kayıt</span></div>
+        <label className="relative w-full sm:w-64"><Search aria-hidden="true" className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="Envanter listesinde ara" className="h-9 pl-8" placeholder="Listede ara…" value={search} onChange={e => setSearch(e.target.value)} /></label>
+      </div>
+      <div role="region" tabIndex={0} aria-label="Envanter tablosu" className="overflow-x-auto">
+      <table className="w-full min-w-[720px] border-collapse text-left text-sm">
+        <thead className="whitespace-nowrap border-b bg-muted/50 text-xs text-muted-foreground">
+          <tr><th scope="col" className="px-3 py-3">Kayıt</th>{sensitive && <><th scope="col" className="px-3 py-3">Seri numarası</th><th scope="col" className="px-3 py-3">Dolap</th></>}<th scope="col" className="px-3 py-3">Aparatlar</th><th scope="col" className="px-3 py-3">Bakım</th><th scope="col" className="px-3 py-3">Teslim / İade</th><th scope="col" className="px-3 py-3">İşlemler</th></tr>
+        </thead>
+        <tbody className="divide-y">
+      {list.map(item => <tr key={item.id} className="align-middle even:bg-muted/20">
+        <th scope="row" className="min-w-32 px-3 py-2 font-medium"><div className="flex items-center gap-2">
+          {item.image && /^data:image\/(?:png|jpeg|webp);base64,/.test(item.image) && <img className="h-9 w-9 shrink-0 rounded object-cover" src={item.image} alt="" />}
+          <span className="break-words">{item.name}</span>
+        </div></th>
+        {sensitive && <><td className="px-3 py-2 font-mono text-xs">{item.serial || '—'}</td><td className="px-3 py-2">{item.cabinet || '—'}</td></>}
+        <td className="max-w-40 break-words px-3 py-2">{item.accessories || '—'}</td>
+        <td className="whitespace-nowrap px-3 py-2">{item.maintenance}</td>
+        <td className="px-3 py-2"><span className={`whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium ${item.custody === 'out' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'}`}>{custodyText(item.custody)}</span></td>
+        <td className="min-w-40 px-3 py-2">{!item.archived && <div className="flex flex-wrap gap-1.5">
           {canLog && <Button size="sm" onClick={() => { closeForms(); setSelection({ id: item.id, action: item.custody === 'out' ? 'İade' : 'Teslim' }); }}>{item.custody === 'out' ? 'İade Kaydı' : 'Teslim Kaydı'}</Button>}
           {canQr && <Button size="sm" variant="outline" onClick={() => void showQr(item, false)}><QrCode className="mr-1 h-4 w-4" />{item.qr ? 'QR Göster' : 'QR Oluştur'}</Button>}
           {canEdit && <Button size="sm" variant="outline" onClick={() => { closeForms(); setEditing({ ...item, ...(!sensitive ? { serial: '', cabinet: '' } : {}) }); }}>Düzenle</Button>}
           {canEdit && <Button size="sm" variant="ghost" disabled={item.custody === 'out'} onClick={() => {
             if (window.confirm('Kayıt arşive alınsın mı? İşlem geçmişi korunur.')) change(canEdit, before => archiveArmoryItem(before, event(item.id, 'Arşiv')));
           }}><Archive className="mr-1 h-4 w-4" />Arşivle</Button>}
-        </div>}
-      </article>)}
-      {!list.length && <p className="text-sm text-muted-foreground">Bu listede kayıt yok.</p>}
+        </div>}</td>
+      </tr>)}
+      {!list.length && <tr><td colSpan={sensitive ? 7 : 5} className="p-5 text-center text-muted-foreground">{search.trim() ? 'Aramayla eşleşen kayıt yok.' : 'Bu listede kayıt yok.'}</td></tr>}
+        </tbody>
+      </table>
+      </div>
     </div>
     {selected && selection && canLog && <section className="space-y-3 rounded-xl border bg-card p-4">
       <h2 className="font-semibold">{selected.name} · {selection?.token ? 'QR kaydı' : 'Manuel kayıt'}</h2>
