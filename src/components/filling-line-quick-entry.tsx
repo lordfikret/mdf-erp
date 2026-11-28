@@ -89,13 +89,26 @@ export function FillingLineQuickEntry({
     [entryMachines, draftMachineName],
   );
 
-  // Selected machine's relevant fields paired with their live MetricDefinition from Makineler page
+  // Selected machine's relevant fields paired with their live MetricDefinition,
+  // sorted strictly in the exact order defined on the Makineler page.
   const machineFieldItems = React.useMemo<FieldItem[]>(() => {
     const relevant = selectedMachine ? fieldsForMachine(fields, selectedMachine) : fields;
-    return relevant.map(field => ({
-      field,
-      metric: selectedMachine ? resolveFieldMetric(field, selectedMachine) : undefined,
-    }));
+    const mapped = relevant.map((field, fallbackIndex) => {
+      const metric = selectedMachine ? resolveFieldMetric(field, selectedMachine) : undefined;
+      const machineIndex = selectedMachine && metric
+        ? selectedMachine.metricDefinitions.indexOf(metric)
+        : -1;
+      return { field, metric, machineIndex, fallbackIndex };
+    });
+    mapped.sort((a, b) => {
+      const aHas = a.machineIndex >= 0;
+      const bHas = b.machineIndex >= 0;
+      if (aHas && bHas) return a.machineIndex - b.machineIndex;
+      if (aHas) return -1;
+      if (bHas) return 1;
+      return a.fallbackIndex - b.fallbackIndex;
+    });
+    return mapped.map(({ field, metric }) => ({ field, metric }));
   }, [fields, selectedMachine]);
 
   const editableItems = React.useMemo(
@@ -107,19 +120,6 @@ export function FillingLineQuickEntry({
     () => machineFieldItems.filter(item => item.field.computed),
     [machineFieldItems],
   );
-
-  const groups = React.useMemo(() => {
-    const production = editableItems.filter(i => i.field.group === "production");
-    const secondQuality = editableItems.filter(i => i.field.group === "secondQuality");
-    const scrap = editableItems.filter(i => i.field.group === "scrap");
-    const info = editableItems.filter(i => !i.field.group);
-    return [
-      { key: "production", title: "Üretim / Paketleme", tone: "blue" as const, items: production },
-      { key: "secondQuality", title: "B Kalite", tone: "amber" as const, items: secondQuality },
-      { key: "scrap", title: "Hurda", tone: "red" as const, items: scrap },
-      { key: "info", title: "Diğer Bilgiler & Notlar", tone: "slate" as const, items: info },
-    ].filter(g => g.items.length > 0);
-  }, [editableItems]);
 
   const relevantFields = React.useMemo(() => machineFieldItems.map(i => i.field), [machineFieldItems]);
   const liveProduction = fillingLineValuesTotal(relevantFields, draftValues, "production");
@@ -305,119 +305,114 @@ export function FillingLineQuickEntry({
               </div>
             </div>
 
-            {/* 2. Bölüm: Seçili Makinenin Metrik Giriş Alanları */}
+            {/* 2. Bölüm: Seçili Makinenin Metrik Giriş Alanları (Makineler Sayfası Sırasıyla) */}
             {!selectedMachine ? (
               <div className="rounded-xl border border-dashed bg-muted/20 p-6 text-center text-xs text-muted-foreground">
                 Veri giriş alanlarını görmek için yukarıdan bir makine seçin.
               </div>
             ) : (
               <div className="space-y-4">
-                {groups.map(group => {
-                  const toneStyles = {
-                    blue: "border-blue-200/80 bg-blue-50/40 dark:border-blue-900/50 dark:bg-blue-950/20",
-                    amber: "border-amber-200/80 bg-amber-50/40 dark:border-amber-900/50 dark:bg-amber-950/20",
-                    red: "border-red-200/80 bg-red-50/40 dark:border-red-900/50 dark:bg-red-950/20",
-                    slate: "border-border bg-muted/20",
-                  }[group.tone];
-                  const headerStyles = {
-                    blue: "text-blue-800 dark:text-blue-300",
-                    amber: "text-amber-800 dark:text-amber-300",
-                    red: "text-red-800 dark:text-red-300",
-                    slate: "text-foreground",
-                  }[group.tone];
-
-                  return (
-                    <div key={group.key} className={cn("rounded-xl border p-3.5", toneStyles)}>
-                      <div className="mb-3 flex items-center justify-between">
-                        <h3 className={cn("text-xs font-bold uppercase tracking-wider", headerStyles)}>
-                          {group.title}
-                        </h3>
-                        <span className="text-[11px] text-muted-foreground">{group.items.length} alan</span>
-                      </div>
-
-                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                        {group.items.map(({ field, metric }) => {
-                          const rawValue = draftValues[field.key] || "";
-                          const isSelect = metric?.type === "select" && (metric.options?.filter(Boolean).length ?? 0) > 0;
-                          const isTextarea = metric?.type === "textarea";
-                          const isNumber = field.type === "number" || metric?.type === "number";
-                          const multiplier = metric?.unitMultiplier && metric.unitMultiplier > 1 ? metric.unitMultiplier : 1;
-                          const parsed = isNumber && rawValue.trim() ? parseFillingLineNumber(rawValue) : NaN;
-                          const hasMultiplied = multiplier > 1 && Number.isFinite(parsed) && parsed > 0;
-
-                          return (
-                            <div
-                              key={field.key}
-                              className={cn("space-y-1", isTextarea && "sm:col-span-2 lg:col-span-3 xl:col-span-4")}
-                            >
-                              <div className="flex items-center justify-between gap-1">
-                                <Label htmlFor={`quick-${field.key}`} className="truncate text-xs font-medium text-foreground" title={field.label}>
-                                  {field.label}
-                                  {(field.required || metric?.required) && <span className="ml-0.5 text-red-500">*</span>}
-                                </Label>
-                                {multiplier > 1 && (
-                                  <span className="shrink-0 rounded bg-background/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground ring-1 ring-border">
-                                    ×{numberFormat.format(multiplier)}
-                                  </span>
-                                )}
-                              </div>
-
-                              {isSelect ? (
-                                <Select
-                                  value={rawValue || "__empty__"}
-                                  disabled={saving}
-                                  onValueChange={val => setDraftValues(prev => ({ ...prev, [field.key]: val === "__empty__" ? "" : val }))}
-                                >
-                                  <SelectTrigger id={`quick-${field.key}`} className="h-10 bg-background text-sm">
-                                    <SelectValue placeholder="Seçin…" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="__empty__">— Seçilmedi —</SelectItem>
-                                    {(metric?.options || []).filter(Boolean).map(opt => (
-                                      <SelectItem key={opt} value={opt}>{opt}</SelectItem>
-                                    ))}
-                                  </SelectContent>
-                                </Select>
-                              ) : isTextarea ? (
-                                <Textarea
-                                  id={`quick-${field.key}`}
-                                  rows={2}
-                                  disabled={saving}
-                                  value={rawValue}
-                                  onChange={e => setDraftValues(prev => ({ ...prev, [field.key]: e.target.value }))}
-                                  placeholder={`${field.label} yazın…`}
-                                  className="bg-background text-sm"
-                                />
-                              ) : (
-                                <Input
-                                  id={`quick-${field.key}`}
-                                  type="text"
-                                  inputMode={isNumber ? "numeric" : "text"}
-                                  autoComplete="off"
-                                  disabled={saving}
-                                  value={rawValue}
-                                  onKeyDown={handleEnterNext}
-                                  onChange={e => setDraftValues(prev => ({ ...prev, [field.key]: e.target.value }))}
-                                  placeholder={isNumber ? "0" : `${field.label}…`}
-                                  className={cn(
-                                    "h-10 bg-background text-sm",
-                                    isNumber && "text-right font-mono text-base font-semibold tabular-nums",
-                                  )}
-                                />
-                              )}
-
-                              {hasMultiplied && (
-                                <p className="text-right font-mono text-[11px] font-medium text-blue-600 dark:text-blue-400">
-                                  = {numberFormat.format(parsed * multiplier)} adet
-                                </p>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
+                <div className="rounded-xl border bg-muted/15 p-3.5 sm:p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      {selectedMachine.name} · Metrik Alanları
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+                      <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-blue-500" /> Üretim</span>
+                      <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-amber-500" /> B Kalite</span>
+                      <span className="inline-flex items-center gap-1"><span className="size-2 rounded-full bg-red-500" /> Hurda</span>
                     </div>
-                  );
-                })}
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    {editableItems.map(({ field, metric }) => {
+                      const rawValue = draftValues[field.key] || "";
+                      const isSelect = metric?.type === "select" && (metric.options?.filter(Boolean).length ?? 0) > 0;
+                      const isTextarea = metric?.type === "textarea";
+                      const isNumber = field.type === "number" || metric?.type === "number";
+                      const multiplier = metric?.unitMultiplier && metric.unitMultiplier > 1 ? metric.unitMultiplier : 1;
+                      const parsed = isNumber && rawValue.trim() ? parseFillingLineNumber(rawValue) : NaN;
+                      const hasMultiplied = multiplier > 1 && Number.isFinite(parsed) && parsed > 0;
+                      const groupCardCls =
+                        field.group === "production"
+                          ? "border-l-2 border-l-blue-500 bg-blue-50/35 dark:bg-blue-950/15"
+                          : field.group === "secondQuality"
+                            ? "border-l-2 border-l-amber-500 bg-amber-50/35 dark:bg-amber-950/15"
+                            : field.group === "scrap"
+                              ? "border-l-2 border-l-red-500 bg-red-50/35 dark:bg-red-950/15"
+                              : "bg-card";
+
+                      return (
+                        <div
+                          key={field.key}
+                          className={cn("space-y-1.5 rounded-lg border p-2.5 shadow-sm", groupCardCls, isTextarea && "sm:col-span-2 lg:col-span-3 xl:col-span-4")}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <Label htmlFor={`quick-${field.key}`} className="truncate text-xs font-medium text-foreground" title={field.label}>
+                              {field.label}
+                              {(field.required || metric?.required) && <span className="ml-0.5 text-red-500">*</span>}
+                            </Label>
+                            {multiplier > 1 && (
+                              <span className="shrink-0 rounded bg-background/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground ring-1 ring-border">
+                                ×{numberFormat.format(multiplier)}
+                              </span>
+                            )}
+                          </div>
+
+                          {isSelect ? (
+                            <Select
+                              value={rawValue || "__empty__"}
+                              disabled={saving}
+                              onValueChange={val => setDraftValues(prev => ({ ...prev, [field.key]: val === "__empty__" ? "" : val }))}
+                            >
+                              <SelectTrigger id={`quick-${field.key}`} className="h-10 bg-background text-sm">
+                                <SelectValue placeholder="Seçin…" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="__empty__">— Seçilmedi —</SelectItem>
+                                {(metric?.options || []).filter(Boolean).map(opt => (
+                                  <SelectItem key={opt} value={opt}>{opt}</SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : isTextarea ? (
+                            <Textarea
+                              id={`quick-${field.key}`}
+                              rows={2}
+                              disabled={saving}
+                              value={rawValue}
+                              onChange={e => setDraftValues(prev => ({ ...prev, [field.key]: e.target.value }))}
+                              placeholder={`${field.label} yazın…`}
+                              className="bg-background text-sm"
+                            />
+                          ) : (
+                            <Input
+                              id={`quick-${field.key}`}
+                              type="text"
+                              inputMode={isNumber ? "numeric" : "text"}
+                              autoComplete="off"
+                              disabled={saving}
+                              value={rawValue}
+                              onKeyDown={handleEnterNext}
+                              onChange={e => setDraftValues(prev => ({ ...prev, [field.key]: e.target.value }))}
+                              placeholder={isNumber ? "0" : `${field.label}…`}
+                              className={cn(
+                                "h-10 bg-background text-sm",
+                                isNumber && "text-right font-mono text-base font-semibold tabular-nums",
+                              )}
+                            />
+                          )}
+
+                          {hasMultiplied && (
+                            <p className="text-right font-mono text-[11px] font-medium text-blue-600 dark:text-blue-400">
+                              = {numberFormat.format(parsed * multiplier)} adet
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
 
                 {/* 3. Alt Canlı Özet + Kaydet Çubuğu */}
                 <div className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-3.5 sm:flex-row sm:items-center sm:justify-between">
