@@ -36,6 +36,8 @@ export default function ArmoryDemoPage() {
   const [message, setMessage] = React.useState('');
   const [archived, setArchived] = React.useState(false);
   const [search, setSearch] = React.useState('');
+  const [previewCount, setPreviewCount] = React.useState(0);
+  const [showPreview, setShowPreview] = React.useState(false);
   const canView = !!currentUser && hasPermission('view_armory');
   const canLog = hasPermission('record_armory_custody');
   const canEdit = hasPermission('manage_armory_inventory');
@@ -43,6 +45,19 @@ export default function ArmoryDemoPage() {
   const sensitive = hasPermission('view_armory_sensitive');
 
   React.useEffect(() => { setLocal(process.env.NODE_ENV === 'development' && isArmoryDemoHost(window.location.hostname)); }, []);
+  React.useEffect(() => {
+    if (!local || !canView) return;
+    const controller = new AbortController();
+    void fetch('/api/armory-preview', { signal: controller.signal, cache: 'no-store' }).then(async response => {
+      if (!response.ok || controller.signal.aborted) return;
+      const { rowCount } = await response.json();
+      if (!controller.signal.aborted && Number.isSafeInteger(rowCount) && rowCount > 0 && rowCount <= 2000) {
+        setPreviewCount(rowCount);
+        if (!new URLSearchParams(window.location.search).has('qr')) setShowPreview(true);
+      }
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [local, canView, currentUser?.id]);
   React.useEffect(() => {
     if (!local || !canView) { setDemo(null); setSelection(null); setEditing(null); setQr(null); return; }
     const reload = () => {
@@ -89,6 +104,8 @@ export default function ArmoryDemoPage() {
   if (!demo) return <p className="text-sm">{message || 'Deneme kayıtları yükleniyor…'}</p>;
   const selected = demo.items.find(item => item.id === selection?.id && !item.archived);
   const list = armoryListRows(demo, archived, search, sensitive);
+  const previewRows = showPreview ? Array.from({ length: previewCount }, (_, index) => index + 1)
+    .filter(index => !search.trim() || `Anonim kayıt ${index}`.toLocaleLowerCase('tr-TR').includes(search.trim().toLocaleLowerCase('tr-TR'))) : [];
   const visibleColumns = columns.filter(column => !column.sensitive || sensitive);
   const record = (action: 'Teslim' | 'İade') => {
     if (!selection) return;
@@ -138,24 +155,35 @@ export default function ArmoryDemoPage() {
     <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
       <div><h1 className="flex items-center gap-2 text-2xl font-bold"><ShieldCheck className="h-6 w-6" />Silahlık</h1><p className="text-sm text-muted-foreground">Envanter ve gerçekleşen teslim / iade kayıtları</p></div>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />A4 Liste</Button>
-        {canEdit && <Button onClick={() => { closeForms(); setEditing(emptyItem()); }}><Plus className="mr-2 h-4 w-4" />Kayıt Ekle</Button>}
+        <Button variant="outline" disabled={showPreview} onClick={() => window.print()}><Printer className="mr-2 h-4 w-4" />A4 Liste</Button>
+        {canEdit && <Button onClick={() => { closeForms(); setShowPreview(false); setArchived(false); setEditing(emptyItem()); }}><Plus className="mr-2 h-4 w-4" />Kayıt Ekle</Button>}
       </div>
     </header>
     <p className="rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">Yerel önizleme · Gerçek envanter kaydı girilmemelidir.</p>
     {message && <p role="status" className="rounded-lg border bg-muted p-3 text-sm">{message}</p>}
     <div className="rounded-xl border bg-card">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
-        <div className="flex items-center gap-2"><Button size="sm" variant={archived ? 'outline' : 'default'} aria-pressed={!archived} onClick={() => setArchived(false)}>Aktif</Button><Button size="sm" variant={archived ? 'default' : 'outline'} aria-pressed={archived} onClick={() => setArchived(true)}>Arşiv</Button><span className="text-xs text-muted-foreground">{list.length} kayıt</span></div>
+        <div className="flex flex-wrap items-center gap-2">
+          {previewCount > 0 && <Button size="sm" variant={showPreview ? 'default' : 'outline'} aria-pressed={showPreview} onClick={() => { closeForms(); setSearch(''); setShowPreview(true); }}>Excel Önizleme</Button>}
+          <Button size="sm" variant={!showPreview && !archived ? 'default' : 'outline'} aria-pressed={!showPreview && !archived} onClick={() => { setShowPreview(false); setArchived(false); }}>Aktif</Button>
+          <Button size="sm" variant={!showPreview && archived ? 'default' : 'outline'} aria-pressed={!showPreview && archived} onClick={() => { setShowPreview(false); setArchived(true); }}>Arşiv</Button>
+          <span className="text-xs text-muted-foreground">{showPreview ? `${previewRows.length} anonim satır` : `${list.length} kayıt`}</span>
+        </div>
         <label className="relative w-full sm:w-64"><Search aria-hidden="true" className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="Envanter listesinde ara" className="h-9 pl-8" placeholder="Listede ara…" value={search} onChange={e => setSearch(e.target.value)} /></label>
       </div>
+      {showPreview && <p className="border-b bg-muted/30 px-3 py-2 text-xs">Salt okunur önizleme: Excel’deki satır sayısı gösterilir. Gerçek alanlar aktarılmadı.</p>}
       <div role="region" tabIndex={0} aria-label="Envanter tablosu" className="overflow-x-auto">
       <table className="w-full border-collapse text-left text-sm">
         <thead className="whitespace-nowrap border-b bg-muted/50 text-xs text-muted-foreground">
           <tr>{visibleColumns.map(column => <th scope="col" key={column.key} className={`px-3 py-3 ${column.key === 'number' ? 'sticky left-0 z-10 bg-muted' : ''}`}>{column.label}</th>)}<th scope="col" className="px-3 py-3">Teslim / İade</th><th scope="col" className="px-3 py-3">İşlemler</th></tr>
         </thead>
         <tbody className="divide-y">
-      {list.map(item => <tr key={item.id} className="align-middle even:bg-muted/20">
+      {showPreview ? previewRows.map(number => <tr key={number} className="even:bg-muted/20">
+        {visibleColumns.map(({ key }) => key === 'number'
+          ? <th key={key} scope="row" className="sticky left-0 bg-card px-3 py-2 font-semibold">{number}</th>
+          : <td key={key} className="whitespace-nowrap px-3 py-2 text-muted-foreground">{key === 'model' ? 'Anonim kayıt' : '—'}</td>)}
+        <td className="px-3 py-2 text-muted-foreground">—</td><td className="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">Salt okunur</td>
+      </tr>) : list.map(item => <tr key={item.id} className="align-middle even:bg-muted/20">
         {visibleColumns.map(({ key }) => {
           if (key === 'number') return <th key={key} scope="row" className="sticky left-0 bg-card px-3 py-2 font-semibold">{item.details?.number || demo.items.findIndex(row => row.id === item.id) + 1}</th>;
           if (key === 'image') return <td key={key} className="px-3 py-2">{item.image && /^data:image\/(?:png|jpeg|webp);base64,/.test(item.image) ? <img className="h-9 w-9 min-w-9 rounded object-cover" src={item.image} alt="" /> : '—'}</td>;
@@ -172,7 +200,7 @@ export default function ArmoryDemoPage() {
           }}><Archive className="mr-1 h-4 w-4" />Arşivle</Button>}
         </div>}</td>
       </tr>)}
-      {!list.length && <tr><td colSpan={visibleColumns.length + 2} className="p-5 text-muted-foreground">{search.trim() ? 'Aramayla eşleşen kayıt yok.' : 'Henüz envanter kaydı yok.'}</td></tr>}
+      {!(showPreview ? previewRows.length : list.length) && <tr><td colSpan={visibleColumns.length + 2} className="p-5 text-muted-foreground">{search.trim() ? 'Aramayla eşleşen kayıt yok.' : 'Henüz envanter kaydı yok.'}</td></tr>}
         </tbody>
       </table>
       </div>

@@ -49,3 +49,4 @@ google-service-account.json
 
 # Private operational backups (never package or commit)
 /.backups/
+/.armory-preview.local.json

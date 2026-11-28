@@ -49,10 +49,29 @@ test('A4 listesi seri, konum, QR ve görsel döndürmez; deneme localhost sını
   assert.match(page, /process\.env\.NODE_ENV === 'development' && isArmoryDemoHost/);
   assert.match(page, /if \(!local \|\| !canView \|\| !allowed\) return false/);
   assert.match(page, /if \(selection\.token && findArmoryQr/);
-  assert.doesNotMatch(page, /firebase\/firestore|fetch\(/);
+  assert.doesNotMatch(page, /firebase\/firestore/);
+  assert.deepEqual([...page.matchAll(/fetch\('([^']+)'/g)].map(match => match[1]), ['/api/armory-preview']);
   for (const key of ['view_armory', 'view_armory_sensitive', 'record_armory_custody', 'manage_armory_inventory', 'manage_armory_qr']) {
     assert.match(page, new RegExp(`hasPermission\\('${key}'\\)`));
   }
+});
+
+test('Excel önizleme uç noktası yalnız yerelde çalışır ve dosyadan sadece satır sayısı döndürür', async () => {
+  const route = {};
+  let reads = 0;
+  const env = { NODE_ENV: 'production' };
+  new Function('exports', 'require', 'process', ts.transpileModule(read('src/app/api/armory-preview/route.ts'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(
+    route, name => name === '@/lib/armory-demo' ? lib : name === 'node:fs/promises' ? { readFile: async () => { reads++; return '{"rowCount":8,"extra":"atılmaz"}'; } } : require(name),
+    { env, cwd: () => '/mock' },
+  );
+  assert.equal((await route.GET(new Request('http://localhost/api/armory-preview'))).status, 404);
+  env.NODE_ENV = 'development';
+  assert.equal((await route.GET(new Request('http://example.test/api/armory-preview'))).status, 404);
+  assert.equal(reads, 0);
+  const response = await route.GET(new Request('http://localhost/api/armory-preview'));
+  assert.deepEqual(await response.json(), { rowCount: 8 });
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(reads, 1);
 });
 
 test('liste sıralı gelir, arşiv ayrıdır ve yetkisiz arama seri veya dolap alanına bakmaz', () => {
