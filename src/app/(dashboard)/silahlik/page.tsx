@@ -6,19 +6,23 @@ import { useStore } from '@/lib/store';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Archive, Box, Columns3, List, Pencil, Plus, QrCode, RotateCcw, ScanLine, Search, ShieldCheck, X } from 'lucide-react';
-import { catalogFields, type CatalogRow } from '@/lib/armory-catalog';
+import {
+  AlertTriangle, Archive, Box, ClipboardList, Columns3, List, Pencil, Plus,
+  QrCode, RotateCcw, ScanLine, Search, ShieldCheck, Wrench, X,
+} from 'lucide-react';
+import { ARMORY_STATUSES, catalogFields, type ArmoryHistoryType, type CatalogRow } from '@/lib/armory-catalog';
 import { ArmoryQrReader } from '@/components/armory-qr-reader';
+import { ArmoryDetailDialog, statusBadgeStyle } from '@/components/armory-detail-dialog';
 
 type Row = CatalogRow;
 type Editor = { action:'add'|'edit'|'archive'|'restore'; row?:Row };
 const columns = [
   ['number','No'],['image','Görsel'],['brand','Marka'],['model','Model'],['type','Türü'],
-  ['caliber','Kalibre'],['barrelLength','Namlu Uzunluğu'],['serial','Seri No'],['person','Zimmetli Personel'],
-  ['status','Durumu'],['location','Bulunduğu Yer'],['cabinet','Bulunduğu Dolap'],['barrel','Yedek Namlu'],
-  ['magazine','Şarjör'],['optic','Dürbün / Aparat'],['case','Silah Kutusu'],['sling','Askı Kayışı'],
-  ['grip','Tutamak'],['stock','Yedek Dipçik/ Tampon'],['maintenanceKit','Bakım Kiti'],['notes','AÇIKLAMALAR']
+  ['caliber','Kalibre'],['barrelLength','Namlu Uzunluğu'],['serial','Seri No'],
+  ['status','Faal Durumu'],['historySummary','Bakım / Arıza'],['notes','Açıklama'],
+  ['case','Silah Kutusu'],['sling','Askı Kayışı'],['maintenanceKit','Bakım Kiti'],
 ] as const;
+
 async function resizePhoto(file:File) {
   if (file.size>15*1024*1024) throw new Error('Görsel en fazla 15 MB olabilir.');
   const url=URL.createObjectURL(file);
@@ -37,34 +41,39 @@ async function resizePhoto(file:File) {
     return canvas.toDataURL('image/jpeg',0.75);
   } finally { URL.revokeObjectURL(url); }
 }
+
 export default function ArmoryPage() {
   const {currentUser, hasPermission} = useStore();
   const email = currentUser?.email?.trim().toLowerCase();
   if (!email || !hasPermission('view_armory')) return <p role="status">Listeyi görüntüleme yetkiniz yok.</p>;
-  return <Catalog key={currentUser?.id + ':' + email} email={email}/>;
+  return <Catalog key={currentUser?.id + ':' + email} email={email} actorName={currentUser?.name || email}/>;
 }
-function Catalog({email}:{email:string}) {
+
+function Catalog({email, actorName}:{email:string; actorName:string}) {
   const [rows,setRows] = useState<Row[]>([]), [message,setMessage] = useState('Liste yükleniyor…'), [query,setQuery] = useState('');
-  const [archived,setArchived] = useState(false), [full,setFull] = useState(false);
+  const [archived,setArchived] = useState(false), [full,setFull] = useState(false), [statusFilter,setStatusFilter] = useState<string>('all');
   const [editable,setEditable] = useState<Editor|null>(null), [busy,setBusy] = useState(false);
   const [status,setStatus] = useState(''), [error,setError] = useState('');
   const [scan,setScan]=useState<number|null>(null);
   const [scanner,setScanner]=useState(false);
   const [qr,setQr]=useState<{number:number; photo?:string; url:string}|null>(null);
   const [preview,setPreview]=useState<{src:string; title:string}|null>(null);
+  const [detailNumber,setDetailNumber]=useState<number|null>(null);
   const [removePhoto,setRemovePhoto]=useState(false);
+
   useEffect(()=>{
     const params=new URLSearchParams(location.search);
     const value=params.get('kayit');
     setScanner(params.get('tara')==='1');
     if(value&&/^[1-9]\d{0,14}$/.test(value)) setScan(Number(value));
   },[]);
+
   useEffect(() => {
     let pending: AbortController | undefined;
     const stop = onIdTokenChanged(auth, async user => {
       pending?.abort();
       const controller = new AbortController(); pending = controller;
-      setRows([]); setEditable(null); setQr(null); setStatus('');
+      setRows([]); setEditable(null); setQr(null); setDetailNumber(null); setStatus('');
       if (!user || user.email?.toLowerCase() !== email) { setMessage('Bu liste için hesabınızla e-posta oturumu açın.'); return; }
       setMessage('Liste yükleniyor…');
       try {
@@ -77,11 +86,26 @@ function Catalog({email}:{email:string}) {
     });
     return () => { stop(); pending?.abort(); };
   },[email]);
+
   const filter=query.trim().toLocaleLowerCase('tr');
-  const active = rows.filter(r=>!r.archived).length;
-  const visible=rows.filter(r=>(scan!==null?r.number===scan:Boolean(r.archived)===archived) && [r.number,r.brand,r.model,r.type,r.caliber,r.serial].join(' ').toLocaleLowerCase('tr').includes(filter));
-  const shown = full ? columns : columns.filter(([key])=>['number','image','brand','model','type','caliber','serial'].includes(key));
+  const activeRows = rows.filter(r=>!r.archived);
+  const active = activeRows.length;
+  const archivedCount = rows.length - active;
+  const faalCount = activeRows.filter(r=>(r.status || 'Faal') === 'Faal').length;
+  const maintStatusCount = activeRows.filter(r=>r.status === 'Bakımda').length;
+  const faultStatusCount = activeRows.filter(r=>r.status === 'Arızalı').length;
+
+  const visible=rows.filter(r=>{
+    if (scan !== null) return r.number === scan;
+    if (Boolean(r.archived) !== archived) return false;
+    if (!archived && statusFilter !== 'all' && (r.status || 'Faal') !== statusFilter) return false;
+    if (!filter) return true;
+    return [r.number,r.brand,r.model,r.type,r.caliber,r.serial,r.status||'Faal',r.notes].join(' ').toLocaleLowerCase('tr').includes(filter);
+  });
+
+  const shown = full ? columns : columns.filter(([key])=>['number','image','brand','model','type','caliber','serial','status','historySummary','notes'].includes(key));
   const open = (editor:Editor) => {setError(''); setStatus(''); setRemovePhoto(false); setEditable(editor);};
+
   function toggleScanner(shown:boolean){
     setScanner(shown);
     const url=new URL(location.href);
@@ -109,56 +133,171 @@ function Catalog({email}:{email:string}) {
       if(user&&auth.currentUser===user) setQr({number,photo,url:url.href});
     } catch {setStatus('QR oluşturulamadı.');}
   }
+
+  async function mutateCatalog(payload: Record<string, unknown>, successText: string) {
+    if (busy) return false;
+    const user=auth.currentUser;
+    if (!user || user.email?.toLowerCase() !== email) { setError('Oturum değişti. Yeniden giriş yapın.'); return false; }
+    setBusy(true); setError('');
+    try {
+      const token=await user.getIdToken();
+      if (auth.currentUser!==user) return false;
+      const response=await fetch('/api/armory-preview',{
+        method:'POST',
+        headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify(payload),
+      });
+      const result=await response.json();
+      if (auth.currentUser!==user) return false;
+      if (!response.ok) throw new Error(result?.error || 'İşlem kaydedilemedi.');
+      setRows(result.rows);
+      setStatus(successText);
+      return true;
+    } catch(e) {
+      if(auth.currentUser===user) setError(e instanceof Error?e.message:'İşlem kaydedilemedi.');
+      return false;
+    } finally { setBusy(false); }
+  }
+
   async function save(fields:Record<string,FormDataEntryValue>) {
     if (!editable || busy) return;
-    const user=auth.currentUser;
-    if (!user || user.email?.toLowerCase() !== email) return setError('Oturum değişti. Yeniden giriş yapın.');
-    setBusy(true); setError('');
     try {
       const {photo,...values}=fields;
       const image=photo instanceof File&&photo.size ? await resizePhoto(photo) : removePhoto && editable.action==='edit' ? null : undefined;
-      const token=await user.getIdToken();
-      if (auth.currentUser!==user) return;
-      const response=await fetch('/api/armory-preview',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action:editable.action,number:editable.row?.number,revision:editable.row?.revision??0,fields:values,image})});
-      const result=await response.json();
-      if (auth.currentUser!==user) return;
-      if (!response.ok) throw new Error(result?.error || 'İşlem kaydedilemedi.');
-      setRows(result.rows); setEditable(null);
-      if (editable.action==='add') {setArchived(false); setQuery(''); clearScan();}
-      setStatus(editable.action==='archive'?'Kayıt arşive taşındı.':editable.action==='restore'?'Kayıt aktif listeye alındı.':'Kayıt kaydedildi.');
-    } catch(e) { if(auth.currentUser===user) setError(e instanceof Error?e.message:'İşlem kaydedilemedi.'); }
-    finally {setBusy(false);}
+      const ok = await mutateCatalog(
+        {action:editable.action,number:editable.row?.number,revision:editable.row?.revision??0,fields:values,image},
+        editable.action==='archive'?'Kayıt arşive taşındı.':editable.action==='restore'?'Kayıt aktif listeye alındı.':'Kayıt kaydedildi.'
+      );
+      if (ok) {
+        setEditable(null);
+        if (editable.action==='add') {setArchived(false); setStatusFilter('all'); setQuery(''); clearScan();}
+      }
+    } catch(e) { setError(e instanceof Error?e.message:'İşlem kaydedilemedi.'); }
   }
+
+  async function handleAddHistory(args: {
+    row: Row;
+    entry: { type: ArmoryHistoryType; date: string; title: string; description: string; performedBy: string; resolved?: boolean };
+    newStatus?: string;
+  }) {
+    return mutateCatalog(
+      { action: 'add_history', number: args.row.number, revision: args.row.revision ?? 0, entry: args.entry, newStatus: args.newStatus },
+      args.entry.type === 'fault' ? 'Arıza kaydı eklendi.' : args.entry.type === 'maintenance' ? 'Bakım kaydı eklendi.' : 'Not kaydı eklendi.'
+    );
+  }
+
+  async function handleToggleResolved(row: Row, entryId: string) {
+    await mutateCatalog(
+      { action: 'toggle_history_resolved', number: row.number, revision: row.revision ?? 0, entryId },
+      'Arıza durumu güncellendi.'
+    );
+  }
+
+  async function handleDeleteHistory(row: Row, entryId: string) {
+    await mutateCatalog(
+      { action: 'delete_history', number: row.number, revision: row.revision ?? 0, entryId },
+      'Geçmiş kaydı silindi.'
+    );
+  }
+
   const isForm=editable?.action==='edit'||editable?.action==='add';
   const selected=scan===null?undefined:rows.find(row=>row.number===scan);
-  const archivedCount = rows.length - active;
+  const detailRow=detailNumber===null?null:(rows.find(r=>r.number===detailNumber) ?? null);
+
+  function renderHistoryCell(r: Row) {
+    const list = r.history ?? [];
+    const maint = list.filter(h => h.type === 'maintenance').length;
+    const faults = list.filter(h => h.type === 'fault').length;
+    const openFaults = list.filter(h => h.type === 'fault' && !h.resolved).length;
+    return (
+      <button
+        type="button"
+        onClick={() => { setError(''); setDetailNumber(r.number); }}
+        className="group/hist inline-flex items-center gap-1.5 rounded-lg border border-transparent px-2 py-1 text-left transition hover:border-border hover:bg-background"
+        title="Bakım ve arıza geçmişini görüntüle"
+      >
+        {openFaults > 0 && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-400">
+            <AlertTriangle className="size-3" /> {openFaults} arıza
+          </span>
+        )}
+        {openFaults === 0 && faults > 0 && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+            {faults} arıza
+          </span>
+        )}
+        {maint > 0 && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-400">
+            <Wrench className="size-3" /> {maint} bakım
+          </span>
+        )}
+        {list.length === 0 && (
+          <span className="text-xs text-muted-foreground group-hover/hist:text-primary">Geçmiş ekle</span>
+        )}
+      </button>
+    );
+  }
+
   const actions=(row:Row)=><div className="flex items-center justify-end gap-1">
+    <Button size="icon" variant="ghost" className="size-9 rounded-lg text-muted-foreground hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400 md:size-8" title="Künye, bakım ve arıza geçmişi" aria-label={row.number+' numaralı kaydın detay ve geçmişi'} onClick={()=>{setError('');setDetailNumber(row.number);}}><ClipboardList className="size-4"/></Button>
     <Button size="icon" variant="ghost" className="size-9 rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary md:size-8" title="QR oluştur" aria-label={row.number+' numaralı kaydın QR kodu'} onClick={()=>void showQr(row.number)}><QrCode className="size-4"/></Button>
     {row.archived?<Button size="sm" variant="outline" className="h-8 gap-1.5 rounded-lg px-2.5 text-xs" onClick={()=>open({action:'restore',row})}><RotateCcw className="size-3.5"/>Geri al</Button>:<>
       <Button size="icon" variant="ghost" className="size-9 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground md:size-8" title="Düzenle" aria-label={row.number+' numaralı kaydı düzenle'} onClick={()=>open({action:'edit',row})}><Pencil className="size-4"/></Button>
       <Button size="icon" variant="ghost" className="size-9 rounded-lg text-muted-foreground hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400 md:size-8" title="Arşive taşı" aria-label={row.number+' numaralı kaydı arşive taşı'} onClick={()=>open({action:'archive',row})}><Archive className="size-4"/></Button>
     </>}
   </div>;
-  const emptyText=scan!==null?'QR koduyla eşleşen kayıt yok.':query?'Aramayla eşleşen kayıt yok.':archived?'Arşivde kayıt bulunmuyor.':'Henüz envanter kaydı yok.';
+
+  const emptyText=scan!==null?'QR koduyla eşleşen kayıt yok.':query?'Aramayla eşleşen kayıt yok.':statusFilter!=='all'?`"${statusFilter}" durumunda kayıt yok.`:archived?'Arşivde kayıt bulunmuyor.':'Henüz envanter kaydı yok.';
+
   return <main className="min-w-0 max-w-full space-y-3 pb-6 sm:space-y-4">
     <header className="rounded-2xl border bg-card p-3.5 text-card-foreground shadow-sm sm:p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3"><ShieldCheck aria-hidden className="size-11 shrink-0 rounded-xl bg-primary/10 p-2.5 text-primary"/><div><h1 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Silahlık</h1><p className="text-xs text-muted-foreground sm:text-sm">Envanter yönetimi</p></div></div>
+        <div className="flex items-center gap-3"><ShieldCheck aria-hidden className="size-11 shrink-0 rounded-xl bg-primary/10 p-2.5 text-primary"/><div><h1 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Silahlık</h1><p className="text-xs text-muted-foreground sm:text-sm">Envanter, faal durumu, bakım ve arıza takibi</p></div></div>
         <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
           <Button className="h-11 text-sm sm:h-10" disabled={!!message} onClick={()=>toggleScanner(!scanner)} aria-expanded={scanner}><ScanLine className="mr-2 size-4 shrink-0"/>{scanner?'QR’ı kapat':'QR Oku'}</Button>
           <Button className="h-11 text-sm sm:h-10" variant="outline" disabled={!!message} onClick={()=>open({action:'add'})}><Plus className="mr-2 size-4 shrink-0"/>Yeni kayıt</Button>
         </div>
       </div>
-      {!message&&<dl className="mt-3 grid grid-cols-3 divide-x rounded-xl border bg-muted/30 text-center sm:max-w-md">
-        {[['Toplam',rows.length],['Aktif',active],['Arşiv',archivedCount]].map(([label,count])=><div key={label} className="flex flex-col-reverse px-1 py-2"><dt className="text-[11px] text-muted-foreground sm:text-xs">{label}</dt><dd className="text-base font-semibold tabular-nums">{count}</dd></div>)}
-      </dl>}
+      {!message&&<div className="mt-3.5 grid grid-cols-3 gap-2 sm:grid-cols-6">
+        {([
+          { label: 'Toplam', count: rows.length, active: false, cls: 'text-foreground', onClick: () => { clearScan(); setArchived(false); setStatusFilter('all'); } },
+          { label: 'Aktif', count: active, active: !archived && statusFilter === 'all' && !scan, cls: 'text-foreground', onClick: () => { clearScan(); setArchived(false); setStatusFilter('all'); } },
+          { label: 'Faal', count: faalCount, active: !archived && statusFilter === 'Faal', cls: 'text-emerald-600 dark:text-emerald-400', onClick: () => { clearScan(); setArchived(false); setStatusFilter(statusFilter === 'Faal' ? 'all' : 'Faal'); } },
+          { label: 'Bakımda', count: maintStatusCount, active: !archived && statusFilter === 'Bakımda', cls: 'text-amber-600 dark:text-amber-400', onClick: () => { clearScan(); setArchived(false); setStatusFilter(statusFilter === 'Bakımda' ? 'all' : 'Bakımda'); } },
+          { label: 'Arızalı', count: faultStatusCount, active: !archived && statusFilter === 'Arızalı', cls: 'text-rose-600 dark:text-rose-400', onClick: () => { clearScan(); setArchived(false); setStatusFilter(statusFilter === 'Arızalı' ? 'all' : 'Arızalı'); } },
+          { label: 'Arşiv', count: archivedCount, active: archived && !scan, cls: 'text-muted-foreground', onClick: () => { clearScan(); setArchived(true); setStatusFilter('all'); } },
+        ]).map(item=>(
+          <button
+            key={item.label}
+            type="button"
+            onClick={item.onClick}
+            className={`flex flex-col-reverse rounded-xl border px-2 py-2 text-center transition hover:bg-muted/50 ${item.active ? 'border-primary/40 bg-primary/5 ring-1 ring-primary/20' : 'bg-muted/25'}`}
+          >
+            <span className="text-[11px] text-muted-foreground">{item.label}</span>
+            <span className={`text-base font-semibold tabular-nums ${item.cls}`}>{item.count}</span>
+          </button>
+        ))}
+      </div>}
     </header>
+
     {scanner&&!message&&<ArmoryQrReader onFound={scanned} onClose={()=>toggleScanner(false)}/>}
+
     {selected&&!message&&<section className="flex flex-wrap items-center gap-3 rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 sm:p-4" aria-live="polite">
       {selected.image?<button type="button" onClick={()=>setPreview({src:selected.image!,title:[selected.brand,selected.model].filter(Boolean).join(' ')||`#${selected.number}`})} className="shrink-0 overflow-hidden rounded-xl border bg-white p-1 shadow-sm transition hover:opacity-90"><img src={selected.image} alt="" className="h-20 w-28 object-contain"/></button>:<div className="flex h-20 w-28 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-300"><Box aria-hidden className="size-7"/></div>}
-      <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">QR sonucu · #{selected.number}{selected.archived?' · Arşivde':''}</p><h2 className="break-words font-semibold">{[selected.brand,selected.model].filter(Boolean).join(' ') || 'Envanter kaydı'}</h2><p className="text-xs text-muted-foreground">{[selected.type,selected.caliber].filter(Boolean).join(' · ')}</p></div>
-      <Button size="sm" variant="outline" onClick={()=>toggleScanner(true)}>Tekrar tara</Button>
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="text-xs text-muted-foreground">QR sonucu · #{selected.number}{selected.archived?' · Arşivde':''}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="break-words font-semibold">{[selected.brand,selected.model].filter(Boolean).join(' ') || 'Envanter kaydı'}</h2>
+          {(()=>{const b=statusBadgeStyle(selected.status); return <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${b.cls}`}><span className={`size-1.5 rounded-full ${b.dot}`}/>{b.label}</span>;})()}
+        </div>
+        <p className="text-xs text-muted-foreground">{[selected.type,selected.caliber].filter(Boolean).join(' · ')}</p>
+      </div>
+      <div className="flex items-center gap-2">
+        <Button size="sm" variant="default" onClick={()=>{setError('');setDetailNumber(selected.number);}}>Künye & Geçmiş</Button>
+        <Button size="sm" variant="outline" onClick={()=>toggleScanner(true)}>Tekrar tara</Button>
+      </div>
     </section>}
+
     <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
       <div className="flex flex-col gap-3 border-b bg-muted/20 px-4 py-3.5 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -172,51 +311,73 @@ function Catalog({email}:{email:string}) {
           </Button>
         </div>
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="inline-flex w-fit items-center gap-1 rounded-xl border bg-muted/50 p-1">
-            <Button size="sm" className={'h-8 gap-1.5 rounded-lg px-3 text-xs font-medium transition-all '+(!archived&&!scan?'bg-background text-foreground shadow-sm':'text-muted-foreground hover:text-foreground')} variant="ghost" aria-pressed={!archived&&!scan} onClick={()=>{clearScan();setArchived(false);}}>
-              Aktif
-              {!message&&<span className={'rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums '+(!archived&&!scan?'bg-primary/10 text-primary':'bg-muted text-muted-foreground')}>{active}</span>}
-            </Button>
-            <Button size="sm" className={'h-8 gap-1.5 rounded-lg px-3 text-xs font-medium transition-all '+(archived&&!scan?'bg-background text-foreground shadow-sm':'text-muted-foreground hover:text-foreground')} variant="ghost" aria-pressed={archived&&!scan} onClick={()=>{clearScan();setArchived(true);}}>
-              Arşiv
-              {!message&&<span className={'rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums '+(archived&&!scan?'bg-primary/10 text-primary':'bg-muted text-muted-foreground')}>{archivedCount}</span>}
-            </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex w-fit items-center gap-1 rounded-xl border bg-muted/50 p-1">
+              <Button size="sm" className={'h-8 gap-1.5 rounded-lg px-3 text-xs font-medium transition-all '+(!archived&&!scan?'bg-background text-foreground shadow-sm':'text-muted-foreground hover:text-foreground')} variant="ghost" aria-pressed={!archived&&!scan} onClick={()=>{clearScan();setArchived(false);}}>
+                Aktif
+                {!message&&<span className={'rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums '+(!archived&&!scan?'bg-primary/10 text-primary':'bg-muted text-muted-foreground')}>{active}</span>}
+              </Button>
+              <Button size="sm" className={'h-8 gap-1.5 rounded-lg px-3 text-xs font-medium transition-all '+(archived&&!scan?'bg-background text-foreground shadow-sm':'text-muted-foreground hover:text-foreground')} variant="ghost" aria-pressed={archived&&!scan} onClick={()=>{clearScan();setArchived(true);setStatusFilter('all');}}>
+                Arşiv
+                {!message&&<span className={'rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums '+(archived&&!scan?'bg-primary/10 text-primary':'bg-muted text-muted-foreground')}>{archivedCount}</span>}
+              </Button>
+            </div>
+            {!archived&&!scan&&<select
+              aria-label="Duruma göre filtrele"
+              value={statusFilter}
+              onChange={e=>setStatusFilter(e.target.value)}
+              className="h-9 rounded-xl border bg-background px-2.5 text-xs font-medium text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <option value="all">Tüm durumlar</option>
+              {ARMORY_STATUSES.map(s=><option key={s} value={s}>{s}</option>)}
+            </select>}
           </div>
           <div className="relative w-full sm:w-72">
             <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
-            <Input className="h-10 rounded-xl bg-background pl-9 pr-8 text-sm sm:h-9" type="search" aria-label="Listede ara" placeholder="Marka, model, seri no ara…" value={query} onChange={e=>setQuery(e.target.value)}/>
+            <Input className="h-10 rounded-xl bg-background pl-9 pr-8 text-sm sm:h-9" type="search" aria-label="Listede ara" placeholder="Marka, model, seri no, açıklama…" value={query} onChange={e=>setQuery(e.target.value)}/>
             {query&&<button type="button" aria-label="Aramayı temizle" onClick={()=>setQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="size-3.5"/></button>}
           </div>
         </div>
       </div>
+
       {scan!==null&&<div className="flex items-center justify-between gap-2 border-b bg-sky-500/5 px-4 py-2 text-xs font-medium text-sky-700 dark:text-sky-300 sm:px-5">
         <span>QR filtresi aktif: <strong>#{scan}</strong></span>
         <Button size="sm" variant="outline" className="h-7 rounded-lg px-2.5 text-xs" onClick={clearScan}>Tüm listeyi göster</Button>
       </div>}
-      {!message&&!full&&<ul className="space-y-2.5 bg-muted/20 p-3 md:hidden">{visible.map(row=><li key={row.number} className="overflow-hidden rounded-xl border bg-card shadow-sm transition-colors">
-        <div className="flex min-w-0 items-start gap-3 p-3">
-          {row.image?<button type="button" onClick={()=>setPreview({src:row.image!,title:[row.brand,row.model].filter(Boolean).join(' ')||`#${row.number}`})} className="shrink-0 overflow-hidden rounded-xl border bg-white p-1 shadow-sm transition hover:opacity-90"><img src={row.image} alt="" loading="lazy" className="h-20 w-24 object-contain"/></button>:<div className="flex h-20 w-24 shrink-0 items-center justify-center rounded-xl border border-dashed bg-muted/40 text-muted-foreground/60"><Box aria-hidden className="size-6"/></div>}
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="flex items-start justify-between gap-2">
-              <p className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{row.brand || 'Envanter kaydı'}</p>
-              <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-muted-foreground">#{row.number}</span>
-            </div>
-            <p className="break-words text-sm font-semibold leading-snug text-foreground">{row.model||'—'}</p>
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              {row.type&&<span className="inline-flex items-center rounded-md bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-secondary-foreground">{row.type}</span>}
-              {row.caliber&&<span className="inline-flex items-center rounded-md border bg-background px-1.5 py-0.5 text-[11px] text-muted-foreground">{row.caliber}</span>}
+
+      {!message&&!full&&<ul className="space-y-2.5 bg-muted/20 p-3 md:hidden">{visible.map(row=>{
+        const b = statusBadgeStyle(row.status);
+        return <li key={row.number} className="overflow-hidden rounded-xl border bg-card shadow-sm transition-colors">
+          <div className="flex min-w-0 items-start gap-3 p-3">
+            {row.image?<button type="button" onClick={()=>setPreview({src:row.image!,title:[row.brand,row.model].filter(Boolean).join(' ')||`#${row.number}`})} className="shrink-0 overflow-hidden rounded-xl border bg-white p-1 shadow-sm transition hover:opacity-90"><img src={row.image} alt="" loading="lazy" className="h-20 w-24 object-contain"/></button>:<div className="flex h-20 w-24 shrink-0 items-center justify-center rounded-xl border border-dashed bg-muted/40 text-muted-foreground/60"><Box aria-hidden className="size-6"/></div>}
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex items-start justify-between gap-2">
+                <p className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{row.brand || 'Envanter kaydı'}</p>
+                <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-muted-foreground">#{row.number}</span>
+              </div>
+              <button type="button" onClick={()=>{setError('');setDetailNumber(row.number);}} className="block text-left break-words text-sm font-semibold leading-snug text-foreground hover:text-primary">{row.model||'—'}</button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${b.cls}`}><span className={`size-1.5 rounded-full ${b.dot}`}/>{b.label}</span>
+                {row.type&&<span className="inline-flex items-center rounded-md bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-secondary-foreground">{row.type}</span>}
+                {row.caliber&&<span className="inline-flex items-center rounded-md border bg-background px-1.5 py-0.5 text-[11px] text-muted-foreground">{row.caliber}</span>}
+              </div>
+              {row.notes&&<p className="line-clamp-2 text-xs text-muted-foreground">{row.notes}</p>}
             </div>
           </div>
-        </div>
-        <div className="flex items-center justify-between gap-2 border-t bg-muted/15 px-3 py-1.5">
-          <span className="truncate font-mono text-[11px] text-muted-foreground">{row.serial ? `SN: ${row.serial}` : 'Seri no yok'}</span>
-          {actions(row)}
-        </div>
-      </li>)}{!visible.length&&<li className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-card/60 px-4 py-10 text-center">
+          <div className="flex items-center justify-between gap-2 border-t bg-muted/15 px-3 py-1.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate font-mono text-[11px] text-muted-foreground">{row.serial ? `SN: ${row.serial}` : 'Seri no yok'}</span>
+              {renderHistoryCell(row)}
+            </div>
+            {actions(row)}
+          </div>
+        </li>;
+      })}{!visible.length&&<li className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-card/60 px-4 py-10 text-center">
         <Box aria-hidden className="size-8 text-muted-foreground/50"/>
         <p className="text-sm font-medium text-muted-foreground">{emptyText}</p>
-        {(query||scan!==null)&&<Button size="sm" variant="outline" className="mt-1 h-8 text-xs" onClick={()=>{setQuery('');clearScan();}}>Filtreyi temizle</Button>}
+        {(query||scan!==null||statusFilter!=='all')&&<Button size="sm" variant="outline" className="mt-1 h-8 text-xs" onClick={()=>{setQuery('');setStatusFilter('all');clearScan();}}>Filtreyi temizle</Button>}
       </li>}</ul>}
+
       {message ? <div role="status" className="flex items-center justify-center p-10 text-sm text-muted-foreground">{message}</div> : <div role="region" tabIndex={0} aria-label="Silahlık listesi, yatay kaydırılabilir" className={'max-h-[72vh] overflow-auto '+(full?'':'hidden md:block')}>
         <table className="w-max min-w-full border-collapse text-left text-sm">
           <thead className="sticky top-0 z-20 border-b bg-muted/80 backdrop-blur-sm">
@@ -228,19 +389,22 @@ function Catalog({email}:{email:string}) {
           <tbody className="divide-y divide-border/70">
             {visible.map(r=><tr key={r.number} className="group transition-colors even:bg-muted/20 hover:bg-muted/45">
               {shown.map(([key])=>{
-                const val = r[key as keyof Row];
+                const val = key === 'historySummary' ? undefined : r[key as keyof Row];
                 const isStickyNo = key==='number';
+                const badge = key==='status' ? statusBadgeStyle(r.status) : null;
                 return <td key={key} className={'whitespace-nowrap px-3.5 py-2.5 align-middle '+(isStickyNo?'sticky left-0 z-10 border-r bg-card text-center font-mono text-xs font-semibold tabular-nums text-muted-foreground transition-colors group-hover:bg-muted':'')}>
                   {key==='number' ? `#${r.number}` :
                    key==='image' ? (r.image
                      ? <button type="button" onClick={()=>setPreview({src:r.image!,title:[r.brand,r.model].filter(Boolean).join(' ')||`#${r.number}`})} className="mx-auto block overflow-hidden rounded-xl border bg-white p-1 shadow-sm transition hover:scale-[1.03] hover:shadow-md"><img src={r.image} alt={r.model || 'Kayıt görseli'} loading="lazy" className="h-20 w-32 object-contain"/></button>
                      : <div className="mx-auto flex h-20 w-32 items-center justify-center rounded-xl border border-dashed bg-muted/30 text-muted-foreground/50"><Box aria-hidden className="size-6"/></div>) :
-                   key==='model' ? (val ? <span className="font-semibold text-foreground">{val}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
-                   key==='brand' ? (val ? <span className="font-medium text-foreground/90">{val}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
-                   key==='serial' ? (val ? <span className="inline-flex rounded-md border bg-muted/40 px-2 py-0.5 font-mono text-xs text-foreground">{val}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
-                   key==='type' ? (val ? <span className="inline-flex rounded-md bg-secondary/80 px-2 py-0.5 text-xs font-medium text-secondary-foreground">{val}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
-                   key==='status' ? (val ? <span className="inline-flex rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{val}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
-                   val || <span className="text-xs text-muted-foreground/60">—</span>}
+                   key==='model' ? (val ? <button type="button" onClick={()=>{setError('');setDetailNumber(r.number);}} className="font-semibold text-foreground underline-offset-4 hover:text-primary hover:underline">{String(val)}</button> : <span className="text-xs text-muted-foreground/60">—</span>) :
+                   key==='brand' ? (val ? <span className="font-medium text-foreground/90">{String(val)}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
+                   key==='serial' ? (val ? <span className="inline-flex rounded-md border bg-muted/40 px-2 py-0.5 font-mono text-xs text-foreground">{String(val)}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
+                   key==='type' ? (val ? <span className="inline-flex rounded-md bg-secondary/80 px-2 py-0.5 text-xs font-medium text-secondary-foreground">{String(val)}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
+                   key==='status' && badge ? <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.cls}`}><span className={`size-1.5 rounded-full ${badge.dot}`}/>{badge.label}</span> :
+                   key==='historySummary' ? renderHistoryCell(r) :
+                   key==='notes' ? (r.notes ? <button type="button" onClick={()=>{setError('');setDetailNumber(r.number);}} className="block max-w-[200px] truncate text-left text-xs text-muted-foreground hover:text-foreground" title={r.notes}>{r.notes}</button> : <span className="text-xs text-muted-foreground/60">—</span>) :
+                   (typeof val === 'string' && val) ? val : <span className="text-xs text-muted-foreground/60">—</span>}
                 </td>;
               })}
               <td className="sticky right-0 z-10 whitespace-nowrap border-l bg-card px-3 py-2 align-middle transition-colors group-hover:bg-muted">{actions(r)}</td>
@@ -249,12 +413,13 @@ function Catalog({email}:{email:string}) {
               <div className="mx-auto flex max-w-xs flex-col items-center gap-2">
                 <Box aria-hidden className="size-8 text-muted-foreground/45"/>
                 <p className="text-sm font-medium text-muted-foreground">{emptyText}</p>
-                {(query||scan!==null)&&<Button size="sm" variant="outline" className="mt-1 h-8 text-xs" onClick={()=>{setQuery('');clearScan();}}>Filtreyi temizle</Button>}
+                {(query||scan!==null||statusFilter!=='all')&&<Button size="sm" variant="outline" className="mt-1 h-8 text-xs" onClick={()=>{setQuery('');setStatusFilter('all');clearScan();}}>Filtreyi temizle</Button>}
               </div>
             </td></tr>}
           </tbody>
         </table>
       </div>}
+
       {!message && <footer className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/15 px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
         <div className="flex items-center gap-2">
           <span>Toplam <strong className="font-medium tabular-nums text-foreground">{visible.length}</strong> kayıt listeleniyor</span>
@@ -263,12 +428,51 @@ function Catalog({email}:{email:string}) {
         {status&&<span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 font-medium text-emerald-700 dark:text-emerald-400" role="status">{status}</span>}
       </footer>}
     </section>
+
+    <ArmoryDetailDialog
+      row={detailRow}
+      defaultActor={actorName}
+      busy={busy}
+      error={error}
+      onClose={()=>setDetailNumber(null)}
+      onEdit={row=>{setDetailNumber(null); open({action:'edit',row});}}
+      onPreviewImage={(src,title)=>setPreview({src,title})}
+      onAddHistory={handleAddHistory}
+      onToggleResolved={handleToggleResolved}
+      onDeleteHistory={handleDeleteHistory}
+    />
+
     <Dialog open={!!editable} onOpenChange={value=>{if(!value&&!busy)setEditable(null);}}>
-      {editable&&<DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-xl">
+      {editable&&<DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-xl overflow-y-auto rounded-xl">
         <DialogHeader><DialogTitle>{{add:'Yeni kayıt',edit:'Kaydı düzenle',archive:'Kaydı listeden çıkar',restore:'Kaydı geri al'}[editable.action]}</DialogTitle>
-        <DialogDescription>{isForm?'Katalog bilgilerini girin.':editable.action==='archive'?'Kayıt silinmez. Arşivden geri alınabilir.':'Kayıt aktif listede tekrar görünür.'}</DialogDescription></DialogHeader>
+        <DialogDescription>{isForm?'Katalog bilgilerini, faal durumunu ve açıklamasını girin.':editable.action==='archive'?'Kayıt silinmez. Arşivden geri alınabilir.':'Kayıt aktif listede tekrar görünür.'}</DialogDescription></DialogHeader>
         <form className="space-y-4" onSubmit={e=>{e.preventDefault();void save(Object.fromEntries(new FormData(e.currentTarget)));}}>
-          {isForm?<div className="grid grid-cols-2 gap-3">{catalogFields.map(([key,label])=><label key={key} className="grid gap-1 text-sm font-medium">{label}{key==='model'?' *':''}<Input name={key} defaultValue={editable.row?.[key]??''} required={key==='model'} maxLength={120}/></label>)}</div>:<p className="rounded-md border bg-muted/40 px-3 py-2 text-sm">#{editable.row?.number} · {editable.row?.brand} {editable.row?.model}</p>}
+          {isForm?<>
+            <div className="grid grid-cols-2 gap-3">
+              {catalogFields.map(([key,label])=><label key={key} className="grid gap-1 text-sm font-medium">{label}{key==='model'?' *':''}<Input name={key} defaultValue={editable.row?.[key]??''} required={key==='model'} maxLength={120}/></label>)}
+              <label className="col-span-2 grid gap-1 text-sm font-medium sm:col-span-1">
+                Faal Durumu
+                <select
+                  name="status"
+                  defaultValue={editable.row?.status || 'Faal'}
+                  className="h-9 rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  {ARMORY_STATUSES.map(s=><option key={s} value={s}>{s}</option>)}
+                </select>
+              </label>
+            </div>
+            <label className="grid gap-1 text-sm font-medium">
+              Açıklama / Notlar
+              <textarea
+                name="notes"
+                defaultValue={editable.row?.notes ?? ''}
+                rows={3}
+                maxLength={1000}
+                placeholder="Silahın genel durumu, zimmet veya özel notlar…"
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              />
+            </label>
+          </>:<p className="rounded-md border bg-muted/40 px-3 py-2 text-sm">#{editable.row?.number} · {editable.row?.brand} {editable.row?.model}</p>}
           {isForm&&<div className="grid gap-2 rounded-md border p-3"><label className="grid gap-1 text-sm font-medium">Kayıt görseli<Input name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" onChange={()=>setRemovePhoto(false)}/></label>
             <p className="text-xs text-muted-foreground">En fazla 15 MB. Görsel kaydedilmeden önce küçültülür.</p>
             {editable.row?.image&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={removePhoto} onChange={e=>setRemovePhoto(e.target.checked)}/>Mevcut görseli kaldır</label>}
@@ -278,12 +482,14 @@ function Catalog({email}:{email:string}) {
         </form>
       </DialogContent>}
     </Dialog>
+
     <Dialog open={!!qr} onOpenChange={open=>{if(!open)setQr(null);}}>
       {qr&&<DialogContent className="w-[calc(100%-1.5rem)] max-w-sm rounded-xl"><DialogHeader><DialogTitle>Envanter QR · #{qr.number}</DialogTitle><DialogDescription>QR yalnızca katalog kaydını açar. Oturum ve liste yetkisi gerekir.</DialogDescription></DialogHeader>
       <img src={qr.photo} alt="Envanter kaydının QR kodu" width="240" height="240" className="mx-auto rounded-md border bg-white"/>
       <DialogFooter><Button asChild variant="outline"><a href={qr.url}>Kaydı aç</a></Button><Button asChild><a href={qr.photo} download={'envanter-'+qr.number+'.png'}>QR indir</a></Button></DialogFooter>
       </DialogContent>}
     </Dialog>
+
     <Dialog open={!!preview} onOpenChange={open=>{if(!open)setPreview(null);}}>
       {preview&&<DialogContent className="w-[calc(100%-1.5rem)] max-w-2xl rounded-xl">
         <DialogHeader><DialogTitle>{preview.title}</DialogTitle></DialogHeader>
