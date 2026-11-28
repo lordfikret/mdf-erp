@@ -7,15 +7,22 @@ import { Archive, ClipboardList, Plus, Printer, QrCode, Search, ShieldCheck } fr
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useStore } from '@/lib/store';
-import { archiveArmoryItem, armoryDemoKey, armoryListRows, armoryPrintRows, createArmoryDemo, findArmoryQr, isArmoryDemoHost, recordArmoryCustody, rotateArmoryQr, type ArmoryDemo, type ArmoryEvent, type ArmoryItem } from '@/lib/armory-demo';
+import { archiveArmoryItem, armoryDemoKey, armoryListRows, armoryPdfFields, armoryPrintRows, createArmoryDemo, findArmoryQr, isArmoryDemoHost, recordArmoryCustody, rotateArmoryQr, withoutArmorySeeds, type ArmoryDemo, type ArmoryEvent, type ArmoryItem, type ArmoryPdfField } from '@/lib/armory-demo';
 
 const readDemo = () => {
   const saved = localStorage.getItem(armoryDemoKey);
-  return saved ? JSON.parse(saved) as ArmoryDemo : createArmoryDemo();
+  return saved ? withoutArmorySeeds(JSON.parse(saved) as ArmoryDemo) : createArmoryDemo();
 };
 const emptyItem = (): ArmoryItem => ({ id: '', name: '', serial: '', cabinet: '', accessories: '', maintenance: 'Bakım bekliyor', custody: 'available' });
 const dateTime = (value: string) => new Intl.DateTimeFormat('tr-TR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Famagusta' }).format(new Date(value));
 const custodyText = (value: ArmoryItem['custody']) => value === 'out' ? 'Teslim kaydı var' : 'İade edilmiş';
+type InventoryColumn = { key: ArmoryPdfField | 'image' | 'serial' | 'maintenance' | 'cabinet'; label: string; sensitive?: boolean };
+const columns: InventoryColumn[] = [
+  armoryPdfFields[0], { key: 'image', label: 'Görsel' }, ...armoryPdfFields.slice(1, 6),
+  { key: 'serial', label: 'Seri No', sensitive: true }, armoryPdfFields[6],
+  { key: 'maintenance', label: 'Durumu' }, armoryPdfFields[7],
+  { key: 'cabinet', label: 'Bulunduğu Dolap', sensitive: true }, ...armoryPdfFields.slice(8),
+];
 
 export default function ArmoryDemoPage() {
   const { currentUser, hasPermission } = useStore();
@@ -82,6 +89,7 @@ export default function ArmoryDemoPage() {
   if (!demo) return <p className="text-sm">{message || 'Deneme kayıtları yükleniyor…'}</p>;
   const selected = demo.items.find(item => item.id === selection?.id && !item.archived);
   const list = armoryListRows(demo, archived, search, sensitive);
+  const visibleColumns = columns.filter(column => !column.sensitive || sensitive);
   const record = (action: 'Teslim' | 'İade') => {
     if (!selection) return;
     if (change(canLog, before => {
@@ -90,12 +98,17 @@ export default function ArmoryDemoPage() {
     })) { setSelection(null); setNote(''); setMessage(`${action} kaydı işlendi.`); }
   };
   const saveItem = () => {
-    if (!editing || !editing.name.trim()) return;
+    if (!editing || ![editing.details?.brand, editing.details?.model].some(value => value?.trim())) return;
     const id = editing.id || crypto.randomUUID();
     if (change(canEdit, before => {
       const current = before.items.find(item => item.id === id);
       if (editing.id && (!current || current.archived)) throw new Error('Kayıt artık düzenlenemiyor.');
-      const item: ArmoryItem = { ...editing, id, name: editing.name.trim(), serial: sensitive ? editing.serial.trim() : current?.serial || '', cabinet: sensitive ? editing.cabinet.trim() : current?.cabinet || '', custody: current?.custody || 'available', qr: current?.qr, archived: current?.archived };
+      const details = Object.fromEntries(Object.entries(editing.details || {}).map(([key, value]) => [key, value.trim()])) as ArmoryItem['details'];
+      if (!sensitive && details) for (const key of ['assignedPerson', 'location'] as const) {
+        if (current?.details?.[key]) details[key] = current.details[key];
+        else delete details[key];
+      }
+      const item: ArmoryItem = { ...editing, details, id, name: [details?.brand, details?.model].filter(Boolean).join(' '), serial: sensitive ? editing.serial.trim() : current?.serial || '', cabinet: sensitive ? editing.cabinet.trim() : current?.cabinet || '', custody: current?.custody || 'available', qr: current?.qr, archived: current?.archived };
       if (item.serial && before.items.some(row => row.id !== id && row.serial.toLocaleUpperCase('tr-TR') === item.serial.toLocaleUpperCase('tr-TR'))) throw new Error('Bu seri numarası zaten kayıtlı.');
       const action = item.maintenance === 'Arızalı' ? 'Arıza' : 'Bakım';
       return {
@@ -119,9 +132,9 @@ export default function ArmoryDemoPage() {
     } catch { setMessage('QR görseli hazırlanamadı.'); }
   };
 
-  return <main className="mx-auto max-w-6xl space-y-4 pb-8">
+  return <main className="min-w-0 space-y-4 pb-8">
     <style>{`#armory-demo-print{display:none}@media print{@page{size:A4 portrait;margin:12mm}body.armory-demo-printing>*:not(#armory-demo-print){display:none!important}body.armory-demo-printing>#armory-demo-print{display:block!important;color:#111;background:#fff;font:12pt Arial,sans-serif}#armory-demo-print table{width:100%;border-collapse:collapse}#armory-demo-print th,#armory-demo-print td{border-bottom:1px solid #bbb;text-align:left;padding:8px}#armory-demo-print tr{break-inside:avoid}}`}</style>
-    {createPortal(<section id="armory-demo-print" aria-hidden="true"><h1>Silahlık · Envanter Listesi</h1><p>YEREL DENEME — Kurmaca kayıtlar</p><table><thead><tr><th>Kayıt</th><th>Teslim / İade</th><th>Bakım</th></tr></thead><tbody>{armoryPrintRows(demo).map((item, index) => <tr key={index}><td>{item.name}</td><td>{custodyText(item.custody)}</td><td>{item.maintenance}</td></tr>)}</tbody></table></section>, document.body)}
+    {createPortal(<section id="armory-demo-print" aria-hidden="true"><h1>Silahlık · Envanter Listesi</h1><p>Yerel önizleme</p><table><thead><tr><th>Kayıt</th><th>Teslim / İade</th><th>Bakım</th></tr></thead><tbody>{armoryPrintRows(demo).map((item, index) => <tr key={index}><td>{item.name}</td><td>{custodyText(item.custody)}</td><td>{item.maintenance}</td></tr>)}</tbody></table></section>, document.body)}
     <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
       <div><h1 className="flex items-center gap-2 text-2xl font-bold"><ShieldCheck className="h-6 w-6" />Silahlık</h1><p className="text-sm text-muted-foreground">Envanter ve gerçekleşen teslim / iade kayıtları</p></div>
       <div className="flex flex-wrap gap-2">
@@ -129,7 +142,7 @@ export default function ArmoryDemoPage() {
         {canEdit && <Button onClick={() => { closeForms(); setEditing(emptyItem()); }}><Plus className="mr-2 h-4 w-4" />Kayıt Ekle</Button>}
       </div>
     </header>
-    <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">Yerel deneme: Yalnızca kurmaca veri girin. Canlı ERP’ye kayıt gönderilmez. QR erişim veya teslim yetkisi vermez.</p>
+    <p className="rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">Yerel önizleme · Gerçek envanter kaydı girilmemelidir.</p>
     {message && <p role="status" className="rounded-lg border bg-muted p-3 text-sm">{message}</p>}
     <div className="rounded-xl border bg-card">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
@@ -137,30 +150,29 @@ export default function ArmoryDemoPage() {
         <label className="relative w-full sm:w-64"><Search aria-hidden="true" className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" /><Input aria-label="Envanter listesinde ara" className="h-9 pl-8" placeholder="Listede ara…" value={search} onChange={e => setSearch(e.target.value)} /></label>
       </div>
       <div role="region" tabIndex={0} aria-label="Envanter tablosu" className="overflow-x-auto">
-      <table className="w-full min-w-[720px] border-collapse text-left text-sm">
+      <table className="w-full border-collapse text-left text-sm">
         <thead className="whitespace-nowrap border-b bg-muted/50 text-xs text-muted-foreground">
-          <tr><th scope="col" className="px-3 py-3">Kayıt</th>{sensitive && <><th scope="col" className="px-3 py-3">Seri numarası</th><th scope="col" className="px-3 py-3">Dolap</th></>}<th scope="col" className="px-3 py-3">Aparatlar</th><th scope="col" className="px-3 py-3">Bakım</th><th scope="col" className="px-3 py-3">Teslim / İade</th><th scope="col" className="px-3 py-3">İşlemler</th></tr>
+          <tr>{visibleColumns.map(column => <th scope="col" key={column.key} className={`px-3 py-3 ${column.key === 'number' ? 'sticky left-0 z-10 bg-muted' : ''}`}>{column.label}</th>)}<th scope="col" className="px-3 py-3">Teslim / İade</th><th scope="col" className="px-3 py-3">İşlemler</th></tr>
         </thead>
         <tbody className="divide-y">
       {list.map(item => <tr key={item.id} className="align-middle even:bg-muted/20">
-        <th scope="row" className="min-w-32 px-3 py-2 font-medium"><div className="flex items-center gap-2">
-          {item.image && /^data:image\/(?:png|jpeg|webp);base64,/.test(item.image) && <img className="h-9 w-9 shrink-0 rounded object-cover" src={item.image} alt="" />}
-          <span className="break-words">{item.name}</span>
-        </div></th>
-        {sensitive && <><td className="px-3 py-2 font-mono text-xs">{item.serial || '—'}</td><td className="px-3 py-2">{item.cabinet || '—'}</td></>}
-        <td className="max-w-40 break-words px-3 py-2">{item.accessories || '—'}</td>
-        <td className="whitespace-nowrap px-3 py-2">{item.maintenance}</td>
+        {visibleColumns.map(({ key }) => {
+          if (key === 'number') return <th key={key} scope="row" className="sticky left-0 bg-card px-3 py-2 font-semibold">{item.details?.number || demo.items.findIndex(row => row.id === item.id) + 1}</th>;
+          if (key === 'image') return <td key={key} className="px-3 py-2">{item.image && /^data:image\/(?:png|jpeg|webp);base64,/.test(item.image) ? <img className="h-9 w-9 min-w-9 rounded object-cover" src={item.image} alt="" /> : '—'}</td>;
+          const value = key === 'serial' || key === 'cabinet' || key === 'maintenance' ? item[key] : item.details?.[key] || (key === 'model' && !item.details?.brand ? item.name : key === 'optic' ? item.accessories : '');
+          return <td key={key} className="max-w-48 whitespace-normal break-words px-3 py-2">{value || '—'}</td>;
+        })}
         <td className="px-3 py-2"><span className={`whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium ${item.custody === 'out' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'}`}>{custodyText(item.custody)}</span></td>
         <td className="min-w-40 px-3 py-2">{!item.archived && <div className="flex flex-wrap gap-1.5">
           {canLog && <Button size="sm" onClick={() => { closeForms(); setSelection({ id: item.id, action: item.custody === 'out' ? 'İade' : 'Teslim' }); }}>{item.custody === 'out' ? 'İade Kaydı' : 'Teslim Kaydı'}</Button>}
           {canQr && <Button size="sm" variant="outline" onClick={() => void showQr(item, false)}><QrCode className="mr-1 h-4 w-4" />{item.qr ? 'QR Göster' : 'QR Oluştur'}</Button>}
-          {canEdit && <Button size="sm" variant="outline" onClick={() => { closeForms(); setEditing({ ...item, ...(!sensitive ? { serial: '', cabinet: '' } : {}) }); }}>Düzenle</Button>}
+          {canEdit && <Button size="sm" variant="outline" onClick={() => { closeForms(); setEditing({ ...item, details: item.details || { model: item.name, optic: item.accessories }, ...(!sensitive ? { serial: '', cabinet: '' } : {}) }); }}>Düzenle</Button>}
           {canEdit && <Button size="sm" variant="ghost" disabled={item.custody === 'out'} onClick={() => {
             if (window.confirm('Kayıt arşive alınsın mı? İşlem geçmişi korunur.')) change(canEdit, before => archiveArmoryItem(before, event(item.id, 'Arşiv')));
           }}><Archive className="mr-1 h-4 w-4" />Arşivle</Button>}
         </div>}</td>
       </tr>)}
-      {!list.length && <tr><td colSpan={sensitive ? 7 : 5} className="p-5 text-center text-muted-foreground">{search.trim() ? 'Aramayla eşleşen kayıt yok.' : 'Bu listede kayıt yok.'}</td></tr>}
+      {!list.length && <tr><td colSpan={visibleColumns.length + 2} className="p-5 text-muted-foreground">{search.trim() ? 'Aramayla eşleşen kayıt yok.' : 'Henüz envanter kaydı yok.'}</td></tr>}
         </tbody>
       </table>
       </div>
@@ -172,10 +184,9 @@ export default function ArmoryDemoPage() {
       <div className="flex gap-2"><Button variant="outline" onClick={() => { setSelection(null); setNote(''); }}>Vazgeç</Button><Button onClick={() => record(selection.action)}>{selection.action === 'İade' ? 'İadeyi Kaydet' : 'Teslimi Kaydet'}</Button></div>
     </section>}
     {editing && canEdit && <section className="space-y-3 rounded-xl border bg-card p-4">
-      <h2 className="font-semibold">{editing.id ? 'Envanter / Bakım Düzenle' : 'Yeni Deneme Kaydı'}</h2>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Input aria-label="Kayıt adı" placeholder="Demo kayıt adı" maxLength={100} value={editing.name} onChange={e => setEditing({ ...editing, name: e.target.value })} />
-        <Input aria-label="Aparatlar" placeholder="Aparatlar" maxLength={150} value={editing.accessories} onChange={e => setEditing({ ...editing, accessories: e.target.value })} />
+      <h2 className="font-semibold">{editing.id ? 'Envanter / Bakım Düzenle' : 'Yeni Envanter Kaydı'}</h2>
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {armoryPdfFields.filter(field => !('sensitive' in field) || sensitive).map(field => <label key={field.key} className="space-y-1 text-xs font-medium">{field.label}<Input maxLength={field.key === 'description' ? 500 : 100} value={editing.details?.[field.key] || ''} onChange={e => setEditing({ ...editing, details: { ...editing.details, [field.key]: e.target.value } })} /></label>)}
         {sensitive && <><Input aria-label="Seri numarası" placeholder="Örnek seri numarası" maxLength={60} value={editing.serial} onChange={e => setEditing({ ...editing, serial: e.target.value })} /><Input aria-label="Dolap" placeholder="Örnek dolap" maxLength={60} value={editing.cabinet} onChange={e => setEditing({ ...editing, cabinet: e.target.value })} /></>}
         <label className="flex items-center gap-2 text-sm">Bakım durumu<select className="rounded-md border bg-background p-2" value={editing.maintenance} onChange={e => setEditing({ ...editing, maintenance: e.target.value as ArmoryItem['maintenance'] })}>{['Kontrol edildi', 'Bakım bekliyor', 'Arızalı'].map(status => <option key={status}>{status}</option>)}</select></label>
         <Input aria-label="Demo görseli" type="file" accept="image/png,image/jpeg,image/webp" onChange={e => {
@@ -187,7 +198,7 @@ export default function ArmoryDemoPage() {
         }} />
         <Input className="sm:col-span-2" aria-label="Bakım veya arıza notu" placeholder="Bakım / arıza notu (isteğe bağlı)" maxLength={500} value={note} onChange={e => setNote(e.target.value)} />
       </div>
-      <div className="flex gap-2"><Button variant="outline" onClick={() => { setEditing(null); setNote(''); }}>Vazgeç</Button><Button onClick={saveItem} disabled={!editing.name.trim()}>Kaydet</Button></div>
+      <div className="flex gap-2"><Button variant="outline" onClick={() => { setEditing(null); setNote(''); }}>Vazgeç</Button><Button onClick={saveItem} disabled={![editing.details?.brand, editing.details?.model].some(value => value?.trim())}>Kaydet</Button></div>
     </section>}
     {qr && canQr && <section className="space-y-2 rounded-xl border bg-card p-4">
       <h2 className="font-semibold">Deneme QR Kodu</h2><img src={qr.image} alt="Teslim / iade kayıt QR kodu" className="h-44 w-44" />

@@ -9,9 +9,13 @@ new Function('exports', ts.transpileModule(read('src/lib/armory-demo.ts'), { com
 const tokenA = '00000000-0000-4000-8000-000000000001';
 const tokenB = '00000000-0000-4000-8000-000000000002';
 const event = (action, method = 'Manuel') => ({ id: action, itemId: 'demo-1', action, method, note: '', actor: 'Demo', timestamp: '2026-11-28T10:00:00Z' });
+const sample = () => ({ ...lib.createArmoryDemo(), items: [
+  { id: 'demo-1', name: 'Demo Ekipman 01', serial: 'TEST-001', cabinet: 'Demo A', accessories: '', maintenance: 'Kontrol edildi', custody: 'available' },
+  { id: 'demo-2', name: 'Demo Ekipman 02', serial: 'TEST-002', cabinet: 'Demo B', accessories: '', maintenance: 'Bakım bekliyor', custody: 'available' },
+] });
 
 test('QR sadece deneme kaydını açar, yenileme eskisini geçersiz yapar', () => {
-  const initial = lib.createArmoryDemo();
+  const initial = sample();
   const first = lib.rotateArmoryQr(initial, 'demo-1', tokenA, event('QR oluşturuldu'));
   assert.equal(lib.findArmoryQr(first, tokenA).id, 'demo-1');
   assert.equal(first.items[0].custody, 'available');
@@ -22,7 +26,7 @@ test('QR sadece deneme kaydını açar, yenileme eskisini geçersiz yapar', () =
 });
 
 test('teslim/iade çift kayıt önler, arşivde işlem geçmişi korunur', () => {
-  const initial = lib.createArmoryDemo();
+  const initial = sample();
   const out = lib.recordArmoryCustody(initial, event('Teslim', 'QR'));
   assert.equal(out.items[0].custody, 'out');
   assert.equal(out.events[0].method, 'QR');
@@ -36,7 +40,7 @@ test('teslim/iade çift kayıt önler, arşivde işlem geçmişi korunur', () =>
 });
 
 test('A4 listesi seri, konum, QR ve görsel döndürmez; deneme localhost sınırındadır', () => {
-  const rows = lib.armoryPrintRows(lib.createArmoryDemo());
+  const rows = lib.armoryPrintRows(sample());
   assert.deepEqual(Object.keys(rows[0]), ['name', 'maintenance', 'custody']);
   assert.equal(lib.isArmoryDemoHost('localhost'), true);
   assert.equal(lib.isArmoryDemoHost('medeferp.com'), false);
@@ -52,11 +56,22 @@ test('A4 listesi seri, konum, QR ve görsel döndürmez; deneme localhost sını
 });
 
 test('liste sıralı gelir, arşiv ayrıdır ve yetkisiz arama seri veya dolap alanına bakmaz', () => {
-  const demo = lib.createArmoryDemo();
+  const demo = sample();
   const state = { ...demo, items: [demo.items[1], demo.items[0], { ...demo.items[0], id: 'archived', archived: true }] };
   assert.deepEqual(lib.armoryListRows(state, false, '', false).map(row => row.id), ['demo-1', 'demo-2']);
   assert.deepEqual(lib.armoryListRows(state, true, '', false).map(row => row.id), ['archived']);
   assert.deepEqual(lib.armoryListRows(state, false, 'test-001', false), []);
   assert.deepEqual(lib.armoryListRows(state, false, 'test-001', true).map(row => row.id), ['demo-1']);
   assert.deepEqual(lib.armoryListRows(state, false, 'EKİPMAN 02', false).map(row => row.id), ['demo-2']);
+});
+
+test('ilk açılış ve eski tarayıcı örneklerinden geçiş boş liste verir; elle girilen kayıt silinmez', () => {
+  assert.deepEqual(lib.createArmoryDemo(), { items: [], events: [] });
+  const old = sample();
+  old.items.push({ ...old.items[0], id: 'manual' });
+  old.events.push(event('Teslim'), { ...event('Bakım'), itemId: 'manual' });
+  const converted = lib.withoutArmorySeeds(old);
+  assert.deepEqual(converted.items.map(row => row.id), ['manual']);
+  assert.deepEqual(converted.events.map(row => row.itemId), ['manual']);
+  assert.equal(lib.armoryPdfFields.length, 17);
 });

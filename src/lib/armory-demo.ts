@@ -1,10 +1,32 @@
 export const armoryDemoKey = 'medef.armory.sandbox.v1';
 export const isArmoryDemoHost = (hostname: string) => ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
 
+export const armoryPdfFields = [
+  { key: 'number', label: 'No' },
+  { key: 'brand', label: 'Marka' },
+  { key: 'model', label: 'Model' },
+  { key: 'type', label: 'Türü' },
+  { key: 'caliber', label: 'Kalibre' },
+  { key: 'barrelLength', label: 'Namlu Uzunluğu' },
+  { key: 'assignedPerson', label: 'Zimmetli Personel', sensitive: true },
+  { key: 'location', label: 'Bulunduğu Yer', sensitive: true },
+  { key: 'spareBarrel', label: 'Yedek Namlu' },
+  { key: 'magazine', label: 'Şarjör' },
+  { key: 'optic', label: 'Dürbün / Aparat' },
+  { key: 'case', label: 'Silah Kutusu' },
+  { key: 'sling', label: 'Askı Kayışı' },
+  { key: 'grip', label: 'Tutamak' },
+  { key: 'stock', label: 'Yedek Dipçik / Tampon' },
+  { key: 'maintenanceKit', label: 'Bakım Kiti' },
+  { key: 'description', label: 'Açıklamalar' },
+] as const;
+export type ArmoryPdfField = typeof armoryPdfFields[number]['key'];
+
 export type ArmoryItem = {
   id: string; name: string; serial: string; cabinet: string; accessories: string;
   maintenance: 'Kontrol edildi' | 'Bakım bekliyor' | 'Arızalı'; image?: string;
   custody: 'available' | 'out'; qr?: string; archived?: boolean;
+  details?: Partial<Record<ArmoryPdfField, string>>;
 };
 export type ArmoryEvent = {
   id: string; itemId: string; action: 'Teslim' | 'İade' | 'Bakım' | 'Arıza' | 'Düzeltme' | 'Arşiv' | 'QR oluşturuldu' | 'QR yenilendi';
@@ -13,13 +35,12 @@ export type ArmoryEvent = {
 export type ArmoryDemo = { items: ArmoryItem[]; events: ArmoryEvent[] };
 
 export function createArmoryDemo(): ArmoryDemo {
-  return {
-    items: [
-      { id: 'demo-1', name: 'Demo Ekipman 01', serial: 'TEST-001', cabinet: 'Demo Dolap A', accessories: 'Demo taşıma çantası', maintenance: 'Kontrol edildi', custody: 'available' },
-      { id: 'demo-2', name: 'Demo Ekipman 02', serial: 'TEST-002', cabinet: 'Demo Dolap B', accessories: '—', maintenance: 'Bakım bekliyor', custody: 'available' },
-    ],
-    events: [],
-  };
+  return { items: [], events: [] };
+}
+
+export function withoutArmorySeeds(state: ArmoryDemo): ArmoryDemo {
+  const starterIds = new Set(['demo-1', 'demo-2']);
+  return { items: state.items.filter(item => !starterIds.has(item.id)), events: state.events.filter(event => !starterIds.has(event.itemId)) };
 }
 
 export function findArmoryQr(state: ArmoryDemo, token: string) {
@@ -56,6 +77,6 @@ export function armoryListRows(state: ArmoryDemo, archived: boolean, search: str
   const normalize = (value: string) => value.normalize('NFC').toLocaleLowerCase('tr-TR');
   const query = normalize(search.trim());
   return state.items.filter(item => Boolean(item.archived) === archived)
-    .filter(item => !query || [item.name, item.accessories, ...(sensitive ? [item.serial, item.cabinet] : [])].some(value => normalize(value).includes(query)))
+    .filter(item => !query || [item.name, item.accessories, item.details?.brand || '', item.details?.model || '', item.details?.type || '', ...(sensitive ? [item.serial, item.cabinet, item.details?.location || '', item.details?.assignedPerson || ''] : [])].some(value => normalize(value).includes(query)))
     .sort((a, b) => a.name.localeCompare(b.name, 'tr-TR', { numeric: true }));
 }
