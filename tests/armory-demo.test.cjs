@@ -11,6 +11,13 @@ new Function('exports', ts.transpileModule(read('src/lib/armory-catalog.ts'), { 
 const tokenA = '00000000-0000-4000-8000-000000000001';
 const tokenB = '00000000-0000-4000-8000-000000000002';
 const event = (action, method = 'Manuel') => ({ id: action, itemId: 'demo-1', action, method, note: '', actor: 'Demo', timestamp: '2026-11-28T10:00:00Z' });
+test('Kamera yalnız aynı sitenin katalog QR kodundan kayıt numarası alır', () => {
+  const qr={};
+  new Function('exports', ts.transpileModule(read('src/lib/armory-qr.ts'), { compilerOptions: {module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022} }).outputText)(qr);
+  const origin='http://localhost:3000';
+  assert.equal(qr.catalogQrNumber(origin+'/silahlik?kayit=17',origin),17);
+  for(const value of ['https://other.test/silahlik?kayit=17',origin+'/silahlik?kayit=17&kayit=18',origin+'/silahlik?tara=1',origin+'/api/armory-preview?kayit=17','javascript:alert(1)']) assert.equal(qr.catalogQrNumber(value,origin),null);
+});
 const sample = () => ({ ...lib.createArmoryDemo(), items: [
   { id: 'demo-1', name: 'Demo Ekipman 01', serial: 'TEST-001', cabinet: 'Demo A', accessories: '', maintenance: 'Kontrol edildi', custody: 'available' },
   { id: 'demo-2', name: 'Demo Ekipman 02', serial: 'TEST-002', cabinet: 'Demo B', accessories: '', maintenance: 'Bakım bekliyor', custody: 'available' },
