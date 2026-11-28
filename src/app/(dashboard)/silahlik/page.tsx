@@ -6,7 +6,7 @@ import { useStore } from '@/lib/store';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Archive, List, Pencil, Plus, RotateCcw, Search, ShieldCheck } from 'lucide-react';
+import { Archive, List, Pencil, Plus, QrCode, RotateCcw, Search, ShieldCheck } from 'lucide-react';
 import { catalogFields, type CatalogRow } from '@/lib/armory-catalog';
 
 type Row = CatalogRow;
@@ -18,6 +18,24 @@ const columns = [
   ['magazine','Şarjör'],['optic','Dürbün / Aparat'],['case','Silah Kutusu'],['sling','Askı Kayışı'],
   ['grip','Tutamak'],['stock','Yedek Dipçik/ Tampon'],['maintenanceKit','Bakım Kiti'],['notes','AÇIKLAMALAR']
 ] as const;
+async function resizePhoto(file:File) {
+  if (file.size>15*1024*1024) throw new Error('Görsel en fazla 15 MB olabilir.');
+  const url=URL.createObjectURL(file);
+  try {
+    const image=new window.Image();
+    image.src=url;
+    await image.decode().catch(()=>{throw new Error('Görsel okunamadı. JPEG, PNG veya WebP deneyin.');});
+    const scale=Math.min(1,640/Math.max(image.naturalWidth,image.naturalHeight));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    const context=canvas.getContext('2d',{alpha:false});
+    if(!context) throw new Error('Görsel hazırlanamadı.');
+    context.fillStyle='#fff'; context.fillRect(0,0,canvas.width,canvas.height);
+    context.drawImage(image,0,0,canvas.width,canvas.height);
+    return canvas.toDataURL('image/jpeg',0.75);
+  } finally { URL.revokeObjectURL(url); }
+}
 export default function ArmoryPage() {
   const {currentUser, hasPermission} = useStore();
   const email = currentUser?.email?.trim().toLowerCase();
@@ -29,12 +47,19 @@ function Catalog({email}:{email:string}) {
   const [archived,setArchived] = useState(false), [full,setFull] = useState(false);
   const [editable,setEditable] = useState<Editor|null>(null), [busy,setBusy] = useState(false);
   const [status,setStatus] = useState(''), [error,setError] = useState('');
+  const [scan,setScan]=useState<number|null>(null);
+  const [qr,setQr]=useState<{number:number; photo?:string; url:string}|null>(null);
+  const [removePhoto,setRemovePhoto]=useState(false);
+  useEffect(()=>{
+    const value=new URLSearchParams(location.search).get('kayit');
+    if(value&&/^[1-9]\d{0,14}$/.test(value)) setScan(Number(value));
+  },[]);
   useEffect(() => {
     let pending: AbortController | undefined;
     const stop = onIdTokenChanged(auth, async user => {
       pending?.abort();
       const controller = new AbortController(); pending = controller;
-      setRows([]); setEditable(null); setStatus('');
+      setRows([]); setEditable(null); setQr(null); setStatus('');
       if (!user || user.email?.toLowerCase() !== email) { setMessage('Bu liste için hesabınızla e-posta oturumu açın.'); return; }
       setMessage('Liste yükleniyor…');
       try {
@@ -49,23 +74,38 @@ function Catalog({email}:{email:string}) {
   },[email]);
   const filter=query.trim().toLocaleLowerCase('tr');
   const active = rows.filter(r=>!r.archived).length;
-  const visible=rows.filter(r=>Boolean(r.archived) === archived && [r.number,r.brand,r.model,r.type,r.caliber,r.serial].join(' ').toLocaleLowerCase('tr').includes(filter));
-  const shown = full ? columns : columns.filter(([key])=>['number','brand','model','type','caliber','serial'].includes(key));
-  const open = (editor:Editor) => {setError(''); setStatus(''); setEditable(editor);};
+  const visible=rows.filter(r=>(scan!==null?r.number===scan:Boolean(r.archived)===archived) && [r.number,r.brand,r.model,r.type,r.caliber,r.serial].join(' ').toLocaleLowerCase('tr').includes(filter));
+  const shown = full ? columns : columns.filter(([key])=>['number','image','brand','model','type','caliber','serial'].includes(key));
+  const open = (editor:Editor) => {setError(''); setStatus(''); setRemovePhoto(false); setEditable(editor);};
+  function clearScan(){
+    setScan(null);
+    const url=new URL(location.href); url.searchParams.delete('kayit'); history.replaceState(history.state,'',url);
+  }
+  async function showQr(number:number) {
+    const user=auth.currentUser;
+    const url=new URL('/silahlik',location.origin);url.searchParams.set('kayit',String(number));
+    try {
+      const {toDataURL}=await import('qrcode');
+      const photo=await toDataURL(url.href,{width:240,margin:3});
+      if(user&&auth.currentUser===user) setQr({number,photo,url:url.href});
+    } catch {setStatus('QR oluşturulamadı.');}
+  }
   async function save(fields:Record<string,FormDataEntryValue>) {
     if (!editable || busy) return;
     const user=auth.currentUser;
     if (!user || user.email?.toLowerCase() !== email) return setError('Oturum değişti. Yeniden giriş yapın.');
     setBusy(true); setError('');
     try {
+      const {photo,...values}=fields;
+      const image=photo instanceof File&&photo.size ? await resizePhoto(photo) : removePhoto && editable.action==='edit' ? null : undefined;
       const token=await user.getIdToken();
       if (auth.currentUser!==user) return;
-      const response=await fetch('/api/armory-preview',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action:editable.action,number:editable.row?.number,revision:editable.row?.revision??0,fields})});
+      const response=await fetch('/api/armory-preview',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action:editable.action,number:editable.row?.number,revision:editable.row?.revision??0,fields:values,image})});
       const result=await response.json();
       if (auth.currentUser!==user) return;
       if (!response.ok) throw new Error(result?.error || 'İşlem kaydedilemedi.');
       setRows(result.rows); setEditable(null);
-      if (editable.action==='add') {setArchived(false); setQuery('');}
+      if (editable.action==='add') {setArchived(false); setQuery(''); clearScan();}
       setStatus(editable.action==='archive'?'Kayıt arşive taşındı.':editable.action==='restore'?'Kayıt aktif listeye alındı.':'Kayıt kaydedildi.');
     } catch(e) { if(auth.currentUser===user) setError(e instanceof Error?e.message:'İşlem kaydedilemedi.'); }
     finally {setBusy(false);}
@@ -85,9 +125,10 @@ function Catalog({email}:{email:string}) {
         </div>
         <div className="relative w-full sm:w-64"><Search aria-hidden className="absolute left-2.5 top-2.5 size-4 text-muted-foreground"/><Input className="h-9 pl-8" aria-label="Listede ara" placeholder="Envanterde ara…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
       </div>
+      {scan!==null&&<div className="flex items-center justify-between border-b px-3 py-2 text-sm">QR kaydı #{scan}<Button size="sm" variant="outline" onClick={clearScan}>Tüm liste</Button></div>}
       {message ? <p role="status" className="p-4 text-sm">{message}</p> : <div role="region" tabIndex={0} aria-label="Silahlık listesi, yatay kaydırılabilir" className="max-h-[72vh] overflow-auto"><table className="w-max min-w-full text-left text-sm"><thead className="sticky top-0 z-10 border-b bg-muted"><tr>{shown.map(([key,label])=><th scope="col" key={key} className="whitespace-nowrap px-3 py-2.5">{label}</th>)}<th scope="col" className="px-3 py-2.5">İşlemler</th></tr></thead>
-      <tbody className="divide-y">{visible.map(r=><tr key={r.number} className="even:bg-muted/20 hover:bg-muted/40">{shown.map(([key])=><td key={key} className={'whitespace-nowrap px-3 py-2 '+(key==='number'?'sticky left-0 bg-card font-medium':'')}>{r[key as keyof Row] || <span className="text-xs text-muted-foreground">—</span>}</td>)}
-      <td className="whitespace-nowrap px-3 py-1">{archived ? <Button size="sm" variant="ghost" onClick={()=>open({action:'restore',row:r})}><RotateCcw className="mr-1.5 size-4"/>Geri al</Button> : <>
+      <tbody className="divide-y">{visible.map(r=><tr key={r.number} className="even:bg-muted/20 hover:bg-muted/40">{shown.map(([key])=><td key={key} className={'whitespace-nowrap px-3 py-2 '+(key==='number'?'sticky left-0 bg-card font-medium':'')}>{key==='image'?(r.image?<img src={r.image} alt={r.model || 'Kayıt görseli'} loading="lazy" className="size-10 rounded border object-contain"/>:'—'):r[key as keyof Row] || <span className="text-xs text-muted-foreground">—</span>}</td>)}
+      <td className="whitespace-nowrap px-3 py-1"><Button size="icon" variant="ghost" className="size-9" title="QR oluştur" aria-label={r.number+' numaralı kaydın QR kodu'} onClick={()=>void showQr(r.number)}><QrCode className="size-4"/></Button>{r.archived ? <Button size="sm" variant="ghost" onClick={()=>open({action:'restore',row:r})}><RotateCcw className="mr-1.5 size-4"/>Geri al</Button> : <>
         <Button size="icon" variant="ghost" className="size-9" title="Düzenle" aria-label={r.number+' numaralı kaydı düzenle'} onClick={()=>open({action:'edit',row:r})}><Pencil className="size-4"/></Button>
         <Button size="icon" variant="ghost" className="size-9" title="Arşive taşı" aria-label={r.number+' numaralı kaydı arşive taşı'} onClick={()=>open({action:'archive',row:r})}><Archive className="size-4"/></Button>
       </>}</td></tr>)}{!visible.length && <tr><td colSpan={shown.length+1} className="p-6 text-center text-muted-foreground">{query?'Aramayla eşleşen kayıt yok.':archived?'Arşiv boş.':'Henüz kayıt yok.'}</td></tr>}</tbody></table></div>}
@@ -99,9 +140,19 @@ function Catalog({email}:{email:string}) {
         <DialogDescription>{isForm?'Katalog bilgilerini girin.':editable.action==='archive'?'Kayıt silinmez. Arşivden geri alınabilir.':'Kayıt aktif listede tekrar görünür.'}</DialogDescription></DialogHeader>
         <form className="space-y-4" onSubmit={e=>{e.preventDefault();void save(Object.fromEntries(new FormData(e.currentTarget)));}}>
           {isForm?<div className="grid grid-cols-2 gap-3">{catalogFields.map(([key,label])=><label key={key} className="grid gap-1 text-sm font-medium">{label}{key==='model'?' *':''}<Input name={key} defaultValue={editable.row?.[key]??''} required={key==='model'} maxLength={120}/></label>)}</div>:<p className="rounded-md border bg-muted/40 px-3 py-2 text-sm">#{editable.row?.number} · {editable.row?.brand} {editable.row?.model}</p>}
+          {isForm&&<div className="grid gap-2 rounded-md border p-3"><label className="grid gap-1 text-sm font-medium">Kayıt görseli<Input name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" onChange={()=>setRemovePhoto(false)}/></label>
+            <p className="text-xs text-muted-foreground">En fazla 15 MB. Görsel kaydedilmeden önce küçültülür.</p>
+            {editable.row?.image&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={removePhoto} onChange={e=>setRemovePhoto(e.target.checked)}/>Mevcut görseli kaldır</label>}
+          </div>}
           {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={()=>setEditable(null)}>Vazgeç</Button><Button type="submit" disabled={busy}>{busy?'Kaydediliyor…':isForm?'Kaydet':editable.action==='archive'?'Arşive taşı':'Geri al'}</Button></DialogFooter>
         </form>
+      </DialogContent>}
+    </Dialog>
+    <Dialog open={!!qr} onOpenChange={open=>{if(!open)setQr(null);}}>
+      {qr&&<DialogContent className="w-[calc(100%-1.5rem)] max-w-sm rounded-xl"><DialogHeader><DialogTitle>Envanter QR · #{qr.number}</DialogTitle><DialogDescription>QR yalnızca katalog kaydını açar. Oturum ve liste yetkisi gerekir.</DialogDescription></DialogHeader>
+      <img src={qr.photo} alt="Envanter kaydının QR kodu" width="240" height="240" className="mx-auto rounded-md border bg-white"/>
+      <DialogFooter><Button asChild variant="outline"><a href={qr.url}>Kaydı aç</a></Button><Button asChild><a href={qr.photo} download={'envanter-'+qr.number+'.png'}>QR indir</a></Button></DialogFooter>
       </DialogContent>}
     </Dialog>
   </main>;

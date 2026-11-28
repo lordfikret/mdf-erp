@@ -5,7 +5,7 @@ export const catalogFields = [
 
 export type CatalogField = typeof catalogFields[number][0];
 export type CatalogRow = Partial<Record<CatalogField, string>> & {
-  number: number; serial?: string; archived?: boolean; revision?: number;
+  number: number; serial?: string; archived?: boolean; revision?: number; image?: string;
 };
 
 export class CatalogError extends Error {
@@ -34,9 +34,10 @@ export function updateCatalog(rows: CatalogRow[], input: unknown): CatalogRow[] 
     clean[key] = value.trim();
   }
   if (!clean.model) throw new CatalogError('Model alanı zorunludur.');
+  const image = data.image === null ? {image: undefined} : typeof data.image === 'string' ? {image: data.image} : {};
   if (action === 'add') {
-    return [...rows, { ...clean, number: rows.reduce((max, row) => Math.max(max, row.number), 0) + 1, revision: 1 }];
+    return [...rows, { ...clean, ...image, number: rows.reduce((max, row) => Math.max(max, row.number), 0) + 1, revision: 1 }];
   }
   if (existing?.archived) throw new CatalogError('Düzenlemek için önce kaydı geri alın.', 409);
-  return rows.map(row => row === existing ? { ...row, ...clean, revision: (row.revision ?? 0) + 1 } : row);
+  return rows.map(row => row === existing ? { ...row, ...clean, ...image, revision: (row.revision ?? 0) + 1 } : row);
 }

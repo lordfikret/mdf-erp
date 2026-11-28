@@ -55,7 +55,7 @@ test('A4 listesi seri, konum, QR ve görsel döndürmez; deneme localhost sını
 test('Katalog: localhost, doğrulanmış UID, yerel izin ve alan sınırı', async () => {
   const route = {}, env = { NODE_ENV: 'production' }, customPermissions={view_armory:true}; let uid = 'other', catalogReads=0;
   let current='[{"number":1,"brand":"A","model":"B","type":"C","serial":"S","extra":"private"}]', staged;
-  new Function('exports','require','process',ts.transpileModule(read('src/app/api/armory-preview/route.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(
+  new Function('exports','require','process',ts.transpileModule(read('src/app/api/armory-preview/route.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText)(
     route, name => name === '@/lib/armory-demo' ? lib : name === '@/lib/armory-catalog' ? catalog : name === '@/lib/push-server' ? {pushActor:async()=>({uid,data:{customPermissions}}),PushError:Error} :
     name === 'node:fs/promises' ? {readFile:async path=>path.endsWith('readers.json') ? '["owner"]' : (++catalogReads,current),writeFile:async(_,value)=>{staged=value;},rename:async()=>{current=staged;},unlink:async()=>{}} : require(name), {env});
   const call=(host='localhost',auth=true)=>route.GET(new Request('http://'+host+'/api/armory-preview',{headers:auth?{Authorization:'Bearer test'}:{}}));
@@ -79,6 +79,12 @@ test('Katalog: localhost, doğrulanmış UID, yerel izin ve alan sınırı', asy
   assert.equal((await (await call()).json()).rows[0].archived,true);
   assert.equal((await post({action:'restore',number:1,revision:2})).status,200);
   assert.equal((await (await call()).json()).rows[0].archived,false);
+  const jpeg=await require('sharp')({create:{width:2,height:2,channels:3,background:'red'}}).jpeg().toBuffer();
+  assert.equal((await post({action:'edit',number:2,revision:1,fields,image:'data:image/svg+xml,invalid'})).status,400);
+  assert.equal((await post({action:'edit',number:2,revision:1,fields,image:'data:image/jpeg;base64,'+jpeg.toString('base64')})).status,200);
+  assert.match((await (await call()).json()).rows[1].image,/^data:image\/jpeg;base64,/);
+  assert.equal((await post({action:'edit',number:2,revision:2,fields,image:null})).status,200);
+  assert.equal((await (await call()).json()).rows[1].image,undefined);
   customPermissions.view_armory_sensitive=true;
   assert.equal((await (await call()).json()).rows[0].serial,'S');
   customPermissions.view_armory=false;
