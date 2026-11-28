@@ -6,7 +6,7 @@ import { useStore } from '@/lib/store';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Archive, Box, List, Pencil, Plus, QrCode, RotateCcw, ScanLine, Search, ShieldCheck } from 'lucide-react';
+import { Archive, Box, Columns3, List, Pencil, Plus, QrCode, RotateCcw, ScanLine, Search, ShieldCheck, X } from 'lucide-react';
 import { catalogFields, type CatalogRow } from '@/lib/armory-catalog';
 import { ArmoryQrReader } from '@/components/armory-qr-reader';
 
@@ -130,14 +130,15 @@ function Catalog({email}:{email:string}) {
   }
   const isForm=editable?.action==='edit'||editable?.action==='add';
   const selected=scan===null?undefined:rows.find(row=>row.number===scan);
-  const actions=(row:Row)=><div className="flex items-center gap-0.5">
-    <Button size="icon" variant="ghost" className="size-10" title="QR oluştur" aria-label={row.number+' numaralı kaydın QR kodu'} onClick={()=>void showQr(row.number)}><QrCode className="size-4"/></Button>
-    {row.archived?<Button size="sm" variant="ghost" onClick={()=>open({action:'restore',row})}><RotateCcw className="mr-1.5 size-4"/>Geri al</Button>:<>
-      <Button size="icon" variant="ghost" className="size-10" title="Düzenle" aria-label={row.number+' numaralı kaydı düzenle'} onClick={()=>open({action:'edit',row})}><Pencil className="size-4"/></Button>
-      <Button size="icon" variant="ghost" className="size-10" title="Arşive taşı" aria-label={row.number+' numaralı kaydı arşive taşı'} onClick={()=>open({action:'archive',row})}><Archive className="size-4"/></Button>
+  const archivedCount = rows.length - active;
+  const actions=(row:Row)=><div className="flex items-center justify-end gap-1">
+    <Button size="icon" variant="ghost" className="size-9 rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary md:size-8" title="QR oluştur" aria-label={row.number+' numaralı kaydın QR kodu'} onClick={()=>void showQr(row.number)}><QrCode className="size-4"/></Button>
+    {row.archived?<Button size="sm" variant="outline" className="h-8 gap-1.5 rounded-lg px-2.5 text-xs" onClick={()=>open({action:'restore',row})}><RotateCcw className="size-3.5"/>Geri al</Button>:<>
+      <Button size="icon" variant="ghost" className="size-9 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground md:size-8" title="Düzenle" aria-label={row.number+' numaralı kaydı düzenle'} onClick={()=>open({action:'edit',row})}><Pencil className="size-4"/></Button>
+      <Button size="icon" variant="ghost" className="size-9 rounded-lg text-muted-foreground hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400 md:size-8" title="Arşive taşı" aria-label={row.number+' numaralı kaydı arşive taşı'} onClick={()=>open({action:'archive',row})}><Archive className="size-4"/></Button>
     </>}
   </div>;
-  const emptyText=scan!==null?'QR koduyla eşleşen kayıt yok.':query?'Aramayla eşleşen kayıt yok.':archived?'Arşiv boş.':'Henüz kayıt yok.';
+  const emptyText=scan!==null?'QR koduyla eşleşen kayıt yok.':query?'Aramayla eşleşen kayıt yok.':archived?'Arşivde kayıt bulunmuyor.':'Henüz envanter kaydı yok.';
   return <main className="min-w-0 max-w-full space-y-3 pb-6 sm:space-y-4">
     <header className="rounded-2xl border bg-card p-3.5 text-card-foreground shadow-sm sm:p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -148,39 +149,118 @@ function Catalog({email}:{email:string}) {
         </div>
       </div>
       {!message&&<dl className="mt-3 grid grid-cols-3 divide-x rounded-xl border bg-muted/30 text-center sm:max-w-md">
-        {[['Toplam',rows.length],['Aktif',active],['Arşiv',rows.length-active]].map(([label,count])=><div key={label} className="flex flex-col-reverse px-1 py-2"><dt className="text-[11px] text-muted-foreground sm:text-xs">{label}</dt><dd className="text-base font-semibold tabular-nums">{count}</dd></div>)}
+        {[['Toplam',rows.length],['Aktif',active],['Arşiv',archivedCount]].map(([label,count])=><div key={label} className="flex flex-col-reverse px-1 py-2"><dt className="text-[11px] text-muted-foreground sm:text-xs">{label}</dt><dd className="text-base font-semibold tabular-nums">{count}</dd></div>)}
       </dl>}
     </header>
     {scanner&&!message&&<ArmoryQrReader onFound={scanned} onClose={()=>toggleScanner(false)}/>}
     {selected&&!message&&<section className="flex flex-wrap items-center gap-3 rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 sm:p-4" aria-live="polite">
-      {selected.image?<img src={selected.image} alt="" className="size-12 rounded-lg border object-contain"/>:<Box aria-hidden className="size-12 rounded-lg bg-sky-500/10 p-3 text-sky-600 dark:text-sky-300"/>}
+      {selected.image?<img src={selected.image} alt="" className="size-12 rounded-lg border bg-white object-contain p-0.5"/>:<Box aria-hidden className="size-12 rounded-lg bg-sky-500/10 p-3 text-sky-600 dark:text-sky-300"/>}
       <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">QR sonucu · #{selected.number}{selected.archived?' · Arşivde':''}</p><h2 className="break-words font-semibold">{[selected.brand,selected.model].filter(Boolean).join(' ') || 'Envanter kaydı'}</h2><p className="text-xs text-muted-foreground">{[selected.type,selected.caliber].filter(Boolean).join(' · ')}</p></div>
       <Button size="sm" variant="outline" onClick={()=>toggleScanner(true)}>Tekrar tara</Button>
     </section>}
     <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
-      <h2 className="px-3.5 pt-3.5 text-sm font-semibold sm:px-4">Envanter listesi</h2>
-      <div className="flex flex-col gap-2 border-b p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-center justify-between gap-2 sm:justify-start">
-          <div className="inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-muted/60 p-0.5">
-            <Button size="sm" className={'h-9 px-3 '+(!archived&&!scan?'bg-card shadow-sm':'')} variant="ghost" aria-pressed={!archived&&!scan} onClick={()=>{clearScan();setArchived(false);}}>Aktif</Button>
-            <Button size="sm" className={'h-9 px-3 '+(archived&&!scan?'bg-card shadow-sm':'')} variant="ghost" aria-pressed={archived&&!scan} onClick={()=>{clearScan();setArchived(true);}}>Arşiv</Button>
+      <div className="flex flex-col gap-3 border-b bg-muted/20 px-4 py-3.5 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold tracking-tight">Envanter listesi</h2>
+            {!message&&<span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium tabular-nums text-primary">{visible.length} kayıt</span>}
           </div>
-          <Button size="sm" className="h-9 min-w-0 px-2 sm:px-3" variant="outline" aria-pressed={full} onClick={()=>setFull(!full)}><List className="mr-1.5 size-4 shrink-0"/>{full?'Özet sütunlar':'Excel sütunları'}</Button>
+          <Button size="sm" className="h-8 gap-1.5 rounded-lg px-2.5 text-xs" variant={full?'secondary':'outline'} aria-pressed={full} onClick={()=>setFull(!full)}>
+            {full?<List className="size-3.5 shrink-0"/>:<Columns3 className="size-3.5 shrink-0"/>}
+            {full?'Özet görünüm':'Tüm sütunlar'}
+          </Button>
         </div>
-        <div className="relative w-full sm:w-64"><Search aria-hidden className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/><Input className="h-11 pl-9 sm:h-9" type="search" aria-label="Listede ara" placeholder="Envanterde ara…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="inline-flex w-fit items-center gap-1 rounded-xl border bg-muted/50 p-1">
+            <Button size="sm" className={'h-8 gap-1.5 rounded-lg px-3 text-xs font-medium transition-all '+(!archived&&!scan?'bg-background text-foreground shadow-sm':'text-muted-foreground hover:text-foreground')} variant="ghost" aria-pressed={!archived&&!scan} onClick={()=>{clearScan();setArchived(false);}}>
+              Aktif
+              {!message&&<span className={'rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums '+(!archived&&!scan?'bg-primary/10 text-primary':'bg-muted text-muted-foreground')}>{active}</span>}
+            </Button>
+            <Button size="sm" className={'h-8 gap-1.5 rounded-lg px-3 text-xs font-medium transition-all '+(archived&&!scan?'bg-background text-foreground shadow-sm':'text-muted-foreground hover:text-foreground')} variant="ghost" aria-pressed={archived&&!scan} onClick={()=>{clearScan();setArchived(true);}}>
+              Arşiv
+              {!message&&<span className={'rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums '+(archived&&!scan?'bg-primary/10 text-primary':'bg-muted text-muted-foreground')}>{archivedCount}</span>}
+            </Button>
+          </div>
+          <div className="relative w-full sm:w-72">
+            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
+            <Input className="h-10 rounded-xl bg-background pl-9 pr-8 text-sm sm:h-9" type="search" aria-label="Listede ara" placeholder="Marka, model, seri no ara…" value={query} onChange={e=>setQuery(e.target.value)}/>
+            {query&&<button type="button" aria-label="Aramayı temizle" onClick={()=>setQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="size-3.5"/></button>}
+          </div>
+        </div>
       </div>
-      {scan!==null&&<div className="flex items-center justify-between border-b px-3 py-2 text-sm">QR kaydı #{scan}<Button size="sm" variant="outline" onClick={clearScan}>Tüm liste</Button></div>}
-      {!message&&!full&&<ul className="space-y-2 bg-muted/25 p-2.5 md:hidden">{visible.map(row=><li key={row.number} className="rounded-xl border bg-card">
-        <div className="flex min-w-0 items-center gap-2.5 px-3 py-2">
-          {row.image?<img src={row.image} alt="" loading="lazy" className="size-10 shrink-0 rounded-lg border object-contain"/>:<Box aria-hidden className="size-10 shrink-0 rounded-lg bg-muted p-2.5 text-muted-foreground"/>}
-          <div className="min-w-0 flex-1"><p className="text-[11px] text-muted-foreground">{row.brand || 'Envanter kaydı'}</p><p className="break-words text-sm font-semibold leading-snug">{row.model||'—'}</p><p className="text-xs text-muted-foreground">{[row.type,row.caliber].filter(Boolean).join(' · ')}</p></div>
-          <span className="self-start rounded-md bg-muted px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">#{row.number}</span>
-        </div><div className="flex justify-end border-t px-2">{actions(row)}</div>
-      </li>)}{!visible.length&&<li className="p-5 text-center text-sm text-muted-foreground">{emptyText}</li>}</ul>}
-      {message ? <p role="status" className="p-4 text-sm">{message}</p> : <div role="region" tabIndex={0} aria-label="Silahlık listesi, yatay kaydırılabilir" className={'max-h-[72vh] overflow-auto '+(full?'':'hidden md:block')}><table className="w-max min-w-full text-left text-sm"><thead className="sticky top-0 z-10 border-b bg-muted"><tr>{shown.map(([key,label])=><th scope="col" key={key} className="whitespace-nowrap px-3 py-2.5">{label}</th>)}<th scope="col" className="px-3 py-2.5">İşlemler</th></tr></thead>
-      <tbody className="divide-y">{visible.map(r=><tr key={r.number} className="even:bg-muted/20 hover:bg-muted/40">{shown.map(([key])=><td key={key} className={'whitespace-nowrap px-3 py-2 '+(key==='number'?'sticky left-0 bg-card font-medium':'')}>{key==='image'?(r.image?<img src={r.image} alt={r.model || 'Kayıt görseli'} loading="lazy" className="size-10 rounded border object-contain"/>:'—'):r[key as keyof Row] || <span className="text-xs text-muted-foreground">—</span>}</td>)}
-      <td className="whitespace-nowrap px-3 py-1">{actions(r)}</td></tr>)}{!visible.length && <tr><td colSpan={shown.length+1} className="p-6 text-center text-muted-foreground">{emptyText}</td></tr>}</tbody></table></div>}
-      {!message && <footer className="border-t px-3 py-2 text-xs text-muted-foreground"><span>{visible.length} kayıt</span>{status&&<span className="ml-3" role="status">{status}</span>}</footer>}
+      {scan!==null&&<div className="flex items-center justify-between gap-2 border-b bg-sky-500/5 px-4 py-2 text-xs font-medium text-sky-700 dark:text-sky-300 sm:px-5">
+        <span>QR filtresi aktif: <strong>#{scan}</strong></span>
+        <Button size="sm" variant="outline" className="h-7 rounded-lg px-2.5 text-xs" onClick={clearScan}>Tüm listeyi göster</Button>
+      </div>}
+      {!message&&!full&&<ul className="space-y-2.5 bg-muted/20 p-3 md:hidden">{visible.map(row=><li key={row.number} className="overflow-hidden rounded-xl border bg-card shadow-sm transition-colors">
+        <div className="flex min-w-0 items-start gap-3 p-3">
+          {row.image?<img src={row.image} alt="" loading="lazy" className="size-12 shrink-0 rounded-lg border bg-white object-contain p-0.5"/>:<div className="flex size-12 shrink-0 items-center justify-center rounded-lg border bg-muted/40 text-muted-foreground"><Box aria-hidden className="size-5"/></div>}
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex items-start justify-between gap-2">
+              <p className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{row.brand || 'Envanter kaydı'}</p>
+              <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-muted-foreground">#{row.number}</span>
+            </div>
+            <p className="break-words text-sm font-semibold leading-snug text-foreground">{row.model||'—'}</p>
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              {row.type&&<span className="inline-flex items-center rounded-md bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-secondary-foreground">{row.type}</span>}
+              {row.caliber&&<span className="inline-flex items-center rounded-md border bg-background px-1.5 py-0.5 text-[11px] text-muted-foreground">{row.caliber}</span>}
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-2 border-t bg-muted/15 px-3 py-1.5">
+          <span className="truncate font-mono text-[11px] text-muted-foreground">{row.serial ? `SN: ${row.serial}` : 'Seri no yok'}</span>
+          {actions(row)}
+        </div>
+      </li>)}{!visible.length&&<li className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-card/60 px-4 py-10 text-center">
+        <Box aria-hidden className="size-8 text-muted-foreground/50"/>
+        <p className="text-sm font-medium text-muted-foreground">{emptyText}</p>
+        {(query||scan!==null)&&<Button size="sm" variant="outline" className="mt-1 h-8 text-xs" onClick={()=>{setQuery('');clearScan();}}>Filtreyi temizle</Button>}
+      </li>}</ul>}
+      {message ? <div role="status" className="flex items-center justify-center p-10 text-sm text-muted-foreground">{message}</div> : <div role="region" tabIndex={0} aria-label="Silahlık listesi, yatay kaydırılabilir" className={'max-h-[72vh] overflow-auto '+(full?'':'hidden md:block')}>
+        <table className="w-max min-w-full border-collapse text-left text-sm">
+          <thead className="sticky top-0 z-20 border-b bg-muted/80 backdrop-blur-sm">
+            <tr>
+              {shown.map(([key,label])=><th scope="col" key={key} className={'whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground '+(key==='number'?'sticky left-0 z-30 border-r bg-muted/95 text-center':'')+(key==='image'?' text-center':'')}>{label}</th>)}
+              <th scope="col" className="sticky right-0 z-30 whitespace-nowrap border-l bg-muted/95 px-3.5 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">İşlemler</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border/70">
+            {visible.map(r=><tr key={r.number} className="group transition-colors even:bg-muted/20 hover:bg-muted/45">
+              {shown.map(([key])=>{
+                const val = r[key as keyof Row];
+                const isStickyNo = key==='number';
+                return <td key={key} className={'whitespace-nowrap px-3.5 py-2.5 align-middle '+(isStickyNo?'sticky left-0 z-10 border-r bg-card text-center font-mono text-xs font-semibold tabular-nums text-muted-foreground transition-colors group-hover:bg-muted':'')}>
+                  {key==='number' ? `#${r.number}` :
+                   key==='image' ? (r.image
+                     ? <img src={r.image} alt={r.model || 'Kayıt görseli'} loading="lazy" className="mx-auto size-10 rounded-lg border bg-white object-contain p-0.5 shadow-sm"/>
+                     : <div className="mx-auto flex size-10 items-center justify-center rounded-lg border border-dashed bg-muted/30 text-muted-foreground/50"><Box aria-hidden className="size-4"/></div>) :
+                   key==='model' ? (val ? <span className="font-semibold text-foreground">{val}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
+                   key==='brand' ? (val ? <span className="font-medium text-foreground/90">{val}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
+                   key==='serial' ? (val ? <span className="inline-flex rounded-md border bg-muted/40 px-2 py-0.5 font-mono text-xs text-foreground">{val}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
+                   key==='type' ? (val ? <span className="inline-flex rounded-md bg-secondary/80 px-2 py-0.5 text-xs font-medium text-secondary-foreground">{val}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
+                   key==='status' ? (val ? <span className="inline-flex rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{val}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
+                   val || <span className="text-xs text-muted-foreground/60">—</span>}
+                </td>;
+              })}
+              <td className="sticky right-0 z-10 whitespace-nowrap border-l bg-card px-3 py-2 align-middle transition-colors group-hover:bg-muted">{actions(r)}</td>
+            </tr>)}
+            {!visible.length && <tr><td colSpan={shown.length+1} className="px-6 py-12 text-center">
+              <div className="mx-auto flex max-w-xs flex-col items-center gap-2">
+                <Box aria-hidden className="size-8 text-muted-foreground/45"/>
+                <p className="text-sm font-medium text-muted-foreground">{emptyText}</p>
+                {(query||scan!==null)&&<Button size="sm" variant="outline" className="mt-1 h-8 text-xs" onClick={()=>{setQuery('');clearScan();}}>Filtreyi temizle</Button>}
+              </div>
+            </td></tr>}
+          </tbody>
+        </table>
+      </div>}
+      {!message && <footer className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/15 px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
+        <div className="flex items-center gap-2">
+          <span>Toplam <strong className="font-medium tabular-nums text-foreground">{visible.length}</strong> kayıt listeleniyor</span>
+          {full&&<span className="hidden rounded-md bg-muted px-1.5 py-0.5 text-[11px] sm:inline">Tüm sütunlar</span>}
+        </div>
+        {status&&<span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 font-medium text-emerald-700 dark:text-emerald-400" role="status">{status}</span>}
+      </footer>}
     </section>
     <Dialog open={!!editable} onOpenChange={value=>{if(!value&&!busy)setEditable(null);}}>
       {editable&&<DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] overflow-y-auto rounded-xl">
