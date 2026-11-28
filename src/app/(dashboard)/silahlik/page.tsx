@@ -7,12 +7,13 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
-  AlertTriangle, Archive, Box, ClipboardList, Columns3, List, Pencil, Plus,
+  AlertTriangle, Archive, Box, ClipboardList, Columns3, List, LogIn, LogOut, Pencil, Plus,
   QrCode, RotateCcw, ScanLine, Search, ShieldCheck, Wrench, X,
 } from 'lucide-react';
 import { ARMORY_STATUSES, catalogFields, type ArmoryHistoryType, type CatalogRow } from '@/lib/armory-catalog';
 import { ArmoryQrReader } from '@/components/armory-qr-reader';
 import { ArmoryDetailDialog, statusBadgeStyle } from '@/components/armory-detail-dialog';
+import { ArmoryQrActionCard } from '@/components/armory-qr-action-card';
 
 type Row = CatalogRow;
 type Editor = { action:'add'|'edit'|'archive'|'restore'; row?:Row };
@@ -53,6 +54,7 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
   const [rows,setRows] = useState<Row[]>([]), [message,setMessage] = useState('Liste yükleniyor…'), [query,setQuery] = useState('');
   const [archived,setArchived] = useState(false), [full,setFull] = useState(false);
   const [statusFilter,setStatusFilter] = useState<string>('all');
+  const [checkoutFilter,setCheckoutFilter] = useState<'all'|'out'|'in'>('all');
   const [brandFilter,setBrandFilter] = useState<string>('all');
   const [typeFilter,setTypeFilter] = useState<string>('all');
   const [caliberFilter,setCaliberFilter] = useState<string>('all');
@@ -96,6 +98,7 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
   const active = activeRows.length;
   const archivedCount = rows.length - active;
   const faalCount = activeRows.filter(r=>(r.status || 'Faal') === 'Faal').length;
+  const checkedOutCount = activeRows.filter(r=>Boolean(r.activeCheckout)).length;
   const maintStatusCount = activeRows.filter(r=>r.status === 'Bakımda').length;
   const faultStatusCount = activeRows.filter(r=>r.status === 'Arızalı').length;
 
@@ -103,18 +106,20 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
   const brandOptions = Array.from(new Set(scopeRows.map(r => r.brand?.trim()).filter((v): v is string => Boolean(v)))).sort((a,b)=>a.localeCompare(b,'tr'));
   const typeOptions = Array.from(new Set(scopeRows.map(r => r.type?.trim()).filter((v): v is string => Boolean(v)))).sort((a,b)=>a.localeCompare(b,'tr'));
   const caliberOptions = Array.from(new Set(scopeRows.map(r => r.caliber?.trim()).filter((v): v is string => Boolean(v)))).sort((a,b)=>a.localeCompare(b,'tr'));
-  const hasFilters = statusFilter !== 'all' || brandFilter !== 'all' || typeFilter !== 'all' || caliberFilter !== 'all';
-  const resetFilters = () => { setStatusFilter('all'); setBrandFilter('all'); setTypeFilter('all'); setCaliberFilter('all'); };
+  const hasFilters = statusFilter !== 'all' || checkoutFilter !== 'all' || brandFilter !== 'all' || typeFilter !== 'all' || caliberFilter !== 'all';
+  const resetFilters = () => { setStatusFilter('all'); setCheckoutFilter('all'); setBrandFilter('all'); setTypeFilter('all'); setCaliberFilter('all'); };
 
   const visible=rows.filter(r=>{
     if (scan !== null) return r.number === scan;
     if (Boolean(r.archived) !== archived) return false;
     if (!archived && statusFilter !== 'all' && (r.status || 'Faal') !== statusFilter) return false;
+    if (!archived && checkoutFilter === 'out' && !r.activeCheckout) return false;
+    if (!archived && checkoutFilter === 'in' && r.activeCheckout) return false;
     if (brandFilter !== 'all' && (r.brand?.trim() || '') !== brandFilter) return false;
     if (typeFilter !== 'all' && (r.type?.trim() || '') !== typeFilter) return false;
     if (caliberFilter !== 'all' && (r.caliber?.trim() || '') !== caliberFilter) return false;
     if (!filter) return true;
-    return [r.number,r.brand,r.model,r.type,r.caliber,r.serial,r.status||'Faal',r.notes].join(' ').toLocaleLowerCase('tr').includes(filter);
+    return [r.number,r.brand,r.model,r.type,r.caliber,r.serial,r.status||'Faal',r.notes,r.activeCheckout?.reason,r.activeCheckout?.takenBy].join(' ').toLocaleLowerCase('tr').includes(filter);
   });
 
   const shown = full ? columns : columns.filter(([key])=>['number','image','brand','model','type','caliber','serial','status','historySummary','notes'].includes(key));
@@ -214,6 +219,52 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
     );
   }
 
+  async function handleCheckout(args: {
+    row: Row; reasonType: string; customReason?: string; takenBy: string; notes: string;
+  }) {
+    return mutateCatalog(
+      {
+        action: 'checkout',
+        number: args.row.number,
+        revision: args.row.revision ?? 0,
+        reasonType: args.reasonType,
+        customReason: args.customReason,
+        takenBy: args.takenBy,
+        notes: args.notes,
+      },
+      `#${args.row.number} çıkış yapıldı.`
+    );
+  }
+
+  async function handleCheckin(args: {
+    row: Row; returnedBy: string; maintenanceDone: boolean; maintenanceNotes: string; nextStatus: string; notes: string;
+  }) {
+    return mutateCatalog(
+      {
+        action: 'checkin',
+        number: args.row.number,
+        revision: args.row.revision ?? 0,
+        returnedBy: args.returnedBy,
+        maintenanceDone: args.maintenanceDone,
+        maintenanceNotes: args.maintenanceNotes,
+        nextStatus: args.nextStatus,
+        notes: args.notes,
+      },
+      args.maintenanceDone ? `#${args.row.number} giriş yapıldı ve bakım kaydedildi.` : `#${args.row.number} giriş yapıldı.`
+    );
+  }
+
+  function openCheckoutPanel(number: number) {
+    setError('');
+    setScanner(false);
+    setScan(number);
+    const url=new URL(location.href);
+    url.searchParams.delete('tara');
+    url.searchParams.set('kayit',String(number));
+    history.replaceState(history.state,'',url);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   const isForm=editable?.action==='edit'||editable?.action==='add';
   const selected=scan===null?undefined:rows.find(row=>row.number===scan);
   const detailRow=detailNumber===null?null:(rows.find(r=>r.number===detailNumber) ?? null);
@@ -253,6 +304,10 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
   }
 
   const actions=(row:Row)=><div className="flex items-center justify-end gap-1">
+    {!row.archived&&(row.activeCheckout
+      ?<Button size="sm" variant="outline" className="h-8 gap-1 rounded-lg border-emerald-500/40 bg-emerald-500/10 px-2 text-xs text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400" title="Silah giriş yap" onClick={()=>openCheckoutPanel(row.number)}><LogIn className="size-3.5"/>Giriş</Button>
+      :<Button size="sm" variant="outline" className="h-8 gap-1 rounded-lg px-2 text-xs" title="Silah çıkış yap" onClick={()=>openCheckoutPanel(row.number)}><LogOut className="size-3.5"/>Çıkış</Button>
+    )}
     <Button size="icon" variant="ghost" className="size-9 rounded-lg text-muted-foreground hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400 md:size-8" title="Künye, bakım ve arıza geçmişi" aria-label={row.number+' numaralı kaydın detay ve geçmişi'} onClick={()=>{setError('');setDetailNumber(row.number);}}><ClipboardList className="size-4"/></Button>
     <Button size="icon" variant="ghost" className="size-9 rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary md:size-8" title="QR oluştur" aria-label={row.number+' numaralı kaydın QR kodu'} onClick={()=>void showQr(row.number)}><QrCode className="size-4"/></Button>
     {row.archived?<Button size="sm" variant="outline" className="h-8 gap-1.5 rounded-lg px-2.5 text-xs" onClick={()=>open({action:'restore',row})}><RotateCcw className="size-3.5"/>Geri al</Button>:<>
@@ -272,14 +327,15 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
           <Button className="h-11 text-sm sm:h-10" variant="outline" disabled={!!message} onClick={()=>open({action:'add'})}><Plus className="mr-2 size-4 shrink-0"/>Yeni kayıt</Button>
         </div>
       </div>
-      {!message&&<div className="mt-3.5 grid grid-cols-3 gap-2 sm:grid-cols-6">
+      {!message&&<div className="mt-3.5 grid grid-cols-3 gap-2 sm:grid-cols-7">
         {([
-          { label: 'Toplam', count: rows.length, active: false, cls: 'text-foreground', onClick: () => { clearScan(); setArchived(false); setStatusFilter('all'); } },
-          { label: 'Aktif', count: active, active: !archived && statusFilter === 'all' && !scan, cls: 'text-foreground', onClick: () => { clearScan(); setArchived(false); setStatusFilter('all'); } },
+          { label: 'Toplam', count: rows.length, active: false, cls: 'text-foreground', onClick: () => { clearScan(); setArchived(false); resetFilters(); } },
+          { label: 'Aktif', count: active, active: !archived && statusFilter === 'all' && checkoutFilter === 'all' && !scan, cls: 'text-foreground', onClick: () => { clearScan(); setArchived(false); resetFilters(); } },
+          { label: 'Çıkışta', count: checkedOutCount, active: !archived && checkoutFilter === 'out', cls: 'text-amber-600 dark:text-amber-400', onClick: () => { clearScan(); setArchived(false); setCheckoutFilter(checkoutFilter === 'out' ? 'all' : 'out'); } },
           { label: 'Faal', count: faalCount, active: !archived && statusFilter === 'Faal', cls: 'text-emerald-600 dark:text-emerald-400', onClick: () => { clearScan(); setArchived(false); setStatusFilter(statusFilter === 'Faal' ? 'all' : 'Faal'); } },
           { label: 'Bakımda', count: maintStatusCount, active: !archived && statusFilter === 'Bakımda', cls: 'text-amber-600 dark:text-amber-400', onClick: () => { clearScan(); setArchived(false); setStatusFilter(statusFilter === 'Bakımda' ? 'all' : 'Bakımda'); } },
           { label: 'Arızalı', count: faultStatusCount, active: !archived && statusFilter === 'Arızalı', cls: 'text-rose-600 dark:text-rose-400', onClick: () => { clearScan(); setArchived(false); setStatusFilter(statusFilter === 'Arızalı' ? 'all' : 'Arızalı'); } },
-          { label: 'Arşiv', count: archivedCount, active: archived && !scan, cls: 'text-muted-foreground', onClick: () => { clearScan(); setArchived(true); setStatusFilter('all'); } },
+          { label: 'Arşiv', count: archivedCount, active: archived && !scan, cls: 'text-muted-foreground', onClick: () => { clearScan(); setArchived(true); resetFilters(); } },
         ]).map(item=>(
           <button
             key={item.label}
@@ -296,21 +352,18 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
 
     {scanner&&!message&&<ArmoryQrReader onFound={scanned} onClose={()=>toggleScanner(false)}/>}
 
-    {selected&&!message&&<section className="flex flex-wrap items-center gap-3 rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 sm:p-4" aria-live="polite">
-      {selected.image?<button type="button" onClick={()=>setPreview({src:selected.image!,title:[selected.brand,selected.model].filter(Boolean).join(' ')||`#${selected.number}`})} className="shrink-0 overflow-hidden rounded-xl border bg-white p-1 shadow-sm transition hover:opacity-90"><img src={selected.image} alt="" className="h-20 w-28 object-contain"/></button>:<div className="flex h-20 w-28 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-300"><Box aria-hidden className="size-7"/></div>}
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-xs text-muted-foreground">QR sonucu · #{selected.number}{selected.archived?' · Arşivde':''}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="break-words font-semibold">{[selected.brand,selected.model].filter(Boolean).join(' ') || 'Envanter kaydı'}</h2>
-          {(()=>{const b=statusBadgeStyle(selected.status); return <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${b.cls}`}><span className={`size-1.5 rounded-full ${b.dot}`}/>{b.label}</span>;})()}
-        </div>
-        <p className="text-xs text-muted-foreground">{[selected.type,selected.caliber].filter(Boolean).join(' · ')}</p>
-      </div>
-      <div className="flex items-center gap-2">
-        <Button size="sm" variant="default" onClick={()=>{setError('');setDetailNumber(selected.number);}}>Künye & Geçmiş</Button>
-        <Button size="sm" variant="outline" onClick={()=>toggleScanner(true)}>Tekrar tara</Button>
-      </div>
-    </section>}
+    {selected&&!message&&<ArmoryQrActionCard
+      row={selected}
+      defaultActor={actorName}
+      busy={busy}
+      error={error}
+      onCheckout={handleCheckout}
+      onCheckin={handleCheckin}
+      onOpenDetail={num=>{setError('');setDetailNumber(num);}}
+      onPreviewImage={(src,title)=>setPreview({src,title})}
+      onRescan={()=>toggleScanner(true)}
+      onClose={clearScan}
+    />}
 
     <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
       <div className="flex flex-col gap-3 border-b bg-muted/20 px-4 py-3.5 sm:px-5">
@@ -402,6 +455,7 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
               <button type="button" onClick={()=>{setError('');setDetailNumber(row.number);}} className="block text-left break-words text-sm font-semibold leading-snug text-foreground hover:text-primary">{row.model||'—'}</button>
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${b.cls}`}><span className={`size-1.5 rounded-full ${b.dot}`}/>{b.label}</span>
+                {row.activeCheckout&&<button type="button" onClick={()=>openCheckoutPanel(row.number)} className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-400"><LogOut className="size-2.5"/> Çıkışta · {row.activeCheckout.reasonType}</button>}
                 {row.type&&<span className="inline-flex items-center rounded-md bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-secondary-foreground">{row.type}</span>}
                 {row.caliber&&<span className="inline-flex items-center rounded-md border bg-background px-1.5 py-0.5 text-[11px] text-muted-foreground">{row.caliber}</span>}
               </div>
@@ -445,7 +499,10 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
                    key==='brand' ? (val ? <span className="font-medium text-foreground/90">{String(val)}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
                    key==='serial' ? (val ? <span className="inline-flex rounded-md border bg-muted/40 px-2 py-0.5 font-mono text-xs text-foreground">{String(val)}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
                    key==='type' ? (val ? <span className="inline-flex rounded-md bg-secondary/80 px-2 py-0.5 text-xs font-medium text-secondary-foreground">{String(val)}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
-                   key==='status' && badge ? <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.cls}`}><span className={`size-1.5 rounded-full ${badge.dot}`}/>{badge.label}</span> :
+                   key==='status' && badge ? <div className="flex flex-col items-start gap-1">
+                     <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.cls}`}><span className={`size-1.5 rounded-full ${badge.dot}`}/>{badge.label}</span>
+                     {r.activeCheckout&&<button type="button" onClick={()=>openCheckoutPanel(r.number)} className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 hover:bg-amber-500/25 dark:text-amber-400" title={`${r.activeCheckout.takenBy} · ${r.activeCheckout.reason}`}><LogOut className="size-3"/> Çıkışta · {r.activeCheckout.reasonType}</button>}
+                   </div> :
                    key==='historySummary' ? renderHistoryCell(r) :
                    key==='notes' ? (r.notes ? <button type="button" onClick={()=>{setError('');setDetailNumber(r.number);}} className="block max-w-[200px] truncate text-left text-xs text-muted-foreground hover:text-foreground" title={r.notes}>{r.notes}</button> : <span className="text-xs text-muted-foreground/60">—</span>) :
                    (typeof val === 'string' && val) ? val : <span className="text-xs text-muted-foreground/60">—</span>}

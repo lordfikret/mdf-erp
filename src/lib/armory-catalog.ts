@@ -6,7 +6,24 @@ export const catalogFields = [
 export const ARMORY_STATUSES = ['Faal', 'Bakımda', 'Arızalı', 'Zimmetli', 'Kullanım Dışı'] as const;
 export type ArmoryStatus = typeof ARMORY_STATUSES[number];
 
-export type ArmoryHistoryType = 'maintenance' | 'fault' | 'note';
+export const ARMORY_CHECKOUT_REASONS = [
+  'Fonksiyon Testi',
+  'Dağılım Testi',
+  'Şartlandırma Testi',
+  'Misafir',
+  'Diğer',
+] as const;
+export type ArmoryCheckoutReason = typeof ARMORY_CHECKOUT_REASONS[number];
+
+export type ArmoryCheckoutState = {
+  checkedOutAt: string;
+  takenBy: string;
+  reasonType: string;
+  reason: string;
+  notes?: string;
+};
+
+export type ArmoryHistoryType = 'maintenance' | 'fault' | 'note' | 'checkout' | 'checkin';
 export type ArmoryHistoryEntry = {
   id: string;
   type: ArmoryHistoryType;
@@ -24,6 +41,7 @@ export type CatalogRow = Partial<Record<CatalogField, string>> & {
   serial?: string;
   status?: string;
   notes?: string;
+  activeCheckout?: ArmoryCheckoutState;
   history?: ArmoryHistoryEntry[];
   archived?: boolean;
   revision?: number;
@@ -34,8 +52,26 @@ export class CatalogError extends Error {
   constructor(message: string, public status = 400) { super(message); }
 }
 
-const VALID_ACTIONS = new Set(['add', 'edit', 'archive', 'restore', 'add_history', 'toggle_history_resolved', 'delete_history']);
-const VALID_HISTORY_TYPES = new Set<ArmoryHistoryType>(['maintenance', 'fault', 'note']);
+const VALID_ACTIONS = new Set([
+  'add', 'edit', 'archive', 'restore',
+  'add_history', 'toggle_history_resolved', 'delete_history',
+  'checkout', 'checkin',
+]);
+const VALID_HISTORY_TYPES = new Set<ArmoryHistoryType>(['maintenance', 'fault', 'note', 'checkout', 'checkin']);
+
+export function sanitizeCheckoutState(raw: unknown): ArmoryCheckoutState | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const c = raw as Record<string, unknown>;
+  if (typeof c.checkedOutAt !== 'string' || !c.checkedOutAt) return undefined;
+  if (typeof c.reason !== 'string' || !c.reason.trim()) return undefined;
+  return {
+    checkedOutAt: c.checkedOutAt.slice(0, 40),
+    takenBy: typeof c.takenBy === 'string' && c.takenBy.trim() ? c.takenBy.trim().slice(0, 100) : 'Personel',
+    reasonType: typeof c.reasonType === 'string' && c.reasonType.trim() ? c.reasonType.trim().slice(0, 60) : c.reason.trim().slice(0, 60),
+    reason: c.reason.trim().slice(0, 160),
+    ...(typeof c.notes === 'string' && c.notes.trim() ? { notes: c.notes.trim().slice(0, 500) } : {}),
+  };
+}
 
 function sanitizeHistoryEntry(entry: unknown): ArmoryHistoryEntry | null {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
@@ -120,6 +156,85 @@ export function updateCatalog(rows: CatalogRow[], input: unknown): CatalogRow[] 
     const nextList = list.filter(item => item.id !== entryId);
     if (nextList.length === list.length) throw new CatalogError('Geçmiş kaydı bulunamadı.', 404);
     return rows.map(row => row === existing ? { ...row, history: nextList, revision: (row.revision ?? 0) + 1 } : row);
+  }
+  if (action === 'checkout') {
+    if (existing?.archived) throw new CatalogError('Arşivdeki silah için çıkış yapılamaz.', 409);
+    if (existing?.activeCheckout) throw new CatalogError('Bu silah zaten çıkış yapılmış durumda.', 409);
+    const reasonType = typeof data.reasonType === 'string' ? data.reasonType.trim() : '';
+    if (!reasonType || reasonType.length > 60) throw new CatalogError('Çıkış amacı seçilmelidir.');
+    const customReason = typeof data.customReason === 'string' ? data.customReason.trim() : '';
+    if (reasonType === 'Diğer' && !customReason) throw new CatalogError('Diğer seçeneği için açıklama girilmelidir.');
+    const reason = reasonType === 'Diğer' ? `Diğer: ${customReason.slice(0, 140)}` : reasonType;
+    const takenBy = typeof data.takenBy === 'string' && data.takenBy.trim() ? data.takenBy.trim().slice(0, 100) : 'Personel';
+    const checkoutNotes = typeof data.notes === 'string' ? data.notes.trim().slice(0, 500) : '';
+    const now = new Date().toISOString();
+    const activeCheckout: ArmoryCheckoutState = {
+      checkedOutAt: now,
+      takenBy,
+      reasonType,
+      reason,
+      ...(checkoutNotes ? { notes: checkoutNotes } : {}),
+    };
+    const entry: ArmoryHistoryEntry = {
+      id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      type: 'checkout',
+      date: now.slice(0, 10),
+      title: `Çıkış yapıldı · ${reason}`,
+      ...(checkoutNotes ? { description: checkoutNotes } : {}),
+      performedBy: takenBy,
+      createdAt: now,
+    };
+    return rows.map(row => row === existing ? {
+      ...row,
+      activeCheckout,
+      history: [entry, ...sanitizeHistoryList(row.history)],
+      revision: (row.revision ?? 0) + 1,
+    } : row);
+  }
+  if (action === 'checkin') {
+    if (!existing?.activeCheckout) throw new CatalogError('Bu silah zaten silahlıkta (giriş yapılmış).', 409);
+    const returnedBy = typeof data.returnedBy === 'string' && data.returnedBy.trim()
+      ? data.returnedBy.trim().slice(0, 100)
+      : existing.activeCheckout.takenBy;
+    const checkinNotes = typeof data.notes === 'string' ? data.notes.trim().slice(0, 500) : '';
+    const maintenanceDone = Boolean(data.maintenanceDone);
+    const maintenanceNotes = typeof data.maintenanceNotes === 'string' ? data.maintenanceNotes.trim().slice(0, 500) : '';
+    const nextStatus = typeof data.nextStatus === 'string' && data.nextStatus.trim() ? data.nextStatus.trim().slice(0, 60) : undefined;
+    const now = new Date().toISOString();
+    const today = now.slice(0, 10);
+    const newEntries: ArmoryHistoryEntry[] = [];
+    if (maintenanceDone) {
+      newEntries.push({
+        id: `${Date.now().toString(36)}-m-${Math.random().toString(36).slice(2, 6)}`,
+        type: 'maintenance',
+        date: today,
+        title: `Giriş sonrası bakım yapıldı (${existing.activeCheckout.reason})`,
+        ...(maintenanceNotes ? { description: maintenanceNotes } : {}),
+        performedBy: returnedBy,
+        createdAt: now,
+      });
+    }
+    const summaryDesc = [
+      `Çıkış amacı: ${existing.activeCheckout.reason}`,
+      maintenanceDone ? 'Bakım yapıldı' : 'Bakım işaretlenmedi',
+      checkinNotes,
+    ].filter(Boolean).join(' · ');
+    newEntries.push({
+      id: `${Date.now().toString(36)}-i-${Math.random().toString(36).slice(2, 6)}`,
+      type: 'checkin',
+      date: today,
+      title: `Giriş yapıldı · ${existing.activeCheckout.reason}`,
+      description: summaryDesc,
+      performedBy: returnedBy,
+      createdAt: now,
+    });
+    return rows.map(row => row === existing ? {
+      ...row,
+      activeCheckout: undefined,
+      ...(nextStatus ? { status: nextStatus } : {}),
+      history: [...newEntries, ...sanitizeHistoryList(row.history)],
+      revision: (row.revision ?? 0) + 1,
+    } : row);
   }
   if (!data.fields || typeof data.fields !== 'object' || Array.isArray(data.fields)) throw new CatalogError('Kayıt bilgilerini kontrol edin.');
   const fields = data.fields as Record<string, unknown>;

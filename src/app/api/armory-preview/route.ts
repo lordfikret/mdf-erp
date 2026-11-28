@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { isArmoryDemoHost } from '@/lib/armory-demo';
 import { pushActor, pushDatabase, PushError } from '@/lib/push-server';
-import { CatalogError, sanitizeHistoryList, updateCatalog, type CatalogRow } from '@/lib/armory-catalog';
+import { CatalogError, sanitizeCheckoutState, sanitizeHistoryList, updateCatalog, type CatalogRow } from '@/lib/armory-catalog';
 
 const jpeg = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/;
 const maxBody = 360_000;
@@ -77,12 +77,13 @@ async function handle(request: Request, mutate: boolean) {
       writes = commit.then(() => {}, () => {});
       rows = await commit;
     } else rows = await load();
-    return reply({rows: rows.map(({number, brand, model, type, caliber, barrelLength, serial, status, notes, history, case: box, sling, maintenanceKit, archived, revision, image}) => {
+    return reply({rows: rows.map(({number, brand, model, type, caliber, barrelLength, serial, status, notes, activeCheckout, history, case: box, sling, maintenanceKit, archived, revision, image}) => {
       if (!Number.isSafeInteger(number) || ![brand,model,type].every(x => typeof x === 'string')) throw Error();
       return {
         number, brand, model, type, caliber, barrelLength,
         status: typeof status === 'string' && status.trim() ? status.trim() : undefined,
         notes: typeof notes === 'string' && notes.trim() ? notes.trim() : undefined,
+        activeCheckout: sanitizeCheckoutState(activeCheckout),
         history: sanitizeHistoryList(history),
         case:box, sling, maintenanceKit, archived, revision,
         image:typeof image==='string'&&jpeg.test(image)?image:undefined,

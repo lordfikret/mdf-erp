@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   AlertTriangle, Box, Calendar, CheckCircle2, CircleDot, FileText,
-  Pencil, Plus, Trash2, User, Wrench, X,
+  LogIn, LogOut, Pencil, Plus, Trash2, User, Wrench, X,
 } from 'lucide-react';
 import { ARMORY_STATUSES, type ArmoryHistoryType, type CatalogRow } from '@/lib/armory-catalog';
 
@@ -40,9 +40,9 @@ export function ArmoryDetailDialog({
   row, defaultActor, busy, error, onClose, onEdit, onPreviewImage,
   onAddHistory, onToggleResolved, onDeleteHistory,
 }: Props) {
-  const [tab, setTab] = useState<'all' | ArmoryHistoryType>('all');
+  const [tab, setTab] = useState<'all' | 'movements' | 'maintenance' | 'fault' | 'note'>('all');
   const [adding, setAdding] = useState(false);
-  const [entryType, setEntryType] = useState<ArmoryHistoryType>('maintenance');
+  const [entryType, setEntryType] = useState<'maintenance' | 'fault' | 'note'>('maintenance');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -52,15 +52,20 @@ export function ArmoryDetailDialog({
   if (!row) return null;
 
   const history = row.history ?? [];
+  const movementCount = history.filter(h => h.type === 'checkout' || h.type === 'checkin').length;
   const maintCount = history.filter(h => h.type === 'maintenance').length;
   const faultCount = history.filter(h => h.type === 'fault').length;
   const openFaultCount = history.filter(h => h.type === 'fault' && !h.resolved).length;
   const noteCount = history.filter(h => h.type === 'note').length;
-  const filtered = tab === 'all' ? history : history.filter(h => h.type === tab);
+  const filtered = tab === 'all'
+    ? history
+    : tab === 'movements'
+      ? history.filter(h => h.type === 'checkout' || h.type === 'checkin')
+      : history.filter(h => h.type === tab);
   const badge = statusBadgeStyle(row.status);
   const displayName = [row.brand, row.model].filter(Boolean).join(' ') || `Envanter #${row.number}`;
 
-  function openAddForm(type: ArmoryHistoryType) {
+  function openAddForm(type: 'maintenance' | 'fault' | 'note') {
     setEntryType(type);
     setDate(new Date().toISOString().slice(0, 10));
     setTitle('');
@@ -166,6 +171,7 @@ export function ArmoryDetailDialog({
             <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border bg-muted/40 p-1">
               {([
                 ['all', 'Tümü', history.length],
+                ['movements', 'Giriş/Çıkış', movementCount],
                 ['maintenance', 'Bakım', maintCount],
                 ['fault', 'Arıza', faultCount],
                 ['note', 'Not', noteCount],
@@ -290,18 +296,39 @@ export function ArmoryDetailDialog({
               {filtered.map(item => {
                 const isFault = item.type === 'fault';
                 const isMaint = item.type === 'maintenance';
+                const isOut = item.type === 'checkout';
+                const isIn = item.type === 'checkin';
+                const iconBoxCls = isFault
+                  ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                  : isMaint
+                    ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400'
+                    : isOut
+                      ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                      : isIn
+                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                        : 'bg-muted text-muted-foreground';
+                const tagCls = isFault
+                  ? 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
+                  : isMaint
+                    ? 'bg-sky-500/10 text-sky-700 dark:text-sky-400'
+                    : isOut
+                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
+                      : isIn
+                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                        : 'bg-muted text-muted-foreground';
+                const tagText = isFault ? 'Arıza' : isMaint ? 'Bakım' : isOut ? 'Çıkış' : isIn ? 'Giriş' : 'Not';
                 return (
                   <li key={item.id} className="rounded-xl border bg-card p-3.5 shadow-sm">
                     <div className="flex items-start gap-3">
-                      <div className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg ${isFault ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : isMaint ? 'bg-sky-500/10 text-sky-600 dark:text-sky-400' : 'bg-muted text-muted-foreground'}`}>
-                        {isFault ? <AlertTriangle className="size-4" /> : isMaint ? <Wrench className="size-4" /> : <FileText className="size-4" />}
+                      <div className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg ${iconBoxCls}`}>
+                        {isFault ? <AlertTriangle className="size-4" /> : isMaint ? <Wrench className="size-4" /> : isOut ? <LogOut className="size-4" /> : isIn ? <LogIn className="size-4" /> : <FileText className="size-4" />}
                       </div>
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-sm font-semibold text-foreground">{item.title}</span>
-                            <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${isFault ? 'bg-rose-500/10 text-rose-700 dark:text-rose-400' : isMaint ? 'bg-sky-500/10 text-sky-700 dark:text-sky-400' : 'bg-muted text-muted-foreground'}`}>
-                              {isFault ? 'Arıza' : isMaint ? 'Bakım' : 'Not'}
+                            <span className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${tagCls}`}>
+                              {tagText}
                             </span>
                             {isFault && (
                               <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${item.resolved ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-rose-500/15 text-rose-700 dark:text-rose-400'}`}>
