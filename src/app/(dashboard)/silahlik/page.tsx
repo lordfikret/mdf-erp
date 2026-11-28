@@ -51,6 +51,7 @@ function Catalog({email}:{email:string}) {
   const [scan,setScan]=useState<number|null>(null);
   const [scanner,setScanner]=useState(false);
   const [qr,setQr]=useState<{number:number; photo?:string; url:string}|null>(null);
+  const [preview,setPreview]=useState<{src:string; title:string}|null>(null);
   const [removePhoto,setRemovePhoto]=useState(false);
   useEffect(()=>{
     const params=new URLSearchParams(location.search);
@@ -154,7 +155,7 @@ function Catalog({email}:{email:string}) {
     </header>
     {scanner&&!message&&<ArmoryQrReader onFound={scanned} onClose={()=>toggleScanner(false)}/>}
     {selected&&!message&&<section className="flex flex-wrap items-center gap-3 rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 sm:p-4" aria-live="polite">
-      {selected.image?<img src={selected.image} alt="" className="size-12 rounded-lg border bg-white object-contain p-0.5"/>:<Box aria-hidden className="size-12 rounded-lg bg-sky-500/10 p-3 text-sky-600 dark:text-sky-300"/>}
+      {selected.image?<button type="button" onClick={()=>setPreview({src:selected.image!,title:[selected.brand,selected.model].filter(Boolean).join(' ')||`#${selected.number}`})} className="shrink-0 overflow-hidden rounded-xl border bg-white p-1 shadow-sm transition hover:opacity-90"><img src={selected.image} alt="" className="h-20 w-28 object-contain"/></button>:<div className="flex h-20 w-28 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-300"><Box aria-hidden className="size-7"/></div>}
       <div className="min-w-0 flex-1"><p className="text-xs text-muted-foreground">QR sonucu · #{selected.number}{selected.archived?' · Arşivde':''}</p><h2 className="break-words font-semibold">{[selected.brand,selected.model].filter(Boolean).join(' ') || 'Envanter kaydı'}</h2><p className="text-xs text-muted-foreground">{[selected.type,selected.caliber].filter(Boolean).join(' · ')}</p></div>
       <Button size="sm" variant="outline" onClick={()=>toggleScanner(true)}>Tekrar tara</Button>
     </section>}
@@ -194,7 +195,7 @@ function Catalog({email}:{email:string}) {
       </div>}
       {!message&&!full&&<ul className="space-y-2.5 bg-muted/20 p-3 md:hidden">{visible.map(row=><li key={row.number} className="overflow-hidden rounded-xl border bg-card shadow-sm transition-colors">
         <div className="flex min-w-0 items-start gap-3 p-3">
-          {row.image?<img src={row.image} alt="" loading="lazy" className="size-12 shrink-0 rounded-lg border bg-white object-contain p-0.5"/>:<div className="flex size-12 shrink-0 items-center justify-center rounded-lg border bg-muted/40 text-muted-foreground"><Box aria-hidden className="size-5"/></div>}
+          {row.image?<button type="button" onClick={()=>setPreview({src:row.image!,title:[row.brand,row.model].filter(Boolean).join(' ')||`#${row.number}`})} className="shrink-0 overflow-hidden rounded-xl border bg-white p-1 shadow-sm transition hover:opacity-90"><img src={row.image} alt="" loading="lazy" className="h-20 w-24 object-contain"/></button>:<div className="flex h-20 w-24 shrink-0 items-center justify-center rounded-xl border border-dashed bg-muted/40 text-muted-foreground/60"><Box aria-hidden className="size-6"/></div>}
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex items-start justify-between gap-2">
               <p className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{row.brand || 'Envanter kaydı'}</p>
@@ -232,8 +233,8 @@ function Catalog({email}:{email:string}) {
                 return <td key={key} className={'whitespace-nowrap px-3.5 py-2.5 align-middle '+(isStickyNo?'sticky left-0 z-10 border-r bg-card text-center font-mono text-xs font-semibold tabular-nums text-muted-foreground transition-colors group-hover:bg-muted':'')}>
                   {key==='number' ? `#${r.number}` :
                    key==='image' ? (r.image
-                     ? <img src={r.image} alt={r.model || 'Kayıt görseli'} loading="lazy" className="mx-auto size-10 rounded-lg border bg-white object-contain p-0.5 shadow-sm"/>
-                     : <div className="mx-auto flex size-10 items-center justify-center rounded-lg border border-dashed bg-muted/30 text-muted-foreground/50"><Box aria-hidden className="size-4"/></div>) :
+                     ? <button type="button" onClick={()=>setPreview({src:r.image!,title:[r.brand,r.model].filter(Boolean).join(' ')||`#${r.number}`})} className="mx-auto block overflow-hidden rounded-xl border bg-white p-1 shadow-sm transition hover:scale-[1.03] hover:shadow-md"><img src={r.image} alt={r.model || 'Kayıt görseli'} loading="lazy" className="h-20 w-32 object-contain"/></button>
+                     : <div className="mx-auto flex h-20 w-32 items-center justify-center rounded-xl border border-dashed bg-muted/30 text-muted-foreground/50"><Box aria-hidden className="size-6"/></div>) :
                    key==='model' ? (val ? <span className="font-semibold text-foreground">{val}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
                    key==='brand' ? (val ? <span className="font-medium text-foreground/90">{val}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
                    key==='serial' ? (val ? <span className="inline-flex rounded-md border bg-muted/40 px-2 py-0.5 font-mono text-xs text-foreground">{val}</span> : <span className="text-xs text-muted-foreground/60">—</span>) :
@@ -281,6 +282,12 @@ function Catalog({email}:{email:string}) {
       {qr&&<DialogContent className="w-[calc(100%-1.5rem)] max-w-sm rounded-xl"><DialogHeader><DialogTitle>Envanter QR · #{qr.number}</DialogTitle><DialogDescription>QR yalnızca katalog kaydını açar. Oturum ve liste yetkisi gerekir.</DialogDescription></DialogHeader>
       <img src={qr.photo} alt="Envanter kaydının QR kodu" width="240" height="240" className="mx-auto rounded-md border bg-white"/>
       <DialogFooter><Button asChild variant="outline"><a href={qr.url}>Kaydı aç</a></Button><Button asChild><a href={qr.photo} download={'envanter-'+qr.number+'.png'}>QR indir</a></Button></DialogFooter>
+      </DialogContent>}
+    </Dialog>
+    <Dialog open={!!preview} onOpenChange={open=>{if(!open)setPreview(null);}}>
+      {preview&&<DialogContent className="w-[calc(100%-1.5rem)] max-w-2xl rounded-xl">
+        <DialogHeader><DialogTitle>{preview.title}</DialogTitle></DialogHeader>
+        <img src={preview.src} alt={preview.title} className="max-h-[75dvh] w-full rounded-lg border bg-white object-contain p-2"/>
       </DialogContent>}
     </Dialog>
   </main>;
