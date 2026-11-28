@@ -2,27 +2,32 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Calendar, CheckCircle2, Download, FileSpreadsheet, LogIn, LogOut, Search, User, X } from 'lucide-react';
+import { Calendar, CheckCircle2, Clock, Download, FileSpreadsheet, LogOut, Search, User, Wrench, X } from 'lucide-react';
 import type { CatalogRow } from '@/lib/armory-catalog';
 
-type MovementRow = {
+type PairedRecord = {
   id: string;
-  createdAt: string;
-  date: string;
-  time: string;
-  type: 'checkout' | 'checkin';
+  sortKey: string;
+  filterDate: string;
+  isOpen: boolean;
   number: number;
   brand: string;
   model: string;
   caliber: string;
   serial: string;
   reason: string;
-  performedBy: string;
-  maintenance: string;
-  description: string;
+  outDate: string;
+  outTime: string;
+  takenBy: string;
+  inDate: string;
+  inTime: string;
+  returnedBy: string;
+  maintenance: 'Yapıldı' | 'Yapılmadı' | '—';
+  maintenanceNote: string;
+  notes: string;
 };
 
-function formatDate(iso: string, fallbackDate: string) {
+function splitDateTime(iso: string, fallbackDate: string) {
   try {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return { date: fallbackDate, time: '' };
@@ -39,77 +44,147 @@ function extractReason(title: string) {
   return parts.length > 1 ? parts.slice(1).join('·').trim() : title;
 }
 
+function extractCheckinNote(desc: string) {
+  if (!desc) return '';
+  return desc
+    .split('·')
+    .map(s => s.trim())
+    .filter(s => s && !s.startsWith('Çıkış amacı:') && s !== 'Bakım yapıldı' && s !== 'Bakım işaretlenmedi')
+    .join(' · ');
+}
+
+export function buildPairedRecords(rows: CatalogRow[]): PairedRecord[] {
+  const result: PairedRecord[] = [];
+  for (const r of rows) {
+    const allHistory = r.history ?? [];
+    const asc = [...allHistory].sort((a, b) => (a.createdAt || a.date).localeCompare(b.createdAt || b.date));
+
+    // Match maintenance entries created at the same timestamp as a checkin
+    const maintByTs = new Map<string, string>();
+    for (const h of asc) {
+      if (h.type === 'maintenance' && h.createdAt) {
+        maintByTs.set(h.createdAt, h.description || '');
+      }
+    }
+
+    let pending: PairedRecord | null = null;
+    for (const h of asc) {
+      if (h.type === 'checkout') {
+        if (pending) result.push(pending);
+        const dt = splitDateTime(h.createdAt, h.date);
+        pending = {
+          id: `${r.number}-${h.id}`,
+          sortKey: h.createdAt || `${h.date}T00:00:00.000Z`,
+          filterDate: h.date,
+          isOpen: true,
+          number: r.number,
+          brand: r.brand || '',
+          model: r.model || '',
+          caliber: r.caliber || '',
+          serial: r.serial || '',
+          reason: extractReason(h.title),
+          outDate: dt.date,
+          outTime: dt.time,
+          takenBy: h.performedBy || '—',
+          inDate: '',
+          inTime: '',
+          returnedBy: '',
+          maintenance: '—',
+          maintenanceNote: '',
+          notes: h.description || '',
+        };
+      } else if (h.type === 'checkin') {
+        const dt = splitDateTime(h.createdAt, h.date);
+        const desc = h.description || '';
+        const maintDone = desc.includes('Bakım yapıldı') || (Boolean(h.createdAt) && maintByTs.has(h.createdAt));
+        const maintNote = (h.createdAt && maintByTs.get(h.createdAt)) || '';
+        const inNote = extractCheckinNote(desc);
+
+        if (pending) {
+          pending.isOpen = false;
+          pending.inDate = dt.date;
+          pending.inTime = dt.time;
+          pending.returnedBy = h.performedBy || '—';
+          pending.maintenance = maintDone ? 'Yapıldı' : 'Yapılmadı';
+          pending.maintenanceNote = maintNote;
+          pending.notes = [pending.notes, inNote].filter(Boolean).join(' | ');
+          result.push(pending);
+          pending = null;
+        } else {
+          // Orphan checkin (if checkout entry was deleted)
+          result.push({
+            id: `${r.number}-${h.id}`,
+            sortKey: h.createdAt || `${h.date}T00:00:00.000Z`,
+            filterDate: h.date,
+            isOpen: false,
+            number: r.number,
+            brand: r.brand || '',
+            model: r.model || '',
+            caliber: r.caliber || '',
+            serial: r.serial || '',
+            reason: extractReason(h.title),
+            outDate: '',
+            outTime: '',
+            takenBy: '—',
+            inDate: dt.date,
+            inTime: dt.time,
+            returnedBy: h.performedBy || '—',
+            maintenance: maintDone ? 'Yapıldı' : 'Yapılmadı',
+            maintenanceNote: maintNote,
+            notes: inNote,
+          });
+        }
+      }
+    }
+    if (pending) result.push(pending);
+  }
+  return result.sort((a, b) => b.sortKey.localeCompare(a.sortKey));
+}
+
 type Props = {
   rows: CatalogRow[];
   onOpenDetail: (number: number) => void;
 };
 
 export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
-  const [typeFilter, setTypeFilter] = useState<'all' | 'checkout' | 'checkin'>('all');
+  const [stateFilter, setStateFilter] = useState<'all' | 'open' | 'closed' | 'maint'>('all');
   const [reasonFilter, setReasonFilter] = useState<string>('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [query, setQuery] = useState('');
   const [exporting, setExporting] = useState(false);
 
-  const movements = useMemo<MovementRow[]>(() => {
-    const list: MovementRow[] = [];
-    for (const r of rows) {
-      for (const h of r.history ?? []) {
-        if (h.type !== 'checkout' && h.type !== 'checkin') continue;
-        const { date, time } = formatDate(h.createdAt, h.date);
-        const reason = extractReason(h.title);
-        const desc = h.description ?? '';
-        const maintenance = h.type === 'checkin'
-          ? (desc.includes('Bakım yapıldı') ? 'Yapıldı' : 'Yapılmadı')
-          : '—';
-        list.push({
-          id: `${r.number}-${h.id}`,
-          createdAt: h.createdAt || `${h.date}T00:00:00.000Z`,
-          date: h.date,
-          time: time ? `${date} ${time}` : date,
-          type: h.type,
-          number: r.number,
-          brand: r.brand || '',
-          model: r.model || '',
-          caliber: r.caliber || '',
-          serial: r.serial || '',
-          reason,
-          performedBy: h.performedBy || '—',
-          maintenance,
-          description: desc,
-        });
-      }
-    }
-    return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [rows]);
+  const records = useMemo(() => buildPairedRecords(rows), [rows]);
 
   const reasonOptions = useMemo(
-    () => Array.from(new Set(movements.map(m => m.reason).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'tr')),
-    [movements],
+    () => Array.from(new Set(records.map(m => m.reason).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'tr')),
+    [records],
   );
 
-  const checkoutCount = useMemo(() => movements.filter(m => m.type === 'checkout').length, [movements]);
-  const checkinCount = useMemo(() => movements.filter(m => m.type === 'checkin').length, [movements]);
+  const openCount = useMemo(() => records.filter(m => m.isOpen).length, [records]);
+  const closedCount = useMemo(() => records.filter(m => !m.isOpen).length, [records]);
+  const maintCount = useMemo(() => records.filter(m => m.maintenance === 'Yapıldı').length, [records]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('tr');
-    return movements.filter(m => {
-      if (typeFilter !== 'all' && m.type !== typeFilter) return false;
+    return records.filter(m => {
+      if (stateFilter === 'open' && !m.isOpen) return false;
+      if (stateFilter === 'closed' && m.isOpen) return false;
+      if (stateFilter === 'maint' && m.maintenance !== 'Yapıldı') return false;
       if (reasonFilter !== 'all' && m.reason !== reasonFilter) return false;
-      if (fromDate && m.date < fromDate) return false;
-      if (toDate && m.date > toDate) return false;
+      if (fromDate && m.filterDate < fromDate) return false;
+      if (toDate && m.filterDate > toDate) return false;
       if (!q) return true;
-      return [m.number, m.brand, m.model, m.caliber, m.serial, m.reason, m.performedBy, m.description]
+      return [m.number, m.brand, m.model, m.caliber, m.serial, m.reason, m.takenBy, m.returnedBy, m.maintenanceNote, m.notes]
         .join(' ')
         .toLocaleLowerCase('tr')
         .includes(q);
     });
-  }, [movements, typeFilter, reasonFilter, fromDate, toDate, query]);
+  }, [records, stateFilter, reasonFilter, fromDate, toDate, query]);
 
-  const hasFilters = typeFilter !== 'all' || reasonFilter !== 'all' || Boolean(fromDate) || Boolean(toDate) || Boolean(query);
+  const hasFilters = stateFilter !== 'all' || reasonFilter !== 'all' || Boolean(fromDate) || Boolean(toDate) || Boolean(query);
   const resetFilters = () => {
-    setTypeFilter('all');
+    setStateFilter('all');
     setReasonFilter('all');
     setFromDate('');
     setToDate('');
@@ -121,28 +196,30 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
     setExporting(true);
     try {
       const XLSX = await import('xlsx');
-      const data = filtered.map(m => {
-        const [tarih, saat = ''] = m.time.split(' ');
-        return {
-          'Tarih': tarih,
-          'Saat': saat,
-          'İşlem': m.type === 'checkout' ? 'Çıkış' : 'Giriş',
-          'Silah No': `#${m.number}`,
-          'Marka': m.brand,
-          'Model': m.model,
-          'Kalibre': m.caliber,
-          'Seri No': m.serial,
-          'Amaç': m.reason,
-          'Personel': m.performedBy,
-          'Bakım': m.maintenance,
-          'Not / Açıklama': m.description,
-        };
-      });
+      const data = filtered.map(m => ({
+        'Durum': m.isOpen ? 'Çıkışta' : 'Tamamlandı',
+        'Silah No': `#${m.number}`,
+        'Marka': m.brand,
+        'Model': m.model,
+        'Kalibre': m.caliber,
+        'Seri No': m.serial,
+        'Amaç': m.reason,
+        'Çıkış Tarihi': m.outDate,
+        'Çıkış Saati': m.outTime,
+        'Teslim Alan': m.takenBy,
+        'Giriş Tarihi': m.inDate || (m.isOpen ? 'Dışarıda' : ''),
+        'Giriş Saati': m.inTime,
+        'Teslim Eden': m.returnedBy || '',
+        'Bakım': m.maintenance,
+        'Bakım Notu': m.maintenanceNote,
+        'Notlar': m.notes,
+      }));
       const ws = XLSX.utils.json_to_sheet(data);
       ws['!cols'] = [
-        { wch: 12 }, { wch: 8 }, { wch: 10 }, { wch: 10 },
-        { wch: 16 }, { wch: 18 }, { wch: 12 }, { wch: 18 },
-        { wch: 24 }, { wch: 20 }, { wch: 12 }, { wch: 36 },
+        { wch: 12 }, { wch: 10 }, { wch: 16 }, { wch: 18 }, { wch: 12 }, { wch: 18 },
+        { wch: 24 }, { wch: 12 }, { wch: 10 }, { wch: 20 },
+        { wch: 12 }, { wch: 10 }, { wch: 20 },
+        { wch: 12 }, { wch: 28 }, { wch: 32 },
       ];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'Silah Kayıtları');
@@ -160,7 +237,7 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
           <div className="flex items-center gap-2">
             <h2 className="text-base font-semibold tracking-tight">Silah Kayıtları</h2>
             <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium tabular-nums text-primary">
-              {filtered.length} hareket
+              {filtered.length} kayıt
             </span>
           </div>
           <Button
@@ -176,21 +253,22 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
         </div>
 
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="inline-flex w-fit items-center gap-1 rounded-xl border bg-muted/50 p-1">
+          <div className="inline-flex w-fit flex-wrap items-center gap-1 rounded-xl border bg-muted/50 p-1">
             {([
-              ['all', 'Tümü', movements.length],
-              ['checkout', 'Çıkış', checkoutCount],
-              ['checkin', 'Giriş', checkinCount],
+              ['all', 'Tümü', records.length],
+              ['open', 'Çıkışta', openCount],
+              ['closed', 'Tamamlanan', closedCount],
+              ['maint', 'Bakımlı', maintCount],
             ] as const).map(([key, label, count]) => (
               <Button
                 key={key}
                 size="sm"
                 variant="ghost"
-                onClick={() => setTypeFilter(key)}
-                className={`h-8 gap-1.5 rounded-lg px-3 text-xs font-medium transition-all ${typeFilter === key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+                onClick={() => setStateFilter(key)}
+                className={`h-8 gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-all ${stateFilter === key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
               >
                 {label}
-                <span className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums ${typeFilter === key ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>
+                <span className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums ${stateFilter === key ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>
                   {count}
                 </span>
               </Button>
@@ -262,83 +340,102 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
           <li key={m.id} className="rounded-xl border bg-card p-3 shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                {m.type === 'checkout' ? (
+                {m.isOpen ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
-                    <LogOut className="size-3" /> Çıkış
+                    <LogOut className="size-3" /> Çıkışta
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                    <LogIn className="size-3" /> Giriş
+                    <CheckCircle2 className="size-3" /> Tamamlandı
                   </span>
                 )}
                 <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-muted-foreground">#{m.number}</span>
                 {m.maintenance === 'Yapıldı' && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-400">
-                    <CheckCircle2 className="size-3" /> Bakım yapıldı
+                    <Wrench className="size-3" /> Bakım yapıldı
                   </span>
                 )}
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted-foreground">
-                <Calendar className="size-3" /> {m.time}
-              </span>
+              <span className="text-xs font-medium text-foreground">{m.reason}</span>
             </div>
+
             <button
               type="button"
               onClick={() => onOpenDetail(m.number)}
               className="mt-1.5 block text-left text-sm font-semibold text-foreground hover:text-primary"
             >
               {[m.brand, m.model].filter(Boolean).join(' ') || `Silah #${m.number}`}
+              {m.serial && <span className="ml-2 font-mono text-[11px] font-normal text-muted-foreground">SN: {m.serial}</span>}
             </button>
-            <p className="mt-0.5 text-xs font-medium text-foreground/85">Amaç: {m.reason}</p>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
-              <span className="inline-flex items-center gap-1"><User className="size-3" /> {m.performedBy}</span>
-              {m.serial && <span className="font-mono">SN: {m.serial}</span>}
+
+            <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-muted/30 p-2 text-[11px]">
+              <div>
+                <p className="font-medium text-amber-700 dark:text-amber-400">Çıkış</p>
+                <p className="mt-0.5 inline-flex items-center gap-1 tabular-nums text-foreground">
+                  <Calendar className="size-3 text-muted-foreground" /> {m.outDate ? `${m.outDate} ${m.outTime}` : '—'}
+                </p>
+                <p className="inline-flex items-center gap-1 text-muted-foreground"><User className="size-3" /> {m.takenBy}</p>
+              </div>
+              <div>
+                <p className="font-medium text-emerald-700 dark:text-emerald-400">Giriş</p>
+                {m.isOpen ? (
+                  <p className="mt-0.5 inline-flex items-center gap-1 text-amber-600 dark:text-amber-400"><Clock className="size-3" /> Dışarıda</p>
+                ) : (
+                  <>
+                    <p className="mt-0.5 inline-flex items-center gap-1 tabular-nums text-foreground">
+                      <Calendar className="size-3 text-muted-foreground" /> {m.inDate} {m.inTime}
+                    </p>
+                    <p className="inline-flex items-center gap-1 text-muted-foreground"><User className="size-3" /> {m.returnedBy}</p>
+                  </>
+                )}
+              </div>
             </div>
-            {m.description && <p className="mt-1.5 text-xs text-muted-foreground">{m.description}</p>}
+            {(m.maintenanceNote || m.notes) && (
+              <p className="mt-1.5 text-xs text-muted-foreground">{[m.maintenanceNote && `Bakım: ${m.maintenanceNote}`, m.notes].filter(Boolean).join(' · ')}</p>
+            )}
           </li>
         ))}
         {!filtered.length && (
           <li className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-card/60 px-4 py-10 text-center">
             <FileSpreadsheet aria-hidden className="size-8 text-muted-foreground/45" />
             <p className="text-sm font-medium text-muted-foreground">
-              {movements.length === 0 ? 'Henüz silah giriş/çıkış kaydı oluşmamış.' : 'Filtrelerle eşleşen hareket kaydı yok.'}
+              {records.length === 0 ? 'Henüz silah giriş/çıkış kaydı oluşmamış.' : 'Filtrelerle eşleşen kayıt yok.'}
             </p>
             {hasFilters && <Button size="sm" variant="outline" className="mt-1 h-8 text-xs" onClick={resetFilters}>Filtreleri temizle</Button>}
           </li>
         )}
       </ul>
 
-      {/* Masaüstü tablo görünümü */}
+      {/* Masaüstü tablo görünümü (Çıkış + Giriş + Bakım tek satırda) */}
       <div role="region" tabIndex={0} aria-label="Silah kayıtları tablosu" className="hidden max-h-[72vh] overflow-auto md:block">
         <table className="w-max min-w-full border-collapse text-left text-sm">
           <thead className="sticky top-0 z-20 border-b bg-muted/80 backdrop-blur-sm">
             <tr>
-              <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Tarih / Saat</th>
-              <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">İşlem</th>
+              <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Durum</th>
               <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Silah</th>
               <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Seri No</th>
               <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Amaç</th>
-              <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Personel</th>
+              <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Çıkış</th>
+              <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Giriş</th>
               <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Bakım</th>
-              <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Not / Açıklama</th>
+              <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Notlar</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/70">
             {filtered.map(m => (
               <tr key={m.id} className="transition-colors even:bg-muted/20 hover:bg-muted/45">
-                <td className="whitespace-nowrap px-3.5 py-2.5 font-mono text-xs tabular-nums text-muted-foreground">{m.time}</td>
-                <td className="whitespace-nowrap px-3.5 py-2.5">
-                  {m.type === 'checkout' ? (
+                <td className="whitespace-nowrap px-3.5 py-2.5 align-middle">
+                  {m.isOpen ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
-                      <LogOut className="size-3" /> Çıkış
+                      <LogOut className="size-3" /> Çıkışta
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                      <LogIn className="size-3" /> Giriş
+                      <CheckCircle2 className="size-3" /> Tamamlandı
                     </span>
                   )}
                 </td>
-                <td className="whitespace-nowrap px-3.5 py-2.5">
+                <td className="whitespace-nowrap px-3.5 py-2.5 align-middle">
                   <button
                     type="button"
                     onClick={() => onOpenDetail(m.number)}
@@ -349,24 +446,44 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
                     {m.caliber && <span className="text-xs text-muted-foreground">({m.caliber})</span>}
                   </button>
                 </td>
-                <td className="whitespace-nowrap px-3.5 py-2.5">
+                <td className="whitespace-nowrap px-3.5 py-2.5 align-middle">
                   {m.serial ? <span className="inline-flex rounded-md border bg-muted/40 px-2 py-0.5 font-mono text-xs">{m.serial}</span> : <span className="text-xs text-muted-foreground/60">—</span>}
                 </td>
-                <td className="whitespace-nowrap px-3.5 py-2.5 font-medium text-foreground">{m.reason}</td>
-                <td className="whitespace-nowrap px-3.5 py-2.5 text-xs text-foreground">{m.performedBy}</td>
-                <td className="whitespace-nowrap px-3.5 py-2.5">
-                  {m.maintenance === 'Yapıldı' ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-700 dark:text-sky-400">
-                      <CheckCircle2 className="size-3" /> Yapıldı
+                <td className="whitespace-nowrap px-3.5 py-2.5 align-middle font-medium text-foreground">{m.reason}</td>
+                <td className="whitespace-nowrap px-3.5 py-2.5 align-middle">
+                  <div className="space-y-0.5">
+                    <p className="font-mono text-xs tabular-nums text-foreground">{m.outDate ? `${m.outDate} ${m.outTime}` : '—'}</p>
+                    <p className="text-[11px] text-muted-foreground">{m.takenBy}</p>
+                  </div>
+                </td>
+                <td className="whitespace-nowrap px-3.5 py-2.5 align-middle">
+                  {m.isOpen ? (
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+                      <Clock className="size-3.5" /> Dışarıda
                     </span>
+                  ) : (
+                    <div className="space-y-0.5">
+                      <p className="font-mono text-xs tabular-nums text-foreground">{m.inDate} {m.inTime}</p>
+                      <p className="text-[11px] text-muted-foreground">{m.returnedBy}</p>
+                    </div>
+                  )}
+                </td>
+                <td className="whitespace-nowrap px-3.5 py-2.5 align-middle">
+                  {m.maintenance === 'Yapıldı' ? (
+                    <div className="space-y-0.5">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 px-2 py-0.5 text-xs font-medium text-sky-700 dark:text-sky-400">
+                        <Wrench className="size-3" /> Yapıldı
+                      </span>
+                      {m.maintenanceNote && <p className="max-w-[180px] truncate text-[11px] text-muted-foreground" title={m.maintenanceNote}>{m.maintenanceNote}</p>}
+                    </div>
                   ) : m.maintenance === 'Yapılmadı' ? (
                     <span className="text-xs text-muted-foreground">Yapılmadı</span>
                   ) : (
                     <span className="text-xs text-muted-foreground/60">—</span>
                   )}
                 </td>
-                <td className="max-w-[280px] truncate px-3.5 py-2.5 text-xs text-muted-foreground" title={m.description}>
-                  {m.description || <span className="text-muted-foreground/60">—</span>}
+                <td className="max-w-[240px] truncate px-3.5 py-2.5 align-middle text-xs text-muted-foreground" title={m.notes}>
+                  {m.notes || <span className="text-muted-foreground/60">—</span>}
                 </td>
               </tr>
             ))}
@@ -376,7 +493,7 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
                   <div className="mx-auto flex max-w-xs flex-col items-center gap-2">
                     <FileSpreadsheet aria-hidden className="size-8 text-muted-foreground/45" />
                     <p className="text-sm font-medium text-muted-foreground">
-                      {movements.length === 0 ? 'Henüz silah giriş/çıkış kaydı oluşmamış.' : 'Filtrelerle eşleşen hareket kaydı yok.'}
+                      {records.length === 0 ? 'Henüz silah giriş/çıkış kaydı oluşmamış.' : 'Filtrelerle eşleşen kayıt yok.'}
                     </p>
                     {hasFilters && <Button size="sm" variant="outline" className="mt-1 h-8 text-xs" onClick={resetFilters}>Filtreleri temizle</Button>}
                   </div>
@@ -388,7 +505,7 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
       </div>
 
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/15 px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
-        <span>Toplam <strong className="font-medium tabular-nums text-foreground">{filtered.length}</strong> giriş/çıkış kaydı listeleniyor</span>
+        <span>Toplam <strong className="font-medium tabular-nums text-foreground">{filtered.length}</strong> silah kaydı listeleniyor</span>
         <span>Excel çıktısı mevcut filtreye göre oluşturulur</span>
       </footer>
     </section>

@@ -14,7 +14,7 @@ import { ARMORY_STATUSES, catalogFields, type ArmoryHistoryType, type CatalogRow
 import { ArmoryQrReader } from '@/components/armory-qr-reader';
 import { ArmoryDetailDialog, statusBadgeStyle } from '@/components/armory-detail-dialog';
 import { ArmoryQrActionCard } from '@/components/armory-qr-action-card';
-import { ArmoryMovementLogs } from '@/components/armory-movement-logs';
+import { ArmoryMovementLogs, buildPairedRecords } from '@/components/armory-movement-logs';
 
 type Row = CatalogRow;
 type Editor = { action:'add'|'edit'|'archive'|'restore'; row?:Row };
@@ -101,7 +101,7 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
   const archivedCount = rows.length - active;
   const faalCount = activeRows.filter(r=>(r.status || 'Faal') === 'Faal').length;
   const checkedOutCount = activeRows.filter(r=>Boolean(r.activeCheckout)).length;
-  const movementCount = rows.reduce((sum, r) => sum + (r.history ?? []).filter(h => h.type === 'checkout' || h.type === 'checkin').length, 0);
+  const movementCount = buildPairedRecords(rows).length;
   const maintStatusCount = activeRows.filter(r=>r.status === 'Bakımda').length;
   const faultStatusCount = activeRows.filter(r=>r.status === 'Arızalı').length;
 
