@@ -51,7 +51,11 @@ export default function ArmoryPage() {
 
 function Catalog({email, actorName}:{email:string; actorName:string}) {
   const [rows,setRows] = useState<Row[]>([]), [message,setMessage] = useState('Liste yükleniyor…'), [query,setQuery] = useState('');
-  const [archived,setArchived] = useState(false), [full,setFull] = useState(false), [statusFilter,setStatusFilter] = useState<string>('all');
+  const [archived,setArchived] = useState(false), [full,setFull] = useState(false);
+  const [statusFilter,setStatusFilter] = useState<string>('all');
+  const [brandFilter,setBrandFilter] = useState<string>('all');
+  const [typeFilter,setTypeFilter] = useState<string>('all');
+  const [caliberFilter,setCaliberFilter] = useState<string>('all');
   const [editable,setEditable] = useState<Editor|null>(null), [busy,setBusy] = useState(false);
   const [status,setStatus] = useState(''), [error,setError] = useState('');
   const [scan,setScan]=useState<number|null>(null);
@@ -95,10 +99,20 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
   const maintStatusCount = activeRows.filter(r=>r.status === 'Bakımda').length;
   const faultStatusCount = activeRows.filter(r=>r.status === 'Arızalı').length;
 
+  const scopeRows = rows.filter(r => Boolean(r.archived) === archived);
+  const brandOptions = Array.from(new Set(scopeRows.map(r => r.brand?.trim()).filter((v): v is string => Boolean(v)))).sort((a,b)=>a.localeCompare(b,'tr'));
+  const typeOptions = Array.from(new Set(scopeRows.map(r => r.type?.trim()).filter((v): v is string => Boolean(v)))).sort((a,b)=>a.localeCompare(b,'tr'));
+  const caliberOptions = Array.from(new Set(scopeRows.map(r => r.caliber?.trim()).filter((v): v is string => Boolean(v)))).sort((a,b)=>a.localeCompare(b,'tr'));
+  const hasFilters = statusFilter !== 'all' || brandFilter !== 'all' || typeFilter !== 'all' || caliberFilter !== 'all';
+  const resetFilters = () => { setStatusFilter('all'); setBrandFilter('all'); setTypeFilter('all'); setCaliberFilter('all'); };
+
   const visible=rows.filter(r=>{
     if (scan !== null) return r.number === scan;
     if (Boolean(r.archived) !== archived) return false;
     if (!archived && statusFilter !== 'all' && (r.status || 'Faal') !== statusFilter) return false;
+    if (brandFilter !== 'all' && (r.brand?.trim() || '') !== brandFilter) return false;
+    if (typeFilter !== 'all' && (r.type?.trim() || '') !== typeFilter) return false;
+    if (caliberFilter !== 'all' && (r.caliber?.trim() || '') !== caliberFilter) return false;
     if (!filter) return true;
     return [r.number,r.brand,r.model,r.type,r.caliber,r.serial,r.status||'Faal',r.notes].join(' ').toLocaleLowerCase('tr').includes(filter);
   });
@@ -247,7 +261,7 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
     </>}
   </div>;
 
-  const emptyText=scan!==null?'QR koduyla eşleşen kayıt yok.':query?'Aramayla eşleşen kayıt yok.':statusFilter!=='all'?`"${statusFilter}" durumunda kayıt yok.`:archived?'Arşivde kayıt bulunmuyor.':'Henüz envanter kaydı yok.';
+  const emptyText=scan!==null?'QR koduyla eşleşen kayıt yok.':query||hasFilters?'Seçili filtrelerle eşleşen kayıt yok.':archived?'Arşivde kayıt bulunmuyor.':'Henüz envanter kaydı yok.';
 
   return <main className="min-w-0 max-w-full space-y-3 pb-6 sm:space-y-4">
     <header className="rounded-2xl border bg-card p-3.5 text-card-foreground shadow-sm sm:p-5">
@@ -311,26 +325,15 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
           </Button>
         </div>
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex w-fit items-center gap-1 rounded-xl border bg-muted/50 p-1">
-              <Button size="sm" className={'h-8 gap-1.5 rounded-lg px-3 text-xs font-medium transition-all '+(!archived&&!scan?'bg-background text-foreground shadow-sm':'text-muted-foreground hover:text-foreground')} variant="ghost" aria-pressed={!archived&&!scan} onClick={()=>{clearScan();setArchived(false);}}>
-                Aktif
-                {!message&&<span className={'rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums '+(!archived&&!scan?'bg-primary/10 text-primary':'bg-muted text-muted-foreground')}>{active}</span>}
-              </Button>
-              <Button size="sm" className={'h-8 gap-1.5 rounded-lg px-3 text-xs font-medium transition-all '+(archived&&!scan?'bg-background text-foreground shadow-sm':'text-muted-foreground hover:text-foreground')} variant="ghost" aria-pressed={archived&&!scan} onClick={()=>{clearScan();setArchived(true);setStatusFilter('all');}}>
-                Arşiv
-                {!message&&<span className={'rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums '+(archived&&!scan?'bg-primary/10 text-primary':'bg-muted text-muted-foreground')}>{archivedCount}</span>}
-              </Button>
-            </div>
-            {!archived&&!scan&&<select
-              aria-label="Duruma göre filtrele"
-              value={statusFilter}
-              onChange={e=>setStatusFilter(e.target.value)}
-              className="h-9 rounded-xl border bg-background px-2.5 text-xs font-medium text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            >
-              <option value="all">Tüm durumlar</option>
-              {ARMORY_STATUSES.map(s=><option key={s} value={s}>{s}</option>)}
-            </select>}
+          <div className="inline-flex w-fit items-center gap-1 rounded-xl border bg-muted/50 p-1">
+            <Button size="sm" className={'h-8 gap-1.5 rounded-lg px-3 text-xs font-medium transition-all '+(!archived&&!scan?'bg-background text-foreground shadow-sm':'text-muted-foreground hover:text-foreground')} variant="ghost" aria-pressed={!archived&&!scan} onClick={()=>{clearScan();setArchived(false);resetFilters();}}>
+              Aktif
+              {!message&&<span className={'rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums '+(!archived&&!scan?'bg-primary/10 text-primary':'bg-muted text-muted-foreground')}>{active}</span>}
+            </Button>
+            <Button size="sm" className={'h-8 gap-1.5 rounded-lg px-3 text-xs font-medium transition-all '+(archived&&!scan?'bg-background text-foreground shadow-sm':'text-muted-foreground hover:text-foreground')} variant="ghost" aria-pressed={archived&&!scan} onClick={()=>{clearScan();setArchived(true);resetFilters();}}>
+              Arşiv
+              {!message&&<span className={'rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums '+(archived&&!scan?'bg-primary/10 text-primary':'bg-muted text-muted-foreground')}>{archivedCount}</span>}
+            </Button>
           </div>
           <div className="relative w-full sm:w-72">
             <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"/>
@@ -338,6 +341,47 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
             {query&&<button type="button" aria-label="Aramayı temizle" onClick={()=>setQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="size-3.5"/></button>}
           </div>
         </div>
+        {!message&&!scan&&<div className="flex flex-wrap items-center gap-2 pt-0.5">
+          <select
+            aria-label="Markaya göre filtrele"
+            value={brandFilter}
+            onChange={e=>setBrandFilter(e.target.value)}
+            className={'h-8 rounded-lg border px-2.5 text-xs font-medium shadow-sm transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring '+(brandFilter!=='all'?'border-primary/40 bg-primary/10 text-primary':'bg-background text-foreground')}
+          >
+            <option value="all">Tüm markalar</option>
+            {brandOptions.map(b=><option key={b} value={b}>{b}</option>)}
+          </select>
+          <select
+            aria-label="Türe göre filtrele"
+            value={typeFilter}
+            onChange={e=>setTypeFilter(e.target.value)}
+            className={'h-8 rounded-lg border px-2.5 text-xs font-medium shadow-sm transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring '+(typeFilter!=='all'?'border-primary/40 bg-primary/10 text-primary':'bg-background text-foreground')}
+          >
+            <option value="all">Tüm türler</option>
+            {typeOptions.map(t=><option key={t} value={t}>{t}</option>)}
+          </select>
+          <select
+            aria-label="Kalibreye göre filtrele"
+            value={caliberFilter}
+            onChange={e=>setCaliberFilter(e.target.value)}
+            className={'h-8 rounded-lg border px-2.5 text-xs font-medium shadow-sm transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring '+(caliberFilter!=='all'?'border-primary/40 bg-primary/10 text-primary':'bg-background text-foreground')}
+          >
+            <option value="all">Tüm kalibreler</option>
+            {caliberOptions.map(c=><option key={c} value={c}>{c}</option>)}
+          </select>
+          {!archived&&<select
+            aria-label="Duruma göre filtrele"
+            value={statusFilter}
+            onChange={e=>setStatusFilter(e.target.value)}
+            className={'h-8 rounded-lg border px-2.5 text-xs font-medium shadow-sm transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring '+(statusFilter!=='all'?'border-primary/40 bg-primary/10 text-primary':'bg-background text-foreground')}
+          >
+            <option value="all">Tüm durumlar</option>
+            {ARMORY_STATUSES.map(s=><option key={s} value={s}>{s}</option>)}
+          </select>}
+          {(hasFilters||query)&&<Button size="sm" variant="ghost" className="h-8 gap-1 rounded-lg px-2 text-xs text-muted-foreground hover:text-foreground" onClick={()=>{resetFilters();setQuery('');}}>
+            <X className="size-3.5"/> Filtreleri temizle
+          </Button>}
+        </div>}
       </div>
 
       {scan!==null&&<div className="flex items-center justify-between gap-2 border-b bg-sky-500/5 px-4 py-2 text-xs font-medium text-sky-700 dark:text-sky-300 sm:px-5">
@@ -375,7 +419,7 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
       })}{!visible.length&&<li className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-card/60 px-4 py-10 text-center">
         <Box aria-hidden className="size-8 text-muted-foreground/50"/>
         <p className="text-sm font-medium text-muted-foreground">{emptyText}</p>
-        {(query||scan!==null||statusFilter!=='all')&&<Button size="sm" variant="outline" className="mt-1 h-8 text-xs" onClick={()=>{setQuery('');setStatusFilter('all');clearScan();}}>Filtreyi temizle</Button>}
+        {(query||scan!==null||hasFilters)&&<Button size="sm" variant="outline" className="mt-1 h-8 text-xs" onClick={()=>{setQuery('');resetFilters();clearScan();}}>Filtreyi temizle</Button>}
       </li>}</ul>}
 
       {message ? <div role="status" className="flex items-center justify-center p-10 text-sm text-muted-foreground">{message}</div> : <div role="region" tabIndex={0} aria-label="Silahlık listesi, yatay kaydırılabilir" className={'max-h-[72vh] overflow-auto '+(full?'':'hidden md:block')}>
@@ -413,7 +457,7 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
               <div className="mx-auto flex max-w-xs flex-col items-center gap-2">
                 <Box aria-hidden className="size-8 text-muted-foreground/45"/>
                 <p className="text-sm font-medium text-muted-foreground">{emptyText}</p>
-                {(query||scan!==null||statusFilter!=='all')&&<Button size="sm" variant="outline" className="mt-1 h-8 text-xs" onClick={()=>{setQuery('');setStatusFilter('all');clearScan();}}>Filtreyi temizle</Button>}
+                {(query||scan!==null||hasFilters)&&<Button size="sm" variant="outline" className="mt-1 h-8 text-xs" onClick={()=>{setQuery('');resetFilters();clearScan();}}>Filtreyi temizle</Button>}
               </div>
             </td></tr>}
           </tbody>
