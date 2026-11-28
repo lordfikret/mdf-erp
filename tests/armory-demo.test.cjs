@@ -51,10 +51,10 @@ test('A4 listesi seri, konum, QR ve görsel döndürmez; deneme localhost sını
 });
 
 test('Katalog: localhost, doğrulanmış UID, yerel izin ve alan sınırı', async () => {
-  const route = {}, env = { NODE_ENV: 'production' }; let uid = 'other', catalogReads=0;
+  const route = {}, env = { NODE_ENV: 'production' }, customPermissions={view_armory:true}; let uid = 'other', catalogReads=0;
   new Function('exports','require','process',ts.transpileModule(read('src/app/api/armory-preview/route.ts'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(
-    route, name => name === '@/lib/armory-demo' ? lib : name === '@/lib/push-server' ? {pushActor:async()=>({uid}),PushError:Error} :
-    name === 'node:fs/promises' ? {readFile:async path=>path.endsWith('readers.json') ? '["owner"]' : (++catalogReads, '[{"number":1,"brand":"A","model":"B","type":"C","extra":"private"}]')} : require(name), {env});
+    route, name => name === '@/lib/armory-demo' ? lib : name === '@/lib/push-server' ? {pushActor:async()=>({uid,data:{customPermissions}}),PushError:Error} :
+    name === 'node:fs/promises' ? {readFile:async path=>path.endsWith('readers.json') ? '["owner"]' : (++catalogReads, '[{"number":1,"brand":"A","model":"B","type":"C","serial":"S","extra":"private"}]')} : require(name), {env});
   const call=(host='localhost',auth=true)=>route.GET(new Request('http://'+host+'/api/armory-preview',{headers:auth?{Authorization:'Bearer test'}:{}}));
   assert.equal((await call()).status,404); env.NODE_ENV='development';
   assert.equal((await call('example.test')).status,404);
@@ -63,6 +63,10 @@ test('Katalog: localhost, doğrulanmış UID, yerel izin ve alan sınırı', asy
   uid='owner'; const response=await call();
   assert.deepEqual(await response.json(),{rows:[{number:1,brand:'A',model:'B',type:'C'}]});
   assert.match(response.headers.get('cache-control'),/no-store/);
+  customPermissions.view_armory_sensitive=true;
+  assert.equal((await (await call()).json()).rows[0].serial,'S');
+  customPermissions.view_armory=false;
+  assert.equal((await call()).status,403);
 });
 
 test('liste sıralı gelir, arşiv ayrıdır ve yetkisiz arama seri veya dolap alanına bakmaz', () => {

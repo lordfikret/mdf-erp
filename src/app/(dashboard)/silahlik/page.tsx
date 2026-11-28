@@ -6,7 +6,14 @@ import { useStore } from '@/lib/store';
 import { Input } from '@/components/ui/input';
 import { ShieldCheck } from 'lucide-react';
 
-type Row = { number:number; brand:string; model:string; type:string };
+type Row = { number:number; brand:string; model:string; type:string; [key:string]:string|number|undefined };
+const columns = [
+  ['number','No'],['image','Görsel'],['brand','Marka'],['model','Model'],['type','Türü'],
+  ['caliber','Kalibre'],['barrelLength','Namlu Uzunluğu'],['serial','Seri No'],['person','Zimmetli Personel'],
+  ['status','Durumu'],['location','Bulunduğu Yer'],['cabinet','Bulunduğu Dolap'],['barrel','Yedek Namlu'],
+  ['magazine','Şarjör'],['optic','Dürbün / Aparat'],['case','Silah Kutusu'],['sling','Askı Kayışı'],
+  ['grip','Tutamak'],['stock','Yedek Dipçik/ Tampon'],['maintenanceKit','Bakım Kiti'],['notes','AÇIKLAMALAR']
+] as const;
 export default function ArmoryPage() {
   const {currentUser, hasPermission} = useStore();
   const email = currentUser?.email?.trim().toLowerCase();
@@ -35,11 +42,11 @@ function Catalog({email}:{email:string}) {
   },[email]);
   const filter=query.trim().toLocaleLowerCase('tr');
   const visible=rows.filter(r=>[r.number,r.brand,r.model,r.type].join(' ').toLocaleLowerCase('tr').includes(filter));
-  return <main className="mx-auto max-w-5xl space-y-4">
+  return <main className="min-w-0 max-w-full space-y-4">
     <header className="flex items-center gap-3"><ShieldCheck className="h-9 w-9 rounded-lg bg-muted p-2"/><div><h1 className="text-2xl font-semibold">Silahlık</h1><p className="text-sm text-muted-foreground">Envanter listesi</p></div></header>
     <section className="overflow-hidden rounded-xl border bg-card">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3"><strong>{message ? 'Katalog' : visible.length+' kayıt'}</strong><Input className="h-9 w-full sm:w-72" aria-label="Listede ara" placeholder="Marka, model veya tür ara…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
-      {message ? <p role="status" className="p-4 text-sm">{message}</p> : <table className="w-full text-left text-sm"><thead className="border-b bg-muted/50"><tr>{['No','Marka','Model','Türü'].map(x=><th scope="col" key={x} className="px-2 py-2 sm:px-4">{x}</th>)}</tr></thead>
-      <tbody className="divide-y">{visible.map(r=><tr key={r.number} className="even:bg-muted/20">{[r.number,r.brand,r.model,r.type].map((v,i)=><td key={i} className="break-words px-2 py-2 sm:px-4">{v || '—'}</td>)}</tr>)}{!visible.length && <tr><td colSpan={4} className="p-4">Kayıt bulunamadı.</td></tr>}</tbody></table>}
+      {message ? <p role="status" className="p-4 text-sm">{message}</p> : <div role="region" tabIndex={0} aria-label="Silahlık listesi, yatay kaydırılabilir" className="max-h-[72vh] overflow-auto"><table className="w-max min-w-full text-left text-sm"><thead className="sticky top-0 z-10 border-b bg-muted"><tr>{columns.map(([key,label])=><th scope="col" key={key} className="whitespace-nowrap px-3 py-2">{label}</th>)}</tr></thead>
+      <tbody className="divide-y">{visible.map(r=><tr key={r.number} className="even:bg-muted/20">{columns.map(([key])=><td key={key} className={'whitespace-nowrap px-3 py-2 '+(key==='number'?'sticky left-0 bg-card font-medium':'')}>{r[key] ?? <span className="text-xs text-muted-foreground">{key==='serial'?'Yetki gerekli':'Aktarılmadı'}</span>}{r[key]==='' && '—'}</td>)}</tr>)}{!visible.length && <tr><td colSpan={columns.length} className="p-4">Kayıt bulunamadı.</td></tr>}</tbody></table></div>}
     </section></main>;
 }
