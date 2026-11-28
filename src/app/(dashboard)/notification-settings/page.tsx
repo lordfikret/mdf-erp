@@ -2,10 +2,10 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { Bell, CheckCheck, Clock3, Loader2, RefreshCw, Save, Smartphone, Trash2 } from 'lucide-react';
+import { Bell, BellOff, CheckCheck, Clock3, Loader2, RefreshCw, Save, ShieldAlert, Smartphone, Trash2 } from 'lucide-react';
 import { collection, deleteDoc, doc, getDocs, limit, orderBy, query, writeBatch } from 'firebase/firestore';
 import { useStore } from '@/lib/store';
-import { db } from '@/lib/firebase/config';
+import { auth, db } from '@/lib/firebase/config';
 import { normalizeNotificationPreferences, notificationAllowed, notificationKind, notificationKinds, notificationGroups, notificationVisible, canUseNotifications, type NotificationChannel, type NotificationPreferences } from '@/lib/notification-preferences';
 import { notificationDestination, type TaskNotification } from '@/lib/task-notifications';
 import { TaskNotificationBell } from '@/components/task-notification-bell';
@@ -25,6 +25,10 @@ export default function NotificationSettingsPage() {
   const [items, setItems] = React.useState<TaskNotification[]>([]);
   const [error, setError] = React.useState('');
   const [selectedGroup, setSelectedGroup] = React.useState('Görevlerim');
+  const [muteState, setMuteState] = React.useState<{ muted: boolean; expiresAt: string | null; mutedByName: string | null } | null>(null);
+  const [muteDuration, setMuteDuration] = React.useState<string>('60');
+  const [muteBusy, setMuteBusy] = React.useState(false);
+  const isAdmin = currentUser?.role === 'Admin';
   const lock = React.useRef(false), owner = React.useRef<string>(), requestVersion = React.useRef(0);
   const allowed = !!currentUser && canUseNotifications(hasPermission);
   const preferences = normalizeNotificationPreferences(currentUser?.notificationPreferences);
@@ -34,6 +38,50 @@ export default function NotificationSettingsPage() {
   React.useEffect(() => {
     if (new URLSearchParams(window.location.search).get('group') === 'shipments') setSelectedGroup('Sevkiyatlar');
   }, []);
+  React.useEffect(() => {
+    if (!isAdmin) return;
+    let active = true;
+    (async () => {
+      try {
+        const user = auth.currentUser;
+        if (!user) return;
+        const token = await user.getIdToken();
+        const res = await fetch('/api/notifications/global-mute', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active) setMuteState({ muted: Boolean(data.muted), expiresAt: data.expiresAt || null, mutedByName: data.mutedByName || null });
+      } catch { /* silent */ }
+    })();
+    return () => { active = false; };
+  }, [isAdmin, currentUser?.id]);
+  const toggleGlobalMute = async (nextMuted: boolean) => {
+    if (!isAdmin || muteBusy) return;
+    setMuteBusy(true);
+    try {
+      const user = auth.currentUser;
+      if (!user) throw new Error('E-posta oturumu bulunamadı.');
+      const token = await user.getIdToken();
+      const durationMinutes = nextMuted && muteDuration !== 'none' ? Number(muteDuration) : null;
+      const res = await fetch('/api/notifications/global-mute', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ muted: nextMuted, durationMinutes }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'İşlem tamamlanamadı.');
+      setMuteState({ muted: Boolean(data.muted), expiresAt: data.expiresAt || null, mutedByName: data.mutedByName || null });
+      toast({
+        title: data.muted ? 'Bildirimler ve e-postalar duraklatıldı' : 'Bildirimler ve e-postalar tekrar aktif',
+        description: data.muted
+          ? (data.expiresAt ? `${new Date(data.expiresAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} saatine kadar kimseye bildirim veya e-posta gitmeyecek.` : 'Siz tekrar açana kadar kimseye bildirim veya e-posta gitmeyecek.')
+          : 'Sistem normal bildirim ve e-posta gönderimine döndü.',
+      });
+    } catch (e) {
+      toast({ title: 'İşlem yapılamadı', description: e instanceof Error ? e.message : 'Tekrar deneyin.', variant: 'destructive' });
+    } finally {
+      setMuteBusy(false);
+    }
+  };
   React.useEffect(() => {
     if (owner.current !== currentUser?.id || !dirty) {
       setDraft(normalizeNotificationPreferences(currentUser?.notificationPreferences));
@@ -78,6 +126,58 @@ export default function NotificationSettingsPage() {
   };
   return <div className="mx-auto max-w-6xl space-y-5 pb-8">
     <header className="flex flex-wrap items-center justify-between gap-3"><h1 className="flex items-center gap-2 text-2xl font-bold"><Bell className="h-6 w-6" />Bildirim Ayarları</h1><div className="flex items-center gap-3">{dirty && <span role="status" className="text-xs text-amber-600">Kaydedilmemiş değişiklikler</span>}<Button disabled={!dirty || saving} onClick={() => void save()}>{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Kaydet</Button></div></header>
+    {isAdmin && (
+      <section className={`rounded-2xl border p-4 shadow-sm transition-colors ${muteState?.muted ? 'border-amber-500/60 bg-amber-500/10' : 'bg-card'}`}>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl ${muteState?.muted ? 'bg-amber-500 text-white' : 'bg-muted text-muted-foreground'}`}>
+              {muteState?.muted ? <BellOff className="size-5" /> : <ShieldAlert className="size-5" />}
+            </div>
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-semibold">Admin Test / Sessiz Modu</h2>
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${muteState?.muted ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300' : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'}`}>
+                  {muteState?.muted ? 'Duraklatıldı' : 'Normal (Aktif)'}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {muteState?.muted
+                  ? `Tüm kullanıcılara giden telefon bildirimleri, iş akışı bildirimleri ve e-postalar geçici olarak engellendi.${muteState.expiresAt ? ` Otomatik bitiş: ${new Date(muteState.expiresAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` : ' (Elle kapatana kadar)'}${muteState.mutedByName ? ` · ${muteState.mutedByName}` : ''}`
+                  : 'Deneme veya test yaparken diğer kullanıcılara bildirim ve e-posta gitmesini tek tıkla geçici olarak duraklatabilirsiniz.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+            {!muteState?.muted && (
+              <select
+                aria-label="Duraklatma süresi"
+                value={muteDuration}
+                disabled={muteBusy}
+                onChange={e => setMuteDuration(e.target.value)}
+                className="h-9 rounded-lg border bg-background px-2.5 text-xs font-medium shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              >
+                <option value="30">30 dakika</option>
+                <option value="60">1 saat</option>
+                <option value="120">2 saat</option>
+                <option value="240">4 saat</option>
+                <option value="none">Ben kapatana kadar</option>
+              </select>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              disabled={muteBusy}
+              variant={muteState?.muted ? 'default' : 'outline'}
+              onClick={() => void toggleGlobalMute(!muteState?.muted)}
+              className={muteState?.muted ? 'h-9 gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700' : 'h-9 gap-1.5 border-amber-500/50 text-amber-700 hover:bg-amber-500/10 dark:text-amber-400'}
+            >
+              {muteBusy ? <Loader2 className="size-4 animate-spin" /> : muteState?.muted ? <Bell className="size-4" /> : <BellOff className="size-4" />}
+              {muteState?.muted ? 'Bildirimleri Tekrar Aç' : 'Bildirim & Mailleri Duraklat'}
+            </Button>
+          </div>
+        </div>
+      </section>
+    )}
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
     <div className="min-w-0 space-y-5">
     <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">

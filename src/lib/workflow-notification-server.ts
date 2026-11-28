@@ -4,6 +4,7 @@ import { shipmentNoticeMatches, workflowCandidatePermissions, workflowCollection
 import { equalPushSecret, openSubscription, PushError, pushDatabase, pushSettings, sendDevicePush, retirePushDevice } from './push-server';
 import { sendTaskSmtp, taskSmtpPassword, taskSmtpRecipients } from './task-smtp';
 import { taskEmailPublicOrigin } from './task-assignment-email';
+import { isNotificationsGloballyMuted } from './notification-mute-server';
 
 const validId = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,128}$/.test(value);
 const profileFields = ['role', 'customPermissions', 'notificationPreferences', 'email', 'name'];
@@ -48,6 +49,10 @@ export async function dispatchWorkflowNotification(eventId: unknown, secret: unk
   const moduleKinds = { cup: ['cup_pending', 'cup_conditional', 'cup_result'], gkk: ['gkk_created', 'gkk_result'], quarantine: ['quarantine_created', 'quarantine_request', 'quarantine_result', 'quarantine_released'], overtime: ['overtime_result', 'overtime_pending'], shipment: ['shipment_production', 'shipment_warehouse'] };
   if (!event || !Object.hasOwn(moduleKinds, event.module) || !moduleKinds[event.module].includes(event.kind) || typeof event.created !== 'boolean' || typeof event.previousStatus !== 'string' || !validId(event.sourceId) || !validId(event.actorId) || !Number.isFinite(age) || age < -60000 || age > 30 * 60000 || !equalPushSecret(secret, event.pushDispatchHash)) throw new PushError('Bildirim doğrulanamadı veya süresi doldu.', 403);
   if (snapshot.data()?.complete) return true;
+  if (await isNotificationsGloballyMuted(db)) {
+    await ref.update({ complete: true, mutedSkipped: true });
+    return true;
+  }
   const [source, actor, roleSnapshot] = await Promise.all([db.collection(workflowCollections[event.module]).doc(event.sourceId).get(), db.collection('users').doc(event.actorId).get(), db.collection('roles').select('permissions').get()]);
   const roles = new Map(roleSnapshot.docs.map(doc => [doc.id, doc.data().permissions || {}]));
   const actorProfile = actor.data();

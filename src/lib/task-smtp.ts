@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import nodemailer from 'nodemailer';
 import { PushError } from './push-server';
+import { isNotificationsGloballyMuted } from './notification-mute-server';
 
 export const TASK_SMTP_SENDER = 'info@medeferp.com';
 const LOCAL_TEST_RECIPIENT = 'fikret.imurge@medefence.net';
@@ -26,6 +27,9 @@ export function taskSmtpRecipients(addresses: string[], local = process.env.NODE
 }
 
 export async function sendTaskSmtp(password: string, addresses: string[], content: { subject: string; text: string; messageId?: string }, reportRecipients = false) {
+  if (await isNotificationsGloballyMuted()) {
+    return { accepted: addresses, rejected: [] as string[] };
+  }
   const transport = nodemailer.createTransport({
     host: 'smtp.hostinger.com', port: 465, secure: true,
     auth: { user: TASK_SMTP_SENDER, pass: password },
@@ -53,6 +57,7 @@ export async function sendTaskSmtp(password: string, addresses: string[], conten
 }
 
 export async function sendOvertimeSmtp(password: string, to: string[], cc: string[], content: { subject: string; text: string; filename: string; pdf: Buffer }) {
+  if (await isNotificationsGloballyMuted()) return;
   if (!to.length && !cc.length) throw new PushError('E-posta alıcısı yok.');
   if (content.pdf.length > 10 * 1024 * 1024) throw new PushError('Mesai raporu e-posta sınırını aşıyor.');
   const local = process.env.NODE_ENV === 'development';

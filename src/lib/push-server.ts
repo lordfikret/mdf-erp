@@ -8,6 +8,7 @@ import webpush from 'web-push';
 import { validPushEndpoint } from './task-notifications';
 import { notificationAllowed } from './notification-preferences';
 import { hasNotificationAccess } from './workflow-notifications';
+import { isNotificationsGloballyMuted } from './notification-mute-server';
 
 export class PushError extends Error { constructor(message: string, public status = 400) { super(message); } }
 export function pushAuthFailure(error: unknown) {
@@ -104,6 +105,9 @@ export function parseSubscription(value: any) {
   return { endpoint: value.endpoint as string, keys: { p256dh: value.keys.p256dh as string, auth: value.keys.auth as string } };
 }
 export async function sendDevicePush(subscription: webpush.PushSubscription, payload: unknown) {
+  if (await isNotificationsGloballyMuted()) {
+    return { statusCode: 200, body: 'globally-muted', headers: {} } as webpush.SendResult;
+  }
   const { enabled, publicKey, privateKey, subject } = pushSettings();
   if (!enabled) throw new PushError('Telefon bildirim anahtarları henüz tanımlı değil.', 503);
   return webpush.sendNotification(subscription, JSON.stringify(payload), { vapidDetails: { subject, publicKey, privateKey }, TTL: 3600, timeout: 10000, urgency: 'normal' });
