@@ -22,6 +22,7 @@ import {
   CheckSquare,
   ChevronDown,
   ShieldX,
+  ShieldCheck,
   PersonStanding,
   FlaskConical,
   Dot,
@@ -54,6 +55,7 @@ type NavLink = {
 };
 
 const mainFactoryLinks: NavLink[] = [
+  ...(process.env.NODE_ENV === 'development' ? [{ name: 'Silahlık', href: '/silahlik', icon: ShieldCheck, permission: 'view_armory' as const }] : []),
   {
     name: "Gösterge Paneli",
     href: "/dashboard",

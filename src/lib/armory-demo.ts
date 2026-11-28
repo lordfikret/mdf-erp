@@ -1,0 +1,53 @@
+export const armoryDemoKey = 'medef.armory.sandbox.v1';
+export const isArmoryDemoHost = (hostname: string) => ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
+
+export type ArmoryItem = {
+  id: string; name: string; serial: string; cabinet: string; accessories: string;
+  maintenance: 'Kontrol edildi' | 'Bakım bekliyor' | 'Arızalı'; image?: string;
+  custody: 'available' | 'out'; qr?: string; archived?: boolean;
+};
+export type ArmoryEvent = {
+  id: string; itemId: string; action: 'Teslim' | 'İade' | 'Bakım' | 'Arıza' | 'Düzeltme' | 'Arşiv' | 'QR oluşturuldu' | 'QR yenilendi';
+  method: 'QR' | 'Manuel'; note: string; actor: string; timestamp: string; corrects?: string;
+};
+export type ArmoryDemo = { items: ArmoryItem[]; events: ArmoryEvent[] };
+
+export function createArmoryDemo(): ArmoryDemo {
+  return {
+    items: [
+      { id: 'demo-1', name: 'Demo Ekipman 01', serial: 'TEST-001', cabinet: 'Demo Dolap A', accessories: 'Demo taşıma çantası', maintenance: 'Kontrol edildi', custody: 'available' },
+      { id: 'demo-2', name: 'Demo Ekipman 02', serial: 'TEST-002', cabinet: 'Demo Dolap B', accessories: '—', maintenance: 'Bakım bekliyor', custody: 'available' },
+    ],
+    events: [],
+  };
+}
+
+export function findArmoryQr(state: ArmoryDemo, token: string) {
+  if (!/^[a-f0-9-]{36}$/i.test(token)) return undefined;
+  return state.items.find(item => !item.archived && item.qr === token);
+}
+
+export function recordArmoryCustody(state: ArmoryDemo, event: ArmoryEvent) {
+  if (event.action !== 'Teslim' && event.action !== 'İade') throw new Error('Geçersiz işlem.');
+  const item = state.items.find(row => row.id === event.itemId && !row.archived);
+  if (!item) throw new Error('Aktif kayıt bulunamadı.');
+  const next = event.action === 'Teslim' ? 'out' : 'available';
+  if (item.custody === next) throw new Error('Bu işlem zaten kayıtlı.');
+  return { items: state.items.map(row => row.id === item.id ? { ...row, custody: next } : row), events: [event, ...state.events] } satisfies ArmoryDemo;
+}
+
+export function archiveArmoryItem(state: ArmoryDemo, event: ArmoryEvent) {
+  const item = state.items.find(row => row.id === event.itemId && !row.archived);
+  if (!item || item.custody === 'out') throw new Error('Önce iade kaydı yapılmalı.');
+  return { items: state.items.map(row => row.id === item.id ? { ...row, archived: true, qr: undefined } : row), events: [event, ...state.events] };
+}
+
+export function rotateArmoryQr(state: ArmoryDemo, itemId: string, token: string, event: ArmoryEvent) {
+  if (state.items.some(row => row.qr === token) || !/^[a-f0-9-]{36}$/i.test(token)) throw new Error('Geçersiz QR kodu.');
+  if (!state.items.some(row => row.id === itemId && !row.archived)) throw new Error('Aktif kayıt bulunamadı.');
+  return { items: state.items.map(row => row.id === itemId ? { ...row, qr: token } : row), events: [event, ...state.events] };
+}
+
+export function armoryPrintRows(state: ArmoryDemo) {
+  return state.items.filter(row => !row.archived).map(({ name, maintenance, custody }) => ({ name, maintenance, custody }));
+}

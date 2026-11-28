@@ -1,0 +1,52 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const ts = require('typescript');
+const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
+const lib = {};
+new Function('exports', ts.transpileModule(read('src/lib/armory-demo.ts'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(lib);
+const tokenA = '00000000-0000-4000-8000-000000000001';
+const tokenB = '00000000-0000-4000-8000-000000000002';
+const event = (action, method = 'Manuel') => ({ id: action, itemId: 'demo-1', action, method, note: '', actor: 'Demo', timestamp: '2026-11-28T10:00:00Z' });
+
+test('QR sadece deneme kaydını açar, yenileme eskisini geçersiz yapar', () => {
+  const initial = lib.createArmoryDemo();
+  const first = lib.rotateArmoryQr(initial, 'demo-1', tokenA, event('QR oluşturuldu'));
+  assert.equal(lib.findArmoryQr(first, tokenA).id, 'demo-1');
+  assert.equal(first.items[0].custody, 'available');
+  const renewed = lib.rotateArmoryQr(first, 'demo-1', tokenB, event('QR yenilendi'));
+  assert.equal(lib.findArmoryQr(renewed, tokenA), undefined);
+  assert.equal(lib.findArmoryQr(renewed, tokenB).id, 'demo-1');
+  assert.equal(lib.findArmoryQr(renewed, 'TEST-001'), undefined);
+});
+
+test('teslim/iade çift kayıt önler, arşivde işlem geçmişi korunur', () => {
+  const initial = lib.createArmoryDemo();
+  const out = lib.recordArmoryCustody(initial, event('Teslim', 'QR'));
+  assert.equal(out.items[0].custody, 'out');
+  assert.equal(out.events[0].method, 'QR');
+  assert.equal(initial.items[0].custody, 'available');
+  assert.throws(() => lib.recordArmoryCustody(out, event('Teslim')), /zaten/);
+  assert.throws(() => lib.archiveArmoryItem(out, event('Arşiv')), /iade/);
+  const returned = lib.recordArmoryCustody(out, event('İade'));
+  const archived = lib.archiveArmoryItem(returned, event('Arşiv'));
+  assert.equal(archived.items[0].archived, true);
+  assert.deepEqual(archived.events.map(row => row.action), ['Arşiv', 'İade', 'Teslim']);
+});
+
+test('A4 listesi seri, konum, QR ve görsel döndürmez; deneme localhost sınırındadır', () => {
+  const rows = lib.armoryPrintRows(lib.createArmoryDemo());
+  assert.deepEqual(Object.keys(rows[0]), ['name', 'maintenance', 'custody']);
+  assert.equal(lib.isArmoryDemoHost('localhost'), true);
+  assert.equal(lib.isArmoryDemoHost('medeferp.com'), false);
+  assert.equal(lib.isArmoryDemoHost('192.168.1.30'), false);
+  const page = read('src/app/(dashboard)/silahlik/page.tsx');
+  assert.match(page, /process\.env\.NODE_ENV === 'development' && isArmoryDemoHost/);
+  assert.match(page, /if \(!local \|\| !canView \|\| !allowed\) return false/);
+  assert.match(page, /if \(selection\.token && findArmoryQr/);
+  assert.doesNotMatch(page, /firebase\/firestore|fetch\(/);
+  for (const key of ['view_armory', 'view_armory_sensitive', 'record_armory_custody', 'manage_armory_inventory', 'manage_armory_qr']) {
+    assert.match(page, new RegExp(`hasPermission\\('${key}'\\)`));
+  }
+});

@@ -57,6 +57,11 @@ export type Permission =
   // Quarantine
   | 'view_quarantine'
   | 'manage_quarantine'
+  | 'view_armory'
+  | 'view_armory_sensitive'
+  | 'record_armory_custody'
+  | 'manage_armory_inventory'
+  | 'manage_armory_qr'
   | 'approve_quarantine_release'
   // Quality Control
   | 'view_quality_control'
@@ -315,6 +320,18 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'approve_quarantine_release', label: 'Karantina Çıkışını Onayla (Üretim Direktörü)'},
         ]
     },
+    ...(process.env.NODE_ENV === 'development' ? {
+        armory: {
+            label: 'Silahlık (yerel deneme)',
+            permissions: [
+                { id: 'view_armory' as const, label: 'Silahlık ve İşlem Geçmişini Görüntüle' },
+                { id: 'view_armory_sensitive' as const, label: 'Seri Numarası ve Dolap Bilgisini Görüntüle' },
+                { id: 'record_armory_custody' as const, label: 'Teslim ve İade Kaydı Gir' },
+                { id: 'manage_armory_inventory' as const, label: 'Envanter, Bakım ve Arıza Kayıtlarını Yönet' },
+                { id: 'manage_armory_qr' as const, label: 'QR Oluştur ve Yenile' },
+            ],
+        },
+    } : {}),
     incomingQuality: {
         label: "Kalite Kontrol (GKK ve Şahit Numune)",
         permissions: [
