@@ -14,6 +14,7 @@ import { ARMORY_STATUSES, catalogFields, type ArmoryHistoryType, type CatalogRow
 import { ArmoryQrReader } from '@/components/armory-qr-reader';
 import { ArmoryDetailDialog, statusBadgeStyle } from '@/components/armory-detail-dialog';
 import { ArmoryQrActionCard } from '@/components/armory-qr-action-card';
+import { ArmoryMovementLogs } from '@/components/armory-movement-logs';
 
 type Row = CatalogRow;
 type Editor = { action:'add'|'edit'|'archive'|'restore'; row?:Row };
@@ -52,6 +53,7 @@ export default function ArmoryPage() {
 
 function Catalog({email, actorName}:{email:string; actorName:string}) {
   const [rows,setRows] = useState<Row[]>([]), [message,setMessage] = useState('Liste yükleniyor…'), [query,setQuery] = useState('');
+  const [view,setView] = useState<'inventory'|'logs'>('inventory');
   const [archived,setArchived] = useState(false), [full,setFull] = useState(false);
   const [statusFilter,setStatusFilter] = useState<string>('all');
   const [checkoutFilter,setCheckoutFilter] = useState<'all'|'out'|'in'>('all');
@@ -99,6 +101,7 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
   const archivedCount = rows.length - active;
   const faalCount = activeRows.filter(r=>(r.status || 'Faal') === 'Faal').length;
   const checkedOutCount = activeRows.filter(r=>Boolean(r.activeCheckout)).length;
+  const movementCount = rows.reduce((sum, r) => sum + (r.history ?? []).filter(h => h.type === 'checkout' || h.type === 'checkin').length, 0);
   const maintStatusCount = activeRows.filter(r=>r.status === 'Bakımda').length;
   const faultStatusCount = activeRows.filter(r=>r.status === 'Arızalı').length;
 
@@ -365,6 +368,30 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
       onClose={clearScan}
     />}
 
+    {!message&&<div className="inline-flex items-center gap-1 rounded-xl border bg-card p-1 shadow-sm">
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={()=>setView('inventory')}
+        className={'h-9 gap-2 rounded-lg px-3.5 text-xs font-semibold transition-all '+(view==='inventory'?'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground':'text-muted-foreground hover:text-foreground')}
+      >
+        <List className="size-4"/> Envanter Listesi
+        <span className={'rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums '+(view==='inventory'?'bg-primary-foreground/20 text-primary-foreground':'bg-muted text-muted-foreground')}>{active}</span>
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={()=>setView('logs')}
+        className={'h-9 gap-2 rounded-lg px-3.5 text-xs font-semibold transition-all '+(view==='logs'?'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground':'text-muted-foreground hover:text-foreground')}
+      >
+        <ClipboardList className="size-4"/> Silah Kayıtları
+        <span className={'rounded-full px-1.5 py-0.5 text-[11px] leading-none tabular-nums '+(view==='logs'?'bg-primary-foreground/20 text-primary-foreground':'bg-muted text-muted-foreground')}>{movementCount}</span>
+      </Button>
+    </div>}
+
+    {!message && view === 'logs' ? (
+      <ArmoryMovementLogs rows={rows} onOpenDetail={num=>{setError('');setDetailNumber(num);}} />
+    ) : (
     <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
       <div className="flex flex-col gap-3 border-b bg-muted/20 px-4 py-3.5 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -529,6 +556,7 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
         {status&&<span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 font-medium text-emerald-700 dark:text-emerald-400" role="status">{status}</span>}
       </footer>}
     </section>
+    )}
 
     <ArmoryDetailDialog
       row={detailRow}
