@@ -38,6 +38,7 @@ import {
   MessageSquareWarning,
   Bug,
   Bot,
+  ScanLine,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator, SidebarMenuSub, SidebarMenuSubItem, SidebarMenuSubButton, useSidebar } from "@/components/ui/sidebar";
@@ -344,6 +345,9 @@ export function availableDashboardShortcuts(hasPermission: CheckPermission) {
       options.set(link.href, link);
       if (hasPermission('view_task_calendar')) options.set('/tasks/calendar', { href: '/tasks/calendar', name: 'Takvimim', icon: Calendar });
       options.set('/notification-settings', { href: '/notification-settings', name: 'Bildirim Ayarları', icon: Settings });
+    } else if (link.href === '/silahlik') {
+      options.set(link.href, link);
+      options.set('/silahlik/tara', { href: '/silahlik/tara', name: 'Silahlık QR Oku', icon: ScanLine });
     } else if (link.subItems) {
       for (const item of link.subItems) {
         if (canViewPermission(hasPermission, item.permission)) options.set(item.href, { ...item, icon: item.icon === Dot ? link.icon : item.icon });
