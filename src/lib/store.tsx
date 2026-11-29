@@ -1,9 +1,9 @@
-
 "use client";
 import { normalizeTaskPermissions, taskPermissionDefaults } from '@/lib/task-permissions';
 import { initialTaskPoll, type InitialTaskPoll } from './task-polls';
 import { prepareWorkflowNotification, updateWorkflowRecord } from '@/lib/workflow-notification-client';
 import { canUseNotifications, normalizeNotificationPreferences, type NotificationPreferences } from '@/lib/notification-preferences';
+import type { PhotoImportMetadata } from './notebook-import';
 import { mutateChemicalWarehouse } from './chemical-warehouse-client';
 
 import * as React from 'react';
@@ -351,7 +351,7 @@ type StoreActions = {
   updateWorkOrder: (orderId: string, updates: Partial<WorkOrder>) => Promise<void>;
   updateWorkOrderStatus: (orderId: string, status: WorkOrder['status'], closeNotes?: string) => Promise<void>;
   deleteWorkOrder: (orderId: string) => Promise<{ success: boolean; error?: string }>;
-  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string; entryQueryTimestamp?: string; submissionId?: string; fillingLineRecord?: FillingLineWrite }) => Promise<void>;
+  addProductionEntry: (newEntryData: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string; entryQueryTimestamp?: string; submissionId?: string; fillingLineRecord?: FillingLineWrite; photoImport?:PhotoImportMetadata }) => Promise<void>;
   updateProductionEntry: (entryId: string, updatedData: Partial<Omit<ProductionEntry, 'id' | 'operator'>>, fillingLineRecord?: FillingLineWrite) => Promise<void>;
   deleteProductionEntry: (entryId: string) => Promise<void>;
   addMachine: (newMachineData: Omit<Machine, 'id' | 'status'>) => Promise<void>;
@@ -2276,8 +2276,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
   }, [hasPermission]);
   
-  const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string; entryQueryTimestamp?: string; submissionId?: string; fillingLineRecord?: FillingLineWrite }) => {
+  const addProductionEntry = React.useCallback(async (data: Omit<ProductionEntry, 'id' | 'timestamp' | 'queryTimestamp' | 'operator' | 'department' | 'hat' | 'category'> & { entryDateString?: string; entryQueryTimestamp?: string; submissionId?: string; fillingLineRecord?: FillingLineWrite; photoImport?:PhotoImportMetadata }) => {
     if (!hasPermission('enter_direct_production') && !hasPermission('manage_filling_line_records')) throw new Error('Üretim girişi yetkiniz yok.');
+    if(data.photoImport&&(!hasPermission('import_production_photos')||!data.fillingLineRecord||!data.submissionId||!Array.isArray(data.photoImport.keys)||data.photoImport.keys.length!==2||data.photoImport.keys.some(key=>!/^[a-f0-9]{64}$/.test(key))||!/^[a-f0-9]{64}$/.test(data.photoImport.sourceHash)||!Number.isInteger(data.photoImport.rowIndex)||data.photoImport.rowIndex<0||!data.photoImport.operator.trim()||data.photoImport.operator.length>300))throw new Error('Fotoğraf aktarım bilgisi veya yetkisi geçersiz.');
     const { machines, departments, hats, currentUser } = state;
     if (!currentUser || !data.workOrderId) throw new Error('Kullanıcı ve iş emri gereklidir.');
     const workOrderId = data.workOrderId;
@@ -2332,6 +2333,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const existingEntryDoc = data.submissionId ? await transaction.get(newEntryRef) : null;
             const fillingRef = data.fillingLineRecord ? doc(db, 'fillingLineRecords', data.fillingLineRecord.id) : null;
             const fillingDoc = fillingRef ? await transaction.get(fillingRef) : null;
+            const importRefs=data.photoImport?data.photoImport.keys.map(key=>doc(db,'productionImportSources',key)):[];
+            const importDocs=await Promise.all(importRefs.map(ref=>transaction.get(ref)));
+            if(importDocs.some(snapshot=>snapshot.exists()&&snapshot.data().productionEntryId!==data.submissionId))throw new Error('Bu fotoğraf satırı veya aynı tarih/vardiya/lot/takip kaydı daha önce aktarılmış. Mevcut kaydı düzenleyin.');
+            if(importDocs.some(snapshot=>snapshot.exists())&&!existingEntryDoc?.exists())throw new Error('Bu aktarımın önceki kaydı silinmiş veya eksik. Otomatik tekrar eklenmedi.');
             if (existingEntryDoc?.exists()) {
                 const existing = existingEntryDoc.data();
                 const metricSignature = (metrics: Record<string, string | number>) => JSON.stringify(Object.entries(metrics).sort(([left], [right]) => left.localeCompare(right)));
@@ -2346,6 +2351,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             }
             
             const currentWorkOrder = workOrderDoc.data() as WorkOrder;
+            if(data.photoImport&&currentWorkOrder.status!=='Devam Ediyor')throw new Error('Fotoğraf aktarımı için iş emri aktif olmalı.');
+            if(data.photoImport){
+              if(!/^[a-zA-Z0-9_-]{1,100}$/.test(data.photoImport.processType))throw new Error('Geçersiz fotoğraf tablosu.');
+              const photoConfig=await transaction.get(doc(db,'fillingLineConfigurations',data.photoImport.processType));
+              if(!photoConfig.exists()||(photoConfig.data().updatedAt||'')!==data.photoImport.configUpdatedAt||photoConfig.data().departmentName!==machine.department)throw new Error('Tablo yapılandırması değişti. Yenileyip fotoğraf önizlemesini kontrol edin.');
+            }
             const machineSnapshot = await transaction.get(doc(db, 'machines', machine.id));
             if (!machineSnapshot.exists() || metricSchemaSignature(withMetricIds(ensureMachineMetricContract(machineSnapshot.data() as Machine)).metricDefinitions) !== metricSchemaSignature(withMetricIds(ensureMachineMetricContract(machine)).metricDefinitions)) throw new Error('Makine metrikleri kayıt sırasında değişti. Formu yenileyin.');
             const inventoryKalibre = data.metrics['Kalibre'];
@@ -2360,16 +2371,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
                 workOrderId: data.workOrderId,
                 timestamp: entryDateString,
                 queryTimestamp: parsedQueryTimestamp.toISOString(),
-                operator: currentUser.name,
+                operator: data.photoImport?.operator || currentUser.name,
                 department: department.name,
                 hat: hat.name,
                 category: hat.category,
                 metricDefinitionsSnapshot: machine.metricDefinitions,
                 ...(data.fillingLineTotals ? { fillingLineTotals: data.fillingLineTotals } : {}),
                 ...(data.fillingLineRecord ? { fillingLineRecordId: data.fillingLineRecord.id } : {}),
+                ...(data.photoImport?{sourceTranscription:{fileName:data.photoImport.fileName,sha256:data.photoImport.sourceHash,rowIndex:data.photoImport.rowIndex,timeBasis:'shift-start-not-actual-entry-time',importedAt:new Date().toISOString(),importedBy:currentUser.email,importedByName:currentUser.name}}:{}),
             };
             
             transaction.set(newEntryRef, newEntryData);
+            importRefs.forEach(ref=>transaction.set(ref,{productionEntryId:data.submissionId,fillingLineRecordId:data.fillingLineRecord!.id,sourceHash:data.photoImport!.sourceHash,rowIndex:data.photoImport!.rowIndex,importedAt:new Date().toISOString(),importedBy:currentUser.email}));
             if (fillingRef && data.fillingLineRecord) transaction.set(fillingRef, removeUndefinedFields(data.fillingLineRecord.data));
             transaction.update(workOrderRef, { productionRevision: increment(1) });
             
@@ -4403,17 +4416,87 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const reviewQuarantineGeneralManager = React.useCallback(async (itemId: string, expectedRequestDate: string, decision: 'approved' | 'rejected', note: string) => {
     const currentUser = state.currentUser;
-    if (!currentUser || !hasPermission('view_quarantine') || !isQuarantineGeneralManager(currentUser.role)) {
-      throw new Error('Bu kararı yalnızca Genel Müdür verebilir.');
+    const allowed = Boolean(currentUser && (currentUser.role === 'Admin' || (hasPermission('view_quarantine') && isQuarantineGeneralManager(currentUser.role))));
+    if (!currentUser || !allowed) {
+      throw new Error('Bu kararı yalnızca Genel Müdür veya Admin verebilir.');
     }
+    const notification = decision === 'approved' ? await prepareWorkflowNotification(currentUser, 'quarantine', itemId) : null;
     await runTransaction(db, async transaction => {
       const itemRef = doc(db, 'quarantineItems', itemId);
       const snapshot = await transaction.get(itemRef);
       if (!snapshot.exists()) throw new Error('Karantina kaydı bulunamadı.');
       const item = { ...snapshot.data(), id: itemId } as QuarantineItem;
-      const result = reviewQuarantineAsGeneralManager(item, expectedRequestDate, decision, note, currentUser, new Date().toISOString(), createQuarantineHistoryId());
-      transaction.update(itemRef, { releaseRequest: result.releaseRequest, history: arrayUnion(result.entry) });
+      const now = new Date().toISOString();
+      const result = reviewQuarantineAsGeneralManager(item, expectedRequestDate, decision, note, currentUser, now, createQuarantineHistoryId());
+
+      if (decision === 'rejected') {
+        transaction.update(itemRef, { releaseRequest: result.releaseRequest, history: arrayUnion(result.entry) });
+        return;
+      }
+
+      const releaseRequest = result.releaseRequest;
+      if (releaseRequest.quantity <= 0 || releaseRequest.quantity > item.approxQuantity) {
+        throw new Error('Onaylanan çıkış miktarı güncel karantina miktarıyla uyuşmuyor.');
+      }
+
+      const completedRequest: QuarantineReleaseRequest = {
+        ...releaseRequest,
+        completedAt: now,
+        completedById: currentUser.id,
+        completedByName: currentUser.name,
+      };
+      const releaseHistoryEntry: QuarantineHistoryEntry = {
+        id: createQuarantineHistoryId(),
+        action: 'released',
+        timestamp: now,
+        userId: currentUser.id,
+        userName: currentUser.name,
+        note: [releaseRequest.reason, note.trim()].filter(Boolean).join(' · '),
+        quantity: releaseRequest.quantity,
+      };
+      const releaseFields = {
+        releaseDate: now,
+        releasedBy: currentUser.name,
+        releaseReason: releaseRequest.reason,
+        qualityControlExplanation: releaseRequest.qualityControlExplanation,
+        qualityControllerName: releaseRequest.qualityControllerName || item.qualityControllerName || '',
+        qualityControllerRole: releaseRequest.qualityControllerRole || item.qualityControllerRole || '',
+      };
+
+      notification?.write(transaction, item, { ...item, status: 'released', releaseRequest: completedRequest });
+
+      if (releaseRequest.quantity === item.approxQuantity) {
+        transaction.update(itemRef, {
+          status: 'released',
+          releaseRequest: completedRequest,
+          ...releaseFields,
+          history: arrayUnion(result.entry, releaseHistoryEntry),
+        });
+        return;
+      }
+
+      const releasedRatio = releaseRequest.quantity / item.approxQuantity;
+      const releasedWeight = Math.round((item.weightKg * releasedRatio) * 1000) / 1000;
+      const remainingWeight = Math.max(0, Math.round((item.weightKg - releasedWeight) * 1000) / 1000);
+      transaction.update(itemRef, {
+        approxQuantity: item.approxQuantity - releaseRequest.quantity,
+        weightKg: remainingWeight,
+        releaseRequest: null,
+        history: arrayUnion(result.entry, releaseHistoryEntry),
+      });
+
+      const releasedItemRef = doc(collection(db, 'quarantineItems'));
+      transaction.set(releasedItemRef, {
+        ...item,
+        approxQuantity: releaseRequest.quantity,
+        weightKg: releasedWeight,
+        status: 'released',
+        releaseRequest: completedRequest,
+        ...releaseFields,
+        history: [...(item.history || []), result.entry, releaseHistoryEntry],
+      });
     });
+    notification?.dispatch();
   }, [state.currentUser, hasPermission]);
 
   const completeQuarantineRelease = React.useCallback(async (itemId: string) => {
