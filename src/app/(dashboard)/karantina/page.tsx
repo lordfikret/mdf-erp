@@ -147,7 +147,10 @@ const FORM_CSS = `
   .q-section{margin-top:5mm}.q-section-title{padding:2mm 3mm;background:#111827;color:#fff;font-weight:800;letter-spacing:.04em}
   .q-grid{display:grid;grid-template-columns:1fr 1fr;border:1px solid #111827;border-top:0}.q-field{display:grid;grid-template-columns:39mm 1fr;min-height:9mm;border-bottom:1px solid #d1d5db}.q-field:nth-child(odd){border-right:1px solid #d1d5db}.q-field:nth-last-child(-n+2){border-bottom:0}.q-field b,.q-field span{padding:2mm 3mm}.q-field b{background:#f8fafc}
   .q-box{border:1px solid #111827;border-top:0;min-height:20mm;padding:3mm;white-space:pre-wrap}.q-box.tall{min-height:35mm}
-  .q-signatures{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm;margin-top:8mm}.q-sign{border:1px solid #111827;border-radius:3mm;min-height:42mm;padding:3mm;text-align:center}.q-sign h4{margin:0 0 2mm;font-size:11px;text-transform:uppercase}.q-sign .name{font-weight:800;margin-top:3mm}.q-sign .line{margin:14mm 5mm 0;border-top:1px solid #111827;padding-top:2mm;color:#4b5563}
+  .q-signatures{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm;margin-top:8mm}.q-sign{border:1px solid #111827;border-radius:3mm;min-height:42mm;padding:3mm;text-align:center}.q-sign h4{margin:0 0 2mm;font-size:11px;text-transform:uppercase}.q-sign .name{font-weight:800;margin-top:3mm}.q-sign .stamp{margin-top:2.5mm;display:inline-block;padding:1mm 2.5mm;border-radius:2mm;font-size:9px;font-weight:800;border:1px solid #059669;color:#047857;background:#ecfdf5}.q-sign .stamp.rejected{border-color:#dc2626;color:#b91c1c;background:#fef2f2}.q-sign .line{margin:10mm 5mm 0;border-top:1px solid #111827;padding-top:2mm;color:#4b5563}
+  .q-approval-banner{margin-top:4mm;padding:2.5mm 4mm;border:1.5px solid #059669;background:#ecfdf5;color:#065f46;border-radius:2mm;display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:11px}
+  .q-approval-banner.rejected{border-color:#dc2626;background:#fef2f2;color:#991b1b}
+  .q-approval-table{width:100%;border-collapse:collapse;border:1px solid #111827;border-top:0;font-size:10.5px}.q-approval-table th,.q-approval-table td{border:1px solid #d1d5db;padding:2mm 2.5mm;text-align:left;vertical-align:top}.q-approval-table th{background:#f3f4f6;font-weight:700}
   .q-label{margin:0 auto;border:1.5px solid #111827;border-radius:4mm;padding:3mm;font-size:var(--q-label-font,12px)}.q-label h1{font-size:1.4em;text-align:center;margin:0 0 .8em;border-bottom:1px solid #111827;padding-bottom:.6em}.q-label-grid{display:grid;grid-template-columns:40% minmax(0,1fr);gap:.5em;font-size:1em;overflow-wrap:anywhere}.q-label-grid b{color:#374151}.q-reason{margin-top:.8em;border-top:1px solid #111827;padding-top:.6em;font-size:.95em;white-space:pre-wrap;overflow-wrap:anywhere}
   @media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.q-form{page-break-after:avoid}.q-label{page-break-after:avoid}}
 `
@@ -181,37 +184,48 @@ function QuarantineReportsButton({ item, editable }: { item: QuarantineItem; edi
   </Dialog>
 }
 
-function CeoDecisionList({ items, onReview, onRemove }: { items: readonly QuarantineItem[]; onReview?: (item: QuarantineItem) => void; onRemove?: (item: QuarantineItem) => void }) {
+function CeoDecisionList({ items, onReview, onPrintReport, onRemove }: { items: readonly QuarantineItem[]; onReview?: (item: QuarantineItem) => void; onPrintReport?: (item: QuarantineItem) => void; onRemove?: (item: QuarantineItem) => void }) {
   return <Card>
     <CardHeader className="space-y-1 border-b bg-muted/20 px-4 py-3">
       <CardTitle className="text-base">Genel Müdür Kararları</CardTitle>
-      <p className="text-xs text-muted-foreground">Üretim Direktörünün onayladığı kararlar ve ekli raporlar.</p>
+      <p className="text-xs text-muted-foreground">Üretim Direktörü ve Genel Müdür kararları, onay tarih/saatleri ve onaylı çıkış raporları.</p>
     </CardHeader>
     <CardContent className="divide-y p-0">
       {!items.length && <p className="p-4 text-center text-sm text-muted-foreground">Henüz onaylanmış karar yok.</p>}
       {items.map(item => {
         const request = item.releaseRequest
         if (!request) return null
+        const gmDecision = request.generalManagerDecision
         return <article key={item.id} className="flex flex-col justify-between gap-2 px-3 py-2.5 sm:flex-row sm:items-start">
           <div className="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-semibold">{item.quarantineCode} · {item.productType}</h3>
               <Badge variant="outline" className="border-emerald-200 text-emerald-700">Direktör onayladı</Badge>
               {awaitsQuarantineGeneralManager(item) && <Badge variant="outline" className="border-amber-200 text-amber-800">Genel Müdür onayı bekliyor</Badge>}
-              {request.generalManagerDecision && <Badge variant="outline">{request.generalManagerDecision.status === 'approved' ? 'Genel Müdür onayladı' : 'Genel Müdür reddetti'}</Badge>}
+              {gmDecision && <Badge variant="outline" className={gmDecision.status === 'approved' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-red-300 bg-red-50 text-red-700'}>{gmDecision.status === 'approved' ? 'Genel Müdür onayladı' : 'Genel Müdür reddetti'}</Badge>}
+              {item.status === 'released' && <Badge variant="outline" className="border-violet-200 bg-violet-50 text-violet-700">Karantinadan çıktı</Badge>}
             </div>
-            <p className="text-xs text-muted-foreground">Lot {item.lotNumber} · {request.reviewedByName || 'Üretim Direktörü'} · {dateTime(request.reviewedAt)}</p>
+            <p className="text-xs text-muted-foreground">
+              Lot {item.lotNumber} · {request.quantity.toLocaleString("tr-TR")} adet · Direktör: {request.reviewedByName || 'Üretim Direktörü'} ({dateTime(request.reviewedAt)})
+              {gmDecision && <> · GM: {gmDecision.reviewedByName} ({dateTime(gmDecision.reviewedAt)})</>}
+            </p>
             <details className="text-xs">
               <summary className="w-fit cursor-pointer rounded px-1 py-0.5 font-medium hover:bg-muted">Ayrıntılar</summary>
               <div className="space-y-1 rounded-md bg-muted/20 p-2">
                 <p className="whitespace-pre-line"><strong>Çıkış sebebi:</strong> {request.reason || '—'}</p>
                 <p className="whitespace-pre-line"><strong>Kalite kontrol açıklaması:</strong> {request.qualityControlExplanation || '—'}</p>
                 {!!request.reviewNote && <p className="whitespace-pre-line"><strong>Direktör notu:</strong> {request.reviewNote}</p>}
-                {request.generalManagerDecision?.note && <p className="whitespace-pre-line"><strong>Genel Müdür notu:</strong> {request.generalManagerDecision.note}</p>}
+                {gmDecision?.note && <p className="whitespace-pre-line"><strong>Genel Müdür notu:</strong> {gmDecision.note}</p>}
               </div>
             </details>
           </div>
-          <div className="flex flex-wrap gap-2"><QuarantineReportsButton item={item} editable={false} />
+          <div className="flex flex-wrap items-center gap-2">
+            <QuarantineReportsButton item={item} editable={false} />
+            {onPrintReport && gmDecision?.status === 'approved' && (
+              <Button size="sm" variant="outline" className="h-8 gap-1.5 border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400" onClick={() => onPrintReport(item)}>
+                <Printer className="h-3.5 w-3.5" /> Onaylı Rapor
+              </Button>
+            )}
             {onReview && awaitsQuarantineGeneralManager(item) && <Button size="sm" className="h-8" onClick={() => onReview(item)}>Karar Ver</Button>}
             {onRemove && <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => onRemove(item)} title="Listeden kaldır" aria-label={`${item.quarantineCode} kararını listeden kaldır`}><Trash2 className="h-4 w-4" /></Button>}
           </div>
@@ -248,8 +262,14 @@ function GeneralManagerDecisionDialog({ item, onClose, onSave }: { item: Quarant
   </Dialog>
 }
 
-function Signature({ title, name, role }: { title: string; name: string; role: string }) {
-  return <div className="q-sign"><h4>{title}</h4><div className="name">{name || "—"}</div><div>{role || "—"}</div><div className="line">Tarih / İmza</div></div>
+function Signature({ title, name, role, stamp, rejected }: { title: string; name: string; role: string; stamp?: string; rejected?: boolean }) {
+  return <div className="q-sign">
+    <h4>{title}</h4>
+    <div className="name">{name || "—"}</div>
+    <div>{role || "—"}</div>
+    {stamp && <div className={`stamp${rejected ? ' rejected' : ''}`}>{stamp}</div>}
+    <div className="line">Tarih / İmza</div>
+  </div>
 }
 
 function LabelDocument({ item, width, height }: { item: QuarantineItem; width: number; height: number }) {
@@ -259,20 +279,93 @@ function LabelDocument({ item, width, height }: { item: QuarantineItem; width: n
 }
 
 function DecisionAndReleaseDocument({ item, values }: { item: QuarantineItem; values: Record<string, string> }) {
+  const request = item.releaseRequest
+  const gmDecision = request?.generalManagerDecision
+  const fullyApproved = request?.status === 'approved' && gmDecision?.status === 'approved'
+  const rejected = request?.status === 'rejected' || gmDecision?.status === 'rejected'
+  const directorApproved = Boolean(request?.reviewedAt && (request.status === 'approved' || gmDecision))
+  const directorStamp = request?.reviewedAt
+    ? `${directorApproved ? '✓ ONAYLANDI' : '✕ REDDEDİLDİ'} · ${dateTime(request.reviewedAt)}`
+    : undefined
+  const gmStamp = gmDecision?.reviewedAt
+    ? `${gmDecision.status === 'approved' ? '✓ ONAYLANDI' : '✕ REDDEDİLDİ'} · ${dateTime(gmDecision.reviewedAt)}`
+    : undefined
+
   return <><style dangerouslySetInnerHTML={{ __html: FORM_CSS }} /><div className="q-form q-print-root">
     <PrintHeader title="KARANTİNA ÜRÜN KARAR VE ÇIKIŞ FORMU" documentNo="KK-FR-24 / KK-FR-25" />
+    {(fullyApproved || rejected) && (
+      <div className={`q-approval-banner${rejected ? ' rejected' : ''}`}>
+        <span>{fullyApproved ? '✓ DİJİTAL ONAYLI KARANTİNA ÇIKIŞ RAPORU' : '✕ ÇIKIŞ TALEBİ REDDEDİLDİ'}</span>
+        <span>{dateTime(gmDecision?.reviewedAt || request?.completedAt || item.releaseDate)}</span>
+      </div>
+    )}
     <div className="q-section"><div className="q-section-title">ÜRÜN BİLGİLERİ</div><ProductFields item={item} /></div>
     <div className="q-section"><div className="q-section-title">KARANTİNA SEBEBİ</div><div className="q-box">{item.reason}</div></div>
     <div className="q-section"><div className="q-section-title">KALİTE KONTROL AÇIKLAMASI</div><div className="q-box">{values.qcExplanation || "—"}</div></div>
     <div className="q-section"><div className="q-section-title">ÜRÜN KARARI VE ÇIKIŞ BİLGİLERİ</div>
-      <div className="q-grid"><div className="q-field"><b>Çıkış Tarihi</b><span>{dateOnly(values.releaseDate)}</span></div><div className="q-field"><b>Çıkış Miktarı</b><span>{values.quantity ? values.quantity + " adet" : "—"}</span></div></div>
-      <div className="q-box"><b>Karar / Talimat:</b> {values.decision || "—"}<br /><b>Çıkış Sebebi:</b> {values.reason || "—"}</div>
+      <div className="q-grid">
+        <div className="q-field"><b>Çıkış Tarihi / Saati</b><span>{values.releaseDate ? dateTime(values.releaseDate) : "—"}</span></div>
+        <div className="q-field"><b>Çıkış Miktarı</b><span>{values.quantity ? `${Number(values.quantity).toLocaleString("tr-TR")} adet` : "—"}</span></div>
+      </div>
+      <div className="q-box">
+        <b>Direktör Kararı / Talimatı:</b> {values.decision || "—"}<br />
+        {gmDecision?.note && <><b>Genel Müdür Karar Notu:</b> {gmDecision.note}<br /></>}
+        <b>Çıkış Sebebi:</b> {values.reason || "—"}
+      </div>
     </div>
+    {request && (
+      <div className="q-section">
+        <div className="q-section-title">ONAY SÜRECİ VE TARİH / SAAT KAYITLARI</div>
+        <table className="q-approval-table">
+          <thead>
+            <tr>
+              <th>Aşama</th>
+              <th>Yetkili Kişi</th>
+              <th>Durum</th>
+              <th>Tarih / Saat</th>
+              <th>Not</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>Çıkış Talebi</b></td>
+              <td>{request.requestedByName || "—"}</td>
+              <td>Talep Oluşturuldu</td>
+              <td>{dateTime(request.requestedAt)}</td>
+              <td>{request.reason || "—"}</td>
+            </tr>
+            <tr>
+              <td><b>Üretim Direktörü</b></td>
+              <td>{request.reviewedByName || values.directorName || "—"}</td>
+              <td>{request.reviewedAt ? (directorApproved ? "Onaylandı" : "Reddedildi") : "Bekliyor"}</td>
+              <td>{dateTime(request.reviewedAt)}</td>
+              <td>{request.reviewNote || "—"}</td>
+            </tr>
+            <tr>
+              <td><b>Genel Müdür</b></td>
+              <td>{gmDecision?.reviewedByName || values.gmName || "—"}</td>
+              <td>{gmDecision ? (gmDecision.status === 'approved' ? "Onaylandı" : "Reddedildi") : "Bekliyor"}</td>
+              <td>{dateTime(gmDecision?.reviewedAt)}</td>
+              <td>{gmDecision?.note || "—"}</td>
+            </tr>
+            {(request.completedAt || item.releaseDate) && (
+              <tr>
+                <td><b>Karantinadan Çıkış</b></td>
+                <td>{request.completedByName || item.releasedBy || gmDecision?.reviewedByName || "—"}</td>
+                <td>Çıkış Tamamlandı</td>
+                <td>{dateTime(request.completedAt || item.releaseDate)}</td>
+                <td>{request.quantity.toLocaleString("tr-TR")} adet çıkarıldı</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    )}
     <div className="q-signatures" style={{ gridTemplateColumns: "repeat(4,1fr)" }}>
-      <Signature title="Karantinaya Alan" name={values.quarantineTakenBy} role="Karantina Teslimi" />
-      <Signature title="Kalite Kontrol" name={values.qcName} role={values.qcRole} />
-      <Signature title="Üretim Direktörü" name={values.directorName} role="Üretim Direktörü" />
-      <Signature title="Genel Müdür" name={values.gmName} role="Genel Müdür" />
+      <Signature title="Karantinaya Alan" name={values.quarantineTakenBy} role="Karantina Teslimi" stamp={item.entryDate ? dateTime(item.entryDate) : undefined} />
+      <Signature title="Kalite Kontrol" name={values.qcName} role={values.qcRole} stamp={request?.requestedAt ? dateTime(request.requestedAt) : undefined} />
+      <Signature title="Üretim Direktörü" name={values.directorName} role="Üretim Direktörü" stamp={directorStamp} rejected={Boolean(request?.reviewedAt && !directorApproved)} />
+      <Signature title="Genel Müdür" name={values.gmName} role="Genel Müdür" stamp={gmStamp} rejected={gmDecision?.status === 'rejected'} />
     </div>
   </div></>
 }
@@ -359,7 +452,7 @@ function DocumentDialog({ item, kind, open, onOpenChange }: { item: QuarantineIt
     decision: request?.reviewNote || "",
     directorName: request?.reviewedByName || "Mehmet Samir IŞIK",
     gmName: request?.generalManagerDecision?.reviewedByName || "",
-    releaseDate: item.releaseDate || "",
+    releaseDate: request?.completedAt || item.releaseDate || request?.generalManagerDecision?.reviewedAt || "",
     quantity: request?.quantity?.toString() || "",
     reason: request?.reason || item.releaseReason || "",
   }) }, [open, item, request])
@@ -888,7 +981,7 @@ export default function KarantinaPage() {
             })}
           </CardContent>
         </Card>
-        <CeoDecisionList items={ceoDecisions} onReview={canGmApprove ? setGmReviewItem : undefined} onRemove={isAdmin ? setApprovalToRemove : undefined} />
+        <CeoDecisionList items={ceoDecisions} onReview={canGmApprove ? setGmReviewItem : undefined} onPrintReport={item => showDocument(item, "decision-and-release")} onRemove={isAdmin ? setApprovalToRemove : undefined} />
       </TabsContent>
 
       <TabsContent value="history"><Card className="overflow-hidden">
