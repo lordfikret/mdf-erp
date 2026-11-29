@@ -1,6 +1,7 @@
 import { normalizeIncomingQualityPermissions } from './incoming-quality-permissions';
 import type { Permission } from './permissions';
 import type { NotificationKind } from './notification-preferences';
+import { isQuarantineGeneralManager } from './quarantine-history';
 
 export type WorkflowModule = 'cup' | 'gkk' | 'quarantine' | 'overtime' | 'shipment';
 export type WorkflowRecord = Record<string, any>;
@@ -88,8 +89,9 @@ export function workflowRecipient(event: Pick<WorkflowEvent, 'module' | 'kind' |
   }
   if (event.module === 'gkk') return has('edit_gkk_reports') || has('edit_gkk_item') || (event.kind === 'gkk_result' && has('create_gkk_item'));
   const director = role.toLocaleLowerCase('tr-TR').includes('üretim direktör');
+  const gm = has('approve_quarantine_gm') || isQuarantineGeneralManager(role);
   if (event.kind === 'quarantine_request') return has('approve_quarantine_release') || director;
-  return has('manage_quarantine') || has('approve_quarantine_release') || director;
+  return has('manage_quarantine') || has('approve_quarantine_release') || director || gm;
 }
 export function workflowPublisher(event: WorkflowEvent, role: string, permissions: Partial<Record<Permission, boolean>>) {
   const has = workflowPermissions(role, permissions);
@@ -104,12 +106,16 @@ export function workflowPublisher(event: WorkflowEvent, role: string, permission
     return has(event.previousStatus.includes('Şartlı Kabul') ? 'review_cup_shipment_conditional' : event.previousStatus === 'Kapsül Fabrikası Onayı Bekliyor' ? 'review_cup_shipment_kf' : 'review_cup_shipment_qc');
   }
   if (event.module === 'gkk') return has(event.kind === 'gkk_created' ? 'create_gkk_item' : 'edit_gkk_item');
-  return event.kind === 'quarantine_result' ? has('approve_quarantine_release') || role.toLocaleLowerCase('tr-TR').includes('üretim direktör') : has('manage_quarantine');
+  const director = has('approve_quarantine_release') || role.toLocaleLowerCase('tr-TR').includes('üretim direktör');
+  const gm = has('approve_quarantine_gm') || isQuarantineGeneralManager(role);
+  if (event.kind === 'quarantine_result') return director || gm;
+  if (event.kind === 'quarantine_released') return has('manage_quarantine') || gm;
+  return has('manage_quarantine');
 }
 export function workflowCandidatePermissions(module: WorkflowModule): Permission[] {
   if (module === 'shipment') return ['view_general_shipments', 'manage_shipments'];
   if (module === 'overtime') return ['view_overtime', 'view_own_overtime'];
-  return module === 'cup' ? ['view_shipments', 'create_cup_shipment', 'review_cup_shipment_qc', 'review_cup_shipment_kf', 'review_cup_shipment_conditional'] : module === 'gkk' ? ['view_gkk_tracking', 'view_quality_control', 'create_gkk_item', 'edit_gkk_item', 'edit_gkk_reports', 'manage_gkk_definitions'] : ['view_quarantine', 'manage_quarantine', 'approve_quarantine_release'];
+  return module === 'cup' ? ['view_shipments', 'create_cup_shipment', 'review_cup_shipment_qc', 'review_cup_shipment_kf', 'review_cup_shipment_conditional'] : module === 'gkk' ? ['view_gkk_tracking', 'view_quality_control', 'create_gkk_item', 'edit_gkk_item', 'edit_gkk_reports', 'manage_gkk_definitions'] : ['view_quarantine', 'manage_quarantine', 'approve_quarantine_release', 'approve_quarantine_gm'];
 }
 export function hasNotificationAccess(role: string, permissions: Partial<Record<Permission, boolean>>) {
   const has = workflowPermissions(role, permissions);

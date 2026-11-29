@@ -4420,7 +4420,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!currentUser || !allowed) {
       throw new Error('Bu kararı verme yetkiniz bulunmuyor.');
     }
-    const notification = decision === 'approved' ? await prepareWorkflowNotification(currentUser, 'quarantine', itemId) : null;
+    const notification = await prepareWorkflowNotification(currentUser, 'quarantine', itemId);
     await runTransaction(db, async transaction => {
       const itemRef = doc(db, 'quarantineItems', itemId);
       const snapshot = await transaction.get(itemRef);
@@ -4430,6 +4430,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const result = reviewQuarantineAsGeneralManager(item, expectedRequestDate, decision, note, { ...currentUser, hasGmPermission: hasPermission('approve_quarantine_gm') }, now, createQuarantineHistoryId());
 
       if (decision === 'rejected') {
+        notification.write(transaction, item, { ...item, releaseRequest: result.releaseRequest });
         transaction.update(itemRef, { releaseRequest: result.releaseRequest, history: arrayUnion(result.entry) });
         return;
       }
