@@ -22,9 +22,11 @@ import {
   PackagePlus,
   Pencil,
   Printer,
+  Search,
   ShieldCheck,
   Trash2,
   Undo2,
+  X,
 } from "lucide-react"
 
 import { useStore, type QuarantineItem } from "@/lib/store"
@@ -410,6 +412,8 @@ export default function KarantinaPage() {
   const [inventoryReportDate, setInventoryReportDate] = React.useState<string | null>(null)
   const [inventorySinglePage, setInventorySinglePage] = React.useState(false)
   const [exportingInventory, setExportingInventory] = React.useState(false)
+  const [activeSearch, setActiveSearch] = React.useState("")
+  const [activeStatusFilter, setActiveStatusFilter] = React.useState<"all" | "quarantine" | "pending" | "gm" | "approved" | "rejected">("all")
 
   const isCeo = isQuarantineGeneralManager(currentUser?.role)
   const canViewQuarantine = hasPermission("view_quarantine")
@@ -443,6 +447,21 @@ export default function KarantinaPage() {
   const ceoDecisions = React.useMemo(() => approvedQuarantineDecisions(quarantineItems), [quarantineItems])
   const releasedItems = React.useMemo(() => quarantineItems.filter(item => item.status === "released"), [quarantineItems])
   const totalQuantity = React.useMemo(() => activeItems.reduce((sum, item) => sum + item.approxQuantity, 0), [activeItems])
+  const filteredActiveItems = React.useMemo(() => {
+    const q = activeSearch.trim().toLocaleLowerCase("tr-TR")
+    return activeItems.filter(item => {
+      if (activeStatusFilter === "pending" && item.releaseRequest?.status !== "pending") return false
+      if (activeStatusFilter === "gm" && !awaitsQuarantineGeneralManager(item)) return false
+      if (activeStatusFilter === "approved" && !hasFinalQuarantineApproval(item.releaseRequest)) return false
+      if (activeStatusFilter === "rejected" && item.releaseRequest?.status !== "rejected") return false
+      if (activeStatusFilter === "quarantine" && (item.releaseRequest?.status === "pending" || awaitsQuarantineGeneralManager(item) || item.releaseRequest?.status === "approved" || item.releaseRequest?.status === "rejected")) return false
+      if (!q) return true
+      return [
+        item.quarantineCode, item.productType, item.caliber, item.lotNumber,
+        item.workOrderNumber, item.reason, item.quarantineTakenBy, item.enteredBy, item.marking,
+      ].join(" ").toLocaleLowerCase("tr-TR").includes(q)
+    })
+  }, [activeItems, activeSearch, activeStatusFilter])
   const exportInventory = async (variant: QuarantineExcelFormat) => {
     if (!activeItems.length || exportingInventory) return
     setExportingInventory(true)
@@ -544,33 +563,217 @@ export default function KarantinaPage() {
     }} />
   </div>
 
-  return <div className="min-w-0 space-y-6">
-    <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"><div><h1 className="text-3xl font-bold tracking-tight">Karantina Yönetimi</h1><p className="mt-1 text-muted-foreground">Ürün kabulü, kalite değerlendirmesi, direktör onayı ve kontrollü çıkış işlemleri.</p></div><div className="flex flex-wrap gap-2"><Button size="lg" variant="outline" onClick={() => setInventoryReportDate(new Date().toISOString())}><Printer className="mr-2 h-5 w-5" />Karantina Listesi Yazdır</Button>{canManage && <Button size="lg" onClick={() => { setEditingItem(null); setEditorOpen(true) }}><PackagePlus className="mr-2 h-5 w-5" />Karantinaya Ürün Ekle</Button>}</div></div>
+  return <div className="min-w-0 space-y-4 pb-8 sm:space-y-6">
+    <header className="rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-start gap-3">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary sm:size-11">
+            <ShieldCheck className="size-5 sm:size-6" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold tracking-tight sm:text-3xl">Karantina Yönetimi</h1>
+            <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">Ürün kabulü, kalite değerlendirmesi, direktör onayı ve kontrollü çıkış işlemleri.</p>
+          </div>
+        </div>
+        <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+          <Button className="h-10 w-full sm:w-auto" variant="outline" onClick={() => setInventoryReportDate(new Date().toISOString())}><Printer className="mr-2 h-4 w-4" />Listeyi Yazdır</Button>
+          {canManage && <Button className="h-10 w-full sm:w-auto" onClick={() => { setEditingItem(null); setEditorOpen(true) }}><PackagePlus className="mr-2 h-4 w-4" />Karantinaya Ürün Ekle</Button>}
+        </div>
+      </div>
 
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><StatCard icon={<Box />} label="Aktif ürün" value={activeItems.length.toLocaleString("tr-TR")} color="blue" /><StatCard icon={<PackageCheck />} label="Karantinadaki miktar" value={`${totalQuantity.toLocaleString("tr-TR")} adet`} color="violet" /><StatCard icon={<Clock3 />} label="Onay bekleyen" value={pendingItems.length.toLocaleString("tr-TR")} color="amber" /><StatCard icon={<History />} label="Tamamlanan çıkış" value={releasedItems.length.toLocaleString("tr-TR")} color="emerald" /></div>
+      <div className="mt-4 grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
+        <StatCard icon={<Box />} label="Aktif ürün" value={activeItems.length.toLocaleString("tr-TR")} color="blue" />
+        <StatCard icon={<PackageCheck />} label="Karantina miktarı" value={`${totalQuantity.toLocaleString("tr-TR")} adet`} color="violet" />
+        <StatCard icon={<Clock3 />} label="Onay bekleyen" value={pendingItems.length.toLocaleString("tr-TR")} color="amber" />
+        <StatCard icon={<History />} label="Tamamlanan çıkış" value={releasedItems.length.toLocaleString("tr-TR")} color="emerald" />
+      </div>
+    </header>
 
-    <Tabs value={tab} onValueChange={setTab} className="space-y-4"><TabsList className="grid h-auto w-full grid-cols-3 rounded-xl bg-muted p-1"><TabsTrigger value="active" className="gap-2 py-2.5"><ShieldCheck className="h-4 w-4" />Aktif Karantina</TabsTrigger><TabsTrigger value="approvals" className="gap-2 py-2.5"><ClipboardCheck className="h-4 w-4" />Çıkış Onayları {pendingItems.length > 0 && <Badge className="ml-1 h-5 min-w-5 justify-center px-1.5">{pendingItems.length}</Badge>}</TabsTrigger><TabsTrigger value="history" className="gap-2 py-2.5"><Activity className="h-4 w-4" />İşlem Geçmişi</TabsTrigger></TabsList>
+    <Tabs value={tab} onValueChange={setTab} className="space-y-4">
+      <TabsList className="grid h-auto w-full grid-cols-3 rounded-xl bg-muted p-1">
+        <TabsTrigger value="active" className="flex-col gap-1 px-1.5 py-2 text-[11px] sm:flex-row sm:gap-2 sm:py-2.5 sm:text-sm">
+          <ShieldCheck className="h-4 w-4 shrink-0" />
+          <span className="truncate">Aktif Karantina</span>
+        </TabsTrigger>
+        <TabsTrigger value="approvals" className="flex-col gap-1 px-1.5 py-2 text-[11px] sm:flex-row sm:gap-2 sm:py-2.5 sm:text-sm">
+          <span className="inline-flex items-center gap-1">
+            <ClipboardCheck className="h-4 w-4 shrink-0" />
+            {pendingItems.length > 0 && <Badge className="h-4 min-w-4 justify-center px-1 text-[10px] sm:hidden">{pendingItems.length}</Badge>}
+          </span>
+          <span className="truncate">Çıkış Onayları</span>
+          {pendingItems.length > 0 && <Badge className="ml-1 hidden h-5 min-w-5 justify-center px-1.5 sm:inline-flex">{pendingItems.length}</Badge>}
+        </TabsTrigger>
+        <TabsTrigger value="history" className="flex-col gap-1 px-1.5 py-2 text-[11px] sm:flex-row sm:gap-2 sm:py-2.5 sm:text-sm">
+          <Activity className="h-4 w-4 shrink-0" />
+          <span className="truncate">İşlem Geçmişi</span>
+        </TabsTrigger>
+      </TabsList>
 
-      <TabsContent value="active"><Card className="overflow-hidden"><CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 border-b bg-muted/20">
-        <CardTitle className="text-lg">Aktif Karantina Listesi</CardTitle>
-        <div className="inline-flex shrink-0 items-center" role="group" aria-label="Karantina Excel indirme">
-          <Button type="button" variant="outline" size="sm" className="rounded-r-none" title="Detaylı Excel indir" onClick={() => void exportInventory('detailed')} disabled={exportingInventory || !activeItems.length}>
-            {exportingInventory ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}Excel İndir
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" size="sm" className="-ml-px w-10 rounded-l-none px-0 focus-visible:z-10" aria-label="Excel indirme seçenekleri" disabled={exportingInventory || !activeItems.length}>
-                <ChevronDown className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => void exportInventory('detailed')}>Detaylı</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => void exportInventory('summary')}>Özet</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+      <TabsContent value="active"><Card className="overflow-hidden rounded-2xl shadow-sm"><CardHeader className="space-y-3 border-b bg-muted/20 p-3.5 sm:p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CardTitle className="text-base sm:text-lg">Aktif Karantina Listesi</CardTitle>
+            <Badge variant="secondary" className="tabular-nums">{filteredActiveItems.length}</Badge>
+          </div>
+          <div className="inline-flex shrink-0 items-center" role="group" aria-label="Karantina Excel indirme">
+            <Button type="button" variant="outline" size="sm" className="h-8 rounded-r-none px-2.5 text-xs sm:h-9 sm:px-3" title="Detaylı Excel indir" onClick={() => void exportInventory('detailed')} disabled={exportingInventory || !activeItems.length}>
+              {exportingInventory ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileDown className="mr-1.5 h-4 w-4" />}Excel
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="outline" size="sm" className="-ml-px h-8 w-8 rounded-l-none px-0 focus-visible:z-10 sm:h-9 sm:w-9" aria-label="Excel indirme seçenekleri" disabled={exportingInventory || !activeItems.length}>
+                  <ChevronDown className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => void exportInventory('detailed')}>Detaylı Excel</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void exportInventory('summary')}>Özet Excel</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+            {([
+              ["all", "Tümü"],
+              ["quarantine", "Karantinada"],
+              ["pending", "Direktör Onayı"],
+              ["gm", "GM Onayı"],
+              ["approved", "Onaylandı"],
+              ["rejected", "Reddedildi"],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setActiveStatusFilter(key)}
+                className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${activeStatusFilter === key ? "border-primary bg-primary text-primary-foreground shadow-sm" : "bg-background text-muted-foreground hover:text-foreground"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              aria-label="Aktif karantinada ara"
+              placeholder="Kod, ürün, lot, iş emri ara…"
+              value={activeSearch}
+              onChange={e => setActiveSearch(e.target.value)}
+              className="h-9 rounded-xl bg-background pl-9 pr-8 text-sm"
+            />
+            {activeSearch && (
+              <button type="button" aria-label="Aramayı temizle" onClick={() => setActiveSearch("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       </CardHeader>
       <CardContent className="p-0">
+        {/* Mobil Kart Görünümü */}
+        <ul className="space-y-3 bg-muted/20 p-3 lg:hidden">
+          {filteredActiveItems.length === 0 ? (
+            <li className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-card px-4 py-10 text-center">
+              <ShieldCheck className="size-8 text-muted-foreground/45" />
+              <p className="text-sm font-medium text-muted-foreground">
+                {activeSearch || activeStatusFilter !== "all" ? "Filtreyle eşleşen karantina kaydı yok." : "Aktif karantina kaydı bulunmuyor."}
+              </p>
+              {(activeSearch || activeStatusFilter !== "all") && (
+                <Button size="sm" variant="outline" className="mt-1 h-8 text-xs" onClick={() => { setActiveSearch(""); setActiveStatusFilter("all") }}>
+                  Filtreleri temizle
+                </Button>
+              )}
+            </li>
+          ) : filteredActiveItems.map(item => {
+            const days = quarantineElapsedDays(item.entryDate, now)
+            const takenBy = item.quarantineTakenBy || item.enteredBy
+            const lotMeta = [item.marking, item.grain].filter(Boolean).join(" · ")
+            const entryDay = quarantineEntryDay(item.entryDate)
+            const releaseLocked = item.releaseRequest?.status === "pending" || item.releaseRequest?.status === "approved"
+            const borderTone = item.releaseRequest?.status === "pending" || awaitsQuarantineGeneralManager(item)
+              ? "border-l-amber-500"
+              : item.releaseRequest?.status === "approved"
+                ? "border-l-emerald-500"
+                : item.releaseRequest?.status === "rejected"
+                  ? "border-l-red-500"
+                  : "border-l-blue-500"
+            return (
+              <li key={item.id} className={`overflow-hidden rounded-xl border border-l-4 bg-card shadow-sm ${borderTone}`}>
+                <div className="space-y-2.5 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-sm font-bold text-primary">{item.quarantineCode}</span>
+                      {days !== null && <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">{days} gün</span>}
+                    </div>
+                    {statusBadge(item)}
+                  </div>
+
+                  <div>
+                    <h3 className="text-base font-semibold leading-snug text-foreground">
+                      {item.productType} <span className="text-sm font-normal text-muted-foreground">({item.caliber})</span>
+                    </h3>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                      <span className="rounded bg-muted/70 px-1.5 py-0.5 font-mono font-medium text-foreground">Lot: {item.lotNumber}</span>
+                      {item.workOrderNumber && <span className="rounded border bg-background px-1.5 py-0.5">İE {item.workOrderNumber}</span>}
+                      {lotMeta && <span>{lotMeta}</span>}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 rounded-lg bg-muted/30 p-2.5 text-xs">
+                    <div>
+                      <span className="text-[11px] text-muted-foreground">Miktar / Ağırlık</span>
+                      <p className="mt-0.5 font-semibold tabular-nums text-foreground">{item.approxQuantity.toLocaleString("tr-TR")} adet</p>
+                      <p className="text-[11px] tabular-nums text-muted-foreground">{item.weightKg.toLocaleString("tr-TR")} kg</p>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-muted-foreground">Karantinaya Alan</span>
+                      <p className="mt-0.5 truncate font-medium text-foreground">{takenBy}</p>
+                      <p className="text-[11px] tabular-nums text-muted-foreground">{entryDay ? dateTime(item.entryDate) : "—"}</p>
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border bg-background/60 p-2.5 text-xs">
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Karantina Sebebi</span>
+                    <p className="mt-0.5 whitespace-pre-line leading-relaxed text-foreground">{item.reason}</p>
+                  </div>
+
+                  {item.releaseRequest?.status === "rejected" && (
+                    <div className="rounded-lg border border-red-200 bg-red-50/70 p-2.5 text-xs text-red-700">
+                      <span className="font-semibold">Ret Notu: </span>
+                      <span className="whitespace-pre-line">{item.releaseRequest.generalManagerDecision ? item.releaseRequest.generalManagerDecision.note : item.releaseRequest.reviewNote}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/15 px-3 py-2">
+                  <QuarantineReportsButton item={item} editable={canManage} />
+                  <div className="flex items-center gap-1.5">
+                    {canApprove && item.releaseRequest?.status === "pending" && (
+                      <Button size="sm" className="h-8 gap-1 px-2.5 text-xs" onClick={() => setReviewItem(item)}>
+                        <ClipboardCheck className="size-3.5" /> Karar Ver
+                      </Button>
+                    )}
+                    {canManage && hasFinalQuarantineApproval(item.releaseRequest) && (
+                      <Button size="sm" className="h-8 gap-1 bg-emerald-600 px-2.5 text-xs text-white hover:bg-emerald-700" onClick={() => setCompleteItem(item)}>
+                        <CheckCircle2 className="size-3.5" /> Çıkışı Tamamla
+                      </Button>
+                    )}
+                    {canManage && !releaseLocked && (
+                      <Button size="sm" variant="outline" className="h-8 gap-1 px-2.5 text-xs" onClick={() => setRequestItem(item)}>
+                        <FileCheck2 className="size-3.5" /> Çıkış Talebi
+                      </Button>
+                    )}
+                    <ItemActions item={item} canManage={canManage} canApprove={canApprove} onEdit={() => { setEditingItem(item); setEditorOpen(true) }} onRequest={() => setRequestItem(item)} onReview={() => setReviewItem(item)} onComplete={() => setCompleteItem(item)} onPrint={kind => showDocument(item, kind)} />
+                  </div>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+
+        {/* Masaüstü Tablo Görünümü */}
+        <div className="hidden overflow-x-auto lg:block">
         <Table className="min-w-[1360px] table-fixed">
           <colgroup>
             <col className="w-[138px]" /><col className="w-[168px]" /><col className="w-[142px]" /><col className="w-[96px]" />
@@ -584,7 +787,7 @@ export default function KarantinaPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {activeItems.length === 0 ? <EmptyRow colSpan={10} text="Aktif karantina kaydı bulunmuyor." /> : activeItems.map(item => {
+            {filteredActiveItems.length === 0 ? <EmptyRow colSpan={10} text={activeSearch || activeStatusFilter !== "all" ? "Filtreyle eşleşen karantina kaydı yok." : "Aktif karantina kaydı bulunmuyor."} /> : filteredActiveItems.map(item => {
               const days = quarantineElapsedDays(item.entryDate, now)
               const takenBy = item.quarantineTakenBy || item.enteredBy
               const lotMeta = [item.marking, item.grain].filter(Boolean).join(" · ")
@@ -607,6 +810,7 @@ export default function KarantinaPage() {
             })}
           </TableBody>
         </Table>
+        </div>
       </CardContent></Card></TabsContent>
 
       <TabsContent value="approvals" className="space-y-3">
@@ -659,7 +863,54 @@ export default function KarantinaPage() {
           {historyError && <p role="alert" className="text-sm text-destructive">{historyError}</p>}
           {isAdmin && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showDeletedHistory} onChange={event => setShowDeletedHistory(event.target.checked)} />Silinen kayıtları göster</label>}
         </CardHeader>
-        <CardContent className="p-0"><div className="overflow-x-auto"><Table><TableHeader><TableRow className="bg-muted/40 hover:bg-muted/40"><TableHead>Tarih</TableHead><TableHead>İşlem</TableHead><TableHead>Kayıt / Ürün</TableHead><TableHead>Miktar</TableHead><TableHead>İşlemi Yapan</TableHead><TableHead>Açıklama</TableHead>{isAdmin && <TableHead className="text-right">İşlemler</TableHead>}</TableRow></TableHeader>
+        <CardContent className="p-0">
+          {/* İşlem Geçmişi Mobil Kart Görünümü */}
+          <ul className="space-y-2.5 bg-muted/20 p-3 md:hidden">
+            {visibleActivities.length === 0 ? (
+              <li className="rounded-xl border border-dashed bg-card px-4 py-10 text-center text-sm text-muted-foreground">
+                {archive ? "Seçilen tarihlerde işlem bulunmuyor." : "Henüz işlem geçmişi bulunmuyor."}
+              </li>
+            ) : visibleActivities.map(activity => (
+              <li key={`${activity.itemId}:${activity.id}`} className={`rounded-xl border bg-card p-3 shadow-sm ${activity.deletedAt ? 'opacity-70' : ''}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Badge variant="outline" className={actionStyles[activity.action]}>{actionLabels[activity.action]}</Badge>
+                  <span className="text-[11px] tabular-nums text-muted-foreground">{dateTime(activity.timestamp)}</span>
+                </div>
+                <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-mono text-sm font-bold text-primary">{activity.quarantineCode}</span>
+                    <p className="text-xs text-muted-foreground">{activity.productType} · Lot {activity.lotNumber}</p>
+                  </div>
+                  {activity.quantity != null && (
+                    <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums">{activity.quantity.toLocaleString("tr-TR")} adet</span>
+                  )}
+                </div>
+                {activity.note && <p className="mt-2 whitespace-pre-wrap rounded-lg bg-muted/30 p-2 text-xs leading-relaxed text-foreground">{activity.note}</p>}
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-[11px] text-muted-foreground">
+                  <div>
+                    <span className="font-medium text-foreground">{activity.userName}</span>
+                    {activity.deletedAt && <span className="ml-2 text-destructive">Silindi · {activity.deletedBy}</span>}
+                    {activity.editedAt && <span className="block">Düzenleyen: {activity.editedBy} · {dateTime(activity.editedAt)}</span>}
+                  </div>
+                  {isAdmin && (
+                    <div className="flex items-center gap-1">
+                      {activity.deletedAt ? (
+                        <Button variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={historyBusy || historyReading} onClick={() => { void changeActivity(activity, { action: 'restore' }) }}><Undo2 className="mr-1 h-3.5 w-3.5" />Geri Al</Button>
+                      ) : (
+                        <>
+                          <Button variant="ghost" size="icon" className="size-8" disabled={historyBusy || historyReading} aria-label={`${activity.quarantineCode} geçmiş kaydını düzenle`} onClick={() => setEditingHistory(activity)}><Pencil className="h-3.5 w-3.5" /></Button>
+                          <Button variant="ghost" size="icon" className="size-8 text-destructive" disabled={historyBusy || historyReading} aria-label={`${activity.quarantineCode} geçmiş kaydını sil`} onClick={() => setDeletingHistory(activity)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {/* İşlem Geçmişi Masaüstü Tablo */}
+          <div className="hidden overflow-x-auto md:block"><Table><TableHeader><TableRow className="bg-muted/40 hover:bg-muted/40"><TableHead>Tarih</TableHead><TableHead>İşlem</TableHead><TableHead>Kayıt / Ürün</TableHead><TableHead>Miktar</TableHead><TableHead>İşlemi Yapan</TableHead><TableHead>Açıklama</TableHead>{isAdmin && <TableHead className="text-right">İşlemler</TableHead>}</TableRow></TableHeader>
         <TableBody>{visibleActivities.length === 0 ? <EmptyRow colSpan={isAdmin ? 7 : 6} text={archive ? "Seçilen tarihlerde işlem bulunmuyor." : "Henüz işlem geçmişi bulunmuyor."} /> : visibleActivities.map(activity => <TableRow key={`${activity.itemId}:${activity.id}`} className={activity.deletedAt ? 'bg-muted/40' : undefined}>
           <TableCell className="whitespace-nowrap text-sm">{dateTime(activity.timestamp)}</TableCell><TableCell><Badge variant="outline" className={actionStyles[activity.action]}>{actionLabels[activity.action]}</Badge>{activity.deletedAt && <div className="mt-1 text-xs text-destructive">Silindi · {activity.deletedBy}</div>}</TableCell><TableCell><div className="font-mono text-sm font-semibold">{activity.quarantineCode}</div><div className="text-xs text-muted-foreground">{activity.productType} · Lot {activity.lotNumber}</div></TableCell><TableCell className="tabular-nums">{activity.quantity != null ? `${activity.quantity.toLocaleString("tr-TR")} adet` : '—'}</TableCell><TableCell>{activity.userName}</TableCell><TableCell className="max-w-[360px] whitespace-pre-wrap text-sm">{activity.note || '—'}{activity.editedAt && <div className="mt-1 text-xs text-muted-foreground">Düzenleyen: {activity.editedBy} · {dateTime(activity.editedAt)}</div>}</TableCell>
           {isAdmin && <TableCell><div className="flex justify-end gap-1">{activity.deletedAt ? <Button variant="outline" size="sm" disabled={historyBusy || historyReading} onClick={() => { void changeActivity(activity, { action: 'restore' }) }}><Undo2 className="mr-1 h-4 w-4" />Geri Al</Button> : <><Button variant="ghost" size="icon" disabled={historyBusy || historyReading} aria-label={`${activity.quarantineCode} geçmiş kaydını düzenle`} onClick={() => setEditingHistory(activity)}><Pencil className="h-4 w-4" /></Button><Button variant="ghost" size="icon" disabled={historyBusy || historyReading} className="text-destructive" aria-label={`${activity.quarantineCode} geçmiş kaydını sil`} onClick={() => setDeletingHistory(activity)}><Trash2 className="h-4 w-4" /></Button></>}</div></TableCell>}
@@ -706,8 +957,8 @@ export default function KarantinaPage() {
 }
 
 function StatCard({ icon, label, value, color }: { icon: React.ReactNode; label: string; value: string; color: "blue" | "violet" | "amber" | "emerald" }) {
-  const colors = { blue: "bg-blue-50 text-blue-700", violet: "bg-violet-50 text-violet-700", amber: "bg-amber-50 text-amber-700", emerald: "bg-emerald-50 text-emerald-700" }
-  return <Card><CardContent className="flex items-center gap-4 p-5"><div className={`flex h-11 w-11 items-center justify-center rounded-xl [&>svg]:h-5 [&>svg]:w-5 ${colors[color]}`}>{icon}</div><div><p className="text-sm text-muted-foreground">{label}</p><p className="text-xl font-bold tabular-nums">{value}</p></div></CardContent></Card>
+  const colors = { blue: "bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300", violet: "bg-violet-50 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300", amber: "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300", emerald: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" }
+  return <div className="flex items-center gap-3 rounded-xl border bg-background p-3 sm:p-4"><div className={`flex size-9 shrink-0 items-center justify-center rounded-xl sm:size-11 [&>svg]:size-4 sm:[&>svg]:size-5 ${colors[color]}`}>{icon}</div><div className="min-w-0"><p className="truncate text-[11px] text-muted-foreground sm:text-xs">{label}</p><p className="truncate text-base font-bold tabular-nums sm:text-xl">{value}</p></div></div>
 }
 
 function EmptyRow({ colSpan, text }: { colSpan: number; text: string }) {
