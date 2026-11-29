@@ -67,7 +67,7 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
   const [status,setStatus] = useState(''), [error,setError] = useState('');
   const [scan,setScan]=useState<number|null>(null);
   const [scanner,setScanner]=useState(false);
-  const [qr,setQr]=useState<{number:number; photo?:string; url:string}|null>(null);
+  const [qr,setQr]=useState<{number:number; photo:string; framedPhoto:string; style:'black'|'framed'; url:string}|null>(null);
   const [preview,setPreview]=useState<{src:string; title:string}|null>(null);
   const [detailNumber,setDetailNumber]=useState<number|null>(null);
   const [removePhoto,setRemovePhoto]=useState(false);
@@ -154,8 +154,30 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
     const url=new URL('/silahlik',location.origin);url.searchParams.set('kayit',String(number));
     try {
       const {toDataURL}=await import('qrcode');
-      const photo=await toDataURL(url.href,{width:240,margin:3});
-      if(user&&auth.currentUser===user) setQr({number,photo,url:url.href});
+      const [blackQr, classicQr] = await Promise.all([
+        toDataURL(url.href,{width:480,margin:4,color:{dark:'#ffffff',light:'#000000'}}),
+        toDataURL(url.href,{width:420,margin:2,color:{dark:'#000000',light:'#ffffff'}}),
+      ]);
+      // Build a black-bordered version around classic QR for maximum scanner compatibility on black surfaces
+      let framedPhoto = classicQr;
+      try {
+        const img = new window.Image();
+        img.src = classicQr;
+        await img.decode();
+        const size = 480;
+        const pad = Math.round((size - img.width) / 2);
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(0, 0, size, size);
+          ctx.drawImage(img, pad, pad);
+          framedPhoto = canvas.toDataURL('image/png');
+        }
+      } catch { /* fallback to classicQr */ }
+      if(user&&auth.currentUser===user) setQr({number,photo:blackQr,framedPhoto,style:'black',url:url.href});
     } catch {setStatus('QR oluşturulamadı.');}
   }
 
@@ -616,9 +638,20 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
     </Dialog>
 
     <Dialog open={!!qr} onOpenChange={open=>{if(!open)setQr(null);}}>
-      {qr&&<DialogContent className="w-[calc(100%-1.5rem)] max-w-sm rounded-xl"><DialogHeader><DialogTitle>Envanter QR · #{qr.number}</DialogTitle><DialogDescription>QR yalnızca katalog kaydını açar. Oturum ve liste yetkisi gerekir.</DialogDescription></DialogHeader>
-      <img src={qr.photo} alt="Envanter kaydının QR kodu" width="240" height="240" className="mx-auto rounded-md border bg-white"/>
-      <DialogFooter><Button asChild variant="outline"><a href={qr.url}>Kaydı aç</a></Button><Button asChild><a href={qr.photo} download={'envanter-'+qr.number+'.png'}>QR indir</a></Button></DialogFooter>
+      {qr&&<DialogContent className="w-[calc(100%-1.5rem)] max-w-sm rounded-xl">
+        <DialogHeader>
+          <DialogTitle>Envanter QR · #{qr.number}</DialogTitle>
+          <DialogDescription>Siyah yüzeyler için siyah zeminli veya siyah çerçeveli QR seçip indirebilirsiniz.</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-muted p-1">
+          <button type="button" onClick={()=>setQr({...qr,style:'black'})} className={'rounded-md px-2.5 py-1.5 text-xs font-medium transition '+(qr.style==='black'?'bg-background text-foreground shadow-sm':'text-muted-foreground hover:text-foreground')}>Siyah Zemin</button>
+          <button type="button" onClick={()=>setQr({...qr,style:'framed'})} className={'rounded-md px-2.5 py-1.5 text-xs font-medium transition '+(qr.style==='framed'?'bg-background text-foreground shadow-sm':'text-muted-foreground hover:text-foreground')}>Siyah Çerçeve</button>
+        </div>
+        <img src={qr.style==='black'?qr.photo:qr.framedPhoto} alt="Envanter kaydının QR kodu" width="240" height="240" className="mx-auto rounded-lg border border-black bg-black shadow-sm"/>
+        <DialogFooter>
+          <Button asChild variant="outline"><a href={qr.url}>Kaydı aç</a></Button>
+          <Button asChild><a href={qr.style==='black'?qr.photo:qr.framedPhoto} download={`envanter-${qr.number}-${qr.style==='black'?'siyah':'cerceve'}.png`}>QR indir</a></Button>
+        </DialogFooter>
       </DialogContent>}
     </Dialog>
 
