@@ -44,6 +44,7 @@ import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator, SidebarMenuSub, SidebarMenuSubItem, SidebarMenuSubButton, useSidebar } from "@/components/ui/sidebar";
 import { Badge } from "@/components/ui/badge";
 import { type Permission } from "@/lib/permissions";
+import { canUseNotifications } from "@/lib/notification-preferences";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 type NavLink = {
@@ -355,6 +356,49 @@ export function availableDashboardShortcuts(hasPermission: CheckPermission) {
     } else options.set(link.href, link);
   }
   return [...options.values()].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+}
+
+export function canAccessDashboardRoute(pathname: string, hasPermission: CheckPermission): boolean {
+  const path = pathname.replace(/\/+$/, '') || '/';
+
+  // Özel alt sayfalar ve yardımcı rotalar
+  if (path === '/notification-settings') return canUseNotifications(hasPermission);
+  if (path === '/silahlik' || path.startsWith('/silahlik/')) return hasPermission('view_armory');
+  if (path === '/tasks/calendar') return hasPermission('view_tasks') || hasPermission('view_task_calendar');
+  if (path.startsWith('/cup-ors-sevkiyat/')) return hasPermission('view_shipments');
+  if (path === '/production-photo-import') return hasPermission('import_production_photos');
+  if (path === '/detailed-reports/gunluk-rapor' || path === '/reports') return hasPermission('view_detailed_reports');
+  if (path === '/subscriptions') return hasPermission('manage_roles');
+  if (path === '/google-sheets') return hasPermission('view_detailed_reports') || hasPermission('view_settings');
+  if (path === '/messages') return true;
+  if (path === '/kapsul-fabrikasi') return hasPermission('view_kapsul_fabrikasi');
+  if (path === '/uretim-kontrol-formlari') return hasPermission('view_quality_control');
+  if (path.startsWith('/kalip-zimba-takip/')) return hasPermission('view_mold_logs');
+  if (path.startsWith('/shipments/')) return hasPermission('view_general_shipments') || hasPermission('manage_shipments');
+
+  // Kapsül fabrikası alt sayfaları
+  for (const link of capsuleFactoryLinks) {
+    if (path === link.href || path.startsWith(link.href + '/')) {
+      return hasPermission('view_kapsul_fabrikasi') && canViewNavLink(hasPermission, link);
+    }
+  }
+
+  // Ana fabrika ve alt menü sayfaları (önce tam subItem eşleşmesi)
+  for (const link of mainFactoryLinks) {
+    if (link.subItems) {
+      const sub = link.subItems.find(item => path === item.href || path.startsWith(item.href + '/'));
+      if (sub) {
+        return sub.permission ? canViewPermission(hasPermission, sub.permission) : canViewNavLink(hasPermission, link);
+      }
+    }
+  }
+  for (const link of mainFactoryLinks) {
+    if (path === link.href || path.startsWith(link.href + '/')) {
+      return canViewNavLink(hasPermission, link);
+    }
+  }
+
+  return true;
 }
 
 const NavContent = ({ links }: { links: NavLink[] }) => {

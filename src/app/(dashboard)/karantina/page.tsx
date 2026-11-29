@@ -588,7 +588,7 @@ export default function KarantinaPage() {
     } catch (error) { toast({ title: "İşlem tamamlanamadı", description: errorMessage(error), variant: "destructive" }); throw error }
   }
 
-  if (isCeo && !canViewQuarantine) return <p className="text-sm text-muted-foreground">Karantina görüntüleme yetkiniz bulunmuyor.</p>
+  if (!canViewQuarantine) return <p className="text-sm text-muted-foreground">Karantina görüntüleme yetkiniz bulunmuyor.</p>
   if (!dataLoaded.quarantineItems) return <div className="flex min-h-[55vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
 
   return <div className="min-w-0 space-y-4 pb-8 sm:space-y-6">
