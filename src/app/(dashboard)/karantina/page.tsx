@@ -150,7 +150,6 @@ const FORM_CSS = `
   .q-signatures{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm;margin-top:8mm}.q-sign{border:1px solid #111827;border-radius:3mm;min-height:42mm;padding:3mm;text-align:center}.q-sign h4{margin:0 0 2mm;font-size:11px;text-transform:uppercase}.q-sign .name{font-weight:800;margin-top:3mm}.q-sign .stamp{margin-top:2.5mm;display:inline-block;padding:1mm 2.5mm;border-radius:2mm;font-size:9px;font-weight:800;border:1px solid #059669;color:#047857;background:#ecfdf5}.q-sign .stamp.rejected{border-color:#dc2626;color:#b91c1c;background:#fef2f2}.q-sign .line{margin:10mm 5mm 0;border-top:1px solid #111827;padding-top:2mm;color:#4b5563}
   .q-approval-banner{margin-top:4mm;padding:2.5mm 4mm;border:1.5px solid #059669;background:#ecfdf5;color:#065f46;border-radius:2mm;display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:11px}
   .q-approval-banner.rejected{border-color:#dc2626;background:#fef2f2;color:#991b1b}
-  .q-approval-table{width:100%;border-collapse:collapse;border:1px solid #111827;border-top:0;font-size:10.5px}.q-approval-table th,.q-approval-table td{border:1px solid #d1d5db;padding:2mm 2.5mm;text-align:left;vertical-align:top}.q-approval-table th{background:#f3f4f6;font-weight:700}
   .q-label{margin:0 auto;border:1.5px solid #111827;border-radius:4mm;padding:3mm;font-size:var(--q-label-font,12px)}.q-label h1{font-size:1.4em;text-align:center;margin:0 0 .8em;border-bottom:1px solid #111827;padding-bottom:.6em}.q-label-grid{display:grid;grid-template-columns:40% minmax(0,1fr);gap:.5em;font-size:1em;overflow-wrap:anywhere}.q-label-grid b{color:#374151}.q-reason{margin-top:.8em;border-top:1px solid #111827;padding-top:.6em;font-size:.95em;white-space:pre-wrap;overflow-wrap:anywhere}
   @media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.q-form{page-break-after:avoid}.q-label{page-break-after:avoid}}
 `
@@ -313,54 +312,6 @@ function DecisionAndReleaseDocument({ item, values }: { item: QuarantineItem; va
         <b>Çıkış Sebebi:</b> {values.reason || "—"}
       </div>
     </div>
-    {request && (
-      <div className="q-section">
-        <div className="q-section-title">ONAY SÜRECİ VE TARİH / SAAT KAYITLARI</div>
-        <table className="q-approval-table">
-          <thead>
-            <tr>
-              <th>Aşama</th>
-              <th>Yetkili Kişi</th>
-              <th>Durum</th>
-              <th>Tarih / Saat</th>
-              <th>Not</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><b>Çıkış Talebi</b></td>
-              <td>{request.requestedByName || "—"}</td>
-              <td>Talep Oluşturuldu</td>
-              <td>{dateTime(request.requestedAt)}</td>
-              <td>{request.reason || "—"}</td>
-            </tr>
-            <tr>
-              <td><b>Üretim Direktörü</b></td>
-              <td>{request.reviewedByName || values.directorName || "—"}</td>
-              <td>{request.reviewedAt ? (directorApproved ? "Onaylandı" : "Reddedildi") : "Bekliyor"}</td>
-              <td>{dateTime(request.reviewedAt)}</td>
-              <td>{request.reviewNote || "—"}</td>
-            </tr>
-            <tr>
-              <td><b>Genel Müdür</b></td>
-              <td>{gmDecision?.reviewedByName || values.gmName || "—"}</td>
-              <td>{gmDecision ? (gmDecision.status === 'approved' ? "Onaylandı" : "Reddedildi") : "Bekliyor"}</td>
-              <td>{dateTime(gmDecision?.reviewedAt)}</td>
-              <td>{gmDecision?.note || "—"}</td>
-            </tr>
-            {(request.completedAt || item.releaseDate) && (
-              <tr>
-                <td><b>Karantinadan Çıkış</b></td>
-                <td>{request.completedByName || item.releasedBy || gmDecision?.reviewedByName || "—"}</td>
-                <td>Çıkış Tamamlandı</td>
-                <td>{dateTime(request.completedAt || item.releaseDate)}</td>
-                <td>{request.quantity.toLocaleString("tr-TR")} adet çıkarıldı</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    )}
     <div className="q-signatures" style={{ gridTemplateColumns: "repeat(4,1fr)" }}>
       <Signature title="Karantinaya Alan" name={values.quarantineTakenBy} role="Karantina Teslimi" stamp={item.entryDate ? dateTime(item.entryDate) : undefined} />
       <Signature title="Kalite Kontrol" name={values.qcName} role={values.qcRole} stamp={request?.requestedAt ? dateTime(request.requestedAt) : undefined} />
