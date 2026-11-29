@@ -55,7 +55,7 @@ type NavLink = {
 };
 
 const mainFactoryLinks: NavLink[] = [
-  ...(process.env.NODE_ENV === 'development' ? [{ name: 'Silahlık', href: '/silahlik', icon: ShieldCheck, permission: 'view_armory' as const }] : []),
+  { name: 'Silahlık', href: '/silahlik', icon: ShieldCheck, permission: 'view_armory' },
   {
     name: "Gösterge Paneli",
     href: "/dashboard",
@@ -271,7 +271,7 @@ const mainFactoryLinks: NavLink[] = [
     permission: 'view_document_assistant',
   },
   {
-    name: "Üretim Asistanı",
+    name: "ERP Asistanı",
     href: "/production-assistant",
     icon: Bot,
     permission: 'view_production_assistant',
