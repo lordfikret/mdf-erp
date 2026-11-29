@@ -45,16 +45,19 @@ export const hasFinalQuarantineApproval = (request?: QuarantineReleaseRequest | 
 
 export function reviewQuarantineAsGeneralManager(
   item: QuarantineItem, expectedRequestDate: string, status: 'approved' | 'rejected', note: string,
-  actor: { role: string; name: string; id: string }, now: string, historyId: string,
+  actor: { role: string; name: string; id: string; hasGmPermission?: boolean }, now: string, historyId: string,
 ) {
-  if (!isQuarantineGeneralManager(actor.role)) throw new Error('Bu kararı yalnızca Genel Müdür verebilir.');
+  const isAdmin = actor.role === 'Admin';
+  if (!isAdmin && !actor.hasGmPermission && !isQuarantineGeneralManager(actor.role)) {
+    throw new Error('Bu kararı yalnızca Genel Müdür veya yetkili kullanıcı verebilir.');
+  }
   if (status !== 'approved' && status !== 'rejected') throw new Error('Geçersiz karar.');
   if (typeof note !== 'string' || note.trim().length > 2000) throw new Error('Karar notu en fazla 2.000 karakter olabilir.');
   const request = item.releaseRequest;
   if (!request || !awaitsQuarantineGeneralManager(item) || request.requestedAt !== expectedRequestDate) {
     throw new Error('Talep değişti veya artık Genel Müdür onayı beklemiyor.');
   }
-  if (request.reviewedById === actor.id) throw new Error('Direktör kararı ve Genel Müdür kararı farklı kişilerce verilmelidir.');
+  if (!isAdmin && request.reviewedById === actor.id) throw new Error('Direktör kararı ve Genel Müdür kararı farklı kişilerce verilmelidir.');
   const releaseRequest: QuarantineReleaseRequest = {
     ...request,
     status: status === 'rejected' ? 'rejected' : 'approved',

@@ -4427,7 +4427,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (!snapshot.exists()) throw new Error('Karantina kaydı bulunamadı.');
       const item = { ...snapshot.data(), id: itemId } as QuarantineItem;
       const now = new Date().toISOString();
-      const result = reviewQuarantineAsGeneralManager(item, expectedRequestDate, decision, note, currentUser, now, createQuarantineHistoryId());
+      const result = reviewQuarantineAsGeneralManager(item, expectedRequestDate, decision, note, { ...currentUser, hasGmPermission: hasPermission('approve_quarantine_gm') }, now, createQuarantineHistoryId());
 
       if (decision === 'rejected') {
         transaction.update(itemRef, { releaseRequest: result.releaseRequest, history: arrayUnion(result.entry) });
