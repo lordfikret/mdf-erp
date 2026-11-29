@@ -39,20 +39,23 @@ export function DashboardShortcuts() {
 
   if (!options.length) return null
 
+  const visibleSlots = slots
+    .map((href, index) => ({ href, index, option: byHref.get(href) }))
+    .filter(slot => slot.index < 4 || Boolean(slot.option))
+
   return (
     <>
-      <nav aria-label="Kişisel kısayollar" className="grid w-full min-w-0 grid-cols-[repeat(4,minmax(0,1fr))_auto] gap-1 sm:flex sm:w-auto sm:items-center">
-        {slots.map((href, index) => {
-          const option = byHref.get(href)
+      <nav aria-label="Kişisel kısayollar" className="flex w-full min-w-0 flex-wrap items-center gap-1 sm:w-auto">
+        {visibleSlots.map(({ href, index, option }) => {
           if (!option) {
-            return <Button key={index} type="button" size="sm" variant="outline" className="h-full min-h-11 border-dashed sm:h-9 sm:min-h-0 sm:w-9 sm:px-0"
+            return <Button key={index} type="button" size="sm" variant="outline" className="min-h-10 min-w-10 flex-1 border-dashed sm:h-9 sm:min-h-0 sm:w-9 sm:flex-none sm:px-0"
               title={`${index + 1}. kısayolu ekle`} aria-label={`${index + 1}. kısayolu ekle`} onClick={() => setDraft(slots)}>
               <Plus className="h-4 w-4" />
             </Button>
           }
           const Icon = option.icon
           const active = pathname === href
-          return <Button key={index} asChild variant={active ? 'secondary' : 'outline'} size="sm" className="h-full min-h-11 min-w-0 flex-col gap-1 px-2 py-1 sm:h-9 sm:min-h-0 sm:flex-row sm:gap-1.5">
+          return <Button key={index} asChild variant={active ? 'secondary' : 'outline'} size="sm" className="min-h-10 min-w-0 flex-1 flex-col gap-0.5 px-2 py-1 sm:h-9 sm:min-h-0 sm:flex-none sm:flex-row sm:gap-1.5">
             <Link href={href} prefetch={false} title={option.name} aria-label={option.name} aria-current={active ? 'page' : undefined}>
               <Icon className="h-4 w-4 shrink-0" />
               <span className="max-w-full truncate text-[10px] sm:hidden xl:inline xl:max-w-24 xl:text-xs">{option.name}</span>
@@ -67,7 +70,7 @@ export function DashboardShortcuts() {
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Kişisel kısayollar</DialogTitle>
-            <DialogDescription>En fazla dört sayfa seç. Seçimlerin hesabına kaydedilir.</DialogDescription>
+            <DialogDescription>En fazla sekiz sayfa seçebilirsin. Boş bıraktığın ek kısayollar üst çubukta görünmez.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3">
             {draft?.map((href, index) => (

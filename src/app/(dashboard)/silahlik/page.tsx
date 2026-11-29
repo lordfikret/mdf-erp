@@ -48,10 +48,13 @@ export default function ArmoryPage() {
   const {currentUser, hasPermission} = useStore();
   const email = currentUser?.email?.trim().toLowerCase();
   if (!email || !hasPermission('view_armory')) return <p role="status">Listeyi görüntüleme yetkiniz yok.</p>;
-  return <Catalog key={currentUser?.id + ':' + email} email={email} actorName={currentUser?.name || email}/>;
+  const canManageInventory = hasPermission('manage_armory_inventory');
+  const canRecordCustody = hasPermission('record_armory_custody') || canManageInventory;
+  const canManageQr = hasPermission('manage_armory_qr') || canManageInventory;
+  return <Catalog key={currentUser?.id + ':' + email} email={email} actorName={currentUser?.name || email} canManageInventory={canManageInventory} canRecordCustody={canRecordCustody} canManageQr={canManageQr}/>;
 }
 
-function Catalog({email, actorName}:{email:string; actorName:string}) {
+function Catalog({email, actorName, canManageInventory, canRecordCustody, canManageQr}:{email:string; actorName:string; canManageInventory:boolean; canRecordCustody:boolean; canManageQr:boolean}) {
   const [rows,setRows] = useState<Row[]>([]), [message,setMessage] = useState('Liste yükleniyor…'), [query,setQuery] = useState('');
   const [view,setView] = useState<'inventory'|'logs'>('inventory');
   const [archived,setArchived] = useState(false), [full,setFull] = useState(false);
@@ -307,16 +310,16 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
   }
 
   const actions=(row:Row)=><div className="flex items-center justify-end gap-1">
-    {!row.archived&&(row.activeCheckout
+    {canRecordCustody && !row.archived&&(row.activeCheckout
       ?<Button size="sm" variant="outline" className="h-8 gap-1 rounded-lg border-emerald-500/40 bg-emerald-500/10 px-2 text-xs text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400" title="Silah giriş yap" onClick={()=>openCheckoutPanel(row.number)}><LogIn className="size-3.5"/>Giriş</Button>
       :<Button size="sm" variant="outline" className="h-8 gap-1 rounded-lg px-2 text-xs" title="Silah çıkış yap" onClick={()=>openCheckoutPanel(row.number)}><LogOut className="size-3.5"/>Çıkış</Button>
     )}
     <Button size="icon" variant="ghost" className="size-9 rounded-lg text-muted-foreground hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400 md:size-8" title="Künye, bakım ve arıza geçmişi" aria-label={row.number+' numaralı kaydın detay ve geçmişi'} onClick={()=>{setError('');setDetailNumber(row.number);}}><ClipboardList className="size-4"/></Button>
-    <Button size="icon" variant="ghost" className="size-9 rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary md:size-8" title="QR oluştur" aria-label={row.number+' numaralı kaydın QR kodu'} onClick={()=>void showQr(row.number)}><QrCode className="size-4"/></Button>
-    {row.archived?<Button size="sm" variant="outline" className="h-8 gap-1.5 rounded-lg px-2.5 text-xs" onClick={()=>open({action:'restore',row})}><RotateCcw className="size-3.5"/>Geri al</Button>:<>
+    {canManageQr && <Button size="icon" variant="ghost" className="size-9 rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary md:size-8" title="QR oluştur" aria-label={row.number+' numaralı kaydın QR kodu'} onClick={()=>void showQr(row.number)}><QrCode className="size-4"/></Button>}
+    {canManageInventory && (row.archived?<Button size="sm" variant="outline" className="h-8 gap-1.5 rounded-lg px-2.5 text-xs" onClick={()=>open({action:'restore',row})}><RotateCcw className="size-3.5"/>Geri al</Button>:<>
       <Button size="icon" variant="ghost" className="size-9 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground md:size-8" title="Düzenle" aria-label={row.number+' numaralı kaydı düzenle'} onClick={()=>open({action:'edit',row})}><Pencil className="size-4"/></Button>
       <Button size="icon" variant="ghost" className="size-9 rounded-lg text-muted-foreground hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400 md:size-8" title="Arşive taşı" aria-label={row.number+' numaralı kaydı arşive taşı'} onClick={()=>open({action:'archive',row})}><Archive className="size-4"/></Button>
-    </>}
+    </>)}
   </div>;
 
   const emptyText=scan!==null?'QR koduyla eşleşen kayıt yok.':query||hasFilters?'Seçili filtrelerle eşleşen kayıt yok.':archived?'Arşivde kayıt bulunmuyor.':'Henüz envanter kaydı yok.';
@@ -327,7 +330,7 @@ function Catalog({email, actorName}:{email:string; actorName:string}) {
         <div className="flex items-center gap-3"><ShieldCheck aria-hidden className="size-11 shrink-0 rounded-xl bg-primary/10 p-2.5 text-primary"/><div><h1 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Silahlık</h1><p className="text-xs text-muted-foreground sm:text-sm">Envanter, faal durumu, bakım ve arıza takibi</p></div></div>
         <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
           <Button className="h-11 text-sm sm:h-10" disabled={!!message} onClick={()=>toggleScanner(!scanner)} aria-expanded={scanner}><ScanLine className="mr-2 size-4 shrink-0"/>{scanner?'QR’ı kapat':'QR Oku'}</Button>
-          <Button className="h-11 text-sm sm:h-10" variant="outline" disabled={!!message} onClick={()=>open({action:'add'})}><Plus className="mr-2 size-4 shrink-0"/>Yeni kayıt</Button>
+          {canManageInventory && <Button className="h-11 text-sm sm:h-10" variant="outline" disabled={!!message} onClick={()=>open({action:'add'})}><Plus className="mr-2 size-4 shrink-0"/>Yeni kayıt</Button>}
         </div>
       </div>
       {!message&&<div className="mt-3.5 grid grid-cols-3 gap-2 sm:grid-cols-7">

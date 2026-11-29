@@ -1,4 +1,4 @@
-export const DASHBOARD_SHORTCUT_SLOTS = 4
+export const DASHBOARD_SHORTCUT_SLOTS = 8
 
 export function dashboardShortcutSlots(value: unknown, allowed: ReadonlySet<string>) {
   const seen = new Set<string>()

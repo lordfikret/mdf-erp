@@ -440,7 +440,7 @@ export default function KarantinaPage() {
 
   const canManage = hasPermission("manage_quarantine")
   const isAdmin = currentUser?.role === 'Admin'
-  const canGmApprove = isCeo || isAdmin
+  const canGmApprove = isCeo || isAdmin || hasPermission("approve_quarantine_gm")
   const isProductionDirector = currentUser?.role?.toLocaleLowerCase("tr-TR").includes("üretim direktör")
   const canApprove = hasPermission("approve_quarantine_release") || !!isProductionDirector
   const activeItems = React.useMemo(() => quarantineItems.filter(item => item.status === "active" && !item.deletedAt).sort((a, b) => b.entryDate.localeCompare(a.entryDate)), [quarantineItems])

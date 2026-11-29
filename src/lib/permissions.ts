@@ -22,6 +22,7 @@ export type Permission =
   | 'manage_filling_line_records'
   | 'delete_filling_line_records'
   | 'manage_filling_line_settings'
+  | 'import_production_photos'
   // Mold/Punch Tracking
   | 'view_mold_logs'
   | 'manage_mold_logs'
@@ -63,6 +64,7 @@ export type Permission =
   | 'manage_armory_inventory'
   | 'manage_armory_qr'
   | 'approve_quarantine_release'
+  | 'approve_quarantine_gm'
   // Quality Control
   | 'view_quality_control'
   | 'manage_gkk_definitions' // New permission to manage suppliers, products, types
@@ -318,6 +320,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
             { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkış Talebi)'},
             { id: 'approve_quarantine_release', label: 'Karantina Çıkışını Onayla (Üretim Direktörü)'},
+            { id: 'approve_quarantine_gm', label: 'Karantina Çıkışını Onayla (Genel Müdür)'},
         ]
     },
     ...(process.env.NODE_ENV === 'development' ? {
@@ -396,11 +399,12 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         ]
     },
     productionAssistant: {
-        label: 'Üretim Asistanı',
+        label: 'ERP Asistanı',
         permissions: [
-            { id: 'view_production_assistant', label: 'Üretim Asistanını Görüntüle' },
-            { id: 'ask_production_assistant', label: 'Üretim Asistanına Soru Sor ve Rapor Oluştur' },
-            { id: 'export_production_assistant', label: 'Üretim Asistanı Raporunu Excel Olarak İndir' },
+            { id: 'view_production_assistant', label: 'ERP Asistanını Görüntüle' },
+            { id: 'ask_production_assistant', label: 'ERP Asistanına Soru Sor ve Rapor Oluştur' },
+            { id: 'export_production_assistant', label: 'ERP Asistanı Raporunu Excel Olarak İndir' },
+            { id: 'import_production_photos', label: 'Defter Fotoğraflarını Oku ve Onaylı Üretim Aktarımı Yap' },
         ],
     },
     communication: {

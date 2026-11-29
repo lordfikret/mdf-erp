@@ -76,6 +76,8 @@ async function handle(request: Request, mutate: boolean) {
     const permissions = { ...role?.permissions, ...profile.customPermissions };
     if (!admin && permissions.view_armory !== true) return reply({ error: 'Bu listeyi görüntüleme yetkiniz yok.' }, 403);
     const sensitive = admin || permissions.view_armory_sensitive === true;
+    const canManageInventory = admin || permissions.manage_armory_inventory === true;
+    const canRecordCustody = admin || permissions.record_armory_custody === true || canManageInventory;
 
     if (mutate) {
       if (!request.headers.get('content-type')?.includes('application/json')) return reply({ error: 'Geçersiz içerik tipi.' }, 415);
@@ -107,6 +109,12 @@ async function handle(request: Request, mutate: boolean) {
       }
       input = await normalizeInput(input);
       const data = input as Record<string, unknown>;
+      const action = String(data.action || '');
+      if (action === 'checkout' || action === 'checkin') {
+        if (!canRecordCustody) return reply({ error: 'Silah teslim/iade (çıkış/giriş) yetkiniz yok.' }, 403);
+      } else {
+        if (!canManageInventory) return reply({ error: 'Silahlık envanterini düzenleme yetkiniz yok.' }, 403);
+      }
 
       if (data.action === 'add') {
         await db.runTransaction(async tx => {

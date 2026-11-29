@@ -4416,9 +4416,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const reviewQuarantineGeneralManager = React.useCallback(async (itemId: string, expectedRequestDate: string, decision: 'approved' | 'rejected', note: string) => {
     const currentUser = state.currentUser;
-    const allowed = Boolean(currentUser && (currentUser.role === 'Admin' || (hasPermission('view_quarantine') && isQuarantineGeneralManager(currentUser.role))));
+    const allowed = Boolean(currentUser && (currentUser.role === 'Admin' || hasPermission('approve_quarantine_gm') || (hasPermission('view_quarantine') && isQuarantineGeneralManager(currentUser.role))));
     if (!currentUser || !allowed) {
-      throw new Error('Bu kararı yalnızca Genel Müdür veya Admin verebilir.');
+      throw new Error('Bu kararı verme yetkiniz bulunmuyor.');
     }
     const notification = decision === 'approved' ? await prepareWorkflowNotification(currentUser, 'quarantine', itemId) : null;
     await runTransaction(db, async transaction => {
