@@ -148,8 +148,6 @@ const FORM_CSS = `
   .q-grid{display:grid;grid-template-columns:1fr 1fr;border:1px solid #111827;border-top:0}.q-field{display:grid;grid-template-columns:39mm 1fr;min-height:9mm;border-bottom:1px solid #d1d5db}.q-field:nth-child(odd){border-right:1px solid #d1d5db}.q-field:nth-last-child(-n+2){border-bottom:0}.q-field b,.q-field span{padding:2mm 3mm}.q-field b{background:#f8fafc}
   .q-box{border:1px solid #111827;border-top:0;min-height:20mm;padding:3mm;white-space:pre-wrap}.q-box.tall{min-height:35mm}
   .q-signatures{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm;margin-top:8mm}.q-sign{border:1px solid #111827;border-radius:3mm;min-height:42mm;padding:3mm;text-align:center}.q-sign h4{margin:0 0 2mm;font-size:11px;text-transform:uppercase}.q-sign .name{font-weight:800;margin-top:3mm}.q-sign .stamp{margin-top:2.5mm;display:inline-block;padding:1mm 2.5mm;border-radius:2mm;font-size:9px;font-weight:800;border:1px solid #059669;color:#047857;background:#ecfdf5}.q-sign .stamp.rejected{border-color:#dc2626;color:#b91c1c;background:#fef2f2}.q-sign .line{margin:10mm 5mm 0;border-top:1px solid #111827;padding-top:2mm;color:#4b5563}
-  .q-approval-banner{margin-top:4mm;padding:2.5mm 4mm;border:1.5px solid #059669;background:#ecfdf5;color:#065f46;border-radius:2mm;display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:11px}
-  .q-approval-banner.rejected{border-color:#dc2626;background:#fef2f2;color:#991b1b}
   .q-label{margin:0 auto;border:1.5px solid #111827;border-radius:4mm;padding:3mm;font-size:var(--q-label-font,12px)}.q-label h1{font-size:1.4em;text-align:center;margin:0 0 .8em;border-bottom:1px solid #111827;padding-bottom:.6em}.q-label-grid{display:grid;grid-template-columns:40% minmax(0,1fr);gap:.5em;font-size:1em;overflow-wrap:anywhere}.q-label-grid b{color:#374151}.q-reason{margin-top:.8em;border-top:1px solid #111827;padding-top:.6em;font-size:.95em;white-space:pre-wrap;overflow-wrap:anywhere}
   @media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.q-form{page-break-after:avoid}.q-label{page-break-after:avoid}}
 `
@@ -280,8 +278,6 @@ function LabelDocument({ item, width, height }: { item: QuarantineItem; width: n
 function DecisionAndReleaseDocument({ item, values }: { item: QuarantineItem; values: Record<string, string> }) {
   const request = item.releaseRequest
   const gmDecision = request?.generalManagerDecision
-  const fullyApproved = request?.status === 'approved' && gmDecision?.status === 'approved'
-  const rejected = request?.status === 'rejected' || gmDecision?.status === 'rejected'
   const directorApproved = Boolean(request?.reviewedAt && (request.status === 'approved' || gmDecision))
   const directorStamp = request?.reviewedAt
     ? `${directorApproved ? '✓ ONAYLANDI' : '✕ REDDEDİLDİ'} · ${dateTime(request.reviewedAt)}`
@@ -292,12 +288,6 @@ function DecisionAndReleaseDocument({ item, values }: { item: QuarantineItem; va
 
   return <><style dangerouslySetInnerHTML={{ __html: FORM_CSS }} /><div className="q-form q-print-root">
     <PrintHeader title="KARANTİNA ÜRÜN KARAR VE ÇIKIŞ FORMU" documentNo="KK-FR-24 / KK-FR-25" />
-    {(fullyApproved || rejected) && (
-      <div className={`q-approval-banner${rejected ? ' rejected' : ''}`}>
-        <span>{fullyApproved ? '✓ DİJİTAL ONAYLI KARANTİNA ÇIKIŞ RAPORU' : '✕ ÇIKIŞ TALEBİ REDDEDİLDİ'}</span>
-        <span>{dateTime(gmDecision?.reviewedAt || request?.completedAt || item.releaseDate)}</span>
-      </div>
-    )}
     <div className="q-section"><div className="q-section-title">ÜRÜN BİLGİLERİ</div><ProductFields item={item} /></div>
     <div className="q-section"><div className="q-section-title">KARANTİNA SEBEBİ</div><div className="q-box">{item.reason}</div></div>
     <div className="q-section"><div className="q-section-title">KALİTE KONTROL AÇIKLAMASI</div><div className="q-box">{values.qcExplanation || "—"}</div></div>
