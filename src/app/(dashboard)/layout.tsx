@@ -4,7 +4,7 @@
 import * as React from "react";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { MainNav, canAccessDashboardRoute } from "@/components/main-nav";
+import { MainNav } from "@/components/main-nav";
 import { ThemeToggle } from "@/components/theme-toggle";
 import {
   Sidebar,
@@ -18,8 +18,7 @@ import { UserNav } from "@/components/user-nav";
 import { DashboardShortcuts } from "@/components/dashboard-shortcuts";
 import { TaskNotificationBell } from '@/components/task-notification-bell';
 import { useStore } from "@/lib/store";
-import { Loader2, ShieldAlert } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Loader2 } from "lucide-react";
 import { GlobalDataLoader } from "@/components/global-data-loader";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -49,7 +48,7 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const { loggedInUserEmail, currentUser, isLoading, hasPermission, dataLoaded } = useStore();
+  const { loggedInUserEmail, currentUser, isLoading } = useStore();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -81,9 +80,6 @@ export default function DashboardLayout({
     );
   }
 
-
-  const waitingRoles = currentUser.role !== 'Admin' && !dataLoaded.roles;
-  const routeAllowed = currentUser.role === 'Admin' || waitingRoles || canAccessDashboardRoute(pathname, hasPermission);
 
   return (
     <SidebarProvider>
@@ -120,20 +116,7 @@ export default function DashboardLayout({
             </div>
           </div>
         </header>
-        <main className={cn("flex-1", pathname === '/yoklama' ? 'p-0' : ['/mesailer', '/mesailerim'].includes(pathname) ? 'p-2 md:p-3' : 'p-4 md:p-8')}>
-          {waitingRoles ? (
-            <div className="flex min-h-[45vh] items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-primary" /></div>
-          ) : !routeAllowed ? (
-            <div className="mx-auto mt-10 max-w-md rounded-2xl border bg-card p-6 text-center shadow-sm">
-              <div className="mx-auto flex size-12 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
-                <ShieldAlert className="size-6" />
-              </div>
-              <h1 className="mt-3 text-lg font-semibold">Bu sayfaya erişim yetkiniz yok</h1>
-              <p className="mt-1 text-sm text-muted-foreground">Bu ekranı görüntülemek için gerekli yetki hesabınızda tanımlı değil.</p>
-              <Button className="mt-4" variant="outline" onClick={() => router.replace(hasPermission('view_dashboard') ? '/dashboard' : '/tasks')}>Ana Sayfaya Dön</Button>
-            </div>
-          ) : children}
-        </main>
+        <main className={cn("flex-1", pathname === '/yoklama' ? 'p-0' : ['/mesailer', '/mesailerim'].includes(pathname) ? 'p-2 md:p-3' : 'p-4 md:p-8')}>{children}</main>
       </SidebarInset>
     </SidebarProvider>
   );
