@@ -294,6 +294,7 @@ export type Shipment = {
   productName?: string;
   customerName: string;
   palletCount: number;
+  plannedQuantity?: number;
   lots?: ShipmentLot[];
   pallets?: ShipmentPallet[];
   activityHistory?: ShipmentActivity[];

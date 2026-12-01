@@ -117,14 +117,22 @@ export const getShipmentPlanningTotals = (shipment: Shipment) => {
   // Önceki sürümde numune palet seviyesindeydi; eski sevkiyatlar için bu toplamı koruruz.
   const legacyPalletWitnessSampleCount = pallets.reduce((sum, pallet) => sum + Math.max(0, pallet.witnessSampleCount || 0), 0);
   const witnessSampleCount = hasLotBasedSamples ? lotWitnessSampleCount : legacyPalletWitnessSampleCount;
+  const plannedQuantity = typeof shipment.plannedQuantity === 'number' && Number.isFinite(shipment.plannedQuantity) && shipment.plannedQuantity > 0
+    ? Math.floor(shipment.plannedQuantity)
+    : 0;
+  const targetQuantity = plannedQuantity > 0 ? plannedQuantity : totalLotQuantity;
+  const remainingQuantity = Math.max(0, targetQuantity - allocatedQuantity);
   return {
     totalLotQuantity,
+    plannedQuantity,
+    targetQuantity,
     allocatedQuantity,
     unallocatedQuantity: Math.max(0, totalLotQuantity - allocatedQuantity),
+    remainingQuantity,
     boxCount,
     lotWitnessSampleCount,
     legacyPalletWitnessSampleCount,
     witnessSampleCount,
-    completionRate: totalLotQuantity > 0 ? Math.min(100, (allocatedQuantity / totalLotQuantity) * 100) : 0,
+    completionRate: targetQuantity > 0 ? Math.min(100, (allocatedQuantity / targetQuantity) * 100) : 0,
   };
 };
