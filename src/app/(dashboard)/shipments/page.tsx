@@ -706,7 +706,6 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
                 <span className="font-semibold text-foreground">Sevkiyat Ürün Dağıtım İlerlemesi</span>
                 <span className="rounded-md bg-background px-2 py-0.5 font-mono text-[11px] tabular-nums text-muted-foreground ring-1 ring-border">
                   {totals.allocatedQuantity.toLocaleString('tr-TR')} / {totals.targetQuantity.toLocaleString('tr-TR')} adet
-                  {totals.plannedQuantity > 0 ? ' (Hedef)' : ' (Lot toplamı)'}
                 </span>
               </div>
               <div className="flex items-center gap-2">
