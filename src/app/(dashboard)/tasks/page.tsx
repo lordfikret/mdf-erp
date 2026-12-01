@@ -43,7 +43,13 @@ import {
   Search,
   Settings,
   X,
-  Check
+  Check,
+  Users,
+  Paperclip,
+  ListChecks,
+  BarChart2,
+  FileText,
+  UserPlus
 } from "lucide-react";
 import {
   Dialog,
@@ -463,132 +469,77 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
         );
     };
 
+    const selectedCcUsers = ccCandidates.filter(user => ccIds.includes(user.id));
+
     return (
         <Dialog open={isOpen} onOpenChange={open => { if (!saving && !groupSaving) setOpen(open); }}>
-            <DialogContent className="flex max-h-[94dvh] w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden rounded-xl p-0 sm:max-w-3xl">
-                <DialogHeader className="border-b px-4 py-4 sm:px-6">
-                    <DialogTitle>{task ? "Görevi Düzenle" : "Yeni Görev Oluştur"}</DialogTitle>
-                    <DialogDescription>Görev detaylarını girin ve bir veya daha fazla kullanıcıya atayın.</DialogDescription>
-                </DialogHeader>
-                <div className="grid min-h-0 gap-4 overflow-y-auto px-4 py-4 sm:grid-cols-2 sm:px-6">
-                     <div className="order-1 space-y-2 sm:col-span-2">
-                        <Label htmlFor="title">Görev Başlığı</Label>
-                        <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} />
-                    </div>
-                     <div className="order-2 space-y-2 sm:col-span-2">
-                        <Label htmlFor="description">Açıklama</Label>
-                        <Textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} />
-                    </div>
-                    <div className="contents">
-                       <div className={cn("order-4 min-w-0 space-y-2", !hasPermission('manage_task_groups') && 'sm:col-span-2')}>
-                            <Label>Atanan Kişiler</Label>
-                            <Popover open={openCombobox} onOpenChange={setOpenCombobox}>
-                              <PopoverTrigger asChild>
-                                <Button
-                                  variant="outline"
-                                  className="w-full justify-start overflow-hidden min-h-[40px] h-auto"
-                                >
-                                  <div className="flex gap-2 items-center flex-wrap">
-                                    {selectedUsers.length > 0 ? selectedUsers.map(user => (
-                                        <Badge
-                                            key={user.id}
-                                            variant="secondary"
-                                            className="rounded-sm px-1 font-normal"
-                                        >
-                                            {user.name}
-                                            <div
-                                                role="button"
-                                                tabIndex={0}
-                                                className="ml-1 rounded-full outline-none ring-offset-background focus:ring-2 focus:ring-ring focus:ring-offset-2"
-                                                onMouseDown={(e) => {
-                                                  e.preventDefault();
-                                                  e.stopPropagation();
-                                                }}
-                                                onClick={(e) => {
-                                                    e.preventDefault();
-                                                    e.stopPropagation();
-                                                    toggleUserSelection(user.id);
-                                                }}
-                                            >
-                                                <X className="h-3 w-3 text-muted-foreground hover:text-foreground" />
-                                            </div>
-                                        </Badge>
-                                    )) : "Kullanıcı seçin"}
-                                  </div>
-                                </Button>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-[300px] max-w-[calc(100vw-2rem)] p-0" align="start">
-                                <Command shouldFilter={false}>
-                                  <CommandInput placeholder="Kullanıcı ara..." value={userSearch} onValueChange={setUserSearch} />
-                                  <CommandList>
-                                    <CommandEmpty>Kullanıcı bulunamadı.</CommandEmpty>
-                                    <CommandGroup>
-                                      {filteredUsers.map((user) => {
-                                        const isSelected = assigneeIds.includes(user.id);
-                                        return (
-                                          <CommandItem key={user.id} value={user.id} onSelect={() => toggleUserSelection(user.id)} className="cursor-pointer min-h-10" disabled={saving || groupSaving}>
-                                            <div className={cn( "mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary", isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible" )}>
-                                              <Check className={cn("h-4 w-4")} />
-                                            </div>
-                                            <span>{user.name}</span>
-                                          </CommandItem>
-                                        );
-                                      })}
-                                    </CommandGroup>
-                                  </CommandList>
-                                </Command>
-                              </PopoverContent>
-                            </Popover>
-                            {!task && <div className="space-y-2 border-t pt-2">
-                              <Label htmlFor="task-cc">CC · Bilgi</Label>
-                              <Popover open={ccOpen} onOpenChange={open => { setCcOpen(open); if (!open) setCcSearch(""); }}>
-                                <PopoverTrigger asChild><Button id="task-cc" type="button" variant="outline" role="combobox" aria-expanded={ccOpen} disabled={saving}
-                                  className="h-auto min-h-10 w-full justify-start whitespace-normal text-left">
-                                  {ccCandidates.filter(user => ccIds.includes(user.id)).map(user => user.name).join(', ') || 'Kullanıcı seçin'}
-                                </Button></PopoverTrigger>
-                                <PopoverContent className="w-[300px] max-w-[calc(100vw-2rem)] p-0" align="start">
-                                  <Command shouldFilter={false}>
-                                    <CommandInput placeholder="Kullanıcı ara..." value={ccSearch} onValueChange={setCcSearch} />
-                                    <CommandList><CommandEmpty>Kullanıcı bulunamadı.</CommandEmpty><CommandGroup>
-                                      {filterTaskUsers(ccCandidates, ccSearch).map(user => <CommandItem key={user.id} value={user.id} onSelect={() => toggleCc(user.id)} className="min-h-10 cursor-pointer" disabled={saving}>
-                                        <div className={cn("mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary", ccIds.includes(user.id) ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible")}><Check className="h-4 w-4" /></div>
-                                        {user.name}
-                                      </CommandItem>)}
-                                    </CommandGroup></CommandList>
-                                  </Command>
-                                </PopoverContent>
-                              </Popover>
-                              <div className="flex flex-wrap gap-1.5">{ccCandidates.filter(user => ccIds.includes(user.id)).map(user =>
-                                <Button key={user.id} type="button" size="sm" variant="outline" disabled={saving}
-                                  onClick={() => toggleCc(user.id)} aria-label={`${user.name} kişisini bilgi listesinden çıkar`}>
-                                  {user.name}<X className="ml-1 h-3 w-3" />
-                                </Button>)}</div>
-                            </div>}
-                            <div className="space-y-1 border-t pt-2">
-                                <Label htmlFor="dueDate">Son Teslim Tarihi</Label>
-                                <Input id="dueDate" type="date" value={dueDate ? taskDayKey(dueDate) : ''} disabled={saving} onChange={event => setDueDate(event.target.value ? new Date(event.target.value + 'T12:00:00') : undefined)} />
-                            </div>
+            <DialogContent className="flex max-h-[92dvh] w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-3xl">
+                <DialogHeader className="shrink-0 border-b bg-muted/25 px-5 py-4 sm:px-6">
+                    <div className="flex items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                            {task ? <FileText className="h-4 w-4" /> : <PlusCircle className="h-4 w-4" />}
+                        </div>
+                        <div className="min-w-0 text-left">
+                            <DialogTitle className="text-base sm:text-lg">{task ? "Görevi Düzenle" : "Yeni Görev Oluştur"}</DialogTitle>
+                            <DialogDescription className="text-xs sm:text-sm">
+                                {task ? "Görev detaylarını, atanan kişileri veya önceliği güncelleyin." : "Görev bilgilerini girin, ekip üyelerine atayın ve gerekirse ek içerik ekleyin."}
+                            </DialogDescription>
                         </div>
                     </div>
-                    {hasPermission('manage_task_groups') && <section className="order-3 min-w-0 space-y-3 rounded-lg border bg-muted/20 p-3">
-                        <div className="flex gap-1 rounded-lg bg-muted p-1"><Button size="sm" className="flex-1" variant={!editingGroups ? 'secondary' : 'ghost'} onClick={() => setEditingGroups(false)}>Gruplarım</Button><Button size="sm" className="flex-1" variant={editingGroups ? 'secondary' : 'ghost'} onClick={() => setEditingGroups(true)}>Grupları düzenle</Button></div>
-                        <div className="flex items-center justify-between gap-2"><Label>Atama Gruplarım</Label><Button variant="ghost" size="sm" disabled={saving || groupSaving} onClick={() => { setAssigneeIds([]); setEditingGroupId(null); setGroupName(""); }}>Seçimi Temizle</Button></div>
-                        <div className="max-h-52 space-y-1 overflow-y-auto">{!groups.length && <p className="py-2 text-xs text-muted-foreground">Kayıtlı grup yok.</p>}{groups.map(group => <div key={group.id} className="flex items-center rounded-md border bg-background">
-                            <Button size="sm" variant="ghost" className="min-w-0 flex-1 justify-start gap-2" disabled={saving || groupSaving} onClick={() => setAssigneeIds(previous => applyTaskGroup(previous, group.memberIds, assignableUsers.map(user => user.id)))}><span className="min-w-0 truncate">{group.name}</span><span className="shrink-0 text-xs text-muted-foreground">{group.memberIds.filter(id => assignableUsers.some(user => user.id === id)).length}</span></Button>
-                            {editingGroups && <><Button size="icon" variant="ghost" className="ml-auto h-8 w-8 shrink-0" aria-label={group.name + " grubunu düzenle"} disabled={saving || groupSaving} onClick={() => { setGroupName(group.name); setEditingGroupId(group.id); setAssigneeIds(group.memberIds.filter(id => assignableUsers.some(user => user.id === id))); }}><Settings className="h-3.5 w-3.5" /></Button>
-                            <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0 text-destructive" aria-label={group.name + " grubunu sil"} disabled={saving || groupSaving} onClick={() => void persistGroup(group.id)}><X className="h-3.5 w-3.5" /></Button></>}
-                        </div>)}</div>
-                        {editingGroups && <div className="flex flex-col gap-2">
-                            <Input aria-label="Atama grubu adı" placeholder="Grup adı · Örn. Kalite Kontrol" maxLength={60} value={groupName} disabled={saving || groupSaving} onChange={event => setGroupName(event.target.value)} />
-                            <Button variant="outline" disabled={saving || groupSaving || !groupName.trim() || !assigneeIds.length} onClick={() => void persistGroup()}>{groupSaving ? "Kaydediliyor…" : editingGroupId ? "Grubu Güncelle" : "Grup Kaydet"}</Button>
-                            {editingGroupId && <Button variant="ghost" disabled={groupSaving} onClick={() => { setEditingGroupId(null); setGroupName(""); }}>Vazgeç</Button>}
-                        </div>}
-                    </section>}
-                     <div className="order-5 grid grid-cols-2 gap-4 sm:col-span-2">
-                         <div className="space-y-2">
-                            <Label htmlFor="status">Durum</Label>
+                </DialogHeader>
+
+                <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+                    {/* Temel Bilgiler */}
+                    <section className="space-y-3.5">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="title" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                Görev Başlığı <span className="text-destructive">*</span>
+                            </Label>
+                            <Input
+                                id="title"
+                                className="h-10 text-sm font-medium"
+                                placeholder="Örn: Kalite kontrol raporu hazırlanacak"
+                                value={title}
+                                disabled={saving}
+                                onChange={(e) => setTitle(e.target.value)}
+                            />
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="description" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                Açıklama
+                            </Label>
+                            <Textarea
+                                id="description"
+                                rows={3}
+                                className="resize-y text-sm"
+                                placeholder="Görev kapsamı, beklentiler veya önemli notlar..."
+                                value={description}
+                                disabled={saving}
+                                onChange={(e) => setDescription(e.target.value)}
+                            />
+                        </div>
+                    </section>
+
+                    {/* Planlama & Durum */}
+                    <section className="grid grid-cols-1 gap-3 rounded-xl border bg-muted/15 p-3.5 sm:grid-cols-3">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="dueDate" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                                <CalendarIcon className="h-3.5 w-3.5" />
+                                Son Teslim Tarihi
+                            </Label>
+                            <Input
+                                id="dueDate"
+                                type="date"
+                                className="h-9 bg-background text-sm"
+                                value={dueDate ? taskDayKey(dueDate) : ''}
+                                disabled={saving}
+                                onChange={event => setDueDate(event.target.value ? new Date(event.target.value + 'T12:00:00') : undefined)}
+                            />
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="status" className="text-xs font-medium text-muted-foreground">Durum</Label>
                             <Select disabled={!!task && !hasPermission('update_task_status')} value={status} onValueChange={(v) => setStatus(v as Task['status'])}>
-                                <SelectTrigger id="status">
+                                <SelectTrigger id="status" className="h-9 bg-background text-sm">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -599,28 +550,413 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                                 </SelectContent>
                             </Select>
                         </div>
-                        <div className="space-y-2">
-                            <Label htmlFor="priority">Öncelik</Label>
+                        <div className="space-y-1.5">
+                            <Label htmlFor="priority" className="text-xs font-medium text-muted-foreground">Öncelik</Label>
                             <Select value={priority} onValueChange={(v) => setPriority(v as Task['priority'])}>
-                                <SelectTrigger id="priority">
+                                <SelectTrigger id="priority" className="h-9 bg-background text-sm">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="Düşük">Düşük</SelectItem>
-                                    <SelectItem value="Orta">Orta</SelectItem>
-                                    <SelectItem value="Yüksek">Yüksek</SelectItem>
+                                    <SelectItem value="Düşük">
+                                        <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-emerald-500" />Düşük</span>
+                                    </SelectItem>
+                                    <SelectItem value="Orta">
+                                        <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-amber-500" />Orta</span>
+                                    </SelectItem>
+                                    <SelectItem value="Yüksek">
+                                        <span className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-rose-500" />Yüksek</span>
+                                    </SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
-                    </div>
-                    {!task && hasPermission('manage_task_checklist') && <section className="order-6 space-y-2 rounded-xl border p-3 sm:col-span-2" aria-label="Yeni görev yapılacakları"><Label>Yapılacaklar · To-do</Label><div className="flex gap-2"><Input aria-label="Yeni yapılacak madde" maxLength={300} value={checklistText} disabled={saving} onChange={event => setChecklistText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && checklistText.trim() && draftChecklist.length < 100) { event.preventDefault(); setDraftChecklist(previous => [...previous, { id: crypto.randomUUID(), text: checklistText.trim() }]); setChecklistText(''); } }} /><Button type="button" variant="outline" disabled={saving || !checklistText.trim() || draftChecklist.length >= 100} onClick={() => { setDraftChecklist(previous => [...previous, { id: crypto.randomUUID(), text: checklistText.trim() }]); setChecklistText(''); }}>Ekle</Button></div><ul className="max-h-48 space-y-1 overflow-y-auto">{draftChecklist.map(item => <li key={item.id} className="flex items-center gap-2"><span className="min-w-0 flex-1 break-words text-sm">☐ {item.text}</span><Button type="button" size="icon" variant="ghost" disabled={saving} aria-label={`${item.text} maddesini kaldır`} onClick={() => setDraftChecklist(previous => previous.filter(row => row.id !== item.id))}><X className="h-4 w-4" /></Button></li>)}</ul></section>}
-                    {!task && hasPermission('manage_task_attachments') && <section className="order-7 space-y-2 rounded-xl border p-3 sm:col-span-2"><Label htmlFor="task-files">Dosyalar ve Görseller</Label><Input id="task-files" type="file" multiple accept={TASK_FILE_ACCEPT} disabled={saving} onChange={event => { try { const selected = Array.from(event.target.files || []); selected.forEach(taskFileType); if (files.length + selected.length > 10) throw Error('En fazla 10 dosya eklenebilir.'); setFiles(previous => [...previous, ...selected.map(file => ({ file, description: '' }))]); } catch (error) { toast({ title: 'Dosya eklenemedi', description: error instanceof Error ? error.message : '', variant: 'destructive' }); } event.target.value = ''; }} /><p className="text-xs text-muted-foreground">Dosya başına en fazla 20 MB. Görseller küçültülerek saklanır.</p><div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{files.map(({ file, description }, index) => <div key={`${file.name}-${index}`} className="min-w-0 space-y-2 rounded-lg border p-2"><div className="flex min-w-0 items-center gap-1 text-xs"><span className="min-w-0 flex-1 truncate" title={file.name}>{file.name}</span><Button size="icon" className="h-7 w-7 shrink-0" variant="ghost" aria-label={`${file.name} kaldır`} disabled={saving} onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}><X className="h-3 w-3" /></Button></div><Textarea rows={2} maxLength={TASK_ATTACHMENT_DESCRIPTION_LIMIT} value={description} disabled={saving} aria-label={`${file.name} açıklaması`} placeholder="Dosya açıklaması" onChange={event => setFiles(previous => previous.map((item, i) => i === index ? { ...item, description: event.target.value } : item))} /></div>)}</div></section>}
-                {!task && hasPermission('manage_task_polls') && <section className="order-8 space-y-2 rounded-xl border p-3 sm:col-span-2" aria-label="Yeni görev anketi"><label className="flex cursor-pointer items-center gap-2 text-sm font-semibold"><input type="checkbox" className="size-4 accent-primary" checked={pollEnabled} disabled={saving} onChange={e => setPollEnabled(e.target.checked)} />Anket ekle</label>{pollEnabled && <div className="mt-2 space-y-2"><Input aria-label="Yeni görev anket sorusu" placeholder="Anket sorusu" maxLength={300} value={pollQuestion} disabled={saving} onChange={e => setPollQuestion(e.target.value)} />{pollOptions.map((option, index) => <div key={index} className="flex gap-1"><Input aria-label={`Anket seçeneği ${index + 1}`} placeholder={`Seçenek ${index + 1}`} maxLength={150} value={option} disabled={saving} onChange={e => setPollOptions(old => old.map((v, i) => i === index ? e.target.value : v))} />{pollOptions.length > 2 && <Button type="button" size="icon" variant="ghost" disabled={saving} aria-label={`Seçenek ${index + 1} kaldır`} onClick={() => setPollOptions(old => old.filter((_, i) => i !== index))}><X className="size-4" /></Button>}</div>)}{pollOptions.length < 10 && <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setPollOptions(old => [...old, ''])}>Seçenek ekle</Button>}</div>}</section>}
-                {task && hasPermission('manage_task_polls') && task.creatorId === currentUser.id && <div className="order-8 sm:col-span-2"><TaskPolls key={`edit-polls-${task.id}`} task={task} editing /></div>}
+                    </section>
+
+                    {/* Kişiler ve Atama Grupları */}
+                    <section className={cn("grid gap-4 rounded-xl border p-4", hasPermission('manage_task_groups') && "sm:grid-cols-12")}>
+                        <div className={cn("min-w-0 space-y-4", hasPermission('manage_task_groups') && "sm:col-span-7")}>
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between gap-2">
+                                    <Label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                        <Users className="h-3.5 w-3.5" />
+                                        Atanan Kişiler
+                                    </Label>
+                                    {selectedUsers.length > 0 && (
+                                        <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-medium">
+                                            {selectedUsers.length} kişi
+                                        </Badge>
+                                    )}
+                                </div>
+                                <Popover open={openCombobox} onOpenChange={setOpenCombobox}>
+                                    <PopoverTrigger asChild>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            className="h-auto min-h-[42px] w-full justify-between gap-2 px-3 py-2 text-left font-normal"
+                                        >
+                                            <div className="flex flex-1 flex-wrap items-center gap-1.5">
+                                                {selectedUsers.length > 0 ? selectedUsers.map(user => (
+                                                    <Badge
+                                                        key={user.id}
+                                                        variant="secondary"
+                                                        className="rounded-md px-2 py-0.5 text-xs font-normal"
+                                                    >
+                                                        {user.name}
+                                                        <div
+                                                            role="button"
+                                                            tabIndex={0}
+                                                            className="ml-1 rounded-full outline-none ring-offset-background focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                                                            onMouseDown={(e) => {
+                                                                e.preventDefault();
+                                                                e.stopPropagation();
+                                                            }}
+                                                            onClick={(e) => {
+                                                                e.preventDefault();
+                                                                e.stopPropagation();
+                                                                toggleUserSelection(user.id);
+                                                            }}
+                                                        >
+                                                            <X className="h-3 w-3 text-muted-foreground hover:text-foreground" />
+                                                        </div>
+                                                    </Badge>
+                                                )) : <span className="text-sm text-muted-foreground">Kullanıcı seçin...</span>}
+                                            </div>
+                                            <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                        </Button>
+                                    </PopoverTrigger>
+                                    <PopoverContent className="w-[300px] max-w-[calc(100vw-2rem)] p-0" align="start">
+                                        <Command shouldFilter={false}>
+                                            <CommandInput placeholder="Kullanıcı ara..." value={userSearch} onValueChange={setUserSearch} />
+                                            <CommandList>
+                                                <CommandEmpty>Kullanıcı bulunamadı.</CommandEmpty>
+                                                <CommandGroup>
+                                                    {filteredUsers.map((user) => {
+                                                        const isSelected = assigneeIds.includes(user.id);
+                                                        return (
+                                                            <CommandItem key={user.id} value={user.id} onSelect={() => toggleUserSelection(user.id)} className="min-h-10 cursor-pointer" disabled={saving || groupSaving}>
+                                                                <div className={cn("mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary", isSelected ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible")}>
+                                                                    <Check className="h-4 w-4" />
+                                                                </div>
+                                                                <span>{user.name}</span>
+                                                            </CommandItem>
+                                                        );
+                                                    })}
+                                                </CommandGroup>
+                                            </CommandList>
+                                        </Command>
+                                    </PopoverContent>
+                                </Popover>
+                            </div>
+
+                            {!task && (
+                                <div className="space-y-2 border-t pt-3.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <Label htmlFor="task-cc" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                            <UserPlus className="h-3.5 w-3.5" />
+                                            CC · Bilgi
+                                        </Label>
+                                        {selectedCcUsers.length > 0 && (
+                                            <Badge variant="outline" className="h-5 border-sky-200 bg-sky-50 px-1.5 text-[11px] font-medium text-sky-700 dark:border-sky-800 dark:bg-sky-950/50 dark:text-sky-300">
+                                                {selectedCcUsers.length} kişi
+                                            </Badge>
+                                        )}
+                                    </div>
+                                    <Popover open={ccOpen} onOpenChange={open => { setCcOpen(open); if (!open) setCcSearch(""); }}>
+                                        <PopoverTrigger asChild>
+                                            <Button
+                                                id="task-cc"
+                                                type="button"
+                                                variant="outline"
+                                                role="combobox"
+                                                aria-expanded={ccOpen}
+                                                disabled={saving}
+                                                className="h-10 w-full justify-between px-3 text-left text-sm font-normal"
+                                            >
+                                                <span className={cn("truncate", !selectedCcUsers.length && "text-muted-foreground")}>
+                                                    {selectedCcUsers.length > 0 ? `${selectedCcUsers.length} bilgi kişisi seçildi` : "Bilgi verilecek kişileri seçin..."}
+                                                </span>
+                                                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                            </Button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-[300px] max-w-[calc(100vw-2rem)] p-0" align="start">
+                                            <Command shouldFilter={false}>
+                                                <CommandInput placeholder="Kullanıcı ara..." value={ccSearch} onValueChange={setCcSearch} />
+                                                <CommandList>
+                                                    <CommandEmpty>Kullanıcı bulunamadı.</CommandEmpty>
+                                                    <CommandGroup>
+                                                        {filterTaskUsers(ccCandidates, ccSearch).map(user => (
+                                                            <CommandItem key={user.id} value={user.id} onSelect={() => toggleCc(user.id)} className="min-h-10 cursor-pointer" disabled={saving}>
+                                                                <div className={cn("mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary", ccIds.includes(user.id) ? "bg-primary text-primary-foreground" : "opacity-50 [&_svg]:invisible")}>
+                                                                    <Check className="h-4 w-4" />
+                                                                </div>
+                                                                {user.name}
+                                                            </CommandItem>
+                                                        ))}
+                                                    </CommandGroup>
+                                                </CommandList>
+                                            </Command>
+                                        </PopoverContent>
+                                    </Popover>
+                                    {selectedCcUsers.length > 0 && (
+                                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                            {selectedCcUsers.map(user => (
+                                                <Button
+                                                    key={user.id}
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    disabled={saving}
+                                                    className="h-7 rounded-md border-sky-200 bg-sky-50/70 px-2 text-xs text-sky-900 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200"
+                                                    onClick={() => toggleCc(user.id)}
+                                                    aria-label={`${user.name} kişisini bilgi listesinden çıkar`}
+                                                >
+                                                    {user.name}
+                                                    <X className="ml-1 h-3 w-3 opacity-70" />
+                                                </Button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+
+                        {hasPermission('manage_task_groups') && (
+                            <div className="min-w-0 space-y-2.5 rounded-lg border bg-muted/25 p-3 sm:col-span-5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Atama Gruplarım</Label>
+                                    {assigneeIds.length > 0 && (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                                            disabled={saving || groupSaving}
+                                            onClick={() => { setAssigneeIds([]); setEditingGroupId(null); setGroupName(""); }}
+                                        >
+                                            Temizle
+                                        </Button>
+                                    )}
+                                </div>
+                                <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5">
+                                    <Button type="button" size="sm" className="h-7 text-xs" variant={!editingGroups ? 'secondary' : 'ghost'} onClick={() => setEditingGroups(false)}>Gruplarım</Button>
+                                    <Button type="button" size="sm" className="h-7 text-xs" variant={editingGroups ? 'secondary' : 'ghost'} onClick={() => setEditingGroups(true)}>Düzenle</Button>
+                                </div>
+                                <div className="max-h-40 space-y-1 overflow-y-auto pr-0.5">
+                                    {!groups.length && <p className="py-3 text-center text-xs text-muted-foreground">Kayıtlı grup yok.</p>}
+                                    {groups.map(group => (
+                                        <div key={group.id} className="flex items-center rounded-md border bg-background transition-colors hover:border-primary/40">
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="ghost"
+                                                className="h-8 min-w-0 flex-1 justify-between gap-2 px-2.5 text-xs"
+                                                disabled={saving || groupSaving}
+                                                onClick={() => setAssigneeIds(previous => applyTaskGroup(previous, group.memberIds, assignableUsers.map(user => user.id)))}
+                                            >
+                                                <span className="min-w-0 truncate">{group.name}</span>
+                                                <Badge variant="secondary" className="h-4 shrink-0 px-1.5 text-[10px]">
+                                                    {group.memberIds.filter(id => assignableUsers.some(user => user.id === id)).length}
+                                                </Badge>
+                                            </Button>
+                                            {editingGroups && (
+                                                <>
+                                                    <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0" aria-label={group.name + " grubunu düzenle"} disabled={saving || groupSaving} onClick={() => { setGroupName(group.name); setEditingGroupId(group.id); setAssigneeIds(group.memberIds.filter(id => assignableUsers.some(user => user.id === id))); }}>
+                                                        <Settings className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                    <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0 text-destructive" aria-label={group.name + " grubunu sil"} disabled={saving || groupSaving} onClick={() => void persistGroup(group.id)}>
+                                                        <X className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                </>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                                {editingGroups && (
+                                    <div className="space-y-1.5 border-t pt-2">
+                                        <Input aria-label="Atama grubu adı" className="h-8 bg-background text-xs" placeholder="Grup adı · Örn. Kalite Kontrol" maxLength={60} value={groupName} disabled={saving || groupSaving} onChange={event => setGroupName(event.target.value)} />
+                                        <div className="flex gap-1.5">
+                                            <Button type="button" size="sm" variant="outline" className="h-8 flex-1 text-xs" disabled={saving || groupSaving || !groupName.trim() || !assigneeIds.length} onClick={() => void persistGroup()}>
+                                                {groupSaving ? "Kaydediliyor…" : editingGroupId ? "Güncelle" : "Grup Kaydet"}
+                                            </Button>
+                                            {editingGroupId && (
+                                                <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs" disabled={groupSaving} onClick={() => { setEditingGroupId(null); setGroupName(""); }}>
+                                                    Vazgeç
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </section>
+
+                    {/* Ek İçerikler: Yapılacaklar, Dosyalar, Anket */}
+                    {!task && hasPermission('manage_task_checklist') && (
+                        <section className="space-y-2.5 rounded-xl border p-4" aria-label="Yeni görev yapılacakları">
+                            <div className="flex items-center justify-between gap-2">
+                                <Label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                    <ListChecks className="h-3.5 w-3.5" />
+                                    Yapılacaklar · To-do
+                                </Label>
+                                {draftChecklist.length > 0 && (
+                                    <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">{draftChecklist.length} madde</Badge>
+                                )}
+                            </div>
+                            <div className="flex gap-2">
+                                <Input
+                                    aria-label="Yeni yapılacak madde"
+                                    className="h-9 text-sm"
+                                    placeholder="Madde yazıp Enter'a basın..."
+                                    maxLength={300}
+                                    value={checklistText}
+                                    disabled={saving}
+                                    onChange={event => setChecklistText(event.target.value)}
+                                    onKeyDown={event => {
+                                        if (event.key === 'Enter' && checklistText.trim() && draftChecklist.length < 100) {
+                                            event.preventDefault();
+                                            setDraftChecklist(previous => [...previous, { id: crypto.randomUUID(), text: checklistText.trim() }]);
+                                            setChecklistText('');
+                                        }
+                                    }}
+                                />
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-9 px-3"
+                                    disabled={saving || !checklistText.trim() || draftChecklist.length >= 100}
+                                    onClick={() => {
+                                        setDraftChecklist(previous => [...previous, { id: crypto.randomUUID(), text: checklistText.trim() }]);
+                                        setChecklistText('');
+                                    }}
+                                >
+                                    Ekle
+                                </Button>
+                            </div>
+                            {draftChecklist.length > 0 && (
+                                <ul className="max-h-44 space-y-1 overflow-y-auto pt-1">
+                                    {draftChecklist.map(item => (
+                                        <li key={item.id} className="flex items-center gap-2 rounded-md border bg-muted/20 px-2.5 py-1.5">
+                                            <span className="min-w-0 flex-1 break-words text-sm">☐ {item.text}</span>
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="ghost"
+                                                className="h-7 w-7 shrink-0"
+                                                disabled={saving}
+                                                aria-label={`${item.text} maddesini kaldır`}
+                                                onClick={() => setDraftChecklist(previous => previous.filter(row => row.id !== item.id))}
+                                            >
+                                                <X className="h-3.5 w-3.5" />
+                                            </Button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </section>
+                    )}
+
+                    {!task && hasPermission('manage_task_attachments') && (
+                        <section className="space-y-2.5 rounded-xl border p-4">
+                            <div className="flex items-center justify-between gap-2">
+                                <Label htmlFor="task-files" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                    <Paperclip className="h-3.5 w-3.5" />
+                                    Dosyalar ve Görseller
+                                </Label>
+                                <span className="text-[11px] text-muted-foreground">{files.length}/10 · Maks. 20 MB</span>
+                            </div>
+                            <Input
+                                id="task-files"
+                                type="file"
+                                multiple
+                                accept={TASK_FILE_ACCEPT}
+                                disabled={saving}
+                                className="h-10 cursor-pointer bg-muted/15 text-xs file:mr-3 file:rounded-md file:border-0 file:bg-primary/10 file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-primary hover:file:bg-primary/20"
+                                onChange={event => {
+                                    try {
+                                        const selected = Array.from(event.target.files || []);
+                                        selected.forEach(taskFileType);
+                                        if (files.length + selected.length > 10) throw Error('En fazla 10 dosya eklenebilir.');
+                                        setFiles(previous => [...previous, ...selected.map(file => ({ file, description: '' }))]);
+                                    } catch (error) {
+                                        toast({ title: 'Dosya eklenemedi', description: error instanceof Error ? error.message : '', variant: 'destructive' });
+                                    }
+                                    event.target.value = '';
+                                }}
+                            />
+                            {files.length > 0 && (
+                                <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2 lg:grid-cols-3">
+                                    {files.map(({ file, description }, index) => (
+                                        <div key={`${file.name}-${index}`} className="min-w-0 space-y-2 rounded-lg border bg-muted/15 p-2.5">
+                                            <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
+                                                <span className="min-w-0 flex-1 truncate" title={file.name}>{file.name}</span>
+                                                <Button size="icon" className="h-6 w-6 shrink-0" variant="ghost" aria-label={`${file.name} kaldır`} disabled={saving} onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}>
+                                                    <X className="h-3 w-3" />
+                                                </Button>
+                                            </div>
+                                            <Textarea
+                                                rows={2}
+                                                className="bg-background text-xs"
+                                                maxLength={TASK_ATTACHMENT_DESCRIPTION_LIMIT}
+                                                value={description}
+                                                disabled={saving}
+                                                aria-label={`${file.name} açıklaması`}
+                                                placeholder="Dosya açıklaması (opsiyonel)"
+                                                onChange={event => setFiles(previous => previous.map((item, i) => i === index ? { ...item, description: event.target.value } : item))}
+                                            />
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </section>
+                    )}
+
+                    {!task && hasPermission('manage_task_polls') && (
+                        <section className="space-y-3 rounded-xl border p-4" aria-label="Yeni görev anketi">
+                            <label className="flex cursor-pointer items-center justify-between gap-2 text-sm font-medium">
+                                <span className="flex items-center gap-2">
+                                    <BarChart2 className="h-4 w-4 text-muted-foreground" />
+                                    <span>Anket ekle</span>
+                                </span>
+                                <input type="checkbox" className="size-4 accent-primary" checked={pollEnabled} disabled={saving} onChange={e => setPollEnabled(e.target.checked)} />
+                            </label>
+                            {pollEnabled && (
+                                <div className="space-y-2 border-t pt-3">
+                                    <Input aria-label="Yeni görev anket sorusu" className="h-9 text-sm" placeholder="Anket sorusu" maxLength={300} value={pollQuestion} disabled={saving} onChange={e => setPollQuestion(e.target.value)} />
+                                    <div className="space-y-1.5">
+                                        {pollOptions.map((option, index) => (
+                                            <div key={index} className="flex gap-1.5">
+                                                <Input aria-label={`Anket seçeneği ${index + 1}`} className="h-9 text-sm" placeholder={`Seçenek ${index + 1}`} maxLength={150} value={option} disabled={saving} onChange={e => setPollOptions(old => old.map((v, i) => i === index ? e.target.value : v))} />
+                                                {pollOptions.length > 2 && (
+                                                    <Button type="button" size="icon" variant="ghost" className="h-9 w-9 shrink-0" disabled={saving} aria-label={`Seçenek ${index + 1} kaldır`} onClick={() => setPollOptions(old => old.filter((_, i) => i !== index))}>
+                                                        <X className="size-4" />
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        ))}
+                                    </div>
+                                    {pollOptions.length < 10 && (
+                                        <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => setPollOptions(old => [...old, ''])}>
+                                            + Seçenek ekle
+                                        </Button>
+                                    )}
+                                </div>
+                            )}
+                        </section>
+                    )}
+
+                    {task && hasPermission('manage_task_polls') && task.creatorId === currentUser.id && (
+                        <div>
+                            <TaskPolls key={`edit-polls-${task.id}`} task={task} editing />
+                        </div>
+                    )}
                 </div>
-                <DialogFooter className="shrink-0 border-t bg-background px-4 py-3 sm:px-6">
-                     <Button variant="outline" disabled={saving || groupSaving} onClick={() => setOpen(false)}>İptal</Button>
-                     <Button onClick={() => void handleSubmit()} disabled={saving || groupSaving || !title.trim()}>{saving ? "Kaydediliyor…" : task ? "Değişiklikleri Kaydet" : "Görevi Oluştur"}</Button>
+
+                <DialogFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t bg-muted/20 px-5 py-3.5 sm:px-6">
+                    <Button type="button" variant="outline" disabled={saving || groupSaving} onClick={() => setOpen(false)}>İptal</Button>
+                    <Button type="button" onClick={() => void handleSubmit()} disabled={saving || groupSaving || !title.trim()}>
+                        {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        {saving ? "Kaydediliyor…" : task ? "Değişiklikleri Kaydet" : "Görevi Oluştur"}
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
