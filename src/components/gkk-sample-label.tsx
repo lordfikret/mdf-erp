@@ -15,7 +15,7 @@ export function GkkSampleLabel({ item, width, height, quantity, date, descriptio
 }) {
   const landscape = width > height;
   const minDim = Math.min(width, height);
-  const fontSize = Math.max(8.5, Math.min(11, minDim / 7.2));
+  const fontSize = Math.max(7.8, Math.min(9.8, minDim / 8));
   const formatDate = (value?: string) => {
     if (!value) return '—';
     const parsed = new Date(value);
@@ -49,17 +49,17 @@ export function GkkSampleLabel({ item, width, height, quantity, date, descriptio
   const labelCellStyle: React.CSSProperties = {
     fontWeight: 700,
     whiteSpace: 'nowrap',
-    padding: landscape ? '0.9mm 2mm 0.9mm 0' : '1.1mm 2.5mm 1.1mm 0',
-    borderBottom: '0.3mm solid #d1d5db',
+    padding: landscape ? '0.65mm 1.8mm 0.65mm 0' : '0.65mm 2mm 0.65mm 0',
+    borderBottom: '0.25mm solid #d1d5db',
     verticalAlign: 'top',
     color: '#111827',
-    width: landscape ? '19%' : '36%',
+    width: landscape ? '19%' : '35%',
   };
 
   const valueCellStyle: React.CSSProperties = {
     fontWeight: 500,
-    padding: landscape ? '0.9mm 2.5mm 0.9mm 0' : '1.1mm 0',
-    borderBottom: '0.3mm solid #d1d5db',
+    padding: landscape ? '0.65mm 2mm 0.65mm 0' : '0.65mm 0',
+    borderBottom: '0.25mm solid #d1d5db',
     verticalAlign: 'top',
     overflowWrap: 'anywhere',
     color: '#000000',
@@ -73,7 +73,7 @@ export function GkkSampleLabel({ item, width, height, quantity, date, descriptio
         width: `${width}mm`,
         height: `${height}mm`,
         boxSizing: 'border-box',
-        padding: '3.2mm',
+        padding: '2.5mm',
         border: '1.8px solid #000000',
         borderRadius: '1.5mm',
         color: '#000000',
@@ -83,26 +83,26 @@ export function GkkSampleLabel({ item, width, height, quantity, date, descriptio
         flexDirection: 'column',
         justifyContent: 'space-between',
         fontSize: `${fontSize}pt`,
-        lineHeight: 1.25,
+        lineHeight: 1.18,
         overflow: 'hidden',
       }}
     >
-      <div className="gkk-sample-top" style={{ display: 'flex', flexDirection: 'column', gap: '1.8mm', minHeight: 0 }}>
+      <div className="gkk-sample-top" style={{ display: 'flex', flexDirection: 'column', gap: '1.1mm', flex: 1, minHeight: 0, overflow: 'hidden' }}>
         <header
           style={{
             textAlign: 'center',
             fontWeight: 800,
-            fontSize: `${fontSize + 2.5}pt`,
+            fontSize: `${fontSize + 2.2}pt`,
             letterSpacing: '0.4px',
-            borderBottom: '1.8px solid #000000',
-            paddingBottom: '1.6mm',
-            marginBottom: '0.4mm',
+            borderBottom: '1.6px solid #000000',
+            paddingBottom: '1.1mm',
+            flexShrink: 0,
           }}
         >
           GKK NUMUNE ETİKETİ
         </header>
 
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'inherit', lineHeight: 1.25 }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'inherit', lineHeight: 1.16, flexShrink: 0 }}>
           <tbody>
             {landscape
               ? landscapeRows.map(([left, right]) => (
@@ -111,7 +111,7 @@ export function GkkSampleLabel({ item, width, height, quantity, date, descriptio
                     <td style={{ ...valueCellStyle, width: '31%' }}>{left[1] || '—'}</td>
                     {right ? (
                       <>
-                        <td style={{ ...labelCellStyle, paddingLeft: '2mm', borderLeft: '0.3mm solid #d1d5db' }}>{right[0]}:</td>
+                        <td style={{ ...labelCellStyle, paddingLeft: '1.8mm', borderLeft: '0.25mm solid #d1d5db' }}>{right[0]}:</td>
                         <td style={{ ...valueCellStyle, width: '31%', paddingRight: 0 }}>{right[1] || '—'}</td>
                       </>
                     ) : (
@@ -131,15 +131,18 @@ export function GkkSampleLabel({ item, width, height, quantity, date, descriptio
         {description.trim() && (
           <div
             style={{
-              marginTop: '0.8mm',
-              padding: '1.4mm 2mm',
+              marginTop: '0.5mm',
+              padding: '1mm 1.6mm',
               background: '#f8fafc',
-              border: '0.4mm solid #94a3b8',
+              border: '0.35mm solid #94a3b8',
               borderRadius: '1.2mm',
               whiteSpace: 'pre-wrap',
               overflowWrap: 'anywhere',
-              fontSize: `${Math.max(7.5, fontSize - 0.8 - Math.floor(description.length / 120))}pt`,
-              lineHeight: 1.25,
+              fontSize: `${Math.max(6.2, fontSize - 1.8 - Math.floor(description.length / 140))}pt`,
+              lineHeight: 1.18,
+              flex: 1,
+              minHeight: 0,
+              overflow: 'hidden',
             }}
           >
             <strong>Açıklama: </strong>
@@ -151,19 +154,19 @@ export function GkkSampleLabel({ item, width, height, quantity, date, descriptio
       <div
         className="gkk-sample-lot"
         style={{
-          marginTop: '2mm',
+          marginTop: '1.4mm',
           flexShrink: 0,
           border: '1.8px solid #000000',
-          borderRadius: '2mm',
-          padding: '1.6mm 2mm',
+          borderRadius: '1.8mm',
+          padding: '1.2mm 2mm',
           textAlign: 'center',
           background: '#ffffff',
         }}
       >
-        <div style={{ fontWeight: 700, fontSize: `${Math.max(7.5, fontSize - 1)}pt`, letterSpacing: '0.5px', color: '#374151' }}>
+        <div style={{ fontWeight: 700, fontSize: `${Math.max(7, fontSize - 1.2)}pt`, letterSpacing: '0.5px', color: '#374151' }}>
           LOT NUMARASI
         </div>
-        <div style={{ fontSize: `${fontSize + 5.5}pt`, fontWeight: 800, letterSpacing: '0.6px', lineHeight: 1.15, overflowWrap: 'anywhere' }}>
+        <div style={{ fontSize: `${fontSize + 5.2}pt`, fontWeight: 800, letterSpacing: '0.5px', lineHeight: 1.12, overflowWrap: 'anywhere' }}>
           {item.rawMaterialLot || '—'}
         </div>
       </div>

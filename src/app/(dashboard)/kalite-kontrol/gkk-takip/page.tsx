@@ -398,7 +398,7 @@ const PrintPreviewDialog = ({
                             display: flex !important;
                             flex-direction: column !important;
                             justify-content: space-between !important;
-                            padding: 3.2mm !important;
+                            padding: 2.5mm !important;
                             border: 1.8px solid #000 !important;
                             box-sizing: border-box !important;
                             overflow: hidden !important;
@@ -406,17 +406,20 @@ const PrintPreviewDialog = ({
                         .print-area [data-gkk-sample-label] .gkk-sample-top {
                             display: flex !important;
                             flex-direction: column !important;
-                            gap: 1.8mm !important;
+                            gap: 1.1mm !important;
+                            flex: 1 !important;
+                            min-height: 0 !important;
+                            overflow: hidden !important;
                         }
                         .print-area [data-gkk-sample-label] table {
                             width: 100% !important;
                             border-collapse: collapse !important;
                         }
                         .print-area [data-gkk-sample-label] .gkk-sample-lot {
-                            margin-top: 2mm !important;
-                            padding: 1.6mm 2mm !important;
+                            margin-top: 1.4mm !important;
+                            padding: 1.2mm 2mm !important;
                             border: 1.8px solid #000 !important;
-                            border-radius: 2mm !important;
+                            border-radius: 1.8mm !important;
                         }
                     </style>
                 </head>
