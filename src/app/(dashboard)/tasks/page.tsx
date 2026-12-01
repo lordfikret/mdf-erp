@@ -473,8 +473,8 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
 
     return (
         <Dialog open={isOpen} onOpenChange={open => { if (!saving && !groupSaving) setOpen(open); }}>
-            <DialogContent className="flex max-h-[92dvh] w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-3xl">
-                <DialogHeader className="shrink-0 border-b bg-muted/25 px-5 py-4 sm:px-6">
+            <DialogContent className="flex max-h-[92dvh] w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden rounded-2xl bg-slate-50/95 p-0 dark:bg-background sm:max-w-3xl">
+                <DialogHeader className="shrink-0 border-b bg-white px-5 py-4 dark:bg-card sm:px-6">
                     <div className="flex items-center gap-3">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                             {task ? <FileText className="h-4 w-4" /> : <PlusCircle className="h-4 w-4" />}
@@ -488,16 +488,16 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                     </div>
                 </DialogHeader>
 
-                <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
                     {/* Temel Bilgiler */}
-                    <section className="space-y-3.5">
+                    <section className="space-y-3.5 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-border dark:bg-card">
                         <div className="space-y-1.5">
                             <Label htmlFor="title" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                                 Görev Başlığı <span className="text-destructive">*</span>
                             </Label>
                             <Input
                                 id="title"
-                                className="h-10 text-sm font-medium"
+                                className="h-10 bg-slate-50/60 text-sm font-medium focus-visible:bg-white dark:bg-background"
                                 placeholder="Örn: Kalite kontrol raporu hazırlanacak"
                                 value={title}
                                 disabled={saving}
@@ -511,7 +511,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                             <Textarea
                                 id="description"
                                 rows={3}
-                                className="resize-y text-sm"
+                                className="resize-y bg-slate-50/60 text-sm focus-visible:bg-white dark:bg-background"
                                 placeholder="Görev kapsamı, beklentiler veya önemli notlar..."
                                 value={description}
                                 disabled={saving}
@@ -521,25 +521,25 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                     </section>
 
                     {/* Planlama & Durum */}
-                    <section className="grid grid-cols-1 gap-3 rounded-xl border bg-muted/15 p-3.5 sm:grid-cols-3">
+                    <section className="grid grid-cols-1 gap-3.5 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-border dark:bg-card sm:grid-cols-3">
                         <div className="space-y-1.5">
-                            <Label htmlFor="dueDate" className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                                <CalendarIcon className="h-3.5 w-3.5" />
+                            <Label htmlFor="dueDate" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                <CalendarIcon className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                                 Son Teslim Tarihi
                             </Label>
                             <Input
                                 id="dueDate"
                                 type="date"
-                                className="h-9 bg-background text-sm"
+                                className="h-9 bg-slate-50/60 text-sm focus-visible:bg-white dark:bg-background"
                                 value={dueDate ? taskDayKey(dueDate) : ''}
                                 disabled={saving}
                                 onChange={event => setDueDate(event.target.value ? new Date(event.target.value + 'T12:00:00') : undefined)}
                             />
                         </div>
                         <div className="space-y-1.5">
-                            <Label htmlFor="status" className="text-xs font-medium text-muted-foreground">Durum</Label>
+                            <Label htmlFor="status" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Durum</Label>
                             <Select disabled={!!task && !hasPermission('update_task_status')} value={status} onValueChange={(v) => setStatus(v as Task['status'])}>
-                                <SelectTrigger id="status" className="h-9 bg-background text-sm">
+                                <SelectTrigger id="status" className="h-9 bg-slate-50/60 text-sm dark:bg-background">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -551,9 +551,9 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                             </Select>
                         </div>
                         <div className="space-y-1.5">
-                            <Label htmlFor="priority" className="text-xs font-medium text-muted-foreground">Öncelik</Label>
+                            <Label htmlFor="priority" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Öncelik</Label>
                             <Select value={priority} onValueChange={(v) => setPriority(v as Task['priority'])}>
-                                <SelectTrigger id="priority" className="h-9 bg-background text-sm">
+                                <SelectTrigger id="priority" className="h-9 bg-slate-50/60 text-sm dark:bg-background">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -572,12 +572,12 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                     </section>
 
                     {/* Kişiler ve Atama Grupları */}
-                    <section className={cn("grid gap-4 rounded-xl border p-4", hasPermission('manage_task_groups') && "sm:grid-cols-12")}>
+                    <section className={cn("grid gap-4 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-border dark:bg-card", hasPermission('manage_task_groups') && "sm:grid-cols-12")}>
                         <div className={cn("min-w-0 space-y-4", hasPermission('manage_task_groups') && "sm:col-span-7")}>
                             <div className="space-y-2">
                                 <div className="flex items-center justify-between gap-2">
                                     <Label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                        <Users className="h-3.5 w-3.5" />
+                                        <Users className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                                         Atanan Kişiler
                                     </Label>
                                     {selectedUsers.length > 0 && (
@@ -591,7 +591,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                                         <Button
                                             type="button"
                                             variant="outline"
-                                            className="h-auto min-h-[42px] w-full justify-between gap-2 px-3 py-2 text-left font-normal"
+                                            className="h-auto min-h-[42px] w-full justify-between gap-2 bg-slate-50/60 px-3 py-2 text-left font-normal hover:bg-slate-50 dark:bg-background"
                                         >
                                             <div className="flex flex-1 flex-wrap items-center gap-1.5">
                                                 {selectedUsers.length > 0 ? selectedUsers.map(user => (
@@ -648,10 +648,10 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                             </div>
 
                             {!task && (
-                                <div className="space-y-2 border-t pt-3.5">
+                                <div className="space-y-2 border-t border-slate-100 pt-3.5 dark:border-border">
                                     <div className="flex items-center justify-between gap-2">
                                         <Label htmlFor="task-cc" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                            <UserPlus className="h-3.5 w-3.5" />
+                                            <UserPlus className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
                                             CC · Bilgi
                                         </Label>
                                         {selectedCcUsers.length > 0 && (
@@ -669,7 +669,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                                                 role="combobox"
                                                 aria-expanded={ccOpen}
                                                 disabled={saving}
-                                                className="h-10 w-full justify-between px-3 text-left text-sm font-normal"
+                                                className="h-10 w-full justify-between bg-slate-50/60 px-3 text-left text-sm font-normal hover:bg-slate-50 dark:bg-background"
                                             >
                                                 <span className={cn("truncate", !selectedCcUsers.length && "text-muted-foreground")}>
                                                     {selectedCcUsers.length > 0 ? `${selectedCcUsers.length} bilgi kişisi seçildi` : "Bilgi verilecek kişileri seçin..."}
@@ -705,7 +705,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                                                     size="sm"
                                                     variant="outline"
                                                     disabled={saving}
-                                                    className="h-7 rounded-md border-sky-200 bg-sky-50/70 px-2 text-xs text-sky-900 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200"
+                                                    className="h-7 rounded-full border-sky-200 bg-sky-50 px-2.5 text-xs text-sky-800 hover:bg-sky-100 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200"
                                                     onClick={() => toggleCc(user.id)}
                                                     aria-label={`${user.name} kişisini bilgi listesinden çıkar`}
                                                 >
@@ -720,7 +720,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                         </div>
 
                         {hasPermission('manage_task_groups') && (
-                            <div className="min-w-0 space-y-2.5 rounded-lg border bg-muted/25 p-3 sm:col-span-5">
+                            <div className="min-w-0 space-y-2.5 rounded-xl border border-slate-200/70 bg-slate-50/70 p-3 dark:border-border dark:bg-muted/25 sm:col-span-5">
                                 <div className="flex items-center justify-between gap-2">
                                     <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Atama Gruplarım</Label>
                                     {assigneeIds.length > 0 && (
@@ -736,14 +736,14 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                                         </Button>
                                     )}
                                 </div>
-                                <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-0.5">
-                                    <Button type="button" size="sm" className="h-7 text-xs" variant={!editingGroups ? 'secondary' : 'ghost'} onClick={() => setEditingGroups(false)}>Gruplarım</Button>
-                                    <Button type="button" size="sm" className="h-7 text-xs" variant={editingGroups ? 'secondary' : 'ghost'} onClick={() => setEditingGroups(true)}>Düzenle</Button>
+                                <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-200/60 p-0.5 dark:bg-muted">
+                                    <Button type="button" size="sm" className={cn("h-7 text-xs", !editingGroups && "bg-white shadow-sm hover:bg-white dark:bg-background")} variant="ghost" onClick={() => setEditingGroups(false)}>Gruplarım</Button>
+                                    <Button type="button" size="sm" className={cn("h-7 text-xs", editingGroups && "bg-white shadow-sm hover:bg-white dark:bg-background")} variant="ghost" onClick={() => setEditingGroups(true)}>Düzenle</Button>
                                 </div>
                                 <div className="max-h-40 space-y-1 overflow-y-auto pr-0.5">
                                     {!groups.length && <p className="py-3 text-center text-xs text-muted-foreground">Kayıtlı grup yok.</p>}
                                     {groups.map(group => (
-                                        <div key={group.id} className="flex items-center rounded-md border bg-background transition-colors hover:border-primary/40">
+                                        <div key={group.id} className="flex items-center rounded-lg border border-slate-200/80 bg-white transition-colors hover:border-primary/40 dark:border-border dark:bg-background">
                                             <Button
                                                 type="button"
                                                 size="sm"
@@ -772,9 +772,9 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                                 </div>
                                 {editingGroups && (
                                     <div className="space-y-1.5 border-t pt-2">
-                                        <Input aria-label="Atama grubu adı" className="h-8 bg-background text-xs" placeholder="Grup adı · Örn. Kalite Kontrol" maxLength={60} value={groupName} disabled={saving || groupSaving} onChange={event => setGroupName(event.target.value)} />
+                                        <Input aria-label="Atama grubu adı" className="h-8 bg-white text-xs dark:bg-background" placeholder="Grup adı · Örn. Kalite Kontrol" maxLength={60} value={groupName} disabled={saving || groupSaving} onChange={event => setGroupName(event.target.value)} />
                                         <div className="flex gap-1.5">
-                                            <Button type="button" size="sm" variant="outline" className="h-8 flex-1 text-xs" disabled={saving || groupSaving || !groupName.trim() || !assigneeIds.length} onClick={() => void persistGroup()}>
+                                            <Button type="button" size="sm" variant="outline" className="h-8 flex-1 bg-white text-xs dark:bg-background" disabled={saving || groupSaving || !groupName.trim() || !assigneeIds.length} onClick={() => void persistGroup()}>
                                                 {groupSaving ? "Kaydediliyor…" : editingGroupId ? "Güncelle" : "Grup Kaydet"}
                                             </Button>
                                             {editingGroupId && (
@@ -791,21 +791,21 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
 
                     {/* Ek İçerikler: Yapılacaklar, Dosyalar, Anket */}
                     {!task && hasPermission('manage_task_checklist') && (
-                        <section className="space-y-2.5 rounded-xl border p-4" aria-label="Yeni görev yapılacakları">
-                            <div className="flex items-center justify-between gap-2">
-                                <Label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                    <ListChecks className="h-3.5 w-3.5" />
-                                    Yapılacaklar · To-do
-                                </Label>
-                                {draftChecklist.length > 0 && (
-                                    <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">{draftChecklist.length} madde</Badge>
-                                )}
+                        <section className="space-y-3 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-border dark:bg-card" aria-label="Yeni görev yapılacakları">
+                            <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-border">
+                                <div className="flex items-center gap-2">
+                                    <ListChecks className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                                    <span className="text-sm font-semibold text-foreground">Yapılacaklar</span>
+                                </div>
+                                <span className="text-xs font-medium text-muted-foreground">
+                                    {draftChecklist.length > 0 ? `${draftChecklist.length} madde` : "Henüz madde yok"}
+                                </span>
                             </div>
                             <div className="flex gap-2">
                                 <Input
                                     aria-label="Yeni yapılacak madde"
-                                    className="h-9 text-sm"
-                                    placeholder="Madde yazıp Enter'a basın..."
+                                    className="h-9 bg-slate-50/70 text-sm focus-visible:bg-white dark:bg-background"
+                                    placeholder="Yapılacak madde yazıp Enter'a basın..."
                                     maxLength={300}
                                     value={checklistText}
                                     disabled={saving}
@@ -821,32 +821,36 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                                 <Button
                                     type="button"
                                     size="sm"
-                                    variant="outline"
-                                    className="h-9 px-3"
+                                    className="h-9 shrink-0 gap-1.5 px-3.5"
                                     disabled={saving || !checklistText.trim() || draftChecklist.length >= 100}
                                     onClick={() => {
                                         setDraftChecklist(previous => [...previous, { id: crypto.randomUUID(), text: checklistText.trim() }]);
                                         setChecklistText('');
                                     }}
                                 >
+                                    <PlusCircle className="h-3.5 w-3.5" />
                                     Ekle
                                 </Button>
                             </div>
                             {draftChecklist.length > 0 && (
-                                <ul className="max-h-44 space-y-1 overflow-y-auto pt-1">
+                                <ul className="max-h-52 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-100 bg-slate-50/40 dark:divide-border dark:border-border dark:bg-muted/20">
                                     {draftChecklist.map(item => (
-                                        <li key={item.id} className="flex items-center gap-2 rounded-md border bg-muted/20 px-2.5 py-1.5">
-                                            <span className="min-w-0 flex-1 break-words text-sm">☐ {item.text}</span>
+                                        <li key={item.id} className="group flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-white dark:hover:bg-background/80">
+                                            <span
+                                                aria-hidden="true"
+                                                className="h-4 w-4 shrink-0 rounded-[4px] border-2 border-slate-300 bg-white dark:border-slate-600 dark:bg-background"
+                                            />
+                                            <span className="min-w-0 flex-1 break-words text-sm text-foreground">{item.text}</span>
                                             <Button
                                                 type="button"
                                                 size="icon"
                                                 variant="ghost"
-                                                className="h-7 w-7 shrink-0"
+                                                className="h-7 w-7 shrink-0 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
                                                 disabled={saving}
                                                 aria-label={`${item.text} maddesini kaldır`}
                                                 onClick={() => setDraftChecklist(previous => previous.filter(row => row.id !== item.id))}
                                             >
-                                                <X className="h-3.5 w-3.5" />
+                                                <Trash2 className="h-3.5 w-3.5" />
                                             </Button>
                                         </li>
                                     ))}
@@ -856,13 +860,13 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                     )}
 
                     {!task && hasPermission('manage_task_attachments') && (
-                        <section className="space-y-2.5 rounded-xl border p-4">
+                        <section className="space-y-2.5 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-border dark:bg-card">
                             <div className="flex items-center justify-between gap-2">
-                                <Label htmlFor="task-files" className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                                    <Paperclip className="h-3.5 w-3.5" />
+                                <Label htmlFor="task-files" className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                                    <Paperclip className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                                     Dosyalar ve Görseller
                                 </Label>
-                                <span className="text-[11px] text-muted-foreground">{files.length}/10 · Maks. 20 MB</span>
+                                <span className="text-xs text-muted-foreground">{files.length}/10 · Maks. 20 MB</span>
                             </div>
                             <Input
                                 id="task-files"
@@ -870,7 +874,7 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                                 multiple
                                 accept={TASK_FILE_ACCEPT}
                                 disabled={saving}
-                                className="h-10 cursor-pointer bg-muted/15 text-xs file:mr-3 file:rounded-md file:border-0 file:bg-primary/10 file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-primary hover:file:bg-primary/20"
+                                className="h-10 cursor-pointer bg-slate-50/70 text-xs file:mr-3 file:rounded-md file:border-0 file:bg-primary/10 file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-primary hover:file:bg-primary/20 dark:bg-background"
                                 onChange={event => {
                                     try {
                                         const selected = Array.from(event.target.files || []);
@@ -884,18 +888,18 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                                 }}
                             />
                             {files.length > 0 && (
-                                <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2 lg:grid-cols-3">
+                                <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2 lg:grid-cols-3">
                                     {files.map(({ file, description }, index) => (
-                                        <div key={`${file.name}-${index}`} className="min-w-0 space-y-2 rounded-lg border bg-muted/15 p-2.5">
+                                        <div key={`${file.name}-${index}`} className="min-w-0 space-y-2 rounded-lg border border-slate-200/80 bg-slate-50/50 p-2.5 dark:border-border dark:bg-muted/20">
                                             <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
                                                 <span className="min-w-0 flex-1 truncate" title={file.name}>{file.name}</span>
-                                                <Button size="icon" className="h-6 w-6 shrink-0" variant="ghost" aria-label={`${file.name} kaldır`} disabled={saving} onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}>
-                                                    <X className="h-3 w-3" />
+                                                <Button size="icon" className="h-6 w-6 shrink-0 text-slate-400 hover:text-rose-600" variant="ghost" aria-label={`${file.name} kaldır`} disabled={saving} onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}>
+                                                    <Trash2 className="h-3.5 w-3.5" />
                                                 </Button>
                                             </div>
                                             <Textarea
                                                 rows={2}
-                                                className="bg-background text-xs"
+                                                className="bg-white text-xs dark:bg-background"
                                                 maxLength={TASK_ATTACHMENT_DESCRIPTION_LIMIT}
                                                 value={description}
                                                 disabled={saving}
@@ -911,24 +915,24 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                     )}
 
                     {!task && hasPermission('manage_task_polls') && (
-                        <section className="space-y-3 rounded-xl border p-4" aria-label="Yeni görev anketi">
-                            <label className="flex cursor-pointer items-center justify-between gap-2 text-sm font-medium">
+                        <section className="space-y-3 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-border dark:bg-card" aria-label="Yeni görev anketi">
+                            <label className="flex cursor-pointer items-center justify-between gap-2 text-sm font-semibold text-foreground">
                                 <span className="flex items-center gap-2">
-                                    <BarChart2 className="h-4 w-4 text-muted-foreground" />
+                                    <BarChart2 className="h-4 w-4 text-blue-600 dark:text-blue-400" />
                                     <span>Anket ekle</span>
                                 </span>
                                 <input type="checkbox" className="size-4 accent-primary" checked={pollEnabled} disabled={saving} onChange={e => setPollEnabled(e.target.checked)} />
                             </label>
                             {pollEnabled && (
-                                <div className="space-y-2 border-t pt-3">
-                                    <Input aria-label="Yeni görev anket sorusu" className="h-9 text-sm" placeholder="Anket sorusu" maxLength={300} value={pollQuestion} disabled={saving} onChange={e => setPollQuestion(e.target.value)} />
+                                <div className="space-y-2 border-t border-slate-100 pt-3 dark:border-border">
+                                    <Input aria-label="Yeni görev anket sorusu" className="h-9 bg-slate-50/70 text-sm focus-visible:bg-white dark:bg-background" placeholder="Anket sorusu" maxLength={300} value={pollQuestion} disabled={saving} onChange={e => setPollQuestion(e.target.value)} />
                                     <div className="space-y-1.5">
                                         {pollOptions.map((option, index) => (
                                             <div key={index} className="flex gap-1.5">
-                                                <Input aria-label={`Anket seçeneği ${index + 1}`} className="h-9 text-sm" placeholder={`Seçenek ${index + 1}`} maxLength={150} value={option} disabled={saving} onChange={e => setPollOptions(old => old.map((v, i) => i === index ? e.target.value : v))} />
+                                                <Input aria-label={`Anket seçeneği ${index + 1}`} className="h-9 bg-slate-50/70 text-sm focus-visible:bg-white dark:bg-background" placeholder={`Seçenek ${index + 1}`} maxLength={150} value={option} disabled={saving} onChange={e => setPollOptions(old => old.map((v, i) => i === index ? e.target.value : v))} />
                                                 {pollOptions.length > 2 && (
-                                                    <Button type="button" size="icon" variant="ghost" className="h-9 w-9 shrink-0" disabled={saving} aria-label={`Seçenek ${index + 1} kaldır`} onClick={() => setPollOptions(old => old.filter((_, i) => i !== index))}>
-                                                        <X className="size-4" />
+                                                    <Button type="button" size="icon" variant="ghost" className="h-9 w-9 shrink-0 text-slate-400 hover:text-rose-600" disabled={saving} aria-label={`Seçenek ${index + 1} kaldır`} onClick={() => setPollOptions(old => old.filter((_, i) => i !== index))}>
+                                                        <Trash2 className="size-4" />
                                                     </Button>
                                                 )}
                                             </div>
@@ -945,13 +949,13 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                     )}
 
                     {task && hasPermission('manage_task_polls') && task.creatorId === currentUser.id && (
-                        <div>
+                        <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-border dark:bg-card">
                             <TaskPolls key={`edit-polls-${task.id}`} task={task} editing />
                         </div>
                     )}
                 </div>
 
-                <DialogFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t bg-muted/20 px-5 py-3.5 sm:px-6">
+                <DialogFooter className="shrink-0 flex-row items-center justify-end gap-2 border-t bg-white px-5 py-3.5 dark:bg-card sm:px-6">
                     <Button type="button" variant="outline" disabled={saving || groupSaving} onClick={() => setOpen(false)}>İptal</Button>
                     <Button type="button" onClick={() => void handleSubmit()} disabled={saving || groupSaving || !title.trim()}>
                         {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
