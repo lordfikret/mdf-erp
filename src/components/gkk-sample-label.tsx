@@ -15,7 +15,7 @@ export function GkkSampleLabel({ item, width, height, quantity, date, descriptio
 }) {
   const landscape = width > height;
   const minDim = Math.min(width, height);
-  const fontSize = Math.max(7.8, Math.min(9.8, minDim / 8));
+  const fontSize = Math.max(8.2, Math.min(10.5, minDim / 7.5));
   const formatDate = (value?: string) => {
     if (!value) return '—';
     const parsed = new Date(value);
@@ -49,7 +49,7 @@ export function GkkSampleLabel({ item, width, height, quantity, date, descriptio
   const labelCellStyle: React.CSSProperties = {
     fontWeight: 700,
     whiteSpace: 'nowrap',
-    padding: landscape ? '0.65mm 1.8mm 0.65mm 0' : '0.65mm 2mm 0.65mm 0',
+    padding: landscape ? '0.75mm 1.8mm 0.75mm 0' : '0.9mm 2.2mm 0.9mm 0',
     borderBottom: '0.25mm solid #d1d5db',
     verticalAlign: 'top',
     color: '#111827',
@@ -58,7 +58,7 @@ export function GkkSampleLabel({ item, width, height, quantity, date, descriptio
 
   const valueCellStyle: React.CSSProperties = {
     fontWeight: 500,
-    padding: landscape ? '0.65mm 2mm 0.65mm 0' : '0.65mm 0',
+    padding: landscape ? '0.75mm 2mm 0.75mm 0' : '0.9mm 0',
     borderBottom: '0.25mm solid #d1d5db',
     verticalAlign: 'top',
     overflowWrap: 'anywhere',
@@ -87,22 +87,22 @@ export function GkkSampleLabel({ item, width, height, quantity, date, descriptio
         overflow: 'hidden',
       }}
     >
-      <div className="gkk-sample-top" style={{ display: 'flex', flexDirection: 'column', gap: '1.1mm', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+      <div className="gkk-sample-top" style={{ display: 'flex', flexDirection: 'column', gap: '1.4mm', flex: 1, minHeight: 0, overflow: 'hidden' }}>
         <header
           style={{
             textAlign: 'center',
             fontWeight: 800,
-            fontSize: `${fontSize + 2.2}pt`,
+            fontSize: `${fontSize + 2.4}pt`,
             letterSpacing: '0.4px',
             borderBottom: '1.6px solid #000000',
-            paddingBottom: '1.1mm',
+            paddingBottom: '1.3mm',
             flexShrink: 0,
           }}
         >
           GKK NUMUNE ETİKETİ
         </header>
 
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'inherit', lineHeight: 1.16, flexShrink: 0 }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'inherit', lineHeight: 1.2, flexShrink: 0 }}>
           <tbody>
             {landscape
               ? landscapeRows.map(([left, right]) => (
