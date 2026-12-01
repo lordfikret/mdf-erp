@@ -389,11 +389,35 @@ const PrintPreviewDialog = ({
                 <head>
                     <title>Etiket Yazdır</title>
                     <style>
-                        @page { size: ${width}mm ${height}mm; margin: 0; }
-                        body { margin: 0; font-family: sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-                        .print-area > div { page-break-after: always; break-inside: avoid; width: ${width}mm; height: ${height}mm; }
-                        .print-area > div:last-child { page-break-after: auto; }
                         ${Array.from(document.styleSheets).map(s => { try { return Array.from(s.cssRules).map(r => r.cssText).join('') } catch { return '' }}).join('\n')}
+                        @page { size: ${width}mm ${height}mm !important; margin: 0 !important; }
+                        html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; font-family: Arial, Helvetica, sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                        .print-area > div { page-break-after: always; break-inside: avoid; width: ${width}mm !important; height: ${height}mm !important; box-sizing: border-box !important; }
+                        .print-area > div:last-child { page-break-after: auto; }
+                        .print-area [data-gkk-sample-label] {
+                            display: flex !important;
+                            flex-direction: column !important;
+                            justify-content: space-between !important;
+                            padding: 3.2mm !important;
+                            border: 1.8px solid #000 !important;
+                            box-sizing: border-box !important;
+                            overflow: hidden !important;
+                        }
+                        .print-area [data-gkk-sample-label] .gkk-sample-top {
+                            display: flex !important;
+                            flex-direction: column !important;
+                            gap: 1.8mm !important;
+                        }
+                        .print-area [data-gkk-sample-label] table {
+                            width: 100% !important;
+                            border-collapse: collapse !important;
+                        }
+                        .print-area [data-gkk-sample-label] .gkk-sample-lot {
+                            margin-top: 2mm !important;
+                            padding: 1.6mm 2mm !important;
+                            border: 1.8px solid #000 !important;
+                            border-radius: 2mm !important;
+                        }
                     </style>
                 </head>
                 <body>
