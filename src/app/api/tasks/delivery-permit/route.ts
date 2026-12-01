@@ -17,7 +17,7 @@ export async function POST(request:Request) {
     if(body.kind!=='assignment') {
       const task=(await db.collection('tasks').doc(body.taskId).get()).data();
       if(!task||task.deleted||(body.kind==='update'?task.creatorId!==actor.id:!canDiscussTask(task, actor.id))) throw new PushError('Görev bildirimine erişilemiyor.',403);
-      if(body.kind==='comment'&&body.recipientIds.some((id:string)=>id!==task.creatorId&&!task.assigneeIds?.includes(id))) throw new PushError('Görevin atanan kişileri değişti. Tekrar deneyin.',409);
+      if(body.kind==='comment'&&body.recipientIds.some((id:string)=>id!==task.creatorId&&!task.assigneeIds?.includes(id)&&!task.ccIds?.includes(id))) throw new PushError('Görevin atanan kişileri değişti. Tekrar deneyin.',409);
     }
     const scope:TaskMailScope={taskId:body.taskId,kind:body.kind,sourceId:body.sourceId,actorId:actor.id,assignmentId:body.assignmentId,recipientIds:body.recipientIds};
     const profiles=scope.recipientIds.length?await db.getAll(...scope.recipientIds.map(id=>db.collection('users').doc(id))):[];

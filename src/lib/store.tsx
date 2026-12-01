@@ -4645,8 +4645,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const ref = doc(collection(db, 'tasks'));
     const capability = await taskPushCapability().catch(() => null);
     const task = { ...newTaskData, id: ref.id } as Task;
-    const recipients = taskNotificationRecipients(task).filter(id => assignees.some(user => user.id === id));
-    if (recipients.length > 100) throw new Error('Bir görev en fazla 100 kişiye atanabilir.');
+    const assigneeRecipients = taskNotificationRecipients(task).filter(id => assignees.some(user => user.id === id));
+    const recipients = [...new Set([...assigneeRecipients, ...ccIds])].filter(id => id && id !== currentUser.id);
+    if (recipients.length > 100) throw new Error('Bir görevde en fazla 100 bildirim alıcısı olabilir.');
     const deliveryJobId = `${ref.id}--assignment`;
     const emailAssignment = recipients.length && hasTaskEmailSession(currentUser) ? doc(collection(ref, 'emailAssignments')) : null;
     const mailPermit = emailAssignment ? await authorizeTaskDelivery(currentUser,{taskId:ref.id,kind:'assignment',sourceId:ref.id,assignmentId:emailAssignment.id,recipientIds:recipients}) : null;
@@ -4657,7 +4658,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       batch.set(doc(collection(ref, 'activity')), { ...taskActivity(currentUser, 'Anket eklendi', poll.question), details: [poll.question, ...poll.options.map((option, index) => `${index + 1}. ${option.text}`)].join('\n') });
     }
     batch.set(doc(collection(ref, 'activity')), taskActivity(currentUser, 'Görev oluşturuldu', `${newTaskData.title}${data.attachments?.length ? ` · ${data.attachments.length} dosya` : ''}`));
-    recipients.forEach(id => batch.set(doc(db, 'users', id, 'taskNotifications', ref.id), taskNotification(task, id)));
+    recipients.forEach(id => {
+      const isCc = !data.assigneeIds.includes(id) && ccIds.includes(id);
+      batch.set(doc(db, 'users', id, 'taskNotifications', ref.id), isCc
+        ? { ...taskNotification(task, id), kind: 'task_cc', title: 'Bilgi (CC) · Yeni görev' }
+        : taskNotification(task, id));
+    });
     if (emailAssignment) batch.set(emailAssignment, { actorId: currentUser.id, recipientIds: recipients, assignedAt: Date.now(), deliveryJobId });
     if (recipients.length) batch.set(doc(db, process.env.NODE_ENV === 'development' ? 'taskDeliveryOutboxLocal' : 'taskDeliveryOutbox', deliveryJobId), { version: 1, taskId: ref.id, kind: 'assignment', sourceId: ref.id, actorId: currentUser.id, recipientIds: recipients, assignmentId: emailAssignment?.id || '', mailRequested: !!emailAssignment, mailPermit, createdAt: Date.now(), nextAttemptAt: Date.now(), attempts: 0, state: 'pending' });
     await batch.commit();
@@ -4788,7 +4794,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     let mailPermit = null;
     if(hasTaskEmailSession(currentUser)) {
       const before=await getDoc(doc(db,'tasks',taskId));if(!before.exists())throw new Error('Görev bulunamadı.');
-      const recipients=[...new Set<string>([before.data().creatorId,...(before.data().assigneeIds||[])])].filter(id=>id&&id!==currentUser.id);
+      const recipients=[...new Set<string>([before.data().creatorId,...(before.data().assigneeIds||[]),...(before.data().ccIds||[])])].filter(id=>id&&id!==currentUser.id);
       if(recipients.length)mailPermit=await authorizeTaskDelivery(currentUser,{taskId,kind:'comment',sourceId:commentId,assignmentId:emailAssignment.id,recipientIds:recipients});
     }
     const result = await runTransaction(db, async transaction => {
@@ -4805,13 +4811,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       transaction.set(commentRef, removeUndefinedFields(newComment));
       transaction.update(target, { commentCount: (Number(task.commentCount) || 0) + 1, commentAttachmentCount: (Number(task.commentAttachmentCount) || 0) + files.length });
       transaction.set(doc(collection(target, 'activity')), taskActivity(currentUser, 'Yorum eklendi', [commentText.trim(), files.length ? files.length + ' dosya eklendi.' : ''].filter(Boolean).join(' · ')));
-      const recipients = [...new Set([task.creatorId, ...task.assigneeIds])].filter(id => id && id !== currentUser.id);
+      const recipients = [...new Set([task.creatorId, ...task.assigneeIds, ...(task.ccIds || [])])].filter(id => id && id !== currentUser.id);
       if (recipients.length > 100) throw new Error('Çok fazla bildirim alıcısı.');
       const sendEmail = recipients.length > 0 && hasTaskEmailSession(currentUser);
       if(sendEmail&&(!mailPermit||JSON.stringify(mailPermit.recipients.map(person=>person.id).sort())!==JSON.stringify([...recipients].sort())))throw new Error('Görevin atanan kişileri değişti. Yorumu yeniden gönderin.');
       if (sendEmail) transaction.set(emailAssignment, { actorId: currentUser.id, recipientIds: recipients, assignedAt: Date.now(), kind: 'comment', commentId, deliveryJobId });
       if (recipients.length) transaction.set(doc(db, process.env.NODE_ENV === 'development' ? 'taskDeliveryOutboxLocal' : 'taskDeliveryOutbox', deliveryJobId), { version: 1, taskId, kind: 'comment', sourceId: commentId, actorId: currentUser.id, recipientIds: recipients, assignmentId: sendEmail ? emailAssignment.id : '', mailRequested: sendEmail, mailPermit, createdAt: Date.now(), nextAttemptAt: Date.now(), attempts: 0, state: 'pending' });
-      recipients.forEach(id => transaction.set(doc(db, 'users', id, 'taskNotifications', taskId + '--' + commentId), { ...taskNotification(task, id), id: taskId + '--' + commentId, kind: 'comment', title: 'Göreve yorum eklendi', body: (currentUser.name + ': ' + task.title).slice(0, 240), createdAt: newComment.timestamp }));
+      recipients.forEach(id => {
+        const isCc = task.creatorId !== id && !task.assigneeIds.includes(id) && Boolean(task.ccIds?.includes(id));
+        transaction.set(doc(db, 'users', id, 'taskNotifications', taskId + '--' + commentId), {
+          ...taskNotification(task, id),
+          id: taskId + '--' + commentId,
+          kind: isCc ? 'task_cc' : 'comment',
+          title: isCc ? 'Bilgi (CC) · Göreve yorum eklendi' : 'Göreve yorum eklendi',
+          body: (currentUser.name + ': ' + task.title).slice(0, 240),
+          createdAt: newComment.timestamp,
+        });
+      });
       return { created: true, sendEmail };
     });
     if (result.created && capability) void enqueueTaskPush({ ownerId: currentUser.id, taskId, secret: capability.secret, commentId });

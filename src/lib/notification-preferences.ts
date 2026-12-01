@@ -1,7 +1,7 @@
-export const notificationKinds = ['assignment', 'comment', 'task_due_soon', 'task_overdue', 'cup_pending', 'cup_conditional', 'cup_result', 'gkk_created', 'gkk_result', 'quarantine_created', 'quarantine_request', 'quarantine_result', 'quarantine_released', 'overtime_result', 'overtime_pending', 'shipment_production', 'shipment_warehouse'] as const;
+export const notificationKinds = ['assignment', 'comment', 'task_cc', 'task_due_soon', 'task_overdue', 'cup_pending', 'cup_conditional', 'cup_result', 'gkk_created', 'gkk_result', 'quarantine_created', 'quarantine_request', 'quarantine_result', 'quarantine_released', 'overtime_result', 'overtime_pending', 'shipment_production', 'shipment_warehouse'] as const;
 export const isTaskReminder = (kind: string) => kind === 'task_due_soon' || kind === 'task_overdue';
 export const notificationGroups = [
-  { label: 'Görevlerim', rows: [{ kind: 'assignment', label: 'Görev atama / düzenleme' }, { kind: 'comment', label: 'Görevime yorum eklendi' }, { kind: 'task_due_soon', label: 'Süresi yaklaşan görev' }, { kind: 'task_overdue', label: 'Süresi geçen görev' }] },
+  { label: 'Görevlerim', rows: [{ kind: 'assignment', label: 'Görev atama / düzenleme' }, { kind: 'comment', label: 'Görevime yorum eklendi' }, { kind: 'task_cc', label: 'CC (Bilgi) olarak eklendiğim görev ve yorumlar' }, { kind: 'task_due_soon', label: 'Süresi yaklaşan görev' }, { kind: 'task_overdue', label: 'Süresi geçen görev' }] },
   { label: 'Cup Örs Sevkiyat', rows: [{ kind: 'cup_pending', label: 'Onay bekleyen sevkiyat' }, { kind: 'cup_conditional', label: 'Şartlı kabul talebi' }, { kind: 'cup_result', label: 'Kabul / red sonucu' }] },
   { label: 'Sevkiyatlar', rows: [{ kind: 'shipment_production', label: 'Palet üretimi tamamlandı' }, { kind: 'shipment_warehouse', label: 'Palet depoya sevk edildi' }] },
   { label: 'GKK Takip', rows: [{ kind: 'gkk_created', label: 'Yeni GKK kaydı' }, { kind: 'gkk_result', label: 'Kabul / red / şartlı kabul sonucu' }] },
@@ -16,14 +16,14 @@ export function normalizeNotificationPreferences(value: unknown): NotificationPr
   // New defaults apply only to people who have never saved notification choices.
   // Also preserve the old fallback behavior of legacy, partially saved settings.
   const hasSavedPreferences = notificationKinds.some(kind => {
-    if (kind === 'overtime_pending' || kind.startsWith('shipment_')) return false;
+    if (kind === 'overtime_pending' || kind === 'task_cc' || kind.startsWith('shipment_')) return false;
     const row = raw[kind];
     return row && typeof row === 'object' && ['site', 'push', 'email'].some(channel => typeof (row as Record<string, unknown>)[channel] === 'boolean');
   });
   const output = {} as NotificationPreferences;
   for (const kind of notificationKinds) {
     const row = raw[kind] && typeof raw[kind] === 'object' ? raw[kind] as Record<string, unknown> : {};
-    const defaultEnabled = kind === 'assignment' || kind === 'comment' || (hasSavedPreferences && !isTaskReminder(kind) && kind !== 'overtime_result' && kind !== 'overtime_pending' && !kind.startsWith('shipment_'));
+    const defaultEnabled = kind === 'assignment' || kind === 'comment' || (hasSavedPreferences && !isTaskReminder(kind) && kind !== 'task_cc' && kind !== 'overtime_result' && kind !== 'overtime_pending' && !kind.startsWith('shipment_'));
     output[kind] = {
       site: typeof row.site === 'boolean' ? row.site : defaultEnabled,
       push: typeof row.push === 'boolean' ? row.push : defaultEnabled,

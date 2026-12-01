@@ -70,7 +70,9 @@ export async function runTaskDeliveryJob(id: string, db: Firestore = pushDatabas
     const task = taskDoc.data(), source = sourceDoc.data(), actor = actorDoc.data();
     if (!task || !source || !actor || task.deleted || !Array.isArray(task.assigneeIds) || source.deliveryJobId !== id) return finish('cancelled');
     const actorPermission = await permissions(db, actor);
-    const participant = (userId: string) => task.creatorId === userId || task.assigneeIds.includes(userId);
+    const isCcOf = (t: FirebaseFirestore.DocumentData, userId: string) => Array.isArray(t.ccIds) && t.ccIds.includes(userId);
+    const isCcOnlyOf = (t: FirebaseFirestore.DocumentData, userId: string) => t.creatorId !== userId && !t.assigneeIds?.includes(userId) && isCcOf(t, userId);
+    const participant = (userId: string) => task.creatorId === userId || task.assigneeIds.includes(userId) || isCcOf(task, userId);
     if (!actorPermission.view_tasks || (job.kind === 'comment' ? source.authorId !== job.actorId || !canDiscussTask(task, job.actorId) || !actorPermission.comment_tasks : task.creatorId !== job.actorId || (!actorPermission.create_tasks && !actorPermission.edit_own_tasks))) return finish('cancelled');
     if (job.kind === 'update' && (source.kind !== 'update' || source.actorId !== job.actorId || !Array.isArray(source.changes) || !source.changes.length || source.changes.length > 6 || !source.changes.every((value: unknown) => typeof value === 'string' && value.length <= 1000))) return finish('cancelled');
     const sourceTime = job.kind === 'update' ? Number(source.assignedAt) : Date.parse(job.kind === 'comment' ? source.timestamp : task.createdAt);
@@ -101,9 +103,10 @@ export async function runTaskDeliveryJob(id: string, db: Firestore = pushDatabas
         const [lockedJob, targetDoc, profileDoc, currentTask] = await tx.getAll(ref, ledger, db.collection('users').doc(recipientId), taskRef);
         if (lockedJob.data()?.lease !== lease || Number(lockedJob.data()?.leaseUntil) <= now()) return 'retry';
         const previous = targetDoc.data(), user = profileDoc.data(), current = currentTask.data();
-        if (!current || current.deleted || !user || !(current.assigneeIds?.includes(recipientId) || job.kind === 'comment' && current.creatorId === recipientId)) return 'skipped';
+        if (!current || current.deleted || !user || !(current.assigneeIds?.includes(recipientId) || isCcOf(current, recipientId) || job.kind === 'comment' && current.creatorId === recipientId)) return 'skipped';
+        const effectiveKind = isCcOnlyOf(current, recipientId) ? 'task_cc' : kind;
         const role = user.role === 'Admin' ? null : typeof user.role === 'string' && /^[^/]{1,128}$/.test(user.role) ? await tx.get(db.collection('roles').doc(user.role)) : null;
-        if (user.role !== 'Admin' && ({ ...role?.data()?.permissions, ...user.customPermissions }).view_tasks !== true || !notificationAllowed(user.notificationPreferences, kind, channel) || channel === 'push' && user.pushDevicePreference?.enabled === false) return 'skipped';
+        if (user.role !== 'Admin' && ({ ...role?.data()?.permissions, ...user.customPermissions }).view_tasks !== true || !notificationAllowed(user.notificationPreferences, effectiveKind, channel) || channel === 'push' && user.pushDevicePreference?.enabled === false) return 'skipped';
         if (channel === 'email' && String(user.email || '').trim().toLowerCase() !== address) return 'retry';
         if (previous?.state === 'sending') { tx.set(ledger, { ...previous, state: 'unconfirmed', updatedAt: now() }); return 'unconfirmed'; }
         if (['sent','rejected','unconfirmed'].includes(previous?.state)) return previous!.state as string;
@@ -145,14 +148,15 @@ export async function runTaskDeliveryJob(id: string, db: Firestore = pushDatabas
       // Re-check profile/permission problems for unfinished recipients; keep
       // definitive provider rejections as historical delivery evidence.
       for (let i = issues.length - 1; i >= 0; i--) if (issues[i].id === recipientId && issues[i].reason !== 'smtp_rejected') issues.splice(i, 1);
-      if (recipientId === job.actorId || !participant(recipientId) || job.kind !== 'comment' && !task.assigneeIds.includes(recipientId)) { completed.add(recipientId); continue; }
+      if (recipientId === job.actorId || !participant(recipientId) || job.kind !== 'comment' && !task.assigneeIds.includes(recipientId) && !isCcOf(task, recipientId)) { completed.add(recipientId); continue; }
+      const recipientKind = isCcOnlyOf(task, recipientId) ? 'task_cc' : kind;
       const user = (await db.collection('users').doc(recipientId).get()).data();
       if (!user) { if (job.mailRequested) issue(recipientId, user, 'missing_account'); completed.add(recipientId); continue; }
       recipientProfiles.set(recipientId, user);
       const allowed = await permissions(db, user);
-      if (!allowed.view_tasks) { if (job.mailRequested && notificationAllowed(user.notificationPreferences, kind, 'email')) issue(recipientId, user, 'no_task_access'); completed.add(recipientId); continue; }
+      if (!allowed.view_tasks) { if (job.mailRequested && notificationAllowed(user.notificationPreferences, recipientKind, 'email')) issue(recipientId, user, 'no_task_access'); completed.add(recipientId); continue; }
       const mail = async () => {
-      if (job.mailRequested && notificationAllowed(user.notificationPreferences, kind, 'email')) {
+      if (job.mailRequested && notificationAllowed(user.notificationPreferences, recipientKind, 'email')) {
         if (mailUnavailable) { retry(); return; }
         const email = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
         if (email.length > 254 || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email)) issue(recipientId, user, 'invalid_email');
@@ -169,7 +173,7 @@ export async function runTaskDeliveryJob(id: string, db: Firestore = pushDatabas
       }
       };
       const push = async () => {
-      if (user.pushDevicePreference?.enabled !== false && notificationAllowed(user.notificationPreferences, kind, 'push')) {
+      if (user.pushDevicePreference?.enabled !== false && notificationAllowed(user.notificationPreferences, recipientKind, 'push')) {
         if (!pushSettings().enabled) { retry(); return; }
         const devices = await db.collection('privatePushDevices').where('ownerId','==',recipientId).limit(10).get();
         for (const device of devices.docs) {
