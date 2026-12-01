@@ -446,6 +446,7 @@ export default function KarantinaPage() {
   const [inventoryReportDate, setInventoryReportDate] = React.useState<string | null>(null)
   const [inventorySinglePage, setInventorySinglePage] = React.useState(false)
   const [exportingInventory, setExportingInventory] = React.useState(false)
+  const [exportingPrintExcel, setExportingPrintExcel] = React.useState(false)
   const [activeSearch, setActiveSearch] = React.useState("")
   const [activeStatusFilter, setActiveStatusFilter] = React.useState<"all" | "quarantine" | "pending" | "gm" | "approved" | "rejected">("all")
 
@@ -511,6 +512,18 @@ export default function KarantinaPage() {
       toast({ title: 'Excel indirilemedi', description: errorMessage(error), variant: 'destructive' })
     } finally {
       setExportingInventory(false)
+    }
+  }
+  const exportPrintableExcel = async () => {
+    if (!activeItems.length || exportingPrintExcel) return
+    setExportingPrintExcel(true)
+    try {
+      const { downloadQuarantinePrintableExcel } = await import('@/lib/quarantine-inventory-print-excel')
+      await downloadQuarantinePrintableExcel(activeItems)
+    } catch (error) {
+      toast({ title: 'Excel indirilemedi', description: errorMessage(error), variant: 'destructive' })
+    } finally {
+      setExportingPrintExcel(false)
     }
   }
   const loadHistory = async () => {
@@ -605,6 +618,7 @@ export default function KarantinaPage() {
         </div>
         <div className="grid w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-wrap">
           <Button className="h-10 w-full sm:w-auto" variant="outline" onClick={() => setInventoryReportDate(new Date().toISOString())}><Printer className="mr-2 h-4 w-4" />Listeyi Yazdır</Button>
+          <Button className="h-10 w-full border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400 sm:w-auto" variant="outline" disabled={exportingPrintExcel || !activeItems.length} onClick={() => void exportPrintableExcel()}>{exportingPrintExcel ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}Excel İndir</Button>
           {canManage && <Button className="h-10 w-full sm:w-auto" onClick={() => { setEditingItem(null); setEditorOpen(true) }}><PackagePlus className="mr-2 h-4 w-4" />Karantinaya Ürün Ekle</Button>}
         </div>
       </div>
