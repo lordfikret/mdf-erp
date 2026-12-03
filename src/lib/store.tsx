@@ -451,7 +451,7 @@ type StoreActions = {
   updateTaskStatus: (taskId: string, newStatus: Task['status']) => Promise<void>;
   saveTaskAssigneeGroups: (groups: NonNullable<User['taskAssigneeGroups']>) => Promise<void>;
   saveNotificationPreferences: (preferences: NotificationPreferences) => Promise<void>;
-  updateTask: (taskId: string, data: Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'assigneeIds'>) => Promise<void>;
+  updateTask: (taskId: string, data: Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'assigneeIds'> & { attachments?: Task['attachments'] }) => Promise<void>;
   addComment: (taskId: string, commentText: string, submission?: TaskCommentSubmission) => Promise<void>;
   updateTaskChecklist: (taskId: string, change: TaskChecklistChange) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
@@ -4686,16 +4686,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [state.currentUser, hasPermission]);
 
-  const updateTask = React.useCallback(async (taskId: string, data: Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'assigneeIds'>) => {
+  const updateTask = React.useCallback(async (taskId: string, data: Pick<Task, 'title' | 'description' | 'status' | 'priority' | 'dueDate' | 'assigneeIds'> & { attachments?: Task['attachments'] }) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasPermission('edit_own_tasks')) throw new Error('Görev düzenleme yetkiniz yok.');
     if (!data.title.trim()) throw new Error('Görev başlığı gerekli.');
     const assignees = state.users.filter(user => data.assigneeIds.includes(user.id));
+    const canUpdateAttachments = data.attachments !== undefined && hasPermission('manage_task_attachments');
     const patch = {
       title: data.title.trim(), description: data.description?.trim() || '',
       status: data.status, priority: data.priority, dueDate: data.dueDate || null,
       assigneeIds: data.assigneeIds, assigneeNames: assignees.map(user => user.name),
       assigneeAvatars: assignees.map(user => user.avatar || ''),
+      ...(canUpdateAttachments ? { attachments: data.attachments } : {}),
       ...(data.status !== 'Done' ? { completedAt: null } : state.tasks.find(task => task.id === taskId)?.status !== 'Done' ? { completedAt: new Date().toISOString() } : {}),
     };
     const ref = doc(db, 'tasks', taskId);
@@ -4715,6 +4717,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const labels: Record<string, string> = { title: 'Başlık', description: 'Açıklama', status: 'Durum', priority: 'Öncelik', dueDate: 'Son tarih', assigneeIds: 'Atanan kişiler' };
       const describe = (key: string, value: unknown) => (key === 'dueDate' && typeof value === 'string' ? taskMailDate(value) : key === 'status' ? TASK_STATUS_LABELS[value as Task['status']] || String(value) : Array.isArray(value) ? value.map(id => state.users.find(user => user.id === id)?.name || id).join(', ') : String(value ?? '—')).slice(0, key === 'description' ? 300 : 150);
       const changed = Object.entries(labels).filter(([key]) => key === 'dueDate' ? taskMailDate(existing.data()[key]) !== taskMailDate((patch as any)[key]) : !_.isEqual(existing.data()[key] ?? null, (patch as any)[key] ?? null)).map(([key, label]) => `${label}: ${describe(key, existing.data()[key])} → ${describe(key, (patch as any)[key])}`);
+      if (canUpdateAttachments && !_.isEqual(existing.data().attachments ?? [], data.attachments ?? [])) {
+        changed.push('Dosyalar güncellendi');
+      }
       if (!changed.length) { updateEventCreated = false; return false; }
       transaction.update(ref, removeUndefinedFields(patch));
       if (changed.length) transaction.set(doc(collection(ref, 'activity')), taskActivity(currentUser, 'Görev düzenlendi', changed.join('\n')));

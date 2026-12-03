@@ -402,8 +402,11 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
     const [userSearch, setUserSearch] = React.useState("");
     const [saving, setSaving] = React.useState(false);
     const [files, setFiles] = React.useState<{ file: File; description: string }[]>([]);
+    const [existingAttachments, setExistingAttachments] = React.useState<NonNullable<Task['attachments']>>([]);
+    const [removedAttachments, setRemovedAttachments] = React.useState<NonNullable<Task['attachments']>>([]);
     const saveLock = React.useRef(false);
     const { toast } = useToast();
+    const canManageAttachments = hasPermission('manage_task_attachments') && (!task || canEditTask(task, currentUser.id, true));
     React.useEffect(() => {
         if (isOpen) {
             setTitle(task?.title || ""); setDescription(task?.description || "");
@@ -411,7 +414,8 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
             setDueDate(task?.dueDate ? new Date(task.dueDate) : undefined);
             setAssigneeIds(task?.assigneeIds || []); setUserSearch(""); setOpenCombobox(false); setGroupName(""); setEditingGroupId(null);
             setCcIds([]); setCcOpen(false); setCcSearch("");
-            setFiles([]); setDraftChecklist([]); setChecklistText(''); setEditingGroups(false);
+            setFiles([]); setExistingAttachments(task?.attachments || []); setRemovedAttachments([]);
+            setDraftChecklist([]); setChecklistText(''); setEditingGroups(false);
             setPollEnabled(false); setPollQuestion(''); setPollOptions(['', '']);
         }
     }, [isOpen, task?.id]);
@@ -419,21 +423,44 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
     const handleSubmit = async () => {
         if (saveLock.current || !title.trim()) return;
         saveLock.current = true; setSaving(true);
-        const attachments: NonNullable<Task['attachments']> = [];
+        const uploadedAttachments: NonNullable<Task['attachments']> = [];
         let taskWriteStarted = false;
         try {
             const poll = !task && pollEnabled ? initialTaskPoll({ question: pollQuestion, options: pollOptions }, hasPermission('manage_task_polls')) : null;
             const checklistItems = checklistText.trim() ? [...draftChecklist, { id: crypto.randomUUID(), text: checklistText.trim() }] : draftChecklist;
             if (checklistItems.length > 100) throw new Error('En fazla 100 madde eklenebilir.');
-            const folder = `draft-${crypto.randomUUID()}`;
+            const folder = task ? task.id : `draft-${crypto.randomUUID()}`;
             files.forEach(pending => normalizeTaskAttachmentDescription(pending.description));
-            if (!task) for (const pending of files) attachments.push(await uploadTaskFile(pending.file, folder, currentUser.name, pending.description));
+            const normalizedExisting = existingAttachments.map(item => {
+                const desc = normalizeTaskAttachmentDescription(item.description || '');
+                return desc ? { ...item, description: desc } : { ...item, description: '' };
+            });
+            if (canManageAttachments) {
+                for (const pending of files) {
+                    uploadedAttachments.push(await uploadTaskFile(pending.file, folder, currentUser.name, pending.description));
+                }
+            }
+            const finalAttachments = task ? [...normalizedExisting, ...uploadedAttachments] : uploadedAttachments;
             taskWriteStarted = true;
-            await onSave({ title: title.trim(), description, status, priority, ...(dueDate ? { dueDate: dueDate.toISOString() } : {}), assigneeIds, ...(!task ? { ccIds: ccIds.filter(id => !assigneeIds.includes(id)) } : {}), ...(poll ? { initialPoll: { question: poll.question, options: poll.options.map(option => option.text) } } : {}), ...(!task && attachments.length ? { attachments } : {}), ...(!task && checklistItems.length ? { checklist: checklistItems.map(item => ({ ...item, completed: false, createdAt: new Date().toISOString(), createdBy: currentUser.name })) } : {}) });
+            await onSave({
+                title: title.trim(),
+                description,
+                status,
+                priority,
+                ...(dueDate ? { dueDate: dueDate.toISOString() } : {}),
+                assigneeIds,
+                ...(!task ? { ccIds: ccIds.filter(id => !assigneeIds.includes(id)) } : {}),
+                ...(poll ? { initialPoll: { question: poll.question, options: poll.options.map(option => option.text) } } : {}),
+                ...(task ? (canManageAttachments ? { attachments: finalAttachments } : {}) : (uploadedAttachments.length ? { attachments: uploadedAttachments } : {})),
+                ...(!task && checklistItems.length ? { checklist: checklistItems.map(item => ({ ...item, completed: false, createdAt: new Date().toISOString(), createdBy: currentUser.name })) } : {}),
+            });
+            if (task && removedAttachments.length > 0) {
+                void discardTaskFiles(removedAttachments);
+            }
         } catch (error) {
             // A commit may succeed even when its response is lost. Never delete
             // files that could already belong to the saved task.
-            if (!taskWriteStarted) await discardTaskFiles(attachments);
+            if (!taskWriteStarted) await discardTaskFiles(uploadedAttachments);
             toast({ title: "Görev kaydedilemedi", description: error instanceof Error ? error.message : "Tekrar deneyin.", variant: "destructive" });
         } finally { saveLock.current = false; setSaving(false); }
     };
@@ -859,27 +886,27 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                         </section>
                     )}
 
-                    {!task && hasPermission('manage_task_attachments') && (
+                    {canManageAttachments && (
                         <section className="space-y-2.5 rounded-xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-border dark:bg-card">
                             <div className="flex items-center justify-between gap-2">
                                 <Label htmlFor="task-files" className="flex items-center gap-2 text-sm font-semibold text-foreground">
                                     <Paperclip className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                                    Dosyalar ve Görseller
+                                    {task ? 'Başlangıç Dosyaları ve Görseller' : 'Dosyalar ve Görseller'}
                                 </Label>
-                                <span className="text-xs text-muted-foreground">{files.length}/10 · Maks. 20 MB</span>
+                                <span className="text-xs text-muted-foreground">{existingAttachments.length + files.length}/10 · Maks. 20 MB</span>
                             </div>
                             <Input
                                 id="task-files"
                                 type="file"
                                 multiple
                                 accept={TASK_FILE_ACCEPT}
-                                disabled={saving}
+                                disabled={saving || existingAttachments.length + files.length >= 10}
                                 className="h-10 cursor-pointer bg-slate-50/70 text-xs file:mr-3 file:rounded-md file:border-0 file:bg-primary/10 file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-primary hover:file:bg-primary/20 dark:bg-background"
                                 onChange={event => {
                                     try {
                                         const selected = Array.from(event.target.files || []);
                                         selected.forEach(taskFileType);
-                                        if (files.length + selected.length > 10) throw Error('En fazla 10 dosya eklenebilir.');
+                                        if (existingAttachments.length + files.length + selected.length > 10) throw Error('En fazla 10 dosya eklenebilir.');
                                         setFiles(previous => [...previous, ...selected.map(file => ({ file, description: '' }))]);
                                     } catch (error) {
                                         toast({ title: 'Dosya eklenemedi', description: error instanceof Error ? error.message : '', variant: 'destructive' });
@@ -887,13 +914,68 @@ function NewTaskDialog({ task, isOpen, setOpen, onSave, users, currentUser, canA
                                     event.target.value = '';
                                 }}
                             />
-                            {files.length > 0 && (
+                            {(existingAttachments.length > 0 || files.length > 0) && (
                                 <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2 lg:grid-cols-3">
+                                    {existingAttachments.map((att) => (
+                                        <div key={att.id} className="min-w-0 space-y-2 rounded-lg border border-blue-200/70 bg-blue-50/30 p-2.5 dark:border-blue-900/50 dark:bg-blue-950/20">
+                                            <div className="flex min-w-0 items-center gap-1 text-xs font-medium">
+                                                <a href={att.url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate text-foreground hover:text-primary hover:underline" title={att.name}>
+                                                    {att.name}
+                                                </a>
+                                                <label className="inline-flex h-6 cursor-pointer items-center rounded px-1.5 text-[11px] font-medium text-blue-600 hover:bg-blue-100/70 dark:text-blue-400 dark:hover:bg-blue-900/40" title="Dosyayı değiştir">
+                                                    Değiştir
+                                                    <input
+                                                        type="file"
+                                                        accept={TASK_FILE_ACCEPT}
+                                                        disabled={saving}
+                                                        className="sr-only"
+                                                        onChange={event => {
+                                                            try {
+                                                                const replacement = event.target.files?.[0];
+                                                                if (!replacement) return;
+                                                                taskFileType(replacement);
+                                                                setRemovedAttachments(prev => [...prev, att]);
+                                                                setExistingAttachments(prev => prev.filter(item => item.id !== att.id));
+                                                                setFiles(prev => [...prev, { file: replacement, description: att.description || '' }]);
+                                                            } catch (error) {
+                                                                toast({ title: 'Dosya değiştirilemedi', description: error instanceof Error ? error.message : '', variant: 'destructive' });
+                                                            }
+                                                            event.target.value = '';
+                                                        }}
+                                                    />
+                                                </label>
+                                                <Button
+                                                    type="button"
+                                                    size="icon"
+                                                    className="h-6 w-6 shrink-0 text-slate-400 hover:text-rose-600"
+                                                    variant="ghost"
+                                                    aria-label={`${att.name} kaldır`}
+                                                    disabled={saving}
+                                                    onClick={() => {
+                                                        setRemovedAttachments(prev => [...prev, att]);
+                                                        setExistingAttachments(prev => prev.filter(item => item.id !== att.id));
+                                                    }}
+                                                >
+                                                    <Trash2 className="h-3.5 w-3.5" />
+                                                </Button>
+                                            </div>
+                                            <Textarea
+                                                rows={2}
+                                                className="bg-white text-xs dark:bg-background"
+                                                maxLength={TASK_ATTACHMENT_DESCRIPTION_LIMIT}
+                                                value={att.description || ''}
+                                                disabled={saving}
+                                                aria-label={`${att.name} açıklaması`}
+                                                placeholder="Dosya açıklaması (opsiyonel)"
+                                                onChange={event => setExistingAttachments(prev => prev.map(item => item.id === att.id ? { ...item, description: event.target.value } : item))}
+                                            />
+                                        </div>
+                                    ))}
                                     {files.map(({ file, description }, index) => (
                                         <div key={`${file.name}-${index}`} className="min-w-0 space-y-2 rounded-lg border border-slate-200/80 bg-slate-50/50 p-2.5 dark:border-border dark:bg-muted/20">
                                             <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
                                                 <span className="min-w-0 flex-1 truncate" title={file.name}>{file.name}</span>
-                                                <Button size="icon" className="h-6 w-6 shrink-0 text-slate-400 hover:text-rose-600" variant="ghost" aria-label={`${file.name} kaldır`} disabled={saving} onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}>
+                                                <Button type="button" size="icon" className="h-6 w-6 shrink-0 text-slate-400 hover:text-rose-600" variant="ghost" aria-label={`${file.name} kaldır`} disabled={saving} onClick={() => setFiles(previous => previous.filter((_, i) => i !== index))}>
                                                     <Trash2 className="h-3.5 w-3.5" />
                                                 </Button>
                                             </div>
