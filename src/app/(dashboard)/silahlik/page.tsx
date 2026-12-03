@@ -501,53 +501,47 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
         </div>}
       </div>
 
-      {!message&&!full&&<ul className="space-y-2.5 bg-muted/20 p-3 md:hidden">{visible.map(row=>{
+      {!message&&!full&&<ul className="space-y-2 bg-muted/20 p-2.5 md:hidden">{visible.map(row=>{
         const b = statusBadgeStyle(row.status);
         return <li key={row.number} className="overflow-hidden rounded-xl border bg-card shadow-sm transition-colors">
-          <div className="flex min-w-0 items-start gap-3 p-3">
-            {row.image?<button type="button" onClick={()=>setPreview({src:row.image!,title:[row.brand,row.model].filter(Boolean).join(' ')||`#${row.number}`})} className="shrink-0 overflow-hidden rounded-xl border bg-white p-1 shadow-sm transition hover:opacity-90"><img src={row.image} alt="" loading="lazy" className="h-20 w-24 object-contain"/></button>:<div className="flex h-20 w-24 shrink-0 items-center justify-center rounded-xl border border-dashed bg-muted/40 text-muted-foreground/60"><Box aria-hidden className="size-6"/></div>}
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex items-start justify-between gap-2">
-                <p className="truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{row.brand || 'Envanter kaydı'}</p>
-                <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-muted-foreground">#{row.number}</span>
+          <div className="flex min-w-0 items-center gap-2.5 p-2.5">
+            {row.image?<button type="button" onClick={()=>setPreview({src:row.image!,title:[row.brand,row.model].filter(Boolean).join(' ')||`#${row.number}`})} className="shrink-0 overflow-hidden rounded-lg border bg-white p-0.5 shadow-sm transition hover:opacity-90"><img src={row.image} alt="" loading="lazy" className="h-14 w-16 object-contain"/></button>:<div className="flex h-14 w-16 shrink-0 items-center justify-center rounded-lg border border-dashed bg-muted/40 text-muted-foreground/60"><Box aria-hidden className="size-5"/></div>}
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="flex items-center justify-between gap-1.5">
+                <p className="truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{row.brand || 'Envanter kaydı'}</p>
+                <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium tabular-nums text-muted-foreground">#{row.number}</span>
               </div>
-              <button type="button" onClick={()=>{setError('');setDetailNumber(row.number);}} className="block text-left break-words text-sm font-semibold leading-snug text-foreground hover:text-primary">{row.model||'—'}</button>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${b.cls}`}><span className={`size-1.5 rounded-full ${b.dot}`}/>{b.label}</span>
-                {row.activeCheckout&&<button type="button" onClick={()=>openCheckoutPanel(row.number)} className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-400"><LogOut className="size-2.5"/> Çıkışta · {row.activeCheckout.reasonType}</button>}
-                {row.type&&<span className="inline-flex items-center rounded-md bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-secondary-foreground">{row.type}</span>}
-                {row.caliber&&<span className="inline-flex items-center rounded-md border bg-background px-1.5 py-0.5 text-[11px] text-muted-foreground">{row.caliber}</span>}
+              <button type="button" onClick={()=>{setError('');setDetailNumber(row.number);}} className="block w-full truncate text-left text-sm font-semibold leading-tight text-foreground hover:text-primary">{row.model||'—'}</button>
+              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                <span className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0 text-[10px] font-medium ${b.cls}`}><span className={`size-1.5 rounded-full ${b.dot}`}/>{b.label}</span>
+                {row.activeCheckout&&<button type="button" onClick={()=>openCheckoutPanel(row.number)} className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-1.5 py-0 text-[10px] font-semibold text-amber-700 dark:text-amber-400"><LogOut className="size-2.5"/> Çıkışta</button>}
+                {row.caliber&&<span className="inline-flex items-center rounded border bg-background px-1.5 py-0 text-[10px] text-muted-foreground">{row.caliber}</span>}
+                {row.serial&&<span className="truncate font-mono text-[10px] text-muted-foreground">SN: {row.serial}</span>}
               </div>
-              {row.notes&&<p className="line-clamp-2 text-xs text-muted-foreground">{row.notes}</p>}
+              {row.notes&&<p className="line-clamp-1 text-[11px] text-muted-foreground">{row.notes}</p>}
             </div>
           </div>
-          <div className="flex items-center justify-between gap-2 border-t bg-muted/15 px-3 py-1.5">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="truncate font-mono text-[11px] text-muted-foreground">{row.serial ? `SN: ${row.serial}` : 'Seri no yok'}</span>
-              {renderHistoryCell(row)}
-            </div>
-            <div className="flex shrink-0 items-center gap-0.5">
-              <Button size="icon" variant="ghost" className="size-8 rounded-lg text-muted-foreground hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400" title="Künye, bakım ve arıza geçmişi" aria-label={row.number+' numaralı kaydın detay ve geçmişi'} onClick={()=>{setError('');setDetailNumber(row.number);}}><ClipboardList className="size-4"/></Button>
-              {canManageQr && <Button size="icon" variant="ghost" className="size-8 rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary" title="QR oluştur" aria-label={row.number+' numaralı kaydın QR kodu'} onClick={()=>void showQr(row.number)}><QrCode className="size-4"/></Button>}
-              {canManageInventory && (row.archived?<Button size="sm" variant="outline" className="h-8 gap-1 rounded-lg px-2 text-xs" onClick={()=>open({action:'restore',row})}><RotateCcw className="size-3.5"/>Geri al</Button>:<>
-                <Button size="icon" variant="ghost" className="size-8 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground" title="Düzenle" aria-label={row.number+' numaralı kaydı düzenle'} onClick={()=>open({action:'edit',row})}><Pencil className="size-4"/></Button>
-                <Button size="icon" variant="ghost" className="size-8 rounded-lg text-muted-foreground hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400" title="Arşive taşı" aria-label={row.number+' numaralı kaydı arşive taşı'} onClick={()=>open({action:'archive',row})}><Archive className="size-4"/></Button>
+          <div className="flex items-center justify-between gap-1.5 border-t bg-muted/15 px-2.5 py-1.5">
+            <div className="flex min-w-0 items-center gap-0.5">
+              <Button size="icon" variant="ghost" className="size-7 rounded-lg text-muted-foreground hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400" title="Künye, bakım ve arıza geçmişi" aria-label={row.number+' numaralı kaydın detay ve geçmişi'} onClick={()=>{setError('');setDetailNumber(row.number);}}><ClipboardList className="size-3.5"/></Button>
+              {canManageQr && <Button size="icon" variant="ghost" className="size-7 rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary" title="QR oluştur" aria-label={row.number+' numaralı kaydın QR kodu'} onClick={()=>void showQr(row.number)}><QrCode className="size-3.5"/></Button>}
+              {canManageInventory && (row.archived?<Button size="sm" variant="outline" className="h-7 gap-1 rounded-lg px-2 text-[11px]" onClick={()=>open({action:'restore',row})}><RotateCcw className="size-3"/>Geri al</Button>:<>
+                <Button size="icon" variant="ghost" className="size-7 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground" title="Düzenle" aria-label={row.number+' numaralı kaydı düzenle'} onClick={()=>open({action:'edit',row})}><Pencil className="size-3.5"/></Button>
+                <Button size="icon" variant="ghost" className="size-7 rounded-lg text-muted-foreground hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400" title="Arşive taşı" aria-label={row.number+' numaralı kaydı arşive taşı'} onClick={()=>open({action:'archive',row})}><Archive className="size-3.5"/></Button>
               </>)}
             </div>
-          </div>
-          {canRecordCustody && !row.archived && (
-            <div className="border-t bg-card px-3 py-2">
-              {row.activeCheckout ? (
-                <Button size="sm" className="h-10 w-full gap-1.5 rounded-xl bg-emerald-600 text-sm font-semibold text-white hover:bg-emerald-700" onClick={()=>openCheckoutPanel(row.number)}>
-                  <LogIn className="size-4"/> Giriş Yap
+            {canRecordCustody && !row.archived && (
+              row.activeCheckout ? (
+                <Button size="sm" className="h-8 shrink-0 gap-1 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700" onClick={()=>openCheckoutPanel(row.number)}>
+                  <LogIn className="size-3.5"/> Giriş
                 </Button>
               ) : (
-                <Button size="sm" variant="outline" className="h-10 w-full gap-1.5 rounded-xl border-primary/30 bg-primary/5 text-sm font-semibold text-primary hover:bg-primary/10" onClick={()=>openCheckoutPanel(row.number)}>
-                  <LogOut className="size-4"/> Çıkış Yap
+                <Button size="sm" variant="outline" className="h-8 shrink-0 gap-1 rounded-lg border-primary/30 bg-primary/5 px-3 text-xs font-semibold text-primary hover:bg-primary/10" onClick={()=>openCheckoutPanel(row.number)}>
+                  <LogOut className="size-3.5"/> Çıkış
                 </Button>
-              )}
-            </div>
-          )}
+              )
+            )}
+          </div>
         </li>;
       })}{!visible.length&&<li className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-card/60 px-4 py-10 text-center">
         <Box aria-hidden className="size-8 text-muted-foreground/50"/>
