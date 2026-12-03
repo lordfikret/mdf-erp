@@ -458,12 +458,12 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
             {query&&<button type="button" aria-label="Aramayı temizle" onClick={()=>setQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"><X className="size-3.5"/></button>}
           </div>
         </div>
-        {!message&&!scan&&<div className="flex flex-wrap items-center gap-2 pt-0.5">
+        {!message&&<div className="grid grid-cols-2 gap-1.5 pt-0.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
           <select
             aria-label="Markaya göre filtrele"
             value={brandFilter}
             onChange={e=>setBrandFilter(e.target.value)}
-            className={'h-8 rounded-lg border px-2.5 text-xs font-medium shadow-sm transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring '+(brandFilter!=='all'?'border-primary/40 bg-primary/10 text-primary':'bg-background text-foreground')}
+            className={'h-8 w-full min-w-0 truncate rounded-lg border px-2 text-xs font-medium shadow-sm transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:w-auto sm:px-2.5 '+(brandFilter!=='all'?'border-primary/40 bg-primary/10 text-primary':'bg-background text-foreground')}
           >
             <option value="all">Tüm markalar</option>
             {brandOptions.map(b=><option key={b} value={b}>{b}</option>)}
@@ -472,7 +472,7 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
             aria-label="Türe göre filtrele"
             value={typeFilter}
             onChange={e=>setTypeFilter(e.target.value)}
-            className={'h-8 rounded-lg border px-2.5 text-xs font-medium shadow-sm transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring '+(typeFilter!=='all'?'border-primary/40 bg-primary/10 text-primary':'bg-background text-foreground')}
+            className={'h-8 w-full min-w-0 truncate rounded-lg border px-2 text-xs font-medium shadow-sm transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:w-auto sm:px-2.5 '+(typeFilter!=='all'?'border-primary/40 bg-primary/10 text-primary':'bg-background text-foreground')}
           >
             <option value="all">Tüm türler</option>
             {typeOptions.map(t=><option key={t} value={t}>{t}</option>)}
@@ -481,7 +481,7 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
             aria-label="Kalibreye göre filtrele"
             value={caliberFilter}
             onChange={e=>setCaliberFilter(e.target.value)}
-            className={'h-8 rounded-lg border px-2.5 text-xs font-medium shadow-sm transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring '+(caliberFilter!=='all'?'border-primary/40 bg-primary/10 text-primary':'bg-background text-foreground')}
+            className={'h-8 w-full min-w-0 truncate rounded-lg border px-2 text-xs font-medium shadow-sm transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:w-auto sm:px-2.5 '+(caliberFilter!=='all'?'border-primary/40 bg-primary/10 text-primary':'bg-background text-foreground')}
           >
             <option value="all">Tüm kalibreler</option>
             {caliberOptions.map(c=><option key={c} value={c}>{c}</option>)}
@@ -490,12 +490,12 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
             aria-label="Duruma göre filtrele"
             value={statusFilter}
             onChange={e=>setStatusFilter(e.target.value)}
-            className={'h-8 rounded-lg border px-2.5 text-xs font-medium shadow-sm transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring '+(statusFilter!=='all'?'border-primary/40 bg-primary/10 text-primary':'bg-background text-foreground')}
+            className={'h-8 w-full min-w-0 truncate rounded-lg border px-2 text-xs font-medium shadow-sm transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:w-auto sm:px-2.5 '+(statusFilter!=='all'?'border-primary/40 bg-primary/10 text-primary':'bg-background text-foreground')}
           >
             <option value="all">Tüm durumlar</option>
             {ARMORY_STATUSES.map(s=><option key={s} value={s}>{s}</option>)}
           </select>}
-          {(hasFilters||query)&&<Button size="sm" variant="ghost" className="h-8 gap-1 rounded-lg px-2 text-xs text-muted-foreground hover:text-foreground" onClick={()=>{resetFilters();setQuery('');}}>
+          {(hasFilters||query)&&<Button size="sm" variant="ghost" className="col-span-2 h-8 gap-1 rounded-lg px-2 text-xs text-muted-foreground hover:text-foreground sm:col-span-1" onClick={()=>{resetFilters();setQuery('');}}>
             <X className="size-3.5"/> Filtreleri temizle
           </Button>}
         </div>}
