@@ -349,15 +349,21 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
   const emptyText=scan!==null?'QR koduyla eşleşen kayıt yok.':query||hasFilters?'Seçili filtrelerle eşleşen kayıt yok.':archived?'Arşivde kayıt bulunmuyor.':'Henüz envanter kaydı yok.';
 
   return <main className="min-w-0 max-w-full space-y-3 pb-6 sm:space-y-4">
-    <header className="rounded-2xl border bg-card p-3.5 text-card-foreground shadow-sm sm:p-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3"><ShieldCheck aria-hidden className="size-11 shrink-0 rounded-xl bg-primary/10 p-2.5 text-primary"/><div><h1 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">Silahlık</h1><p className="text-xs text-muted-foreground sm:text-sm">Envanter, faal durumu, bakım ve arıza takibi</p></div></div>
+    <header className="rounded-2xl border bg-card p-3 text-card-foreground shadow-sm sm:p-5">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div className="flex items-center gap-2.5 sm:gap-3">
+          <ShieldCheck aria-hidden className="size-8 shrink-0 rounded-lg bg-primary/10 p-1.5 text-primary sm:size-11 sm:rounded-xl sm:p-2.5"/>
+          <div>
+            <h1 className="text-lg font-semibold leading-tight tracking-tight sm:text-3xl">Silahlık</h1>
+            <p className="hidden text-xs text-muted-foreground sm:block sm:text-sm">Envanter, faal durumu, bakım ve arıza takibi</p>
+          </div>
+        </div>
         <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
-          <Button className="h-11 text-sm sm:h-10" disabled={!!message} onClick={()=>toggleScanner(!scanner)} aria-expanded={scanner}><ScanLine className="mr-2 size-4 shrink-0"/>{scanner?'QR’ı kapat':'QR Oku'}</Button>
-          {canManageInventory && <Button className="h-11 text-sm sm:h-10" variant="outline" disabled={!!message} onClick={()=>open({action:'add'})}><Plus className="mr-2 size-4 shrink-0"/>Yeni kayıt</Button>}
+          <Button className="h-9 text-xs sm:h-10 sm:text-sm" disabled={!!message} onClick={()=>toggleScanner(!scanner)} aria-expanded={scanner}><ScanLine className="mr-1.5 size-4 shrink-0 sm:mr-2"/>{scanner?'QR’ı kapat':'QR Oku'}</Button>
+          {canManageInventory && <Button className="h-9 text-xs sm:h-10 sm:text-sm" variant="outline" disabled={!!message} onClick={()=>open({action:'add'})}><Plus className="mr-1.5 size-4 shrink-0 sm:mr-2"/>Yeni kayıt</Button>}
         </div>
       </div>
-      {!message&&<div className="mt-3.5 grid grid-cols-3 gap-2 sm:grid-cols-7">
+      {!message&&<div className="mt-2.5 flex gap-1.5 overflow-x-auto pb-0.5 sm:mt-3.5 sm:grid sm:grid-cols-7 sm:gap-2 sm:overflow-visible sm:pb-0">
         {([
           { label: 'Toplam', count: rows.length, active: false, cls: 'text-foreground', onClick: () => { clearScan(); setArchived(false); resetFilters(); } },
           { label: 'Aktif', count: active, active: !archived && statusFilter === 'all' && checkoutFilter === 'all' && !scan, cls: 'text-foreground', onClick: () => { clearScan(); setArchived(false); resetFilters(); } },
@@ -371,10 +377,10 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
             key={item.label}
             type="button"
             onClick={item.onClick}
-            className={`flex flex-col-reverse rounded-xl border px-2 py-2 text-center transition hover:bg-muted/50 ${item.active ? 'border-primary/40 bg-primary/5 ring-1 ring-primary/20' : 'bg-muted/25'}`}
+            className={`flex shrink-0 flex-row items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-center transition hover:bg-muted/50 sm:flex-col-reverse sm:gap-0 sm:rounded-xl sm:px-2 sm:py-2 ${item.active ? 'border-primary/40 bg-primary/5 ring-1 ring-primary/20' : 'bg-muted/25'}`}
           >
             <span className="text-[11px] text-muted-foreground">{item.label}</span>
-            <span className={`text-base font-semibold tabular-nums ${item.cls}`}>{item.count}</span>
+            <span className={`text-xs font-semibold tabular-nums sm:text-base ${item.cls}`}>{item.count}</span>
           </button>
         ))}
       </div>}
