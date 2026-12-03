@@ -155,6 +155,15 @@ type Props = {
   onDeleteRecord?: (payload: { number: number; entryIds: string[]; clearActiveCheckout: boolean }) => Promise<void>;
 };
 
+function localDateKey(daysOffset = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export function ArmoryMovementLogs({ rows, onOpenDetail, canDelete = false, busy = false, onDeleteRecord }: Props) {
   const [stateFilter, setStateFilter] = useState<'all' | 'open' | 'closed' | 'maint'>('all');
   const [reasonFilter, setReasonFilter] = useState<string>('all');
@@ -163,33 +172,45 @@ export function ArmoryMovementLogs({ rows, onOpenDetail, canDelete = false, busy
   const [query, setQuery] = useState('');
   const [exporting, setExporting] = useState(false);
 
+  const defaultFromDate = useMemo(() => localDateKey(-6), []);
+  const hasCustomDate = Boolean(fromDate || toDate);
+
   const records = useMemo(() => buildPairedRecords(rows), [rows]);
 
+  const dateScopedRecords = useMemo(() => {
+    return records.filter(m => {
+      if (!hasCustomDate) {
+        return m.filterDate >= defaultFromDate;
+      }
+      if (fromDate && m.filterDate < fromDate) return false;
+      if (toDate && m.filterDate > toDate) return false;
+      return true;
+    });
+  }, [records, hasCustomDate, defaultFromDate, fromDate, toDate]);
+
   const reasonOptions = useMemo(
-    () => Array.from(new Set(records.map(m => m.reason).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'tr')),
-    [records],
+    () => Array.from(new Set(dateScopedRecords.map(m => m.reason).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'tr')),
+    [dateScopedRecords],
   );
 
-  const openCount = useMemo(() => records.filter(m => m.isOpen).length, [records]);
-  const closedCount = useMemo(() => records.filter(m => !m.isOpen).length, [records]);
-  const maintCount = useMemo(() => records.filter(m => m.maintenance === 'Yapıldı').length, [records]);
+  const openCount = useMemo(() => dateScopedRecords.filter(m => m.isOpen).length, [dateScopedRecords]);
+  const closedCount = useMemo(() => dateScopedRecords.filter(m => !m.isOpen).length, [dateScopedRecords]);
+  const maintCount = useMemo(() => dateScopedRecords.filter(m => m.maintenance === 'Yapıldı').length, [dateScopedRecords]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('tr');
-    return records.filter(m => {
+    return dateScopedRecords.filter(m => {
       if (stateFilter === 'open' && !m.isOpen) return false;
       if (stateFilter === 'closed' && m.isOpen) return false;
       if (stateFilter === 'maint' && m.maintenance !== 'Yapıldı') return false;
       if (reasonFilter !== 'all' && m.reason !== reasonFilter) return false;
-      if (fromDate && m.filterDate < fromDate) return false;
-      if (toDate && m.filterDate > toDate) return false;
       if (!q) return true;
       return [m.number, m.brand, m.model, m.caliber, m.serial, m.reason, m.takenBy, m.returnedBy, m.maintenanceNote, m.notes]
         .join(' ')
         .toLocaleLowerCase('tr')
         .includes(q);
     });
-  }, [records, stateFilter, reasonFilter, fromDate, toDate, query]);
+  }, [dateScopedRecords, stateFilter, reasonFilter, query]);
 
   const hasFilters = stateFilter !== 'all' || reasonFilter !== 'all' || Boolean(fromDate) || Boolean(toDate) || Boolean(query);
   const resetFilters = () => {
@@ -242,11 +263,16 @@ export function ArmoryMovementLogs({ rows, onOpenDetail, canDelete = false, busy
     <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
       <div className="flex flex-col gap-3 border-b bg-muted/20 px-4 py-3.5 sm:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold tracking-tight">Silah Kayıtları</h2>
             <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium tabular-nums text-primary">
               {filtered.length} kayıt
             </span>
+            {!hasCustomDate && (
+              <span className="inline-flex items-center rounded-full border bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                Son 7 gün
+              </span>
+            )}
           </div>
           <Button
             size="sm"
@@ -263,7 +289,7 @@ export function ArmoryMovementLogs({ rows, onOpenDetail, canDelete = false, busy
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="inline-flex w-fit flex-wrap items-center gap-1 rounded-xl border bg-muted/50 p-1">
             {([
-              ['all', 'Tümü', records.length],
+              ['all', 'Tümü', dateScopedRecords.length],
               ['open', 'Çıkışta', openCount],
               ['closed', 'Tamamlanan', closedCount],
               ['maint', 'Bakımlı', maintCount],
