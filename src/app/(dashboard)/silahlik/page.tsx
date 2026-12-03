@@ -21,7 +21,7 @@ type Editor = { action:'add'|'edit'|'archive'|'restore'; row?:Row };
 const columns = [
   ['number','No'],['image','Görsel'],['brand','Marka'],['model','Model'],['type','Türü'],
   ['caliber','Kalibre'],['barrelLength','Namlu Uzunluğu'],['serial','Seri No'],
-  ['status','Faal Durumu'],['historySummary','Bakım / Arıza'],['notes','Açıklama'],
+  ['status','Faal Durumu'],['notes','Açıklama'],
   ['case','Silah Kutusu'],['sling','Askı Kayışı'],['maintenanceKit','Bakım Kiti'],
 ] as const;
 
@@ -127,7 +127,7 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
     return [r.number,r.brand,r.model,r.type,r.caliber,r.serial,r.status||'Faal',r.notes,r.activeCheckout?.reason,r.activeCheckout?.takenBy].join(' ').toLocaleLowerCase('tr').includes(filter);
   });
 
-  const shown = full ? columns : columns.filter(([key])=>['number','image','brand','model','type','caliber','serial','status','historySummary','notes'].includes(key));
+  const shown = full ? columns : columns.filter(([key])=>['number','image','brand','model','type','caliber','serial','status','notes'].includes(key));
   const open = (editor:Editor) => {setError(''); setStatus(''); setRemovePhoto(false); setEditable(editor);};
 
   function toggleScanner(shown:boolean){
@@ -587,7 +587,7 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
           <tbody className="divide-y divide-border/70">
             {visible.map(r=><tr key={r.number} className="group transition-colors even:bg-muted/20 hover:bg-muted/45">
               {shown.map(([key])=>{
-                const val = key === 'historySummary' ? undefined : r[key as keyof Row];
+                const val = r[key as keyof Row];
                 const isStickyNo = key==='number';
                 const badge = key==='status' ? statusBadgeStyle(r.status) : null;
                 return <td key={key} className={'whitespace-nowrap px-3.5 py-2.5 align-middle '+(isStickyNo?'sticky left-0 z-10 border-r bg-card text-center font-mono text-xs font-semibold tabular-nums text-muted-foreground transition-colors group-hover:bg-muted':'')}>
@@ -603,7 +603,6 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
                      <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.cls}`}><span className={`size-1.5 rounded-full ${badge.dot}`}/>{badge.label}</span>
                      {r.activeCheckout&&<button type="button" onClick={()=>openCheckoutPanel(r.number)} className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 hover:bg-amber-500/25 dark:text-amber-400" title={`${r.activeCheckout.takenBy} · ${r.activeCheckout.reason}`}><LogOut className="size-3"/> Çıkışta · {r.activeCheckout.reasonType}</button>}
                    </div> :
-                   key==='historySummary' ? renderHistoryCell(r) :
                    key==='notes' ? (r.notes ? <button type="button" onClick={()=>{setError('');setDetailNumber(r.number);}} className="block max-w-[200px] truncate text-left text-xs text-muted-foreground hover:text-foreground" title={r.notes}>{r.notes}</button> : <span className="text-xs text-muted-foreground/60">—</span>) :
                    (typeof val === 'string' && val) ? val : <span className="text-xs text-muted-foreground/60">—</span>}
                 </td>;
