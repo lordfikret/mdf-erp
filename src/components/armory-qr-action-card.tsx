@@ -55,6 +55,7 @@ export function ArmoryQrActionCard({
   const [notes, setNotes] = useState('');
 
   const [returnedBy, setReturnedBy] = useState(defaultActor);
+  const [ammoCount, setAmmoCount] = useState('');
   const [maintenanceDone, setMaintenanceDone] = useState(false);
   const [maintenanceNotes, setMaintenanceNotes] = useState('');
   const [nextStatus, setNextStatus] = useState(row.status || 'Faal');
@@ -66,6 +67,7 @@ export function ArmoryQrActionCard({
     setTakenBy(defaultActor);
     setNotes('');
     setReturnedBy(defaultActor);
+    setAmmoCount('');
     setMaintenanceDone(false);
     setMaintenanceNotes('');
     setNextStatus(row.status || 'Faal');
@@ -91,232 +93,253 @@ export function ArmoryQrActionCard({
   async function submitCheckin(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
+    const ammoText = ammoCount.trim() ? `Mühimmat: ${ammoCount.trim()} adet` : '';
+    const combinedNotes = [ammoText, checkinNotes.trim()].filter(Boolean).join(' · ');
     await onCheckin({
       row,
       returnedBy: returnedBy.trim() || defaultActor,
       maintenanceDone,
       maintenanceNotes: maintenanceDone ? maintenanceNotes.trim() : '',
       nextStatus,
-      notes: checkinNotes.trim(),
+      notes: combinedNotes,
     });
   }
 
   return (
     <section
       aria-live="polite"
-      className={`overflow-hidden rounded-2xl border shadow-sm ${isOut ? 'border-amber-500/40 bg-amber-500/[0.04]' : 'border-sky-500/35 bg-sky-500/[0.04]'}`}
+      className="flex max-h-[88dvh] flex-col overflow-hidden bg-background"
     >
-      <div className="flex flex-col gap-3 border-b bg-card/80 p-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3.5">
+      {/* Kompakt Üst Bilgi */}
+      <div className={`shrink-0 border-b px-4 py-3 ${isOut ? 'bg-amber-500/[0.06]' : 'bg-sky-500/[0.06]'}`}>
+        <div className="flex items-start gap-3">
           {row.image ? (
             <button
               type="button"
               onClick={() => onPreviewImage(row.image!, displayName)}
               className="shrink-0 overflow-hidden rounded-xl border bg-white p-1 shadow-sm transition hover:opacity-90"
             >
-              <img src={row.image} alt={displayName} className="h-24 w-32 object-contain" />
+              <img src={row.image} alt={displayName} className="h-14 w-20 object-contain sm:h-16 sm:w-24" />
             </button>
           ) : (
-            <div className="flex h-24 w-32 shrink-0 items-center justify-center rounded-xl border border-dashed bg-muted/40 text-muted-foreground/50">
-              <Box aria-hidden className="size-8" />
+            <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-xl border border-dashed bg-muted/40 text-muted-foreground/50 sm:h-16 sm:w-24">
+              <Box aria-hidden className="size-6" />
             </div>
           )}
-          <div className="min-w-0 space-y-1.5">
+
+          <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-semibold tabular-nums text-muted-foreground">#{row.number}</span>
-              <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${badge.cls}`}>
+              <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-muted-foreground">#{row.number}</span>
+              <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${badge.cls}`}>
                 <span className={`size-1.5 rounded-full ${badge.dot}`} />
                 {badge.label}
               </span>
               {isOut ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
-                  <LogOut className="size-3" /> Çıkışta (Dışarıda)
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                  <LogOut className="size-2.5" /> Dışarıda
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                  <CheckCircle2 className="size-3" /> Silahlıkta (İçeride)
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  <CheckCircle2 className="size-2.5" /> Silahlıkta
                 </span>
               )}
-              {row.archived && <span className="rounded-full border bg-muted px-2 py-0.5 text-xs text-muted-foreground">Arşivde</span>}
             </div>
-            <h2 className="break-words text-lg font-semibold leading-snug text-foreground">{displayName}</h2>
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-              {row.type && <span className="rounded-md bg-secondary px-2 py-0.5 font-medium text-secondary-foreground">{row.type}</span>}
-              {row.caliber && <span className="rounded-md border bg-background px-2 py-0.5">{row.caliber}</span>}
-              {row.serial && <span className="rounded-md border bg-muted/40 px-2 py-0.5 font-mono text-foreground">SN: {row.serial}</span>}
+            <h2 className="truncate text-base font-semibold leading-snug text-foreground">{displayName}</h2>
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+              {row.caliber && <span className="rounded bg-background/80 px-1.5 py-0.5 font-medium">{row.caliber}</span>}
+              {row.serial && <span className="font-mono text-foreground/80">SN: {row.serial}</span>}
             </div>
-            {row.notes && <p className="line-clamp-2 text-xs text-muted-foreground">{row.notes}</p>}
           </div>
-        </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          <Button size="sm" variant="outline" className="h-8 gap-1.5 rounded-lg text-xs" onClick={() => onOpenDetail(row.number)}>
-            <ClipboardList className="size-3.5" /> Künye & Geçmiş
-          </Button>
-          <Button size="sm" variant="outline" className="h-8 gap-1.5 rounded-lg text-xs" onClick={onRescan}>
-            <ScanLine className="size-3.5" /> Tekrar tara
-          </Button>
-          <Button size="icon" variant="ghost" className="size-8 rounded-lg" onClick={onClose} aria-label="Kapat" title="Kapat">
-            <X className="size-4" />
-          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button size="icon" variant="ghost" className="size-8 rounded-lg text-muted-foreground" onClick={() => onOpenDetail(row.number)} aria-label="Künye ve Geçmiş" title="Künye & Geçmiş">
+              <ClipboardList className="size-4" />
+            </Button>
+            <Button size="icon" variant="ghost" className="size-8 rounded-lg text-muted-foreground" onClick={onRescan} aria-label="Tekrar QR tara" title="Tekrar QR tara">
+              <ScanLine className="size-4" />
+            </Button>
+            <Button size="icon" variant="ghost" className="size-8 rounded-lg" onClick={onClose} aria-label="Kapat" title="Kapat">
+              <X className="size-4" />
+            </Button>
+          </div>
         </div>
       </div>
 
       {row.archived ? (
-        <div className="p-4 text-sm text-muted-foreground">
+        <div className="p-5 text-sm text-muted-foreground">
           Bu silah arşivde olduğu için çıkış/giriş işlemi yapılamaz. Önce arşivden geri alın.
         </div>
       ) : !isOut ? (
-        <form onSubmit={submitCheckout} className="space-y-3.5 p-4">
-          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <LogOut className="size-4 text-sky-600 dark:text-sky-400" />
-            Silah Çıkış İşlemi — Ne için alınıyor?
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {ARMORY_CHECKOUT_REASONS.map(option => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => setReasonType(option)}
-                className={`rounded-xl border px-3.5 py-2 text-xs font-medium transition ${
-                  reasonType === option
-                    ? 'border-primary bg-primary text-primary-foreground shadow-sm'
-                    : 'bg-background text-foreground hover:bg-muted'
-                }`}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
+        <form onSubmit={submitCheckout} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 py-3.5">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <LogOut className="size-4 text-sky-600 dark:text-sky-400" />
+                Çıkış Sebebi
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {ARMORY_CHECKOUT_REASONS.map(option => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => setReasonType(option)}
+                    className={`min-h-[44px] rounded-xl border px-3 py-2 text-center text-xs font-semibold transition active:scale-[0.98] ${
+                      reasonType === option
+                        ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                        : 'bg-card text-foreground hover:bg-muted'
+                    }`}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-          {reasonType === 'Diğer' && (
-            <label className="grid gap-1 text-xs font-medium">
-              Diğer sebep açıklaması *
-              <Input
-                value={customReason}
-                onChange={e => setCustomReason(e.target.value)}
-                required
-                maxLength={140}
-                placeholder="Alınma amacını yazın…"
-                className="h-10 bg-background"
-              />
-            </label>
-          )}
+            {reasonType === 'Diğer' && (
+              <label className="grid gap-1 text-xs font-medium text-muted-foreground">
+                Diğer sebep açıklaması *
+                <Input
+                  value={customReason}
+                  onChange={e => setCustomReason(e.target.value)}
+                  required
+                  maxLength={140}
+                  placeholder="Alınma amacını yazın…"
+                  className="h-11 bg-card text-base sm:h-10 sm:text-sm"
+                />
+              </label>
+            )}
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-xs font-medium">
+            <label className="grid gap-1 text-xs font-medium text-muted-foreground">
               Teslim Alan Personel
               <Input
                 value={takenBy}
                 onChange={e => setTakenBy(e.target.value)}
                 maxLength={100}
                 placeholder="Personel adı"
-                className="h-10 bg-background"
+                className="h-11 bg-card text-base sm:h-10 sm:text-sm"
               />
             </label>
-            <label className="grid gap-1 text-xs font-medium">
+
+            <label className="grid gap-1 text-xs font-medium text-muted-foreground">
               Çıkış Notu (opsiyonel)
               <Input
                 value={notes}
                 onChange={e => setNotes(e.target.value)}
                 maxLength={500}
-                placeholder="Poligon, mühimmat adedi, misafir adı vb."
-                className="h-10 bg-background"
+                placeholder="Poligon, misafir adı vb."
+                className="h-11 bg-card text-base sm:h-10 sm:text-sm"
               />
             </label>
+
+            {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</p>}
           </div>
 
-          {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</p>}
-
-          <div className="flex justify-end">
-            <Button type="submit" disabled={busy || (reasonType === 'Diğer' && !customReason.trim())} className="h-10 w-full gap-2 rounded-xl sm:w-auto sm:px-6">
-              <LogOut className="size-4" /> {busy ? 'Kaydediliyor…' : 'Çıkış Yap'}
+          <div className="flex shrink-0 items-center gap-2 border-t bg-card/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose} className="h-12 rounded-xl px-4 text-sm font-medium sm:h-11">
+              Vazgeç
+            </Button>
+            <Button type="submit" disabled={busy || (reasonType === 'Diğer' && !customReason.trim())} className="h-12 flex-1 gap-2 rounded-xl text-base font-semibold sm:h-11 sm:text-sm">
+              <LogOut className="size-4" /> {busy ? 'Kaydediliyor…' : 'Çıkışı Onayla'}
             </Button>
           </div>
         </form>
       ) : (
-        <form onSubmit={submitCheckin} className="space-y-3.5 p-4">
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs">
-            <p className="font-semibold text-amber-800 dark:text-amber-300">Aktif Çıkış Bilgisi</p>
-            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-amber-900/80 dark:text-amber-200/80">
-              <span className="font-medium">Amaç: {row.activeCheckout!.reason}</span>
-              <span className="inline-flex items-center gap-1"><User className="size-3.5" /> {row.activeCheckout!.takenBy}</span>
-              <span className="inline-flex items-center gap-1 tabular-nums"><Clock className="size-3.5" /> {formatDateTime(row.activeCheckout!.checkedOutAt)}</span>
+        <form onSubmit={submitCheckin} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3.5">
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-amber-900 dark:text-amber-200">
+                <span className="font-semibold">{row.activeCheckout!.reason}</span>
+                <span className="inline-flex items-center gap-1"><User className="size-3" /> {row.activeCheckout!.takenBy}</span>
+                <span className="inline-flex items-center gap-1 tabular-nums opacity-85"><Clock className="size-3" /> {formatDateTime(row.activeCheckout!.checkedOutAt)}</span>
+              </div>
+              {row.activeCheckout!.notes && <p className="mt-1 text-amber-900/75 dark:text-amber-200/75">Çıkış Notu: {row.activeCheckout!.notes}</p>}
             </div>
-            {row.activeCheckout!.notes && <p className="mt-1 text-amber-900/75 dark:text-amber-200/75">Not: {row.activeCheckout!.notes}</p>}
-          </div>
 
-          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <LogIn className="size-4 text-emerald-600 dark:text-emerald-400" />
-            Silah Giriş (Teslim Alma) İşlemi
-          </div>
-
-          <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition ${maintenanceDone ? 'border-emerald-500/40 bg-emerald-500/10' : 'bg-background hover:bg-muted/40'}`}>
-            <input
-              type="checkbox"
-              checked={maintenanceDone}
-              onChange={e => setMaintenanceDone(e.target.checked)}
-              className="mt-0.5 size-4 rounded border-input accent-emerald-600"
-            />
-            <div className="space-y-0.5">
-              <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                <Wrench className="size-4 text-emerald-600 dark:text-emerald-400" /> Bakım / temizlik yapıldı
-              </span>
-              <p className="text-xs text-muted-foreground">İşaretlendiğinde silahın bakım geçmişine otomatik olarak bakım kaydı eklenir.</p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="grid gap-1 text-xs font-medium text-muted-foreground">
+                Mühimmat Adedi (opsiyonel)
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100000}
+                  value={ammoCount}
+                  onChange={e => setAmmoCount(e.target.value)}
+                  placeholder="Örn: 50"
+                  className="h-11 bg-card text-base sm:h-10 sm:text-sm"
+                />
+              </label>
+              <label className="grid gap-1 text-xs font-medium text-muted-foreground">
+                Faal Durumu
+                <select
+                  value={nextStatus}
+                  onChange={e => setNextStatus(e.target.value)}
+                  className="h-11 rounded-md border border-input bg-card px-2.5 text-base shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:h-10 sm:text-sm"
+                >
+                  {ARMORY_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </label>
             </div>
-          </label>
 
-          {maintenanceDone && (
-            <label className="grid gap-1 text-xs font-medium">
-              Bakım Notu (opsiyonel)
-              <Input
-                value={maintenanceNotes}
-                onChange={e => setMaintenanceNotes(e.target.value)}
-                maxLength={500}
-                placeholder="Namlu temizliği, yağlama, parça kontrolü…"
-                className="h-10 bg-background"
+            <label className={`flex min-h-[52px] cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 transition active:scale-[0.99] ${maintenanceDone ? 'border-emerald-500/40 bg-emerald-500/10' : 'bg-card hover:bg-muted/40'}`}>
+              <input
+                type="checkbox"
+                checked={maintenanceDone}
+                onChange={e => setMaintenanceDone(e.target.checked)}
+                className="size-5 shrink-0 rounded border-input accent-emerald-600"
               />
+              <div className="min-w-0">
+                <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                  <Wrench className="size-4 text-emerald-600 dark:text-emerald-400" /> Bakım / temizlik yapıldı
+                </span>
+                <p className="text-[11px] text-muted-foreground">Bakım geçmişine otomatik kaydedilir.</p>
+              </div>
             </label>
-          )}
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="grid gap-1 text-xs font-medium">
+            {maintenanceDone && (
+              <label className="grid gap-1 text-xs font-medium text-muted-foreground">
+                Bakım Notu (opsiyonel)
+                <Input
+                  value={maintenanceNotes}
+                  onChange={e => setMaintenanceNotes(e.target.value)}
+                  maxLength={500}
+                  placeholder="Namlu temizliği, yağlama, parça kontrolü…"
+                  className="h-11 bg-card text-base sm:h-10 sm:text-sm"
+                />
+              </label>
+            )}
+
+            <label className="grid gap-1 text-xs font-medium text-muted-foreground">
               Teslim Alan / Giriş Yapan
               <Input
                 value={returnedBy}
                 onChange={e => setReturnedBy(e.target.value)}
                 maxLength={100}
                 placeholder="Personel adı"
-                className="h-10 bg-background"
+                className="h-11 bg-card text-base sm:h-10 sm:text-sm"
               />
             </label>
-            <label className="grid gap-1 text-xs font-medium">
-              Giriş Sonrası Faal Durumu
-              <select
-                value={nextStatus}
-                onChange={e => setNextStatus(e.target.value)}
-                className="h-10 rounded-md border border-input bg-background px-2.5 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              >
-                {ARMORY_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
-            </label>
-            <label className="grid gap-1 text-xs font-medium">
+
+            <label className="grid gap-1 text-xs font-medium text-muted-foreground">
               Giriş Notu (opsiyonel)
               <Input
                 value={checkinNotes}
                 onChange={e => setCheckinNotes(e.target.value)}
                 maxLength={500}
                 placeholder="Dönüş kontrol notu…"
-                className="h-10 bg-background"
+                className="h-11 bg-card text-base sm:h-10 sm:text-sm"
               />
             </label>
+
+            {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</p>}
           </div>
 
-          {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</p>}
-
-          <div className="flex justify-end">
-            <Button type="submit" disabled={busy} className="h-10 w-full gap-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 sm:w-auto sm:px-6">
-              <LogIn className="size-4" /> {busy ? 'Kaydediliyor…' : 'Giriş Yap'}
+          <div className="flex shrink-0 items-center gap-2 border-t bg-card/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose} className="h-12 rounded-xl px-4 text-sm font-medium sm:h-11">
+              Vazgeç
+            </Button>
+            <Button type="submit" disabled={busy} className="h-12 flex-1 gap-2 rounded-xl bg-emerald-600 text-base font-semibold text-white hover:bg-emerald-700 sm:h-11 sm:text-sm">
+              <LogIn className="size-4" /> {busy ? 'Kaydediliyor…' : 'Girişi Onayla'}
             </Button>
           </div>
         </form>

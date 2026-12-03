@@ -116,7 +116,6 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
   const resetFilters = () => { setStatusFilter('all'); setCheckoutFilter('all'); setBrandFilter('all'); setTypeFilter('all'); setCaliberFilter('all'); };
 
   const visible=rows.filter(r=>{
-    if (scan !== null) return r.number === scan;
     if (Boolean(r.archived) !== archived) return false;
     if (!archived && statusFilter !== 'all' && (r.status || 'Faal') !== statusFilter) return false;
     if (!archived && checkoutFilter === 'out' && !r.activeCheckout) return false;
@@ -250,7 +249,7 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
   async function handleCheckout(args: {
     row: Row; reasonType: string; customReason?: string; takenBy: string; notes: string;
   }) {
-    return mutateCatalog(
+    const ok = await mutateCatalog(
       {
         action: 'checkout',
         number: args.row.number,
@@ -262,12 +261,14 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
       },
       `#${args.row.number} çıkış yapıldı.`
     );
+    if (ok) clearScan();
+    return ok;
   }
 
   async function handleCheckin(args: {
     row: Row; returnedBy: string; maintenanceDone: boolean; maintenanceNotes: string; nextStatus: string; notes: string;
   }) {
-    return mutateCatalog(
+    const ok = await mutateCatalog(
       {
         action: 'checkin',
         number: args.row.number,
@@ -280,6 +281,8 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
       },
       args.maintenanceDone ? `#${args.row.number} giriş yapıldı ve bakım kaydedildi.` : `#${args.row.number} giriş yapıldı.`
     );
+    if (ok) clearScan();
+    return ok;
   }
 
   function openCheckoutPanel(number: number) {
@@ -290,7 +293,6 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
     url.searchParams.delete('tara');
     url.searchParams.set('kayit',String(number));
     history.replaceState(history.state,'',url);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   const isForm=editable?.action==='edit'||editable?.action==='add';
@@ -380,18 +382,28 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
 
     {scanner&&!message&&<ArmoryQrReader onFound={scanned} onClose={()=>toggleScanner(false)}/>}
 
-    {selected&&!message&&<ArmoryQrActionCard
-      row={selected}
-      defaultActor={actorName}
-      busy={busy}
-      error={error}
-      onCheckout={handleCheckout}
-      onCheckin={handleCheckin}
-      onOpenDetail={num=>{setError('');setDetailNumber(num);}}
-      onPreviewImage={(src,title)=>setPreview({src,title})}
-      onRescan={()=>toggleScanner(true)}
-      onClose={clearScan}
-    />}
+    <Dialog open={Boolean(selected && !message)} onOpenChange={open => { if (!open && !busy) clearScan(); }}>
+      <DialogContent className="w-[calc(100%-1rem)] max-w-lg gap-0 overflow-hidden rounded-2xl p-0 [&>button]:hidden">
+        <DialogTitle className="sr-only">
+          {selected?.activeCheckout ? 'Silah Giriş Onayı' : 'Silah Çıkış Onayı'}
+        </DialogTitle>
+        <DialogDescription className="sr-only">
+          Silah giriş veya çıkış işlemini onaylayın.
+        </DialogDescription>
+        {selected && <ArmoryQrActionCard
+          row={selected}
+          defaultActor={actorName}
+          busy={busy}
+          error={error}
+          onCheckout={handleCheckout}
+          onCheckin={handleCheckin}
+          onOpenDetail={num=>{clearScan();setError('');setDetailNumber(num);}}
+          onPreviewImage={(src,title)=>setPreview({src,title})}
+          onRescan={()=>{clearScan();toggleScanner(true);}}
+          onClose={clearScan}
+        />}
+      </DialogContent>
+    </Dialog>
 
     {!message&&<div className="inline-flex items-center gap-1 rounded-xl border bg-card p-1 shadow-sm">
       <Button
@@ -489,11 +501,6 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
         </div>}
       </div>
 
-      {scan!==null&&<div className="flex items-center justify-between gap-2 border-b bg-sky-500/5 px-4 py-2 text-xs font-medium text-sky-700 dark:text-sky-300 sm:px-5">
-        <span>QR filtresi aktif: <strong>#{scan}</strong></span>
-        <Button size="sm" variant="outline" className="h-7 rounded-lg px-2.5 text-xs" onClick={clearScan}>Tüm listeyi göster</Button>
-      </div>}
-
       {!message&&!full&&<ul className="space-y-2.5 bg-muted/20 p-3 md:hidden">{visible.map(row=>{
         const b = statusBadgeStyle(row.status);
         return <li key={row.number} className="overflow-hidden rounded-xl border bg-card shadow-sm transition-colors">
@@ -519,8 +526,28 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
               <span className="truncate font-mono text-[11px] text-muted-foreground">{row.serial ? `SN: ${row.serial}` : 'Seri no yok'}</span>
               {renderHistoryCell(row)}
             </div>
-            {actions(row)}
+            <div className="flex shrink-0 items-center gap-0.5">
+              <Button size="icon" variant="ghost" className="size-8 rounded-lg text-muted-foreground hover:bg-sky-500/10 hover:text-sky-600 dark:hover:text-sky-400" title="Künye, bakım ve arıza geçmişi" aria-label={row.number+' numaralı kaydın detay ve geçmişi'} onClick={()=>{setError('');setDetailNumber(row.number);}}><ClipboardList className="size-4"/></Button>
+              {canManageQr && <Button size="icon" variant="ghost" className="size-8 rounded-lg text-muted-foreground hover:bg-primary/10 hover:text-primary" title="QR oluştur" aria-label={row.number+' numaralı kaydın QR kodu'} onClick={()=>void showQr(row.number)}><QrCode className="size-4"/></Button>}
+              {canManageInventory && (row.archived?<Button size="sm" variant="outline" className="h-8 gap-1 rounded-lg px-2 text-xs" onClick={()=>open({action:'restore',row})}><RotateCcw className="size-3.5"/>Geri al</Button>:<>
+                <Button size="icon" variant="ghost" className="size-8 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground" title="Düzenle" aria-label={row.number+' numaralı kaydı düzenle'} onClick={()=>open({action:'edit',row})}><Pencil className="size-4"/></Button>
+                <Button size="icon" variant="ghost" className="size-8 rounded-lg text-muted-foreground hover:bg-amber-500/10 hover:text-amber-600 dark:hover:text-amber-400" title="Arşive taşı" aria-label={row.number+' numaralı kaydı arşive taşı'} onClick={()=>open({action:'archive',row})}><Archive className="size-4"/></Button>
+              </>)}
+            </div>
           </div>
+          {canRecordCustody && !row.archived && (
+            <div className="border-t bg-card px-3 py-2">
+              {row.activeCheckout ? (
+                <Button size="sm" className="h-10 w-full gap-1.5 rounded-xl bg-emerald-600 text-sm font-semibold text-white hover:bg-emerald-700" onClick={()=>openCheckoutPanel(row.number)}>
+                  <LogIn className="size-4"/> Giriş Yap
+                </Button>
+              ) : (
+                <Button size="sm" variant="outline" className="h-10 w-full gap-1.5 rounded-xl border-primary/30 bg-primary/5 text-sm font-semibold text-primary hover:bg-primary/10" onClick={()=>openCheckoutPanel(row.number)}>
+                  <LogOut className="size-4"/> Çıkış Yap
+                </Button>
+              )}
+            </div>
+          )}
         </li>;
       })}{!visible.length&&<li className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-card/60 px-4 py-10 text-center">
         <Box aria-hidden className="size-8 text-muted-foreground/50"/>
