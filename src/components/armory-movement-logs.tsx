@@ -381,7 +381,7 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
               </div>
             </div>
             {(m.maintenanceNote || m.notes) && (
-              <p className="mt-1.5 text-xs text-muted-foreground">{[m.maintenanceNote && `Bakım: ${m.maintenanceNote}`, m.notes].filter(Boolean).join(' · ')}</p>
+              <p className="mt-1.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-muted-foreground">{[m.maintenanceNote && `Bakım: ${m.maintenanceNote}`, m.notes].filter(Boolean).join(' · ')}</p>
             )}
           </li>
         ))}
@@ -460,7 +460,7 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
                     <span className="text-xs text-muted-foreground/60">—</span>
                   )}
                 </td>
-                <td className="max-w-[240px] truncate px-3.5 py-2.5 align-middle text-xs text-muted-foreground" title={m.notes}>
+                <td className="min-w-[200px] max-w-[320px] whitespace-pre-wrap break-words px-3.5 py-2.5 align-middle text-xs leading-relaxed text-muted-foreground">
                   {m.notes || <span className="text-muted-foreground/60">—</span>}
                 </td>
               </tr>

@@ -56,7 +56,18 @@ export function DashboardShortcuts() {
           const Icon = option.icon
           const active = pathname === href
           return <Button key={index} asChild variant={active ? 'secondary' : 'outline'} size="sm" className="min-h-10 min-w-0 flex-1 flex-col gap-0.5 px-2 py-1 sm:h-9 sm:min-h-0 sm:flex-none sm:flex-row sm:gap-1.5">
-            <Link href={href} prefetch={false} title={option.name} aria-label={option.name} aria-current={active ? 'page' : undefined}>
+            <Link
+              href={href}
+              prefetch={false}
+              title={active ? `${option.name} (yenile)` : option.name}
+              aria-label={option.name}
+              aria-current={active ? 'page' : undefined}
+              onClick={event => {
+                if (!active) return
+                event.preventDefault()
+                window.location.reload()
+              }}
+            >
               <Icon className="h-4 w-4 shrink-0" />
               <span className="max-w-full truncate text-[10px] sm:hidden xl:inline xl:max-w-24 xl:text-xs">{option.name}</span>
             </Link>
