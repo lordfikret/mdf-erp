@@ -2,11 +2,12 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Calendar, Clock, Download, FileSpreadsheet, Search, User, Wrench, X } from 'lucide-react';
+import { Calendar, Clock, Download, FileSpreadsheet, Search, Trash2, User, Wrench, X } from 'lucide-react';
 import type { CatalogRow } from '@/lib/armory-catalog';
 
 type PairedRecord = {
   id: string;
+  entryIds: string[];
   sortKey: string;
   filterDate: string;
   isOpen: boolean;
@@ -60,10 +61,10 @@ export function buildPairedRecords(rows: CatalogRow[]): PairedRecord[] {
     const asc = [...allHistory].sort((a, b) => (a.createdAt || a.date).localeCompare(b.createdAt || b.date));
 
     // Match maintenance entries created at the same timestamp as a checkin
-    const maintByTs = new Map<string, string>();
+    const maintByTs = new Map<string, { id: string; desc: string }>();
     for (const h of asc) {
       if (h.type === 'maintenance' && h.createdAt) {
-        maintByTs.set(h.createdAt, h.description || '');
+        maintByTs.set(h.createdAt, { id: h.id, desc: h.description || '' });
       }
     }
 
@@ -74,6 +75,7 @@ export function buildPairedRecords(rows: CatalogRow[]): PairedRecord[] {
         const dt = splitDateTime(h.createdAt, h.date);
         pending = {
           id: `${r.number}-${h.id}`,
+          entryIds: [h.id],
           sortKey: h.createdAt || `${h.date}T00:00:00.000Z`,
           filterDate: h.date,
           isOpen: true,
@@ -96,11 +98,14 @@ export function buildPairedRecords(rows: CatalogRow[]): PairedRecord[] {
       } else if (h.type === 'checkin') {
         const dt = splitDateTime(h.createdAt, h.date);
         const desc = h.description || '';
-        const maintDone = desc.includes('Bakım yapıldı') || (Boolean(h.createdAt) && maintByTs.has(h.createdAt));
-        const maintNote = (h.createdAt && maintByTs.get(h.createdAt)) || '';
+        const maintEntry = h.createdAt ? maintByTs.get(h.createdAt) : undefined;
+        const maintDone = desc.includes('Bakım yapıldı') || Boolean(maintEntry);
+        const maintNote = maintEntry?.desc || '';
         const inNote = extractCheckinNote(desc);
 
         if (pending) {
+          pending.entryIds.push(h.id);
+          if (maintEntry?.id) pending.entryIds.push(maintEntry.id);
           pending.isOpen = false;
           pending.inDate = dt.date;
           pending.inTime = dt.time;
@@ -114,6 +119,7 @@ export function buildPairedRecords(rows: CatalogRow[]): PairedRecord[] {
           // Orphan checkin (if checkout entry was deleted)
           result.push({
             id: `${r.number}-${h.id}`,
+            entryIds: maintEntry?.id ? [h.id, maintEntry.id] : [h.id],
             sortKey: h.createdAt || `${h.date}T00:00:00.000Z`,
             filterDate: h.date,
             isOpen: false,
@@ -144,9 +150,12 @@ export function buildPairedRecords(rows: CatalogRow[]): PairedRecord[] {
 type Props = {
   rows: CatalogRow[];
   onOpenDetail: (number: number) => void;
+  canDelete?: boolean;
+  busy?: boolean;
+  onDeleteRecord?: (payload: { number: number; entryIds: string[]; clearActiveCheckout: boolean }) => Promise<void>;
 };
 
-export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
+export function ArmoryMovementLogs({ rows, onOpenDetail, canDelete = false, busy = false, onDeleteRecord }: Props) {
   const [stateFilter, setStateFilter] = useState<'all' | 'open' | 'closed' | 'maint'>('all');
   const [reasonFilter, setReasonFilter] = useState<string>('all');
   const [fromDate, setFromDate] = useState('');
@@ -346,7 +355,30 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
                   </span>
                 )}
               </div>
-              <span className="text-xs font-medium text-foreground">{m.reason}</span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span className="text-xs font-medium text-foreground">{m.reason}</span>
+                {canDelete && onDeleteRecord && (
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    disabled={busy}
+                    className="size-7 rounded-lg text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600"
+                    title="Kaydı sil"
+                    aria-label={`#${m.number} silah kaydını sil`}
+                    onClick={() => {
+                      const msg = m.isOpen
+                        ? `#${m.number} numaralı silahın açık çıkış kaydını silmek istiyor musunuz? Silah tekrar "Silahlıkta" durumuna dönecektir.`
+                        : `#${m.number} numaralı silahın bu giriş/çıkış kaydını silmek istiyor musunuz?`;
+                      if (window.confirm(msg)) {
+                        void onDeleteRecord({ number: m.number, entryIds: m.entryIds, clearActiveCheckout: m.isOpen });
+                      }
+                    }}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                )}
+              </div>
             </div>
 
             <button
@@ -408,6 +440,9 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
               <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Giriş</th>
               <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Bakım</th>
               <th scope="col" className="whitespace-nowrap px-3.5 py-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Notlar</th>
+              {canDelete && onDeleteRecord && (
+                <th scope="col" className="whitespace-nowrap px-3 py-3 text-right text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">İşlem</th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-border/70">
@@ -463,11 +498,34 @@ export function ArmoryMovementLogs({ rows, onOpenDetail }: Props) {
                 <td className="min-w-[200px] max-w-[320px] whitespace-pre-wrap break-words px-3.5 py-2.5 align-middle text-xs leading-relaxed text-muted-foreground">
                   {m.notes || <span className="text-muted-foreground/60">—</span>}
                 </td>
+                {canDelete && onDeleteRecord && (
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right align-middle">
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      disabled={busy}
+                      className="size-8 rounded-lg text-muted-foreground hover:bg-rose-500/10 hover:text-rose-600"
+                      title="Kaydı sil"
+                      aria-label={`#${m.number} silah kaydını sil`}
+                      onClick={() => {
+                        const msg = m.isOpen
+                          ? `#${m.number} numaralı silahın açık çıkış kaydını silmek istiyor musunuz? Silah tekrar "Silahlıkta" durumuna dönecektir.`
+                          : `#${m.number} numaralı silahın bu giriş/çıkış kaydını silmek istiyor musunuz?`;
+                        if (window.confirm(msg)) {
+                          void onDeleteRecord({ number: m.number, entryIds: m.entryIds, clearActiveCheckout: m.isOpen });
+                        }
+                      }}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </td>
+                )}
               </tr>
             ))}
             {!filtered.length && (
               <tr>
-                <td colSpan={7} className="px-6 py-12 text-center">
+                <td colSpan={canDelete && onDeleteRecord ? 8 : 7} className="px-6 py-12 text-center">
                   <div className="mx-auto flex max-w-xs flex-col items-center gap-2">
                     <FileSpreadsheet aria-hidden className="size-8 text-muted-foreground/45" />
                     <p className="text-sm font-medium text-muted-foreground">

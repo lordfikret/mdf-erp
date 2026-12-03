@@ -54,7 +54,7 @@ export class CatalogError extends Error {
 
 const VALID_ACTIONS = new Set([
   'add', 'edit', 'archive', 'restore',
-  'add_history', 'toggle_history_resolved', 'delete_history',
+  'add_history', 'toggle_history_resolved', 'delete_history', 'delete_movement',
   'checkout', 'checkin',
 ]);
 const VALID_HISTORY_TYPES = new Set<ArmoryHistoryType>(['maintenance', 'fault', 'note', 'checkout', 'checkin']);
@@ -156,6 +156,23 @@ export function updateCatalog(rows: CatalogRow[], input: unknown): CatalogRow[] 
     const nextList = list.filter(item => item.id !== entryId);
     if (nextList.length === list.length) throw new CatalogError('Geçmiş kaydı bulunamadı.', 404);
     return rows.map(row => row === existing ? { ...row, history: nextList, revision: (row.revision ?? 0) + 1 } : row);
+  }
+  if (action === 'delete_movement') {
+    const rawIds = Array.isArray(data.entryIds) ? data.entryIds : [];
+    const idSet = new Set(rawIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0));
+    const clearActiveCheckout = Boolean(data.clearActiveCheckout);
+    if (idSet.size === 0 && !clearActiveCheckout) throw new CatalogError('Silinecek kayıt bulunamadı.');
+    const list = sanitizeHistoryList(existing?.history);
+    const nextList = list.filter(item => !idSet.has(item.id));
+    if (nextList.length === list.length && !(clearActiveCheckout && existing?.activeCheckout)) {
+      throw new CatalogError('Hareket kaydı bulunamadı.', 404);
+    }
+    return rows.map(row => row === existing ? {
+      ...row,
+      ...(clearActiveCheckout ? { activeCheckout: undefined } : {}),
+      history: nextList,
+      revision: (row.revision ?? 0) + 1,
+    } : row);
   }
   if (action === 'checkout') {
     if (existing?.archived) throw new CatalogError('Arşivdeki silah için çıkış yapılamaz.', 409);

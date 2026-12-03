@@ -246,6 +246,21 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
     );
   }
 
+  async function handleDeleteMovement(args: { number: number; entryIds: string[]; clearActiveCheckout: boolean }) {
+    const target = rows.find(r => r.number === args.number);
+    if (!target) return;
+    await mutateCatalog(
+      {
+        action: 'delete_movement',
+        number: target.number,
+        revision: target.revision ?? 0,
+        entryIds: args.entryIds,
+        clearActiveCheckout: args.clearActiveCheckout,
+      },
+      'Silah hareket kaydı silindi.'
+    );
+  }
+
   async function handleCheckout(args: {
     row: Row; reasonType: string; customReason?: string; takenBy: string; notes: string;
   }) {
@@ -433,7 +448,13 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
     </div>}
 
     {!message && view === 'logs' ? (
-      <ArmoryMovementLogs rows={rows} onOpenDetail={num=>{setError('');setDetailNumber(num);}} />
+      <ArmoryMovementLogs
+        rows={rows}
+        onOpenDetail={num=>{setError('');setDetailNumber(num);}}
+        canDelete={canManageInventory}
+        busy={busy}
+        onDeleteRecord={handleDeleteMovement}
+      />
     ) : (
     <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
       <div className="flex flex-col gap-3 border-b bg-muted/20 px-4 py-3.5 sm:px-5">
