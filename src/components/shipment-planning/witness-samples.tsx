@@ -41,8 +41,8 @@ export function WitnessSampleLabel({ shipment, pallet, a4 = false }: { shipment:
     <SampleHeading shipment={shipment} pallet={pallet} />
     <div className="sample-report-columns" style={{ display: twoColumns ? 'grid' : 'block', gridTemplateColumns: twoColumns ? 'repeat(2, minmax(0,1fr))' : undefined, alignItems: 'start', gap: 12, marginTop: 10 }}>
       {columns.map((column, i) => <table key={i} style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, tableLayout: 'fixed' }}>
-        <thead><tr style={{ background: band, borderBottom: `2px solid ${rule}` }}><th style={{ textAlign: 'left', padding: '6px 8px', width: twoColumns ? '29%' : '26%' }}>{twoColumns ? 'Lot No' : 'Lot Numarası'}</th><th style={{ textAlign: 'left', padding: '6px 8px' }}>Ürün</th><th style={{ textAlign: 'right', padding: '6px 8px', width: twoColumns ? '18%' : '22%' }}>{twoColumns ? 'Adet' : 'Numune Adedi'}</th></tr></thead>
-        <tbody>{column.map((row, index) => <tr key={row.lotId} style={{ background: index % 2 ? '#f4f6f8' : '#fff', borderBottom: `1px solid ${rule}` }}><td style={{ padding: '5px 8px', overflowWrap: 'anywhere', fontFamily: 'Consolas, monospace', fontWeight: 700 }}>{row.lotNumber}</td><td style={{ padding: '5px 8px', overflowWrap: 'anywhere' }}>{row.productName}</td><td style={{ padding: '5px 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.count === null ? '—' : row.count.toLocaleString('tr-TR')}</td></tr>)}</tbody>
+        <thead><tr style={{ background: band, borderBottom: `2px solid ${rule}` }}><th style={{ textAlign: 'left', padding: '6px 8px' }}>{twoColumns ? 'Lot No' : 'Lot Numarası'}</th><th style={{ textAlign: 'right', padding: '6px 8px', width: twoColumns ? '34%' : '30%' }}>{twoColumns ? 'Adet' : 'Numune Adedi'}</th></tr></thead>
+        <tbody>{column.map((row, index) => <tr key={row.lotId} style={{ background: index % 2 ? '#f4f6f8' : '#fff', borderBottom: `1px solid ${rule}` }}><td style={{ padding: '5px 8px', overflowWrap: 'anywhere', fontFamily: 'Consolas, monospace', fontWeight: 700 }}>{row.lotNumber}</td><td style={{ padding: '5px 8px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.count === null ? '—' : row.count.toLocaleString('tr-TR')}</td></tr>)}</tbody>
       </table>)}
     </div>
     {legacy && <p>Eski kayıt numune toplamı; lot bazında adet bilgisi bulunmuyor.</p>}
@@ -101,7 +101,7 @@ export function WitnessSampleBatchLabel({ shipment, pallet, label, size = '70x10
       {columns.map((rows, column) => <table key={column} style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: dense ? 12 : 14, lineHeight: 1.2 }}>
         <thead><tr style={{ background: band, borderBottom: `1px solid ${ink}` }}><th style={{ textAlign: 'left', padding: twoColumns ? '3px 3px' : '3px 5px' }}>{twoColumns ? 'Lot No' : 'Lot Numarası'}</th><th style={{ textAlign: 'right', width: twoColumns ? '34%' : '26%', padding: twoColumns ? '3px 3px' : '3px 5px' }}>Adet</th></tr></thead>
         <tbody>{rows.map((row, index) => <tr key={`${row.lotId}-${index}`} style={{ background: index % 2 ? '#f4f6f8' : '#fff', borderBottom: `1px solid ${rule}` }}>
-          <td style={{ padding: twoColumns ? '2px 3px' : dense ? '2px 5px' : '3px 5px', overflowWrap: 'anywhere' }}><strong style={{ fontFamily: 'Consolas, monospace' }}>{row.lotNumber}</strong>{row.productName && row.productName !== (shipment.productName || shipment.product) && <div style={{ fontSize: 10 }}>{row.productName}</div>}</td>
+          <td style={{ padding: twoColumns ? '2px 3px' : dense ? '2px 5px' : '3px 5px', overflowWrap: 'anywhere' }}><strong style={{ fontFamily: 'Consolas, monospace' }}>{row.lotNumber}</strong></td>
           <td style={{ padding: twoColumns ? '0 3px' : '0 5px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{row.count.toLocaleString('tr-TR')}</td>
         </tr>)}</tbody>
       </table>)}
