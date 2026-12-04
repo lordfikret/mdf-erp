@@ -112,7 +112,8 @@ async function deliver(db: Firestore, key: string, record: OvertimeRecord, actor
     return 'claimed';
   });
   if (state !== 'claimed') return { state, localTest };
-  try { overtimeMailPdf(record); }
+  let pdf: Buffer;
+  try { pdf = overtimeMailPdf(record); }
   catch { await ref.update({ state: 'failed', leaseUntil: 0 }); throw new PushError('Mesai PDF raporu oluşturulamadı.', 503); }
   // Mark before SMTP: a lost acknowledgement must not cause automatic duplicate mail.
   if (auto) {
@@ -131,7 +132,9 @@ async function deliver(db: Firestore, key: string, record: OvertimeRecord, actor
   try {
     await sendOvertimeSmtp(password, settings.to, settings.cc, {
       subject: `MEDEF ERP · Onaylı Mesai Raporu · ${record.number}`.replace(/[\r\n\u0000-\u001f]/g, ' '),
-      text: `Onaylanan mesai raporu hazırdır.\n\nPDF Raporu:\n${pdfUrl}\n\nRapor: ${record.number}\nTarih: ${record.startDate.split('-').reverse().join('.')} – ${record.endDate.split('-').reverse().join('.')}\nMesai Talep Eden: ${record.createdByName || '—'}\n\nMesaisi onaylanan personeller:\n${overtimeApprovedNames(record.rows)}\n\nMesai Gereği: ${record.reason || '—'}\n\nMesailer: ${OVERTIME_MAIL_URL}`,
+      text: `Onaylanan mesai raporu PDF belgesi olarak ektedir.\n\nPDF Raporu:\n${pdfUrl}\n\nRapor: ${record.number}\nTarih: ${record.startDate.split('-').reverse().join('.')} – ${record.endDate.split('-').reverse().join('.')}\nMesai Talep Eden: ${record.createdByName || '—'}\n\nMesaisi onaylanan personeller:\n${overtimeApprovedNames(record.rows)}\n\nMesai Gereği: ${record.reason || '—'}\n\nMesailer: ${OVERTIME_MAIL_URL}`,
+      filename: pdfFilename,
+      pdf,
     });
     await ref.update({ state: 'sent', updatedAt: new Date().toISOString() });
     return { state: 'sent', localTest: process.env.NODE_ENV === 'development' };
