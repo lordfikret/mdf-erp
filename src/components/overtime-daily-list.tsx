@@ -58,6 +58,13 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
     catch { /* Workspace displays the exact saved / remaining count. */ }
     finally { reviewLock.current = false; setSubmitting(null); setRejectEntries(null); setChosen([]); }
   };
+  const toggleEntry = (key: string, checked?: boolean) => {
+    if (busy) return;
+    const isChecked = selectionActive && chosen.includes(key);
+    const next = checked ?? !isChecked;
+    if (next) onActivateSelection?.();
+    setChosen(old => next ? [...new Set([...(selectionActive ? old : []), key])] : old.filter(id => id !== key));
+  };
   return <section className="min-w-0 rounded-xl border bg-card" aria-label={group.label || 'Günlük mesai listesi'}>
     <header className="flex flex-wrap items-center justify-between gap-1 border-b px-2.5 py-2 sm:px-4 lg:px-5 lg:py-3">
       <div className="min-w-0">
@@ -102,8 +109,8 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
     {entries.length ? <table className="w-full table-fixed text-left text-xs lg:text-sm">
       <thead className="border-b bg-muted/40">
         <tr>
-          {showDecisions && <th scope="col" className="w-7 pl-2.5 lg:w-11 lg:pl-5">
-            <input ref={checkAll} type="checkbox" className="size-4 align-middle" checked={all} disabled={!pending.length || busy} aria-label={group.requestList ? `${group.label} · bekleyenlerin tümünü seç` : "Bekleyenlerin tümünü seç"} title="Bekleyenlerin tümünü seç" onChange={event => {
+          {showDecisions && <th scope="col" className="w-10 pl-3 lg:w-11 lg:pl-5">
+            <input ref={checkAll} type="checkbox" className="size-5 align-middle lg:size-4" checked={all} disabled={!pending.length || busy} aria-label={group.requestList ? `${group.label} · bekleyenlerin tümünü seç` : "Bekleyenlerin tümünü seç"} title="Bekleyenlerin tümünü seç" onChange={event => {
               if (event.target.checked) onActivateSelection?.();
               setChosen(event.target.checked ? pending.map(e => e.key) : []);
             }} />
@@ -118,12 +125,9 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
         {entries.map(entry => {
           const { key, record, row } = entry;
           const actionable = row.decision === 'pending';
-          return <tr key={key} className={row.decision === 'approved' ? 'bg-emerald-500/5' : row.decision === 'rejected' ? 'bg-red-500/5' : ''}>
-            {showDecisions && <td className="pl-2.5 lg:pl-5">{actionable && <input type="checkbox" className="size-4 align-middle" checked={selectionActive && chosen.includes(key)} disabled={busy} aria-label={`${row.name} seç`} onChange={event => {
-              const checked = event.target.checked;
-              if (checked) onActivateSelection?.();
-              setChosen(old => checked ? [...new Set([...(selectionActive ? old : []), key])] : old.filter(id => id !== key));
-            }} />}</td>}
+          const isChecked = selectionActive && chosen.includes(key);
+          return <tr key={key} className={cn(row.decision === 'approved' ? 'bg-emerald-500/5' : row.decision === 'rejected' ? 'bg-red-500/5' : isChecked ? 'bg-primary/5' : '')}>
+            {showDecisions && <td className={cn("pl-3 lg:pl-5", actionable && "cursor-pointer")} onClick={() => { if (actionable) toggleEntry(key); }}>{actionable && <input type="checkbox" className="size-5 align-middle lg:size-4" checked={isChecked} disabled={busy} aria-label={`${row.name} seç`} onClick={event => event.stopPropagation()} onChange={event => toggleEntry(key, event.target.checked)} />}</td>}
             {showDecisions && <td>{actionable && <div className="flex">
               <Button size="icon" variant="ghost" className="size-9 text-emerald-700 dark:text-emerald-400" title="Onayla" aria-label={`${row.name} onayla`} disabled={busy} onClick={() => start([entry], 'approved')}><Check className="size-4" /></Button>
               <Button size="icon" variant="ghost" className="size-9 text-destructive" title="Reddet" aria-label={`${row.name} reddet`} disabled={busy} onClick={() => start([entry], 'rejected')}><X className="size-4" /></Button>
@@ -133,7 +137,7 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
               aria-label={`${row.name} kararını geri al`} onClick={() => onUndo?.(record, row)}>
               {undoing === key ? <Loader2 className="size-4 animate-spin" /> : <Undo2 className="size-4" />}
             </Button>}</td>}
-            <td className="break-words px-1 py-1.5 font-medium lg:px-4 lg:py-2.5">{row.name}{(group.decision || periods.length > 1) && <span className="block text-[10px] font-normal tabular-nums text-muted-foreground lg:text-xs">{overtimeDateLabel(row.date || '', !group.decision)} · {overtimeHoursLabel(row)}</span>}</td>
+            <td className={cn("break-words px-1 py-2 font-medium lg:px-4 lg:py-2.5", showDecisions && actionable && "cursor-pointer select-none")} onClick={() => { if (showDecisions && actionable) toggleEntry(key); }}>{row.name}{(group.decision || periods.length > 1) && <span className="block text-[10px] font-normal tabular-nums text-muted-foreground lg:text-xs">{overtimeDateLabel(row.date || '', !group.decision)} · {overtimeHoursLabel(row)}</span>}</td>
             <td className="px-1 text-right font-medium lg:pr-5">{overtimeDecisionLabel(row)}</td>
           </tr>;
         })}

@@ -1093,6 +1093,7 @@ function OvertimeManagement() {
     [loading, setLoading] = React.useState(false);
   const [linkedRecord, setLinkedRecord] = React.useState<OvertimeRecord | null>(null);
   const [listChoice, setListChoice] = React.useState<OvertimeListChoice>({});
+  const requestDetailRef = React.useRef<HTMLElement>(null);
   const [bulkRequestKey, setBulkRequestKey] = React.useState<string | null>(null);
   const [search, setSearch] = React.useState(""),
     [history, setHistory] = React.useState<OvertimeEvent[] | null>(null),
@@ -1777,7 +1778,13 @@ function OvertimeManagement() {
                           type="button"
                           aria-pressed={selectedItem}
                           disabled={busy}
-                          onClick={() => { setBulkRequestKey(null); setListChoice({ key: activeDaily.key, recordId: request.id }); }}
+                          onClick={() => {
+                            setBulkRequestKey(null);
+                            setListChoice({ key: activeDaily.key, recordId: request.id });
+                            if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                              window.requestAnimationFrame(() => requestDetailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+                            }
+                          }}
                           className={cn(
                             'w-full rounded-lg border px-2.5 py-2 text-left transition-colors hover:bg-muted/60 disabled:opacity-60',
                             selectedItem ? activeBorder : 'border-border bg-background/60',
@@ -1812,7 +1819,7 @@ function OvertimeManagement() {
 
               {more && <Button size="sm" variant="outline" className="w-full" disabled={loading || busy} onClick={() => void load(range, cursor)}>Sonraki 50 Kayıt</Button>}
             </aside>
-            {loading && !records.length ? <p className="p-3 text-sm text-muted-foreground">Yükleniyor…</p> : activeDaily && <section className="grid min-w-0 gap-3" aria-label={activeDaily.label}>
+            {loading && !records.length ? <p className="p-3 text-sm text-muted-foreground">Yükleniyor…</p> : activeDaily && <section ref={requestDetailRef} className="grid min-w-0 scroll-mt-4 gap-3" aria-label={activeDaily.label}>
               {!activeRequestList ? (
                 <p className={cn(panel, 'p-4 text-sm text-muted-foreground')}>Bu listede mesai yok.</p>
               ) : (() => {
