@@ -115,7 +115,7 @@ export function overtimeMinutes(
     throw new Error(
       "Mesai süresi 0–24 saat arasında, mola süresi mesaiden kısa olmalıdır.",
     );
-  if (isOvertimeSunday(row.date)) return minutes;
+  if (isOvertimeSunday(row.date)) return Math.max(0, minutes - (row.breakMinutes > 0 ? row.breakMinutes : 30));
   const regular = row.regularMinutes ?? 0;
   if (!Number.isInteger(regular) || regular < 0 || regular > 1440) throw new Error('Normal çalışma süresini kontrol edin.');
   return Math.max(0, minutes - row.breakMinutes - regular);

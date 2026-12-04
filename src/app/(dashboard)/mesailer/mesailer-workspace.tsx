@@ -209,7 +209,7 @@ function MesaiEditor({
     [end, setEnd] = React.useState(record?.rows[0]?.end || "20:00");
   const isSunday = isOvertimeSunday(date);
   const effectiveRegularMinutes = isSunday ? 0 : 480;
-  const effectiveBreakMinutes = isSunday ? 0 : 30;
+  const effectiveBreakMinutes = 30;
   const [search, setSearch] = React.useState(""),
     [personDepartment, setPersonDepartment] = React.useState("");
   const [error, setError] = React.useState("");
@@ -325,7 +325,7 @@ function MesaiEditor({
                       ...row,
                       date: nextDate,
                       regularMinutes: nextSunday ? 0 : 480,
-                      breakMinutes: nextSunday ? 0 : 30,
+                      breakMinutes: 30,
                       endDate:
                         row.end <= row.start
                           ? nextOvertimeDay(nextDate)
