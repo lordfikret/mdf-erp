@@ -133,10 +133,11 @@ async function deliver(db: Firestore, key: string, record: OvertimeRecord, actor
     const startLabel = record.startDate.split('-').reverse().join('.');
     const endLabel = record.endDate.split('-').reverse().join('.');
     const dateLabel = startLabel === endLabel ? startLabel : `${startLabel} – ${endLabel}`;
+    const departments = [...new Set(record.rows.map(row => row.department?.trim()).filter(Boolean))].join(', ') || record.department || '—';
     const approvers = [...new Set(record.rows.map(row => row.reviewedBy?.trim()).filter(Boolean))].join(', ') || '—';
     await sendOvertimeSmtp(password, settings.to, settings.cc, {
       subject: `MEDEF ERP · Onaylı Mesai Raporu · ${record.number}`.replace(/[\r\n\u0000-\u001f]/g, ' '),
-      text: `Onaylı mesai raporu PDF belgesi olarak ektedir.\n\nTarih: ${dateLabel}\nMesaiyi Talep Eden: ${record.createdByName || '—'}\nMesai Açıklaması: ${record.reason?.trim() || '—'}\nMesaiyi Onaylayan: ${approvers}`,
+      text: `Onaylı mesai raporu PDF belgesi olarak ektedir.\n\nTarih: ${dateLabel}\nBölüm: ${departments}\nMesaiyi Talep Eden: ${record.createdByName || '—'}\nMesai Açıklaması: ${record.reason?.trim() || '—'}\nMesaiyi Onaylayan: ${approvers}\n\nPDF Rapor Bağlantısı:\n${pdfUrl}`,
       filename: pdfFilename,
       pdf,
     });
