@@ -28,7 +28,7 @@ export function buildOvertimePdf(record: OvertimeRecord, assets: { font: string;
     pdf.text(fit(record.number, 89), 10, 29);
     pdf.text(sheet.dates, 200, 29, { align: 'right' });
     pdf.text(fit(record.createdByName ? `Mesai Talep Eden: ${record.createdByName}` : '', 190), 10, 34);
-    const reasonText = record.reason?.trim() ? `Açıklama: ${record.reason.trim()}` : '';
+    const reasonText = record.reason?.trim() ? `Gereği: ${record.reason.trim()}` : '';
     const reason = (pdf.splitTextToSize(reasonText, 190) as string[]);
     pdf.text(reason.slice(0, 2).map((line, i) => i === 1 && reason.length > 2 ? fit(line + '…', 190) : line), 10, 39);
     pdf.setFillColor(36, 62, 87);
