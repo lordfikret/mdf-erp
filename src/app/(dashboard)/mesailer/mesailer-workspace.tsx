@@ -9,6 +9,7 @@ import {
 import {
   CalendarDays,
   Check,
+  ChevronDown,
   Download,
   History,
   Loader2,
@@ -2098,48 +2099,60 @@ function OvertimeManagement() {
               </Button>
             </div>
           )}
-          <div className="grid min-w-0 gap-3">
+          <div className="grid min-w-0 gap-2">
             {approvedReportLists.map(list => {
               const summary = summarizeOvertimeMinutes(list.rows);
-              return <section key={list.key} className="min-w-0 overflow-hidden rounded-lg border bg-card" aria-label={list.number}>
-                <header className="flex flex-wrap items-center justify-between gap-1.5 border-b px-2.5 py-2 sm:px-4">
-                  <div className="min-w-0">
-                    <h3 className="break-words text-sm font-semibold">{list.number}</h3>
-                    {list.creator && <p className="break-words text-xs text-muted-foreground">{list.creator}</p>}
+              return <details key={list.key} className="group min-w-0 overflow-hidden rounded-lg border bg-card" aria-label={list.number}>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 select-none transition-colors hover:bg-muted/40 sm:px-4 [&::-webkit-details-marker]:hidden">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <h3 className="break-words text-sm font-semibold">{list.number}</h3>
+                      {list.creator && <span className="truncate text-xs text-muted-foreground">· {list.creator}</span>}
+                    </div>
+                    {list.reason && <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{list.reason}</p>}
                   </div>
-                  <p className="text-xs text-muted-foreground">{list.rows.length} kayıt · <strong className="text-foreground">{summary.invalidCount ? 'Saatleri kontrol edin' : overtimeDuration(summary.minutes)}</strong></p>
-                </header>
-                {list.reason && (
-                  <p className="border-b px-2.5 py-1.5 text-xs text-muted-foreground whitespace-pre-wrap break-words sm:px-4">
-                    <strong className="font-medium text-foreground">Açıklama:</strong> {list.reason}
-                  </p>
-                )}
-                <table className="w-full table-fixed text-left text-xs">
-                  <thead className="bg-muted">
-                    <tr>
-                      <th className="px-2 py-1.5">Ad Soyad</th>
-                      <th className="w-[100px] px-1 py-1.5 sm:w-44">Tarih / Saat</th>
-                      <th className="w-[69px] px-1 py-1.5 text-right sm:w-24">Fazla Mesai</th>
-                      <th className="hidden w-36 px-2 py-1.5 sm:table-cell">Onaylayan</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {list.rows.map(row => <tr key={row.id}>
-                      <td className="break-words px-2 py-1.5">
-                        {row.name}
-                        {row.department && <span className="block text-[10px] text-muted-foreground">{row.department}</span>}
-                        {row.reviewedBy && <span className="block text-[10px] text-muted-foreground sm:hidden">Onay: {row.reviewedBy}</span>}
-                      </td>
-                      <td className="px-1 py-1.5 text-[11px] tabular-nums">
-                        <time dateTime={row.date} className="block sm:inline sm:pr-1">{overtimeDateLabel(row.date)}</time>
-                        {row.start}–{row.end}
-                      </td>
-                      <td className="px-1 py-1.5 text-right font-medium">{safeDuration(row)}</td>
-                      <td className="hidden break-words px-2 py-1.5 sm:table-cell">{row.reviewedBy}</td>
-                    </tr>)}
-                  </tbody>
-                </table>
-              </section>;
+                  <div className="flex shrink-0 items-center gap-2">
+                    <p className="text-right text-xs text-muted-foreground">
+                      <span className="hidden sm:inline">{list.rows.length} kayıt · </span>
+                      <span className="sm:hidden">{list.rows.length} kişi · </span>
+                      <strong className="text-foreground">{summary.invalidCount ? 'Saatleri kontrol edin' : overtimeDuration(summary.minutes)}</strong>
+                    </p>
+                    <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+                  </div>
+                </summary>
+                <div className="border-t">
+                  {list.reason && (
+                    <p className="border-b bg-muted/20 px-3 py-1.5 text-xs text-muted-foreground whitespace-pre-wrap break-words sm:px-4">
+                      <strong className="font-medium text-foreground">Açıklama:</strong> {list.reason}
+                    </p>
+                  )}
+                  <table className="w-full table-fixed text-left text-xs">
+                    <thead className="bg-muted">
+                      <tr>
+                        <th className="px-2 py-1.5">Ad Soyad</th>
+                        <th className="w-[100px] px-1 py-1.5 sm:w-44">Tarih / Saat</th>
+                        <th className="w-[69px] px-1 py-1.5 text-right sm:w-24">Fazla Mesai</th>
+                        <th className="hidden w-36 px-2 py-1.5 sm:table-cell">Onaylayan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {list.rows.map(row => <tr key={row.id}>
+                        <td className="break-words px-2 py-1.5">
+                          {row.name}
+                          {row.department && <span className="block text-[10px] text-muted-foreground">{row.department}</span>}
+                          {row.reviewedBy && <span className="block text-[10px] text-muted-foreground sm:hidden">Onay: {row.reviewedBy}</span>}
+                        </td>
+                        <td className="px-1 py-1.5 text-[11px] tabular-nums">
+                          <time dateTime={row.date} className="block sm:inline sm:pr-1">{overtimeDateLabel(row.date)}</time>
+                          {row.start}–{row.end}
+                        </td>
+                        <td className="px-1 py-1.5 text-right font-medium">{safeDuration(row)}</td>
+                        <td className="hidden break-words px-2 py-1.5 sm:table-cell">{row.reviewedBy}</td>
+                      </tr>)}
+                    </tbody>
+                  </table>
+                </div>
+              </details>;
             })}
             {!approvedReportLists.length && <p className="rounded-lg border p-4 text-sm text-muted-foreground">
               {loading ? 'Yükleniyor…' : reportSearch.trim() || reportPerson || reportDepartment
