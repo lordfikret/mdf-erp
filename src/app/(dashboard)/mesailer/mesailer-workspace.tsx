@@ -1794,8 +1794,13 @@ function OvertimeManagement() {
                             <span className="min-w-0 truncate">{list.creator || '—'}</span>
                             <span className="shrink-0 tabular-nums">{overtimeDateLabel(list.date)}</span>
                           </div>
-                          {request.department && (
-                            <p className="mt-0.5 truncate text-[10px] text-muted-foreground/80">{request.department}</p>
+                          {(request.department || request.reason?.trim()) && (
+                            <p
+                              className="mt-0.5 truncate text-[10px] text-muted-foreground/80"
+                              title={[request.department, request.reason?.trim()].filter(Boolean).join(' / ')}
+                            >
+                              {[request.department, request.reason?.trim()].filter(Boolean).join(' / ')}
+                            </p>
                           )}
                         </button>
                       );
