@@ -338,7 +338,7 @@ function MesaiEditor({
           </label>
         </div>
         <div className="grid gap-2.5 p-3">
-          <Field label="Açıklama">
+          <Field label="Mesai Gereği">
             <Textarea
               rows={1}
               className="h-12 min-h-12 resize-y"
@@ -2123,7 +2123,7 @@ function OvertimeManagement() {
                 <div className="border-t">
                   {list.reason && (
                     <p className="border-b bg-muted/20 px-3 py-1.5 text-xs text-muted-foreground whitespace-pre-wrap break-words sm:px-4">
-                      <strong className="font-medium text-foreground">Açıklama:</strong> {list.reason}
+                      <strong className="font-medium text-foreground">Mesai Gereği:</strong> {list.reason}
                     </p>
                   )}
                   <table className="w-full table-fixed text-left text-xs">

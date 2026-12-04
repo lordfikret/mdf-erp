@@ -87,7 +87,7 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
     </header>
     {(!group.label || !!reasons.length || !!mailStatus?.length || !!submitting || (!complete && canExport)) && <div className="space-y-1 border-b px-2.5 py-2 text-xs sm:px-4 lg:px-5 lg:py-3 lg:text-sm">
       {!group.label && <p className="tabular-nums font-medium">{periods.length <= 3 ? periods.join(' / ') : 'Çalışma saatleri personel adının altında'}</p>}
-      {!!reasons.length && <p className="whitespace-pre-wrap break-words text-muted-foreground"><strong className="font-medium text-foreground">Açıklama:</strong> {reasons.join(' · ')}</p>}
+      {!!reasons.length && <p className="whitespace-pre-wrap break-words text-muted-foreground"><strong className="font-medium text-foreground">Mesai Gereği:</strong> {reasons.join(' · ')}</p>}
       {!!mailStatus?.length && <p className="text-muted-foreground" role="status">{mailStatus.join(' · ')}</p>}
       {submitting && !showToolbar && !rejectEntries && <p className="flex items-center gap-1.5 text-primary" role="status"><Loader2 className="size-3.5 animate-spin" />Kaydediliyor…</p>}
       {!complete && canExport && <p className="text-muted-foreground">Tüm listeyi PDF almak için kalan kayıtları yükleyin.</p>}

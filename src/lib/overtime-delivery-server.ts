@@ -131,7 +131,7 @@ async function deliver(db: Firestore, key: string, record: OvertimeRecord, actor
   try {
     await sendOvertimeSmtp(password, settings.to, settings.cc, {
       subject: `MEDEF ERP · Onaylı Mesai Raporu · ${record.number}`.replace(/[\r\n\u0000-\u001f]/g, ' '),
-      text: `Onaylanan mesai raporu hazırdır.\n\nPDF Raporu:\n${pdfUrl}\n\nRapor: ${record.number}\nTarih: ${record.startDate.split('-').reverse().join('.')} – ${record.endDate.split('-').reverse().join('.')}\nMesai Talep Eden: ${record.createdByName || '—'}\n\nMesaisi onaylanan personeller:\n${overtimeApprovedNames(record.rows)}\n\nAçıklama: ${record.reason || '—'}\n\nMesailer: ${OVERTIME_MAIL_URL}`,
+      text: `Onaylanan mesai raporu hazırdır.\n\nPDF Raporu:\n${pdfUrl}\n\nRapor: ${record.number}\nTarih: ${record.startDate.split('-').reverse().join('.')} – ${record.endDate.split('-').reverse().join('.')}\nMesai Talep Eden: ${record.createdByName || '—'}\n\nMesaisi onaylanan personeller:\n${overtimeApprovedNames(record.rows)}\n\nMesai Gereği: ${record.reason || '—'}\n\nMesailer: ${OVERTIME_MAIL_URL}`,
     });
     await ref.update({ state: 'sent', updatedAt: new Date().toISOString() });
     return { state: 'sent', localTest: process.env.NODE_ENV === 'development' };
