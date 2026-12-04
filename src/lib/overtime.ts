@@ -88,6 +88,9 @@ export function nextOvertimeDay(value: string) {
     .toISOString()
     .slice(0, 10);
 }
+export function isOvertimeSunday(value: string) {
+  return validOvertimeDate(value) && new Date(`${value}T12:00:00Z`).getUTCDay() === 0;
+}
 export function overtimeMinutes(
   row: Pick<OvertimeRow, "date" | "endDate" | "start" | "end" | "breakMinutes" | "regularMinutes">,
 ) {
@@ -112,6 +115,7 @@ export function overtimeMinutes(
     throw new Error(
       "Mesai süresi 0–24 saat arasında, mola süresi mesaiden kısa olmalıdır.",
     );
+  if (isOvertimeSunday(row.date)) return minutes;
   const regular = row.regularMinutes ?? 0;
   if (!Number.isInteger(regular) || regular < 0 || regular > 1440) throw new Error('Normal çalışma süresini kontrol edin.');
   return Math.max(0, minutes - row.breakMinutes - regular);

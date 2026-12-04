@@ -46,6 +46,7 @@ import {
   overtimeStatus,
   overtimeStatuses,
   nextOvertimeDay,
+  isOvertimeSunday,
   validateOvertimeDraft,
   type OvertimeDraft,
   type OvertimeRow,
@@ -205,22 +206,9 @@ function MesaiEditor({
   );
   const [start, setStart] = React.useState(record?.rows[0]?.start || "08:00"),
     [end, setEnd] = React.useState(record?.rows[0]?.end || "20:00");
-  const [fullShiftOvertime, setFullShiftOvertime] = React.useState(
-    () => Boolean(record?.rows.length && record.rows.every((row) => (row.regularMinutes ?? 0) === 0)),
-  );
-  const effectiveRegularMinutes = fullShiftOvertime ? 0 : 480;
-  const effectiveBreakMinutes = fullShiftOvertime ? 0 : 30;
-  const toggleFullShiftOvertime = () => {
-    const next = !fullShiftOvertime;
-    setFullShiftOvertime(next);
-    setRows((old) =>
-      old.map((row) => ({
-        ...row,
-        regularMinutes: next ? 0 : 480,
-        breakMinutes: next ? 0 : 30,
-      })),
-    );
-  };
+  const isSunday = isOvertimeSunday(date);
+  const effectiveRegularMinutes = isSunday ? 0 : 480;
+  const effectiveBreakMinutes = isSunday ? 0 : 30;
   const [search, setSearch] = React.useState(""),
     [personDepartment, setPersonDepartment] = React.useState("");
   const [error, setError] = React.useState("");
@@ -327,18 +315,23 @@ function MesaiEditor({
               required
               value={date}
               onChange={(e) => {
-                setDate(e.target.value);
-                if (e.target.value)
+                const nextDate = e.target.value;
+                setDate(nextDate);
+                if (nextDate) {
+                  const nextSunday = isOvertimeSunday(nextDate);
                   setRows((old) =>
                     old.map((row) => ({
                       ...row,
-                      date: e.target.value,
+                      date: nextDate,
+                      regularMinutes: nextSunday ? 0 : 480,
+                      breakMinutes: nextSunday ? 0 : 30,
                       endDate:
                         row.end <= row.start
-                          ? nextOvertimeDay(e.target.value)
-                          : e.target.value,
+                          ? nextOvertimeDay(nextDate)
+                          : nextDate,
                     })),
                   );
+                }
               }}
             />
           </label>
@@ -383,24 +376,6 @@ function MesaiEditor({
             </Button>
             <Button type="button" variant="outline" size="sm" aria-label="08:00 - 20:00" className="h-8 px-1 text-[10px] tabular-nums sm:h-9 sm:px-3 sm:text-sm" disabled={busy} onClick={() => applyHours('08:00', '20:00')}><span className="sm:hidden">08:00–20:00</span><span className="hidden sm:inline">08:00 - 20:00</span></Button>
             <Button type="button" variant="outline" size="sm" aria-label="20:00 - 08:00" className="h-8 px-1 text-[10px] tabular-nums sm:h-9 sm:px-3 sm:text-sm" disabled={busy} onClick={() => applyHours('20:00', '08:00')}><span className="sm:hidden">20:00–08:00</span><span className="hidden sm:inline">20:00 - 08:00</span></Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-pressed={fullShiftOvertime}
-              disabled={busy}
-              title="Aktif edildiğinde normal mesai ve mola düşülmez; seçilen saat aralığının tamamı fazla mesai olarak hesaplanır."
-              onClick={toggleFullShiftOvertime}
-              className={cn(
-                "col-span-5 h-8 justify-center gap-1.5 text-xs font-medium sm:col-span-1 sm:h-9 sm:px-3 sm:text-sm",
-                fullShiftOvertime
-                  ? "border-amber-500 bg-amber-500/15 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {fullShiftOvertime && <Check className="size-3.5 shrink-0" />}
-              <span>Tam Hesapla</span>
-            </Button>
           </div>
         </div>
         <div className="grid border-t lg:grid-cols-2">
