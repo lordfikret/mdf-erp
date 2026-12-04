@@ -1444,6 +1444,7 @@ function OvertimeManagement() {
   }));
   const monthlyRows = approvedForReport.map((item) => ({ ...item.row, id: item.id }));
   const approvedReportLists = groupApprovedOvertimeRows(approvedForReport);
+  const reportReasons = [...new Set(approvedForReport.map(item => item.reason?.trim()).filter(Boolean))];
   const monthlyRecord: OvertimeRecord = {
     id: "monthly",
     number: `MESAİ-${reportMonth.replace('/', '_')}${reportPerson || reportSearch.trim() ? "-PERSONEL" : ""}`,
@@ -1451,7 +1452,9 @@ function OvertimeManagement() {
     department: reportDepartment || (reportPerson
       ? monthlyRows[0]?.department || "Tüm Birimler"
       : "Tüm Birimler"),
-    reason: `${reportMode === 'week' ? 'Haftalık' : 'Aylık'} onaylanan mesailer${reportSearch.trim() ? ` · ${reportSearch.trim()}` : ""}`,
+    reason: reportReasons.length
+      ? reportReasons.join(' · ')
+      : `${reportMode === 'week' ? 'Haftalık' : 'Aylık'} onaylanan mesailer${reportSearch.trim() ? ` · ${reportSearch.trim()}` : ""}`,
     rows: monthlyRows,
     startDate: reportMode === 'week' ? week.from : `${month}-01`,
     endDate: reportMode === 'week' ? week.to : /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? overtimeMonthRange(month).to : '',
@@ -2091,6 +2094,11 @@ function OvertimeManagement() {
                   </div>
                   <p className="text-xs text-muted-foreground">{list.rows.length} kayıt · <strong className="text-foreground">{summary.invalidCount ? 'Saatleri kontrol edin' : overtimeDuration(summary.minutes)}</strong></p>
                 </header>
+                {list.reason && (
+                  <p className="border-b px-2.5 py-1.5 text-xs text-muted-foreground whitespace-pre-wrap break-words sm:px-4">
+                    <strong className="font-medium text-foreground">Açıklama:</strong> {list.reason}
+                  </p>
+                )}
                 <table className="w-full table-fixed text-left text-xs">
                   <thead className="bg-muted">
                     <tr>

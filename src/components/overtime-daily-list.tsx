@@ -44,7 +44,7 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
     else { setNote(''); setRejectEntries(entries); }
   };
   const periods = group.label ? [] : overtimePeriods(entries.map(entry => entry.row));
-  const reasons = group.label ? [] : [...new Set(group.records.map(record => record.reason).filter(Boolean))];
+  const reasons = [...new Set(group.records.map(record => record.reason?.trim()).filter((value): value is string => Boolean(value)))];
   const submit = async (entries: Entry[], decision: 'approved' | 'rejected', explanation: string) => {
     if (!canApprove || !entries.length || busy || reviewLock.current) return;
     reviewLock.current = true;
@@ -85,9 +85,9 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
         </DropdownMenu>}
       </div>}
     </header>
-    {(!group.label || !!mailStatus?.length || !!submitting || (!complete && canExport)) && <div className="space-y-1 border-b px-2.5 py-2 text-xs sm:px-4 lg:px-5 lg:py-3 lg:text-sm">
+    {(!group.label || !!reasons.length || !!mailStatus?.length || !!submitting || (!complete && canExport)) && <div className="space-y-1 border-b px-2.5 py-2 text-xs sm:px-4 lg:px-5 lg:py-3 lg:text-sm">
       {!group.label && <p className="tabular-nums font-medium">{periods.length <= 3 ? periods.join(' / ') : 'Çalışma saatleri personel adının altında'}</p>}
-      {!group.label && !!reasons.length && (reasons.join(' · ').length > 160 ? <details className="text-muted-foreground"><summary>Açıklama</summary><p className="whitespace-pre-wrap break-words">{reasons.join(' · ')}</p></details> : <p className="whitespace-pre-wrap break-words text-muted-foreground">{reasons.join(' · ')}</p>)}
+      {!!reasons.length && <p className="whitespace-pre-wrap break-words text-muted-foreground"><strong className="font-medium text-foreground">Açıklama:</strong> {reasons.join(' · ')}</p>}
       {!!mailStatus?.length && <p className="text-muted-foreground" role="status">{mailStatus.join(' · ')}</p>}
       {submitting && !showToolbar && !rejectEntries && <p className="flex items-center gap-1.5 text-primary" role="status"><Loader2 className="size-3.5 animate-spin" />Kaydediliyor…</p>}
       {!complete && canExport && <p className="text-muted-foreground">Tüm listeyi PDF almak için kalan kayıtları yükleyin.</p>}
