@@ -179,8 +179,8 @@ const compactScheduleGrid = "grid grid-cols-[minmax(0,1fr)_3rem_3rem_4rem] items
 const editableScheduleGrid = "grid grid-cols-[minmax(0,1fr)_2.625rem_2.625rem_3.75rem_1.5rem] items-center gap-0.5 sm:grid-cols-[minmax(0,1fr)_3rem_3rem_4rem_1.75rem] sm:gap-1";
 
 function ScheduleName({ row, date }: { row: OvertimeRow; date?: boolean }) {
-  const name = `${row.name}${row.department ? ` (${row.department})` : ''}${date ? ` · ${overtimeDateLabel(row.date, true)}` : ''}`;
-  return <span title={name} className="min-w-0 truncate text-[11px] sm:text-xs"><strong className="font-medium">{row.name}</strong>{row.department && <span className="text-[10px] text-muted-foreground sm:text-xs"> ({row.department})</span>}{date && ` · ${overtimeDateLabel(row.date, true)}`}</span>;
+  const name = `${row.name}${row.department ? ` (${row.department})` : ''}${date ? ` · ${overtimeDateLabel(row.date)}` : ''}`;
+  return <span title={name} className="min-w-0 truncate text-[11px] sm:text-xs"><strong className="font-medium">{row.name}</strong>{row.department && <span className="text-[10px] text-muted-foreground sm:text-xs"> ({row.department})</span>}{date && ` · ${overtimeDateLabel(row.date)}`}</span>;
 }
 
 function MesaiEditor({
@@ -1729,7 +1729,7 @@ function OvertimeManagement() {
               />
             </form>
             <p className="mt-1 text-[11px] text-muted-foreground sm:mt-2 sm:text-xs">
-              Oluşturma: {overtimeDateLabel(range.from, true)} – {overtimeDateLabel(range.to, true)} ·{" "}
+              Oluşturma: {overtimeDateLabel(range.from)} – {overtimeDateLabel(range.to)} ·{" "}
               {records.length} kayıt yüklendi
             </p>
           </section>
@@ -2113,7 +2113,7 @@ function OvertimeManagement() {
                   <thead className="bg-muted">
                     <tr>
                       <th className="px-2 py-1.5">Ad Soyad</th>
-                      <th className="w-[86px] px-1 py-1.5 sm:w-36">Tarih / Saat</th>
+                      <th className="w-[100px] px-1 py-1.5 sm:w-44">Tarih / Saat</th>
                       <th className="w-[69px] px-1 py-1.5 text-right sm:w-24">Fazla Mesai</th>
                       <th className="hidden w-36 px-2 py-1.5 sm:table-cell">Onaylayan</th>
                     </tr>
@@ -2126,7 +2126,7 @@ function OvertimeManagement() {
                         {row.reviewedBy && <span className="block text-[10px] text-muted-foreground sm:hidden">Onay: {row.reviewedBy}</span>}
                       </td>
                       <td className="px-1 py-1.5 text-[11px] tabular-nums">
-                        <time dateTime={row.date} className="block sm:inline sm:pr-1">{overtimeDateLabel(row.date, true)}</time>
+                        <time dateTime={row.date} className="block sm:inline sm:pr-1">{overtimeDateLabel(row.date)}</time>
                         {row.start}–{row.end}
                       </td>
                       <td className="px-1 py-1.5 text-right font-medium">{safeDuration(row)}</td>
