@@ -482,12 +482,24 @@ function MesaiEditor({
                 <span>Ad Soyad</span><span className="text-center">Başlangıç</span><span className="text-center">Bitiş</span><span className="text-right">Mesai</span>
               </div>
               <div className="divide-y sm:max-h-[520px] sm:overflow-y-auto">
-                {orderedRows.map(row => <div key={row.id} className={cn(editableScheduleGrid, "px-1.5 py-0.5")}>
-                  <ScheduleName row={row} />
-                  <HalfHourSelect compactLabel={`${row.name} iş başlangıcı`} value={row.start} disabled={busy} onChange={start => update(row.id, { start, endDate: row.end <= start ? nextOvertimeDay(row.date) : row.date })} />
-                  <HalfHourSelect compactLabel={`${row.name} iş bitişi${row.endDate !== row.date ? ' (ertesi gün)' : ''}`} value={row.end} disabled={busy} onChange={end => update(row.id, { end, endDate: end <= row.start ? nextOvertimeDay(row.date) : row.date })} />
-                  <strong title={safeDuration(row)} className="truncate whitespace-nowrap text-right text-[11px] tabular-nums">{safeDuration(row)}</strong>
-                  <Button type="button" variant="ghost" size="icon" className="h-8 w-6 sm:w-7" disabled={busy} aria-label={`${row.name} kaldır`} onClick={() => setRows(old => old.filter(item => item.id !== row.id))}><X className="size-3.5" /></Button>
+                {orderedRows.map(row => <div key={row.id} className="px-1.5 py-1">
+                  <div className={cn(editableScheduleGrid)}>
+                    <ScheduleName row={row} />
+                    <HalfHourSelect compactLabel={`${row.name} iş başlangıcı`} value={row.start} disabled={busy} onChange={start => update(row.id, { start, endDate: row.end <= start ? nextOvertimeDay(row.date) : row.date })} />
+                    <HalfHourSelect compactLabel={`${row.name} iş bitişi${row.endDate !== row.date ? ' (ertesi gün)' : ''}`} value={row.end} disabled={busy} onChange={end => update(row.id, { end, endDate: end <= row.start ? nextOvertimeDay(row.date) : row.date })} />
+                    <strong title={safeDuration(row)} className="truncate whitespace-nowrap text-right text-[11px] tabular-nums">{safeDuration(row)}</strong>
+                    <Button type="button" variant="ghost" size="icon" className="h-8 w-6 sm:w-7" disabled={busy} aria-label={`${row.name} kaldır`} onClick={() => setRows(old => old.filter(item => item.id !== row.id))}><X className="size-3.5" /></Button>
+                  </div>
+                  <input
+                    type="text"
+                    aria-label={`${row.name} kişi açıklaması`}
+                    placeholder="Kişi açıklaması (isteğe bağlı)…"
+                    maxLength={200}
+                    value={row.note || ''}
+                    disabled={busy}
+                    onChange={event => update(row.id, { note: event.target.value })}
+                    className="mt-0.5 h-6 w-full rounded border border-transparent bg-muted/40 px-1.5 text-[11px] text-foreground placeholder:text-muted-foreground/70 focus:border-input focus:bg-background focus:outline-none"
+                  />
                 </div>)}
               </div>
             </div>}
@@ -539,7 +551,10 @@ function MesaiEditor({
             <div className="overflow-hidden rounded-lg border">
               <div className={cn(compactScheduleGrid, "bg-muted/50 px-2 py-1 text-[10px] text-muted-foreground")}><span>Ad Soyad</span><span className="text-center">Başlangıç</span><span className="text-center">Bitiş</span><span className="text-right">Mesai</span></div>
               <div className="divide-y">
-                {preview?.rows.map(row => <div key={row.id} className={cn(compactScheduleGrid, "px-2 py-1.5 text-[11px] tabular-nums")}><ScheduleName row={row} date={row.date !== date} /><span className="text-center">{row.start}</span><span className="text-center">{row.end}</span><strong className="whitespace-nowrap text-right">{safeDuration(row)}</strong></div>)}
+                {preview?.rows.map(row => <div key={row.id} className="px-2 py-1.5 text-[11px] tabular-nums">
+                  <div className={cn(compactScheduleGrid)}><ScheduleName row={row} date={row.date !== date} /><span className="text-center">{row.start}</span><span className="text-center">{row.end}</span><strong className="whitespace-nowrap text-right">{safeDuration(row)}</strong></div>
+                  {row.note?.trim() && <p className="mt-0.5 break-words text-[10px] text-muted-foreground">{row.note.trim()}</p>}
+                </div>)}
               </div>
             </div>
           </div>
@@ -2149,6 +2164,7 @@ function OvertimeManagement() {
                         <td className="break-words px-2 py-1.5">
                           {row.name}
                           {row.department && <span className="block text-[10px] text-muted-foreground">{row.department}</span>}
+                          {row.note?.trim() && <span className="block text-[10px] italic text-muted-foreground">{row.note.trim()}</span>}
                           {row.reviewedBy && <span className="block text-[10px] text-muted-foreground sm:hidden">Onay: {row.reviewedBy}</span>}
                         </td>
                         <td className="px-1 py-1.5 text-[11px] tabular-nums">

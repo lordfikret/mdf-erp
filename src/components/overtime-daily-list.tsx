@@ -137,7 +137,7 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
               aria-label={`${row.name} kararını geri al`} onClick={() => onUndo?.(record, row)}>
               {undoing === key ? <Loader2 className="size-4 animate-spin" /> : <Undo2 className="size-4" />}
             </Button>}</td>}
-            <td className={cn("break-words px-1 py-2 font-medium lg:px-4 lg:py-2.5", showDecisions && actionable && "cursor-pointer select-none")} onClick={() => { if (showDecisions && actionable) toggleEntry(key); }}>{row.name}{(group.decision || periods.length > 1) && <span className="block text-[10px] font-normal tabular-nums text-muted-foreground lg:text-xs">{overtimeDateLabel(row.date || '', !group.decision)} · {overtimeHoursLabel(row)}</span>}</td>
+            <td className={cn("break-words px-1 py-2 font-medium lg:px-4 lg:py-2.5", showDecisions && actionable && "cursor-pointer select-none")} onClick={() => { if (showDecisions && actionable) toggleEntry(key); }}>{row.name}{(group.decision || periods.length > 1) && <span className="block text-[10px] font-normal tabular-nums text-muted-foreground lg:text-xs">{overtimeDateLabel(row.date || '', !group.decision)} · {overtimeHoursLabel(row)}</span>}{row.note?.trim() && <span className="block text-[10px] font-normal italic text-muted-foreground lg:text-xs">{row.note.trim()}</span>}</td>
             <td className="px-1 text-right font-medium lg:pr-5">{overtimeDecisionLabel(row)}</td>
           </tr>;
         })}
