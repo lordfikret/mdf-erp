@@ -61,7 +61,7 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
   return <section className="min-w-0 rounded-xl border bg-card" aria-label={group.label || 'Günlük mesai listesi'}>
     <header className="flex flex-wrap items-center justify-between gap-1 border-b px-2.5 py-2 sm:px-4 lg:px-5 lg:py-3">
       <div className="min-w-0">
-        <h2 className="break-words text-sm font-semibold lg:text-base">{group.label || <><time dateTime={group.date} title={overtimeDateLabel(group.date)}>{overtimeDateLabel(group.date, true)}</time> · {group.creator || 'Mesai talepleri'}</>}</h2>
+        <h2 className="break-words text-sm font-semibold lg:text-base">{group.label || <><time dateTime={group.date} title={overtimeDateLabel(group.date)}>{overtimeDateLabel(group.date)}</time> · {group.creator || 'Mesai talepleri'}</>}</h2>
         {group.requestList && <p className="break-words text-xs text-muted-foreground">{group.creator ? `${group.creator} · ` : ''}{entries.length} personel</p>}
       </div>
       {(canExport || onManage) && <div className="flex gap-1">

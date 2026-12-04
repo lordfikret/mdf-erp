@@ -1792,7 +1792,7 @@ function OvertimeManagement() {
                           </div>
                           <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
                             <span className="min-w-0 truncate">{list.creator || '—'}</span>
-                            <span className="shrink-0 tabular-nums">{overtimeDateLabel(list.date, true)}</span>
+                            <span className="shrink-0 tabular-nums">{overtimeDateLabel(list.date)}</span>
                           </div>
                           {request.department && (
                             <p className="mt-0.5 truncate text-[10px] text-muted-foreground/80">{request.department}</p>
