@@ -209,10 +209,17 @@ function MesaiEditor({
     () => Boolean(record?.rows.length && record.rows.every((row) => (row.regularMinutes ?? 0) === 0)),
   );
   const effectiveRegularMinutes = fullShiftOvertime ? 0 : 480;
+  const effectiveBreakMinutes = fullShiftOvertime ? 0 : 30;
   const toggleFullShiftOvertime = () => {
     const next = !fullShiftOvertime;
     setFullShiftOvertime(next);
-    setRows((old) => old.map((row) => ({ ...row, regularMinutes: next ? 0 : 480 })));
+    setRows((old) =>
+      old.map((row) => ({
+        ...row,
+        regularMinutes: next ? 0 : 480,
+        breakMinutes: next ? 0 : 30,
+      })),
+    );
   };
   const [search, setSearch] = React.useState(""),
     [personDepartment, setPersonDepartment] = React.useState("");
@@ -231,7 +238,7 @@ function MesaiEditor({
   const applyHours = (nextStart: string, nextEnd: string) => {
     setStart(nextStart); setEnd(nextEnd);
     if (!date) return;
-    setRows(old => old.map(row => ({ ...row, date, start: nextStart, end: nextEnd, regularMinutes: effectiveRegularMinutes, endDate: nextEnd <= nextStart ? nextOvertimeDay(date) : date })));
+    setRows(old => old.map(row => ({ ...row, date, start: nextStart, end: nextEnd, breakMinutes: effectiveBreakMinutes, regularMinutes: effectiveRegularMinutes, endDate: nextEnd <= nextStart ? nextOvertimeDay(date) : date })));
   };
   React.useEffect(() => {
     if (personDepartment && !departments.includes(personDepartment))
@@ -249,7 +256,7 @@ function MesaiEditor({
               start,
               end,
               endDate: end <= start ? nextOvertimeDay(date) : date,
-              breakMinutes: 30,
+              breakMinutes: effectiveBreakMinutes,
               regularMinutes: effectiveRegularMinutes,
               note: "",
               decision: "pending",
@@ -364,6 +371,7 @@ function MesaiEditor({
                     start,
                     end,
                     date,
+                    breakMinutes: effectiveBreakMinutes,
                     regularMinutes: effectiveRegularMinutes,
                     endDate: end <= start ? nextOvertimeDay(date) : date,
                   })),
@@ -381,7 +389,7 @@ function MesaiEditor({
               size="sm"
               aria-pressed={fullShiftOvertime}
               disabled={busy}
-              title="Aktif edildiğinde 8 saat normal çalışma düşülmez; seçilen çalışma süresinin tamamı (mola hariç) fazla mesai sayılır."
+              title="Aktif edildiğinde normal mesai ve mola düşülmez; seçilen saat aralığının tamamı fazla mesai olarak hesaplanır."
               onClick={toggleFullShiftOvertime}
               className={cn(
                 "col-span-5 h-8 justify-center gap-1.5 text-xs font-medium sm:col-span-1 sm:h-9 sm:px-3 sm:text-sm",
@@ -391,7 +399,7 @@ function MesaiEditor({
               )}
             >
               {fullShiftOvertime && <Check className="size-3.5 shrink-0" />}
-              <span>Pazar / Tatil (Tam Süre Mesai)</span>
+              <span>Tam Hesapla</span>
             </Button>
           </div>
         </div>
