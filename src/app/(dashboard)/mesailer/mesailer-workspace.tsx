@@ -1471,6 +1471,7 @@ function OvertimeManagement() {
   const visibleRequests = linkedRecord && !records.some(record => record.id === linkedRecord.id) ? [linkedRecord, ...records] : records;
   const requestGroups = groupOvertimeByDecision(visibleRequests, search);
   const activeDaily = pickOvertimeDecisionList(requestGroups, listChoice.key, listChoice.recordId);
+  const activeRequestList = activeDaily?.rows.find(list => list.records[0]?.id === listChoice.recordId) || activeDaily?.rows[0] || null;
   const tabs = [
     ...(can("create_overtime") || edit
       ? [["new", edit ? "Talebi Düzenle" : "Yeni Mesai Talebi"]]
@@ -1719,28 +1720,84 @@ function OvertimeManagement() {
               {records.length} kayıt yüklendi
             </p>
           </section>
-          <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-4">
-            <aside className={cn(panel, 'min-w-0 p-2 lg:p-3')}>
-              <nav aria-label="Mesai durumu listeleri" className="grid grid-cols-3 gap-1.5 lg:grid-cols-1">
+          <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[19rem_minmax(0,1fr)] lg:gap-4">
+            <aside className={cn(panel, 'min-w-0 space-y-2.5 p-2.5 lg:p-3')}>
+              <nav aria-label="Mesai durumu listeleri" className="grid grid-cols-3 gap-1">
                 {requestGroups.map(group => {
                   const key = group.key;
                   const active = key === activeDaily?.key;
                   const tone = group.id === 'pending' ? 'text-amber-800 dark:text-amber-300' : group.id === 'approved' ? 'text-emerald-800 dark:text-emerald-300' : 'text-red-800 dark:text-red-300';
-                  return <button key={key} type="button" aria-pressed={active} disabled={busy} onClick={() => { setBulkRequestKey(null); setListChoice({key}); }}
-                    className={cn('flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-2 text-center text-[11px] font-semibold leading-tight hover:bg-muted disabled:opacity-60 sm:text-xs lg:flex-row lg:justify-between lg:px-3 lg:py-3 lg:text-sm', tone,
+                  const shortLabel = group.id === 'pending' ? 'Bekleyen' : group.id === 'approved' ? 'Onaylanan' : 'Reddedilen';
+                  return <button key={key} type="button" aria-pressed={active} disabled={busy} title={group.label} onClick={() => { setBulkRequestKey(null); setListChoice({ key }); }}
+                    className={cn('flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-1.5 text-center text-[11px] font-semibold leading-tight hover:bg-muted disabled:opacity-60', tone,
                       active ? group.id === 'pending' ? 'border-amber-500/60 bg-amber-500/10' : group.id === 'approved' ? 'border-emerald-500/60 bg-emerald-500/10' : 'border-red-500/60 bg-red-500/10' : 'border-border')}>
-                    <span>{group.label}</span><span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] tabular-nums">{group.count}</span>
+                    <span className="truncate">{shortLabel}</span>
+                    <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] tabular-nums">{group.rows.length}</span>
                   </button>;
                 })}
               </nav>
-              {more && <Button size="sm" variant="outline" className="mt-2 w-full" disabled={loading || busy} onClick={() => void load(range, cursor)}>Sonraki 50 Kayıt</Button>}
+
+              <div className="border-t pt-2">
+                <div className="mb-1.5 flex items-center justify-between px-1 text-[11px] font-medium text-muted-foreground">
+                  <span>{activeDaily?.label || 'Mesai Talepleri'}</span>
+                  <span className="tabular-nums">{activeDaily?.rows.length || 0} talep</span>
+                </div>
+                {loading && !records.length ? (
+                  <p className="px-1 py-3 text-xs text-muted-foreground">Yükleniyor…</p>
+                ) : !activeDaily?.rows.length ? (
+                  <p className="px-1 py-3 text-xs text-muted-foreground">Bu durumda mesai talebi yok.</p>
+                ) : (
+                  <nav aria-label="Mesai talepleri listesi" className="max-h-[42vh] space-y-1.5 overflow-y-auto pr-0.5 lg:max-h-[65vh]">
+                    {activeDaily.rows.map(list => {
+                      const request = list.records[0];
+                      const selectedItem = activeRequestList?.key === list.key;
+                      const entryCount = list.shownRows?.get(request.id)?.length ?? request.rows.length;
+                      const activeBorder = activeDaily.id === 'pending'
+                        ? 'border-amber-500/60 bg-amber-500/10'
+                        : activeDaily.id === 'approved'
+                          ? 'border-emerald-500/60 bg-emerald-500/10'
+                          : 'border-red-500/60 bg-red-500/10';
+                      return (
+                        <button
+                          key={list.key}
+                          type="button"
+                          aria-pressed={selectedItem}
+                          disabled={busy}
+                          onClick={() => { setBulkRequestKey(null); setListChoice({ key: activeDaily.key, recordId: request.id }); }}
+                          className={cn(
+                            'w-full rounded-lg border px-2.5 py-2 text-left transition-colors hover:bg-muted/60 disabled:opacity-60',
+                            selectedItem ? activeBorder : 'border-border bg-background/60',
+                          )}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="min-w-0 truncate text-xs font-semibold text-foreground">
+                              {list.label || 'Mesai Talebi'}
+                            </span>
+                            <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
+                              {entryCount} kişi
+                            </span>
+                          </div>
+                          <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                            <span className="min-w-0 truncate">{list.creator || '—'}</span>
+                            <span className="shrink-0 tabular-nums">{overtimeDateLabel(list.date, true)}</span>
+                          </div>
+                          {request.department && (
+                            <p className="mt-0.5 truncate text-[10px] text-muted-foreground/80">{request.department}</p>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </nav>
+                )}
+              </div>
+
+              {more && <Button size="sm" variant="outline" className="w-full" disabled={loading || busy} onClick={() => void load(range, cursor)}>Sonraki 50 Kayıt</Button>}
             </aside>
             {loading && !records.length ? <p className="p-3 text-sm text-muted-foreground">Yükleniyor…</p> : activeDaily && <section className="grid min-w-0 gap-3" aria-label={activeDaily.label}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2 px-1"><h2 className="font-semibold lg:text-lg">{activeDaily.label}</h2>
-                <span className="text-xs text-muted-foreground">{activeDaily.rows.length} talep</span>
-              </div>
-              {!activeDaily.rows.length && <p className={cn(panel, 'p-4 text-sm text-muted-foreground')}>Bu listede mesai yok.</p>}
-              {activeDaily.rows.map(list => {
+              {!activeRequestList ? (
+                <p className={cn(panel, 'p-4 text-sm text-muted-foreground')}>Bu listede mesai yok.</p>
+              ) : (() => {
+                const list = activeRequestList;
                 const request = list.records[0];
                 const mailState = activeDaily.id === 'approved' && request.rows.every(row => row.decision !== 'pending') ? automaticMail[request.id]?.state : undefined;
                 return <OvertimeDailyList key={list.key} group={list} busy={busy} canApprove={can('approve_overtime')} canExport={can('export_overtime')} complete
@@ -1748,7 +1805,7 @@ function OvertimeManagement() {
                   undoing={undoing} selectionActive={bulkRequestKey === list.key} onActivateSelection={() => setBulkRequestKey(list.key)}
                   onReport={mode => exportRecord(dailyOvertimeReport(list), mode)}
                   mailStatus={mailState && mailState !== 'not_final' ? [overtimeAutomaticMailLabel(mailState)] : []} />;
-              })}
+              })()}
             </section>}
           </div>
           <Dialog open={!!selected} onOpenChange={open => { if (!open && !busy) setSelected(null); }}>
@@ -1763,7 +1820,7 @@ function OvertimeManagement() {
                     <div>
                       <h2 className="font-semibold">{selected.number}</h2>
                       <p className="text-xs text-muted-foreground">
-                        {selected.department} · Hazırlayan:{" "}
+                        {selected.department} · Mesai Talep Eden:{" "}
                         {selected.createdByName}
                       </p>
                       {selected.reason && <p className="mt-1 whitespace-pre-wrap break-words text-xs">{selected.reason}</p>}
