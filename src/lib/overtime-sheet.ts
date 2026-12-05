@@ -45,7 +45,12 @@ export function overtimeSheetModel(record: OvertimeRecord, approvedOnly = false)
   const pageWeekends = Array.from({ length: Math.ceil(rows.length / 20) }, (_, page) => rows.slice(page * 20, page * 20 + 20).map(row => overtimeIsWeekend(row.date)));
   const firstDate = rows[0]?.date || record.startDate;
   const lastDate = rows.at(-1)?.date || firstDate;
-  const dates = firstDate === lastDate ? overtimeLongDateLabel(firstDate) : `${overtimeLongDateLabel(firstDate)} - ${overtimeLongDateLabel(lastDate)}`;
+  const datesSunday = firstDate === lastDate && overtimeDayIndex(firstDate) === 0;
+  const dates = datesSunday
+    ? `${overtimeDateLabel(firstDate)} PAZAR`
+    : firstDate === lastDate
+      ? overtimeLongDateLabel(firstDate)
+      : `${overtimeLongDateLabel(firstDate)} - ${overtimeLongDateLabel(lastDate)}`;
   const datesWeekend = firstDate === lastDate ? overtimeIsWeekend(firstDate) : (overtimeIsWeekend(firstDate) || overtimeIsWeekend(lastDate));
-  return { pages, pageWeekends, dates, datesWeekend, total: overtimeDuration(total), weekday: overtimeDuration(total - weekend), weekend: overtimeDuration(weekend), count: rows.length };
+  return { pages, pageWeekends, dates, datesWeekend, datesSunday, total: overtimeDuration(total), weekday: overtimeDuration(total - weekend), weekend: overtimeDuration(weekend), count: rows.length };
 }

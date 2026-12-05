@@ -33,8 +33,24 @@ export function buildOvertimePdf(record: OvertimeRecord, assets: { font: string;
       pdf.setLineWidth(0.2);
     };
     pdf.text(fit(record.number, 85), 10, 29);
-    if (sheet.datesWeekend) drawBold(sheet.dates, 200, 29, 'right');
-    else pdf.text(sheet.dates, 200, 29, { align: 'right' });
+    if (sheet.datesSunday) {
+      pdf.setFontSize(11.5);
+      pdf.setTextColor(185, 28, 28);
+      pdf.setDrawColor(185, 28, 28);
+      pdf.setLineWidth(0.22);
+      pdf.text(sheet.dates, 200, 29.2, { align: 'right', renderingMode: 'fillThenStroke' });
+      const w = pdf.getTextWidth(sheet.dates);
+      pdf.setLineWidth(0.35);
+      pdf.line(200 - w, 30.5, 200, 30.5);
+      pdf.setLineWidth(0.2);
+      pdf.setTextColor(0, 0, 0);
+      pdf.setDrawColor(0, 0, 0);
+      pdf.setFontSize(9);
+    } else if (sheet.datesWeekend) {
+      drawBold(sheet.dates, 200, 29, 'right');
+    } else {
+      pdf.text(sheet.dates, 200, 29, { align: 'right' });
+    }
     drawBold(fit(record.createdByName ? `Mesai Talep Eden: ${record.createdByName}` : '', 190), 10, 34);
     const reasonText = record.reason?.trim() ? `Mesai Gereği: ${record.reason.trim()}` : '';
     const reason = (pdf.splitTextToSize(reasonText, 190) as string[]);
