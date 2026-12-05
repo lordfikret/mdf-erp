@@ -1681,8 +1681,7 @@ function OvertimeManagement() {
                   invalidateApprovedReport();
                   const saved = await refreshSelected(id);
                   if (owner.current !== actor) return;
-                  const savedGroup = saved ? dailyOvertimeGroups([saved])[0] : null;
-                  const savedDate = savedGroup?.date || overtimeToday();
+                  const savedDate = saved?.startDate || overtimeToday();
                   setSelected(null);
                   setLinkedRecord(null);
                   setListChoice({ recordId: id });
@@ -1825,7 +1824,7 @@ function OvertimeManagement() {
               />
             </form>
             <p className="mt-1 text-[11px] text-muted-foreground sm:mt-2 sm:text-xs">
-              Oluşturma: {overtimeDateLabel(range.from)} – {overtimeDateLabel(range.to)} ·{" "}
+              Mesai tarihi: {overtimeDateLabel(range.from)} – {overtimeDateLabel(range.to)} ·{" "}
               {records.length} kayıt yüklendi · Bekleyenler tarihten bağımsız listelenir
             </p>
           </section>
