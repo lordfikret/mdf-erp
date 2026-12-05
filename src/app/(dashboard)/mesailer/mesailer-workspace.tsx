@@ -10,6 +10,7 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
+  Copy,
   Download,
   History,
   Loader2,
@@ -187,6 +188,7 @@ function ScheduleName({ row, date }: { row: OvertimeRow; date?: boolean }) {
 
 function MesaiEditor({
   record,
+  duplicateSource,
   people,
   canSave,
   busy,
@@ -194,6 +196,7 @@ function MesaiEditor({
   cancel,
 }: {
   record: OvertimeRecord | null;
+  duplicateSource?: OvertimeRecord | null;
   people: OvertimeRosterPerson[];
   canSave: boolean;
   busy: boolean;
@@ -202,12 +205,35 @@ function MesaiEditor({
 }) {
   const [id] = React.useState(() => record?.id || newOvertimeId());
   const [date, setDate] = React.useState(record?.startDate || overtimeToday());
-  const [reason, setReason] = React.useState(record?.reason || "");
-  const [rows, setRows] = React.useState<OvertimeRow[]>(
-    record?.rows.map((row) => ({ ...row })) || [],
-  );
-  const [start, setStart] = React.useState(record?.rows[0]?.start || "08:00"),
-    [end, setEnd] = React.useState(record?.rows[0]?.end || "20:00");
+  const [reason, setReason] = React.useState(record?.reason || duplicateSource?.reason || "");
+  const [rows, setRows] = React.useState<OvertimeRow[]>(() => {
+    if (record) return record.rows.map((row) => ({ ...row }));
+    if (duplicateSource) {
+      const today = overtimeToday();
+      const todaySunday = isOvertimeSunday(today);
+      const sourceRows = duplicateSource.rows.filter((row) => row.decision === "approved");
+      const list = sourceRows.length ? sourceRows : duplicateSource.rows;
+      return list.map((row, idx) => ({
+        ...row,
+        id:
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `${Date.now().toString(36)}-${idx}-${Math.random().toString(36).slice(2, 8)}`,
+        date: today,
+        endDate: row.end <= row.start ? nextOvertimeDay(today) : today,
+        breakMinutes: 30,
+        regularMinutes: todaySunday ? 0 : 480,
+        decision: "pending",
+        decisionNote: "",
+        reviewedBy: "",
+        reviewedAt: "",
+        actualMinutes: null,
+      }));
+    }
+    return [];
+  });
+  const [start, setStart] = React.useState(record?.rows[0]?.start || duplicateSource?.rows[0]?.start || "08:00"),
+    [end, setEnd] = React.useState(record?.rows[0]?.end || duplicateSource?.rows[0]?.end || "20:00");
   const isSunday = isOvertimeSunday(date);
   const effectiveRegularMinutes = isSunday ? 0 : 480;
   const effectiveBreakMinutes = 30;
@@ -307,6 +333,14 @@ function MesaiEditor({
       }}
     >
       <section className={panel}>
+        {duplicateSource && !record && (
+          <div className="flex items-center gap-2 border-b bg-primary/5 px-3 py-2 text-xs text-primary">
+            <Copy className="size-3.5 shrink-0" />
+            <span>
+              <strong>{duplicateSource.number}</strong> talebinden kopyalandı — tarih bugün olarak ayarlandı, istediğiniz düzenlemeyi yapıp onaya gönderebilirsiniz.
+            </span>
+          </div>
+        )}
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1.5 border-b px-3 py-2 sm:grid-cols-1 sm:gap-0 sm:border-0 sm:p-0">
           <h2 className="text-sm font-semibold sm:border-b sm:px-3 sm:py-2.5 sm:text-base">
             {record ? "Mesai Talebini Düzenle" : "Mesai Talebi Oluştur"}
@@ -1141,6 +1175,7 @@ function OvertimeManagement() {
     [more, setMore] = React.useState(false),
     [loading, setLoading] = React.useState(false);
   const [linkedRecord, setLinkedRecord] = React.useState<OvertimeRecord | null>(null);
+  const [duplicateSource, setDuplicateSource] = React.useState<OvertimeRecord | null>(null);
   const [listChoice, setListChoice] = React.useState<OvertimeListChoice>({});
   const requestDetailRef = React.useRef<HTMLElement>(null);
   const [bulkRequestKey, setBulkRequestKey] = React.useState<string | null>(null);
@@ -1267,6 +1302,7 @@ function OvertimeManagement() {
     setApprovedCursor(undefined);
     setApprovedMore(false);
     setEdit(null);
+    setDuplicateSource(null);
     const personnelShortcut = new URLSearchParams(window.location.search).get('tab') === 'personnel' && hasPermission('manage_overtime_personnel');
     setTab(personnelShortcut ? 'personnel' : hasPermission("create_overtime") ? "new" : "requests");
     setFormKey((x) => x + 1);
@@ -1626,11 +1662,13 @@ function OvertimeManagement() {
             <MesaiEditor
               key={formKey}
               record={edit}
+              duplicateSource={duplicateSource}
               people={people}
               busy={busy || peopleBusy}
               canSave={edit ? can("edit_overtime") : can("create_overtime")}
               cancel={() => {
                 setEdit(null);
+                setDuplicateSource(null);
                 setTab("requests");
               }}
               save={(draft, id) =>
@@ -1653,6 +1691,7 @@ function OvertimeManagement() {
                   await load({ from: savedDate, to: savedDate });
                   if (owner.current !== actor) return;
                   setEdit(null);
+                  setDuplicateSource(null);
                   setFormKey((x) => x + 1);
                   setTab("requests");
                   toast({ title: "Mesai talebi onaya gönderildi" });
@@ -1883,7 +1922,16 @@ function OvertimeManagement() {
                 const request = list.records[0];
                 const mailState = activeDaily.id === 'approved' && request.rows.every(row => row.decision !== 'pending') ? automaticMail[request.id]?.state : undefined;
                 return <OvertimeDailyList key={list.key} group={list} busy={busy} canApprove={can('approve_overtime')} canExport={can('export_overtime')} complete
-                  onManage={canManageRequests ? setSelected : undefined} onReview={reviewRows} onUndo={can('approve_overtime') ? undoRow : undefined}
+                  onManage={canManageRequests ? setSelected : undefined}
+                  onDuplicate={activeDaily.id === 'approved' && can('create_overtime') ? (source) => {
+                    setEdit(null);
+                    setDuplicateSource(source);
+                    setFormKey(x => x + 1);
+                    setTab('new');
+                    if (!peopleReady) void loadPeople();
+                    toast({ title: `${source.number} kopyalandı`, description: 'Düzenleme ekranına aktarıldı.' });
+                  } : undefined}
+                  onReview={reviewRows} onUndo={can('approve_overtime') ? undoRow : undefined}
                   undoing={undoing} selectionActive={bulkRequestKey === list.key} onActivateSelection={() => setBulkRequestKey(list.key)}
                   onReport={mode => exportRecord(dailyOvertimeReport(list), mode)}
                   mailStatus={mailState && mailState !== 'not_final' ? [overtimeAutomaticMailLabel(mailState)] : []} />;

@@ -1,6 +1,6 @@
 "use client";
 import * as React from 'react';
-import { Check, ChevronDown, Download, Loader2, Printer, Undo2, X } from 'lucide-react';
+import { Check, ChevronDown, Copy, Download, Loader2, Printer, Undo2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -13,9 +13,9 @@ import { cn } from '@/lib/utils';
 type Entry = ReturnType<typeof dailyOvertimeEntries>[number];
 export type OvertimeReviewItem = { record: OvertimeRecord; ids: string[] };
 
-export function OvertimeDailyList({ group, busy, canApprove, canExport, complete, onManage, onReport, onReview, onUndo, undoing, selectionActive = true, onActivateSelection, mailStatus }: {
+export function OvertimeDailyList({ group, busy, canApprove, canExport, complete, onManage, onDuplicate, onReport, onReview, onUndo, undoing, selectionActive = true, onActivateSelection, mailStatus }: {
   group: DailyOvertimeGroup; busy: boolean; canApprove: boolean; canExport: boolean; complete: boolean;
-  onManage?: (record: OvertimeRecord) => void; onReport: (mode: 'pdf' | 'print') => void;
+  onManage?: (record: OvertimeRecord) => void; onDuplicate?: (record: OvertimeRecord) => void; onReport: (mode: 'pdf' | 'print') => void;
   onReview: (items: OvertimeReviewItem[], decision: 'approved' | 'rejected', note: string) => Promise<void>;
   onUndo?: (record: OvertimeRecord, row: Entry['row']) => void;
   undoing?: string | null;
@@ -71,7 +71,20 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
         <h2 className="break-words text-sm font-semibold lg:text-base">{group.label || <><time dateTime={group.date} title={overtimeDateLabel(group.date)}>{overtimeDateLabel(group.date)}</time> · {group.creator || 'Mesai talepleri'}</>}</h2>
         {group.requestList && <p className="break-words text-xs text-muted-foreground">{group.creator ? `${group.creator} · ` : ''}{entries.length} personel</p>}
       </div>
-      {(canExport || onManage) && <div className="flex gap-1">
+      {(canExport || onManage || onDuplicate) && <div className="flex items-center gap-1">
+        {onDuplicate && group.requestList && group.records[0] && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 gap-1.5 border-primary/30 bg-primary/5 px-2.5 text-xs font-medium text-primary hover:bg-primary/10 lg:h-9 lg:px-3"
+            disabled={busy}
+            title="Bu mesai talebini kopyalayıp yeni talep olarak düzenle"
+            onClick={() => onDuplicate(group.records[0])}
+          >
+            <Copy className="size-3.5" />
+            <span>Kopyala</span>
+          </Button>
+        )}
         {canExport && <>
           <Button size="icon" variant="ghost" className="size-9" title="PDF İndir" aria-label={group.label ? 'PDF İndir' : 'Günlük PDF'} disabled={busy || !complete || !!summarizeOvertimeMinutes(entries.map(entry => entry.row)).invalidCount} onClick={() => onReport('pdf')}><Download className="size-4" /></Button>
           <Button size="icon" variant="ghost" className="size-9" title="Yazdır" aria-label="Yazdır" disabled={busy || !complete || !!summarizeOvertimeMinutes(entries.map(entry => entry.row)).invalidCount} onClick={() => onReport('print')}><Printer className="size-4" /></Button>
