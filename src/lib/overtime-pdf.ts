@@ -51,14 +51,22 @@ export function buildOvertimePdf(record: OvertimeRecord, assets: { font: string;
       pdf.setDrawColor(190, 190, 190);
       pdf.line(10, y + 10, 200, y + 10);
       cells.forEach((cell, i) => {
-        const width = overtimeSheetWidths[i] - 3;
+        const width = overtimeSheetWidths[i] - 2.5;
+        if (i === 2) {
+          let size = 8.5;
+          pdf.setFontSize(size);
+          while (size > 6.5 && pdf.getTextWidth(cell) > width) {
+            size -= 0.5;
+            pdf.setFontSize(size);
+          }
+          if (isWeekendRow) drawBold(cell, columns[i] + 1.25, y + 6.15);
+          else pdf.text(cell, columns[i] + 1.25, y + 6.15);
+          pdf.setFontSize(9);
+          return;
+        }
         const lines = i === 1 || i === 6 ? (pdf.splitTextToSize(cell, width) as string[]) : [cell];
         const visible = lines.slice(0, 2).map((line, j) => fit(line + (j === 1 && lines.length > 2 ? '…' : ''), width));
-        if (i === 2 && isWeekendRow) {
-          drawBold(visible[0] || '', columns[i] + 1.5, y + 6.15);
-        } else {
-          pdf.text(visible, columns[i] + 1.5, y + (visible.length === 1 ? 6.15 : 4.15));
-        }
+        pdf.text(visible, columns[i] + 1.5, y + (visible.length === 1 ? 6.15 : 4.15));
       });
     });
     const bottom = 61 + rows.length * 10;

@@ -29,7 +29,7 @@ export function overtimeReportRange(from: string, to: string) {
   return { from, to };
 }
 
-export const overtimeSheetWidths = [8, 40, 34, 26, 22, 22, 38];
+export const overtimeSheetWidths = [8, 37, 39, 26, 22, 22, 36];
 export const overtimeSheetHeaders = ['No', 'Ad Soyad', 'Tarih', 'Çalışma Saati', 'Fazla Mesai', 'Durum', 'Onaylayan'];
 export function overtimeSheetModel(record: OvertimeRecord, approvedOnly = false) {
   const rows = record.rows.filter(row => !approvedOnly || row.decision === 'approved')
