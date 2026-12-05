@@ -18,46 +18,54 @@ export function buildOvertimePdf(record: OvertimeRecord, assets: { font: string;
   };
   sheet.pages.forEach((rows, page) => {
     if (page) pdf.addPage();
-    pdf.setTextColor(25, 43, 63);
+    pdf.setTextColor(0, 0, 0);
     pdf.addImage(assets.logo, 'PNG', 10, 8, 32, 12);
     pdf.setFontSize(15);
     pdf.text('FAZLA MESAİ RAPORU', 200, 17, { align: 'right' });
-    pdf.setDrawColor(36, 62, 87);
+    pdf.setDrawColor(0, 0, 0);
     pdf.line(10, 23, 200, 23);
     pdf.setFontSize(9);
-    pdf.text(fit(record.number, 89), 10, 29);
-    pdf.text(sheet.dates, 200, 29, { align: 'right' });
-    const drawBold = (text: string, x: number, y: number) => {
+    const drawBold = (text: string, x: number, y: number, align?: 'left' | 'right') => {
       if (!text) return;
-      pdf.setDrawColor(25, 43, 63);
-      pdf.setLineWidth(0.16);
-      pdf.text(text, x, y, { renderingMode: 'fillThenStroke' });
+      pdf.setDrawColor(0, 0, 0);
+      pdf.setLineWidth(0.18);
+      pdf.text(text, x, y, align ? { align, renderingMode: 'fillThenStroke' } : { renderingMode: 'fillThenStroke' });
       pdf.setLineWidth(0.2);
     };
+    pdf.text(fit(record.number, 85), 10, 29);
+    if (sheet.datesWeekend) drawBold(sheet.dates, 200, 29, 'right');
+    else pdf.text(sheet.dates, 200, 29, { align: 'right' });
     drawBold(fit(record.createdByName ? `Mesai Talep Eden: ${record.createdByName}` : '', 190), 10, 34);
     const reasonText = record.reason?.trim() ? `Mesai Gereği: ${record.reason.trim()}` : '';
     const reason = (pdf.splitTextToSize(reasonText, 190) as string[]);
     pdf.text(reason.slice(0, 2).map((line, i) => i === 1 && reason.length > 2 ? fit(line + '…', 190) : line), 10, 39);
-    pdf.setFillColor(36, 62, 87);
+    pdf.setFillColor(0, 0, 0);
     pdf.rect(10, 49, 190, 8, 'F');
     pdf.setTextColor(255);
     overtimeSheetHeaders.forEach((header, i) => pdf.text(header, columns[i] + 1.5, 54));
-    pdf.setTextColor(30, 40, 52);
+    pdf.setTextColor(0, 0, 0);
     rows.forEach((cells, index) => {
       const y = 57 + index * 10;
-      if (index % 2 === 0) { pdf.setFillColor(243, 247, 251); pdf.rect(10, y, 190, 10, 'F'); }
-      pdf.setDrawColor(215, 222, 230);
+      const isWeekendRow = sheet.pageWeekends[page]?.[index] === true;
+      if (index % 2 === 0) { pdf.setFillColor(245, 245, 245); pdf.rect(10, y, 190, 10, 'F'); }
+      pdf.setDrawColor(190, 190, 190);
       pdf.line(10, y + 10, 200, y + 10);
       cells.forEach((cell, i) => {
         const width = overtimeSheetWidths[i] - 3;
         const lines = i === 1 || i === 6 ? (pdf.splitTextToSize(cell, width) as string[]) : [cell];
         const visible = lines.slice(0, 2).map((line, j) => fit(line + (j === 1 && lines.length > 2 ? '…' : ''), width));
-        pdf.text(visible, columns[i] + 1.5, y + (visible.length === 1 ? 6.15 : 4.15));
+        if (i === 2 && isWeekendRow) {
+          drawBold(visible[0] || '', columns[i] + 1.5, y + 6.15);
+        } else {
+          pdf.text(visible, columns[i] + 1.5, y + (visible.length === 1 ? 6.15 : 4.15));
+        }
       });
     });
     const bottom = 61 + rows.length * 10;
-    pdf.setFillColor(233, 240, 247);
+    pdf.setFillColor(240, 240, 240);
     pdf.rect(10, bottom, 190, 13, 'F');
+    pdf.setDrawColor(0, 0, 0);
+    pdf.rect(10, bottom, 190, 13, 'S');
     pdf.text(`Toplam: ${sheet.count} kayıt · ${sheet.total}`, 12, bottom + 5);
     pdf.text(`Hafta içi: ${sheet.weekday}   /   Hafta sonu: ${sheet.weekend}`, 12, bottom + 10);
     pdf.setFontSize(8);
