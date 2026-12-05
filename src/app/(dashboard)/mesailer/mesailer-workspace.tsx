@@ -60,6 +60,7 @@ import {
   newOvertimeId,
   changeOvertime,
   listOvertime,
+  listPendingOvertime,
   listOvertimePersonnel,
   saveOvertimePerson,
   setOvertimePersonDeleted,
@@ -1131,6 +1132,7 @@ function OvertimeManagement() {
     [peopleBusy, setPeopleBusy] = React.useState(false),
     [error, setError] = React.useState("");
   const [records, setRecords] = React.useState<OvertimeRecord[]>([]),
+    [pendingRecords, setPendingRecords] = React.useState<OvertimeRecord[]>([]),
     [selected, setSelected] = React.useState<OvertimeRecord | null>(null),
     [from, setFrom] = React.useState(defaultRange.from),
     [to, setTo] = React.useState(defaultRange.to),
@@ -1222,7 +1224,9 @@ function OvertimeManagement() {
       setLoading(true);
       setError("");
       try {
-        const result = await listOvertime(bounds.from, bounds.to, after);
+        const [result, pending] = after
+          ? [await listOvertime(bounds.from, bounds.to, after), null]
+          : await Promise.all([listOvertime(bounds.from, bounds.to), listPendingOvertime()]);
         if (owner.current !== id || version !== sequence.current) return;
         setRecords((old) =>
           after
@@ -1234,6 +1238,7 @@ function OvertimeManagement() {
               ]
             : result.rows,
         );
+        if (pending !== null) setPendingRecords(pending);
         setCursor(result.cursor);
         setMore(result.more);
         setRange(bounds);
@@ -1250,6 +1255,7 @@ function OvertimeManagement() {
     setPeople([]);
     setPeopleReady(false);
     setRecords([]);
+    setPendingRecords([]);
     setSelected(null);
     setLinkedRecord(null);
     setListChoice({});
@@ -1360,6 +1366,7 @@ function OvertimeManagement() {
   };
   const applyRequest = (record: OvertimeRecord) => {
     setRecords(old => old.map(value => value.id === record.id ? record : value));
+    setPendingRecords(old => old.map(value => value.id === record.id ? record : value).filter(value => !value.deleted && value.rows.some(row => row.decision === 'pending')));
     setLinkedRecord(old => old?.id === record.id ? record : old);
   };
   const undoRow = (record: OvertimeRecord, row: OvertimeRow) => {
@@ -1414,6 +1421,7 @@ function OvertimeManagement() {
             if (snap.exists() && !snap.data().deleted) applyRequest({ ...snap.data(), id: snap.id } as OvertimeRecord);
             else {
               setRecords(old => old.filter(record => record.id !== failed.id));
+              setPendingRecords(old => old.filter(record => record.id !== failed.id));
               setLinkedRecord(old => old?.id === failed.id ? null : old);
             }
           }
@@ -1531,7 +1539,7 @@ function OvertimeManagement() {
     !approvedMore &&
     !monthlySummary.invalidCount;
   const visibleRequests = linkedRecord && !records.some(record => record.id === linkedRecord.id) ? [linkedRecord, ...records] : records;
-  const requestGroups = groupOvertimeByDecision(visibleRequests, search);
+  const requestGroups = groupOvertimeByDecision(visibleRequests, search, pendingRecords);
   const activeDaily = pickOvertimeDecisionList(requestGroups, listChoice.key, listChoice.recordId);
   const activeRequestList = activeDaily?.rows.find(list => list.records[0]?.id === listChoice.recordId) || activeDaily?.rows[0] || null;
   const tabs = [
@@ -1779,7 +1787,7 @@ function OvertimeManagement() {
             </form>
             <p className="mt-1 text-[11px] text-muted-foreground sm:mt-2 sm:text-xs">
               Oluşturma: {overtimeDateLabel(range.from)} – {overtimeDateLabel(range.to)} ·{" "}
-              {records.length} kayıt yüklendi
+              {records.length} kayıt yüklendi · Bekleyenler tarihten bağımsız listelenir
             </p>
           </section>
           <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[19rem_minmax(0,1fr)] lg:gap-4">

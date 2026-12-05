@@ -232,6 +232,18 @@ export async function listOvertime(
     more: snap.size === 50,
   };
 }
+export async function listPendingOvertime() {
+  const snap = await getDocs(
+    query(
+      records(),
+      orderBy("createdAt", "desc"),
+      limit(250),
+    ),
+  );
+  return snap.docs
+    .map((item) => ({ ...item.data(), id: item.id }) as OvertimeRecord)
+    .filter((row) => !row.deleted && Array.isArray(row.rows) && row.rows.some((r) => r.decision === "pending"));
+}
 export async function listOvertimePersonnel() {
   const [people, users] = await Promise.all([
     getDocs(query(personnel(), orderBy("name"), limit(2000))),

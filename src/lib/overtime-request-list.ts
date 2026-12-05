@@ -59,17 +59,24 @@ export function dailyOvertimeRows(group: DailyOvertimeGroup, record: OvertimeRec
   return group.workDate !== undefined ? record.rows.filter(row => workDay(row.date, record.startDate) === group.workDate) : record.rows;
 }
 
-export function groupOvertimeByDecision(records: OvertimeRecord[], search = '') {
+export function groupOvertimeByDecision(records: OvertimeRecord[], search = '', pendingRecords?: OvertimeRecord[]) {
   const query = overtimeNameKey(search);
   const sections = [
     { id: 'pending' as const, label: 'Onay Bekleyenler' },
     { id: 'approved' as const, label: 'Onaylananlar' },
     { id: 'rejected' as const, label: 'Reddedilenler' },
   ];
+  const pendingSource = pendingRecords?.length
+    ? [
+        ...records,
+        ...pendingRecords.filter(extra => !records.some(existing => existing.id === extra.id)),
+      ]
+    : records;
   return sections.map(({id, label}) => {
     const lists: DailyOvertimeGroup[] = [];
     let count = 0;
-    for (const record of records) {
+    const source = id === 'pending' ? pendingSource : records;
+    for (const record of source) {
       if (record.deleted) continue;
       const headerMatch = !query || overtimeNameKey(`${record.number} ${record.createdByName}`).includes(query);
       const rows = record.rows.filter(row => row.decision === id &&
