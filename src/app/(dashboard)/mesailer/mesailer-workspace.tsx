@@ -474,13 +474,7 @@ function MesaiEditor({
             </div>
           </section>
           <section className="min-w-0 p-3">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
-              <h3 className="text-sm font-semibold">Seçili Personeller ({rows.length})</h3>
-              <div className="flex items-center gap-1">
-                <Button type="button" variant="outline" size="sm" aria-label="08:00 - 20:00" className="h-6 px-1.5 text-[10px] tabular-nums" disabled={busy} onClick={() => applyHours('08:00', '20:00')}>08:00–20:00</Button>
-                <Button type="button" variant="outline" size="sm" aria-label="20:00 - 08:00" className="h-6 px-1.5 text-[10px] tabular-nums" disabled={busy} onClick={() => applyHours('20:00', '08:00')}>20:00–08:00</Button>
-              </div>
-            </div>
+            <h3 className="mb-2 text-sm font-semibold">Seçili Personeller ({rows.length})</h3>
             {!!rows.length && <div className="overflow-hidden rounded-lg border">
               <div className={cn(editableScheduleGrid, "bg-muted/50 px-1.5 py-1 text-[10px] text-muted-foreground")}>
                 <span>Ad Soyad</span><span className="text-center">Başlangıç</span><span className="text-center">Bitiş</span><span className="text-right">Mesai</span>
@@ -494,16 +488,48 @@ function MesaiEditor({
                     <strong title={safeDuration(row)} className="truncate whitespace-nowrap text-right text-[11px] tabular-nums">{safeDuration(row)}</strong>
                     <Button type="button" variant="ghost" size="icon" className="h-8 w-6 sm:w-7" disabled={busy} aria-label={`${row.name} kaldır`} onClick={() => setRows(old => old.filter(item => item.id !== row.id))}><X className="size-3.5" /></Button>
                   </div>
-                  <input
-                    type="text"
-                    aria-label={`${row.name} kişi açıklaması`}
-                    placeholder="Kişi açıklaması (isteğe bağlı)…"
-                    maxLength={200}
-                    value={row.note || ''}
-                    disabled={busy}
-                    onChange={event => update(row.id, { note: event.target.value })}
-                    className="mt-0.5 h-6 w-full rounded border border-transparent bg-muted/40 px-1.5 text-[11px] text-foreground placeholder:text-muted-foreground/70 focus:border-input focus:bg-background focus:outline-none"
-                  />
+                  <div className="mt-0.5 flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      aria-label={`${row.name} kişi açıklaması`}
+                      placeholder="Kişi açıklaması (isteğe bağlı)…"
+                      maxLength={200}
+                      value={row.note || ''}
+                      disabled={busy}
+                      onChange={event => update(row.id, { note: event.target.value })}
+                      className="h-6 min-w-0 flex-1 rounded border border-transparent bg-muted/40 px-1.5 text-[11px] text-foreground placeholder:text-muted-foreground/70 focus:border-input focus:bg-background focus:outline-none"
+                    />
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        title={`${row.name} için 08:00 - 20:00`}
+                        onClick={() => update(row.id, { start: '08:00', end: '20:00', endDate: row.date })}
+                        className={cn(
+                          "h-5 rounded border px-1.5 text-[10px] font-medium tabular-nums transition-colors disabled:opacity-50",
+                          row.start === '08:00' && row.end === '20:00'
+                            ? "border-primary/50 bg-primary/10 text-primary"
+                            : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
+                        )}
+                      >
+                        08–20
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        title={`${row.name} için 20:00 - 08:00`}
+                        onClick={() => update(row.id, { start: '20:00', end: '08:00', endDate: nextOvertimeDay(row.date) })}
+                        className={cn(
+                          "h-5 rounded border px-1.5 text-[10px] font-medium tabular-nums transition-colors disabled:opacity-50",
+                          row.start === '20:00' && row.end === '08:00'
+                            ? "border-primary/50 bg-primary/10 text-primary"
+                            : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
+                        )}
+                      >
+                        20–08
+                      </button>
+                    </div>
+                  </div>
                 </div>)}
               </div>
             </div>}
