@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Textarea } from '@/components/ui/textarea';
 import { dailyOvertimeEntries, type DailyOvertimeGroup } from '@/lib/overtime-request-list';
 import { overtimeDateLabel, overtimeDecisionLabel, overtimeHoursLabel, overtimePeriods } from '@/lib/overtime-sheet';
-import { summarizeOvertimeMinutes, type OvertimeRecord } from '@/lib/overtime';
+import { overtimeDuration, overtimeMinutes, summarizeOvertimeMinutes, type OvertimeRecord } from '@/lib/overtime';
 import { cn } from '@/lib/utils';
 
 type Entry = ReturnType<typeof dailyOvertimeEntries>[number];
@@ -139,6 +139,8 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
           const { key, record, row } = entry;
           const actionable = row.decision === 'pending';
           const isChecked = selectionActive && chosen.includes(key);
+          let durationLabel = '';
+          try { durationLabel = overtimeDuration(overtimeMinutes(row)); } catch { /* invalid hours */ }
           return <tr key={key} className={cn(row.decision === 'approved' ? 'bg-emerald-500/5' : row.decision === 'rejected' ? 'bg-red-500/5' : isChecked ? 'bg-primary/5' : '')}>
             {showDecisions && <td className={cn("pl-3 lg:pl-5", actionable && "cursor-pointer")} onClick={() => { if (actionable) toggleEntry(key); }}>{actionable && <input type="checkbox" className="size-5 align-middle lg:size-4" checked={isChecked} disabled={busy} aria-label={`${row.name} seç`} onClick={event => event.stopPropagation()} onChange={event => toggleEntry(key, event.target.checked)} />}</td>}
             {showDecisions && <td>{actionable && <div className="flex">
@@ -150,7 +152,7 @@ export function OvertimeDailyList({ group, busy, canApprove, canExport, complete
               aria-label={`${row.name} kararını geri al`} onClick={() => onUndo?.(record, row)}>
               {undoing === key ? <Loader2 className="size-4 animate-spin" /> : <Undo2 className="size-4" />}
             </Button>}</td>}
-            <td className={cn("break-words px-1 py-2 font-medium lg:px-4 lg:py-2.5", showDecisions && actionable && "cursor-pointer select-none")} onClick={() => { if (showDecisions && actionable) toggleEntry(key); }}>{row.name}{row.department?.trim() && <span className="ml-1 text-[10px] font-normal text-muted-foreground lg:text-xs">({row.department.trim()})</span>}{(group.decision || periods.length > 1) && <span className="block text-[10px] font-normal tabular-nums text-muted-foreground lg:text-xs">{overtimeDateLabel(row.date || '', !group.decision)} · {overtimeHoursLabel(row)}</span>}{row.note?.trim() && <span className="block text-[10px] font-normal italic text-muted-foreground lg:text-xs">{row.note.trim()}</span>}</td>
+            <td className={cn("break-words px-1 py-2 font-medium lg:px-4 lg:py-2.5", showDecisions && actionable && "cursor-pointer select-none")} onClick={() => { if (showDecisions && actionable) toggleEntry(key); }}>{row.name}{row.department?.trim() && <span className="ml-1 text-[10px] font-normal text-muted-foreground lg:text-xs">({row.department.trim()})</span>}{(group.decision || periods.length > 1) && <span className="block text-[10px] font-normal tabular-nums text-muted-foreground lg:text-xs">{overtimeDateLabel(row.date || '', !group.decision)} · {overtimeHoursLabel(row)}{durationLabel && <> · <strong className="font-semibold text-foreground">{durationLabel}</strong></>}</span>}{row.note?.trim() && <span className="block text-[10px] font-normal italic text-muted-foreground lg:text-xs">{row.note.trim()}</span>}</td>
             <td className="px-1 text-right font-medium lg:pr-5">{overtimeDecisionLabel(row)}</td>
           </tr>;
         })}
