@@ -89,8 +89,8 @@ function OvertimeDayGroup({
                       className="px-2 py-1.5 font-medium"
                       title={overtimeDayName(row.date)}
                     >
-                      <time dateTime={row.date} className="sm:hidden">{overtimeDateLabel(row.date, true)}</time>
-                      <time dateTime={row.date} className="hidden sm:inline">{date(row.date)}</time>
+                      <time dateTime={row.date} className="block tabular-nums leading-tight">{date(row.date)}</time>
+                      <span className="block text-[10px] font-normal leading-tight text-muted-foreground sm:hidden">{overtimeDayName(row.date)}</span>
                     </td>
                     <td className="hidden px-2 py-1.5 sm:table-cell">
                       {overtimeDayName(row.date)}
