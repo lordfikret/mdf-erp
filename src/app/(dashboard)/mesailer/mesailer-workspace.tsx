@@ -211,7 +211,7 @@ function MesaiEditor({
     if (duplicateSource) {
       const today = overtimeToday();
       const todaySunday = isOvertimeSunday(today);
-      const sourceRows = duplicateSource.rows.filter((row) => row.decision === "approved");
+      const sourceRows = duplicateSource.rows.filter((row) => row.decision !== "rejected");
       const list = sourceRows.length ? sourceRows : duplicateSource.rows;
       return list.map((row, idx) => ({
         ...row,
@@ -1923,7 +1923,7 @@ function OvertimeManagement() {
                 const mailState = activeDaily.id === 'approved' && request.rows.every(row => row.decision !== 'pending') ? automaticMail[request.id]?.state : undefined;
                 return <OvertimeDailyList key={list.key} group={list} busy={busy} canApprove={can('approve_overtime')} canExport={can('export_overtime')} complete
                   onManage={canManageRequests ? setSelected : undefined}
-                  onDuplicate={activeDaily.id === 'approved' && can('create_overtime') ? (source) => {
+                  onDuplicate={(activeDaily.id === 'approved' || activeDaily.id === 'pending') && can('create_overtime') ? (source) => {
                     setEdit(null);
                     setDuplicateSource(source);
                     setFormKey(x => x + 1);
