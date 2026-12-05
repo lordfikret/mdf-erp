@@ -276,7 +276,7 @@ function MesaiEditor({
       valid = false;
     }
   }
-  const orderedRows = [...rows].sort(compareOvertimePersonnel);
+  const orderedRows = rows;
   const submitPreview = async () => {
     if (!preview || busy || !canSave || locked.current) return;
     locked.current = true;
@@ -349,7 +349,7 @@ function MesaiEditor({
               onChange={(e) => setReason(e.target.value)}
             />
           </Field>
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto_auto] items-end gap-1 rounded-lg bg-muted/40 p-1.5 sm:flex sm:flex-wrap sm:gap-2 sm:p-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-1.5 rounded-lg bg-muted/40 p-1.5 sm:flex sm:flex-wrap sm:gap-2 sm:p-2">
             <Field label="Başlangıç" compact><HalfHourSelect value={start} onChange={setStart} disabled={busy} className="h-8 appearance-none px-0.5 text-center text-xs sm:h-9 sm:appearance-auto sm:px-2 sm:text-left sm:text-sm" /></Field>
             <Field label="Bitiş" compact><HalfHourSelect value={end} onChange={setEnd} disabled={busy} className="h-8 appearance-none px-0.5 text-center text-xs sm:h-9 sm:appearance-auto sm:px-2 sm:text-left sm:text-sm" /></Field>
             <Button
@@ -377,8 +377,6 @@ function MesaiEditor({
               <Check className="size-4 sm:hidden" aria-hidden="true" />
               <span className="hidden sm:inline">Saatleri Tümüne Uygula</span>
             </Button>
-            <Button type="button" variant="outline" size="sm" aria-label="08:00 - 20:00" className="h-8 px-1 text-[10px] tabular-nums sm:h-9 sm:px-3 sm:text-sm" disabled={busy} onClick={() => applyHours('08:00', '20:00')}><span className="sm:hidden">08:00–20:00</span><span className="hidden sm:inline">08:00 - 20:00</span></Button>
-            <Button type="button" variant="outline" size="sm" aria-label="20:00 - 08:00" className="h-8 px-1 text-[10px] tabular-nums sm:h-9 sm:px-3 sm:text-sm" disabled={busy} onClick={() => applyHours('20:00', '08:00')}><span className="sm:hidden">20:00–08:00</span><span className="hidden sm:inline">20:00 - 08:00</span></Button>
           </div>
         </div>
         <div className="grid border-t lg:grid-cols-2">
@@ -476,7 +474,13 @@ function MesaiEditor({
             </div>
           </section>
           <section className="min-w-0 p-3">
-            <h3 className="mb-2 text-sm font-semibold">Seçili Personeller ({rows.length})</h3>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
+              <h3 className="text-sm font-semibold">Seçili Personeller ({rows.length})</h3>
+              <div className="flex items-center gap-1">
+                <Button type="button" variant="outline" size="sm" aria-label="08:00 - 20:00" className="h-6 px-1.5 text-[10px] tabular-nums" disabled={busy} onClick={() => applyHours('08:00', '20:00')}>08:00–20:00</Button>
+                <Button type="button" variant="outline" size="sm" aria-label="20:00 - 08:00" className="h-6 px-1.5 text-[10px] tabular-nums" disabled={busy} onClick={() => applyHours('20:00', '08:00')}>20:00–08:00</Button>
+              </div>
+            </div>
             {!!rows.length && <div className="overflow-hidden rounded-lg border">
               <div className={cn(editableScheduleGrid, "bg-muted/50 px-1.5 py-1 text-[10px] text-muted-foreground")}>
                 <span>Ad Soyad</span><span className="text-center">Başlangıç</span><span className="text-center">Bitiş</span><span className="text-right">Mesai</span>
@@ -890,7 +894,7 @@ function Personnel({
                   `${person.name} ${person.department} ${person.section || ''} ${person.job}`,
                 ).includes(normalized(search)),
               )
-              .sort(compareOvertimePersonnel)
+              .sort((a, b) => a.name.localeCompare(b.name, 'tr'))
               .map((item) => (
                 <tr key={item.id}>
                   {editingPersonId === item.id ? (
