@@ -1813,7 +1813,11 @@ function OvertimeManagement() {
                     {activeDaily.rows.map(list => {
                       const request = list.records[0];
                       const selectedItem = activeRequestList?.key === list.key;
-                      const entryCount = list.shownRows?.get(request.id)?.length ?? request.rows.length;
+                      const visibleRows = list.shownRows?.get(request.id) ?? request.rows;
+                      const entryCount = visibleRows.length;
+                      const departmentNames = [...new Set(visibleRows.map(row => row.department?.trim()).filter(Boolean))].join(', ')
+                        || (request.department && request.department !== 'Birden Fazla Hat/Departman' ? request.department : '');
+                      const cardSummary = [departmentNames, request.reason?.trim()].filter(Boolean).join(' / ');
                       const activeBorder = activeDaily.id === 'pending'
                         ? 'border-amber-500/60 bg-amber-500/10'
                         : activeDaily.id === 'approved'
@@ -1849,12 +1853,9 @@ function OvertimeManagement() {
                             <span className="min-w-0 truncate">{list.creator || '—'}</span>
                             <span className="shrink-0 tabular-nums">{overtimeDateLabel(list.date)}</span>
                           </div>
-                          {(request.department || request.reason?.trim()) && (
-                            <p
-                              className="mt-0.5 truncate text-[10px] text-muted-foreground/80"
-                              title={[request.department, request.reason?.trim()].filter(Boolean).join(' / ')}
-                            >
-                              {[request.department, request.reason?.trim()].filter(Boolean).join(' / ')}
+                          {cardSummary && (
+                            <p className="mt-1 whitespace-pre-wrap break-words text-[10px] leading-snug text-muted-foreground/85">
+                              {cardSummary}
                             </p>
                           )}
                         </button>
