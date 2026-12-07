@@ -1332,8 +1332,7 @@ export default function SevkiyatPage() {
                                         <SelectItem value="ors">Örs Ürünleri</SelectItem>
                                     </SelectContent>
                                 </Select>
-                                <div className="flex flex-wrap items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 sm:h-10 sm:py-0">
-                                    <CalendarIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                <div className="inline-flex h-10 w-full max-w-full shrink-0 flex-nowrap items-center justify-between gap-1.5 rounded-md border bg-background px-2.5 sm:w-auto sm:justify-start">
                                     <input
                                         id="date-from"
                                         type="date"
@@ -1345,9 +1344,9 @@ export default function SevkiyatPage() {
                                             const nextTo = date?.to && date.to >= from ? date.to : from;
                                             handleDateChange({ from, to: nextTo });
                                         }}
-                                        className="h-7 min-w-0 bg-transparent text-xs font-medium text-foreground focus:outline-none sm:text-sm"
+                                        className="h-8 w-[128px] min-w-0 shrink-0 bg-transparent text-xs font-medium text-foreground focus:outline-none sm:w-[134px] sm:text-sm"
                                     />
-                                    <span className="text-xs text-muted-foreground">–</span>
+                                    <span className="shrink-0 text-xs text-muted-foreground">–</span>
                                     <input
                                         id="date-to"
                                         type="date"
@@ -1359,7 +1358,7 @@ export default function SevkiyatPage() {
                                             const nextFrom = date?.from && date.from <= to ? date.from : to;
                                             handleDateChange({ from: nextFrom, to });
                                         }}
-                                        className="h-7 min-w-0 bg-transparent text-xs font-medium text-foreground focus:outline-none sm:text-sm"
+                                        className="h-8 w-[128px] min-w-0 shrink-0 bg-transparent text-xs font-medium text-foreground focus:outline-none sm:w-[134px] sm:text-sm"
                                     />
                                 </div>
                                 <Button onClick={() => setIsTablePrintDialogOpen(true)} variant="outline" disabled={filteredShipments.length === 0}>
