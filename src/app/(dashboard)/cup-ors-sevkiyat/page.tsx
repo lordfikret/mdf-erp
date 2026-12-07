@@ -796,6 +796,16 @@ export default function SevkiyatPage() {
     });
     const [showKkFollowUp, setShowKkFollowUp] = React.useState(false);
 
+    const toDateInputValue = (d?: Date) => {
+        if (!d || Number.isNaN(d.getTime())) return '';
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const parseDateInput = (value: string) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+        const [y, m, d] = value.split('-').map(Number);
+        return new Date(y, m - 1, d);
+    };
+
     const handleDateChange = (newDate: DateRange | undefined) => {
         if (newDate?.from && newDate?.to && !hasPermission('view_unlimited_shipment_history') && currentUser?.role !== 'Admin') {
             const diffTime = Math.abs(newDate.to.getTime() - newDate.from.getTime());
@@ -1322,17 +1332,36 @@ export default function SevkiyatPage() {
                                         <SelectItem value="ors">Örs Ürünleri</SelectItem>
                                     </SelectContent>
                                 </Select>
-                                <Popover>
-                                    <PopoverTrigger asChild>
-                                        <Button id="date" variant={"outline"} className={cn("w-[300px] justify-start text-left font-normal", !date && "text-muted-foreground")}>
-                                            <CalendarIcon className="mr-2 h-4 w-4" />
-                                            {date?.from ? (date.to ? (<>{format(date.from, "d MMM, yyyy", { locale: tr })} - {format(date.to, "d MMM, yyyy", { locale: tr })}</>) : (format(date.from, "d MMM, yyyy", { locale: tr }))) : (<span>Tarih aralığı seçin</span>)}
-                                        </Button>
-                                    </PopoverTrigger>
-                                    <PopoverContent className={cn("w-auto p-0", mobile.calendar)} align="end">
-                                        <Calendar initialFocus mode="range" defaultMonth={date?.from} selected={date} onSelect={handleDateChange} numberOfMonths={2} locale={tr} />
-                                    </PopoverContent>
-                                </Popover>
+                                <div className="flex flex-wrap items-center gap-1.5 rounded-md border bg-background px-2.5 py-1.5 sm:h-10 sm:py-0">
+                                    <CalendarIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                                    <input
+                                        id="date-from"
+                                        type="date"
+                                        aria-label="Başlangıç tarihi"
+                                        value={toDateInputValue(date?.from)}
+                                        onChange={(e) => {
+                                            const from = parseDateInput(e.target.value);
+                                            if (!from) return;
+                                            const nextTo = date?.to && date.to >= from ? date.to : from;
+                                            handleDateChange({ from, to: nextTo });
+                                        }}
+                                        className="h-7 min-w-0 bg-transparent text-xs font-medium text-foreground focus:outline-none sm:text-sm"
+                                    />
+                                    <span className="text-xs text-muted-foreground">–</span>
+                                    <input
+                                        id="date-to"
+                                        type="date"
+                                        aria-label="Bitiş tarihi"
+                                        value={toDateInputValue(date?.to)}
+                                        onChange={(e) => {
+                                            const to = parseDateInput(e.target.value);
+                                            if (!to) return;
+                                            const nextFrom = date?.from && date.from <= to ? date.from : to;
+                                            handleDateChange({ from: nextFrom, to });
+                                        }}
+                                        className="h-7 min-w-0 bg-transparent text-xs font-medium text-foreground focus:outline-none sm:text-sm"
+                                    />
+                                </div>
                                 <Button onClick={() => setIsTablePrintDialogOpen(true)} variant="outline" disabled={filteredShipments.length === 0}>
                                     <Printer className="mr-2 h-4 w-4" /> Yazdır
                                 </Button>
