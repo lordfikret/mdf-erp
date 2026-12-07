@@ -563,6 +563,20 @@ function MesaiEditor({
                       >
                         20–08
                       </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        title={`${row.name} için 16:00 - 08:00`}
+                        onClick={() => update(row.id, { start: '16:00', end: '08:00', endDate: nextOvertimeDay(row.date) })}
+                        className={cn(
+                          "h-5 rounded border px-1.5 text-[10px] font-medium tabular-nums transition-colors disabled:opacity-50",
+                          row.start === '16:00' && row.end === '08:00'
+                            ? "border-primary/50 bg-primary/10 text-primary"
+                            : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
+                        )}
+                      >
+                        16–08
+                      </button>
                     </div>
                   </div>
                 </div>)}
