@@ -192,6 +192,7 @@ export default function ShipmentsPage() {
   const [historyFrom, setHistoryFrom] = React.useState(initialHistoryFrom);
   const [historyTo, setHistoryTo] = React.useState(initialHistoryTo);
   const [appliedHistoryRange, setAppliedHistoryRange] = React.useState({ from: initialHistoryFrom, to: initialHistoryTo });
+  const [planSearch, setPlanSearch] = React.useState('');
 
   React.useEffect(() => {
     fetchWorkOrders(undefined, 300);
@@ -215,6 +216,11 @@ export default function ShipmentsPage() {
   }, [orderedShipments, selectedId]);
 
   const selected = orderedShipments.find(item => item.id === selectedId) || null;
+  const normalizedPlanSearch = planSearch.trim().toLocaleLowerCase('tr-TR');
+  const visibleShipments = normalizedPlanSearch
+    ? orderedShipments.filter(item => [item.workOrderNumber, item.productName, item.product, item.customerName, item.sku, ...(item.lots || []).map(lot => lot.lotNumber)]
+      .some(value => (value || '').toLocaleLowerCase('tr-TR').includes(normalizedPlanSearch)))
+    : orderedShipments;
   const canManage = hasPermission('edit_shipments') || hasPermission('manage_shipments');
   const canCreate = hasPermission('create_shipments') || hasPermission('manage_shipments');
   const canDelete = hasPermission('delete_shipments') || hasPermission('manage_shipments');
@@ -493,6 +499,11 @@ export default function ShipmentsPage() {
                 {isFetchingShipments && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />}
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-full sm:w-[240px]">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input value={planSearch} onChange={event => setPlanSearch(event.target.value)} placeholder="İE, ürün, müşteri, lot ara..." className="h-8 pl-8 pr-7 text-xs" />
+                  {planSearch && <Button type="button" variant="ghost" size="icon" className="absolute right-0.5 top-1/2 h-7 w-7 -translate-y-1/2" aria-label="Plan aramasını temizle" onClick={() => setPlanSearch('')}><X className="h-3.5 w-3.5" /></Button>}
+                </div>
                 <div className="flex rounded-lg border bg-background p-0.5">
                   <Button size="sm" className="h-7 px-2.5 text-xs" variant={shipmentListMode === 'active' ? 'default' : 'ghost'} onClick={() => setShipmentListMode('active')}>Aktif Planlar</Button>
                   <Button size="sm" className="h-7 px-2.5 text-xs" variant={shipmentListMode === 'completed' ? 'default' : 'ghost'} onClick={() => setShipmentListMode('completed')}>Tamamlananlar</Button>
@@ -504,8 +515,9 @@ export default function ShipmentsPage() {
           </CardHeader>
           <CardContent className="p-2.5">
             <div className="flex gap-2.5 overflow-x-auto pb-1">
+              {!isFetchingShipments && orderedShipments.length > 0 && visibleShipments.length === 0 && <p className="w-full py-4 text-center text-xs text-muted-foreground">“{planSearch.trim()}” ile eşleşen sevkiyat planı bulunamadı.</p>}
               {!isFetchingShipments && orderedShipments.length === 0 && <div className="min-w-full"><EmptyState icon={<Truck />} title={shipmentListMode === 'active' ? 'Aktif sevkiyat planı bulunmuyor' : 'Seçilen tarihlerde tamamlanan sevkiyat bulunmuyor'} text={shipmentListMode === 'active' ? 'Yeni bir plan oluşturarak başlayın.' : 'Tarih aralığını değiştirerek geçmiş kayıtlara ulaşabilirsiniz.'} compact /></div>}
-              {orderedShipments.map(shipment => {
+              {visibleShipments.map(shipment => {
                 const totals = getShipmentPlanningTotals(shipment);
                 return (
                   <button key={shipment.id} type="button" onClick={() => setSelectedId(shipment.id)} className={cn('w-[250px] shrink-0 rounded-lg border px-3 py-2 text-left transition hover:border-primary/50 hover:bg-muted/30', selectedId === shipment.id && 'border-primary bg-primary/5 ring-1 ring-primary/20')}>
@@ -700,7 +712,23 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
   const [lotSearch, setLotSearch] = React.useState('');
   const [palletView, setPalletView] = React.useState<'cards' | 'table'>('cards');
   const [showPalletVisual, setShowPalletVisual] = React.useState(true);
-  React.useEffect(() => { setLotSearch(''); }, [shipment.id]);
+  const [palletStatusFilter, setPalletStatusFilter] = React.useState<'all' | ShipmentPalletStatus>('all');
+  const [showLotPanel, setShowLotPanel] = React.useState(true);
+  const prefsLoaded = React.useRef(false);
+  React.useEffect(() => { setLotSearch(''); setPalletStatusFilter('all'); }, [shipment.id]);
+  React.useEffect(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem('shipments-view-prefs') || '{}');
+      if (saved.palletView === 'cards' || saved.palletView === 'table') setPalletView(saved.palletView);
+      if (typeof saved.showPalletVisual === 'boolean') setShowPalletVisual(saved.showPalletVisual);
+      if (typeof saved.showLotPanel === 'boolean') setShowLotPanel(saved.showLotPanel);
+    } catch { /* tercih okunamazsa varsayılanlar kullanılır */ }
+    prefsLoaded.current = true;
+  }, []);
+  React.useEffect(() => {
+    if (!prefsLoaded.current) return;
+    try { window.localStorage.setItem('shipments-view-prefs', JSON.stringify({ palletView, showPalletVisual, showLotPanel })); } catch { /* yoksay */ }
+  }, [palletView, showPalletVisual, showLotPanel]);
   const normalizedLotQuery = lotSearch.trim().toLocaleLowerCase('tr-TR');
   const matchesLotQuery = (lotNumber: string, productName?: string) => {
     if (!normalizedLotQuery) return true;
@@ -713,9 +741,25 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
   const filteredDistributedLots = normalizedLotQuery
     ? distributedLots.filter(lot => matchesLotQuery(lot.lotNumber, lot.productName))
     : distributedLots;
-  const filteredPallets = normalizedLotQuery
+  const lotFilteredPallets = normalizedLotQuery
     ? pallets.filter(pallet => pallet.allocations.some(item => matchesLotQuery(item.lotNumber, item.productName)))
     : pallets;
+  const statusCounts = lotFilteredPallets.reduce<Record<string, number>>((acc, pallet) => {
+    const key = getPalletStatus(pallet);
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {});
+  const statusFilterOptions: Array<{ value: ShipmentPalletStatus; label: string }> = [
+    { value: 'Hazırlanıyor', label: 'Hazırlanıyor' },
+    { value: 'Üretim Tamamlandı', label: 'Kalite Bekliyor' },
+    { value: 'Kalite Reddedildi', label: 'Reddedildi' },
+    { value: 'Kalite Onaylandı', label: 'Kalite Onaylı' },
+    { value: 'Depoya Sevk Edildi', label: 'Depoda' },
+    { value: 'Fabrikadan Çıkış Yapıldı', label: 'Çıkış Yapıldı' },
+  ];
+  const filteredPallets = palletStatusFilter === 'all'
+    ? lotFilteredPallets
+    : lotFilteredPallets.filter(pallet => getPalletStatus(pallet) === palletStatusFilter);
   return (
     <div className="min-w-0 space-y-3">
       <WitnessSampleDialog shipment={shipment} open={witnessOpen} onOpenChange={setWitnessOpen} />
@@ -781,8 +825,8 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
         </CardContent>
       </Card>
 
-      <div className="grid gap-3.5 lg:grid-cols-[290px_minmax(0,1fr)]">
-        <div className="h-fit space-y-2.5">
+      <div className={cn('grid gap-3.5', showLotPanel && 'lg:grid-cols-[290px_minmax(0,1fr)]')}>
+        <div className={cn('h-fit space-y-2.5 lg:sticky lg:top-3 lg:max-h-[calc(100vh-1.5rem)] lg:overflow-y-auto', !showLotPanel && 'hidden')}>
           <Card className="overflow-hidden shadow-sm">
             <CardHeader className="border-b bg-muted/20 px-3 py-2.5"><div className="flex items-center justify-between gap-2"><CardTitle className="text-sm font-semibold">Lot Havuzu</CardTitle><div className="flex items-center gap-1.5"><Badge variant="outline" className="h-5 px-1.5 text-[11px] tabular-nums">{filteredPendingLots.length}</Badge>{canManage && <Button size="sm" className="h-7 px-2 text-xs" onClick={onAddLot}><Plus className="mr-1 h-3.5 w-3.5" />Lot Ekle</Button>}</div></div></CardHeader>
             <CardContent className="space-y-2 p-2.5">
@@ -841,6 +885,17 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
               )}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant={showLotPanel ? 'outline' : 'secondary'}
+                className="h-8 px-2 text-xs"
+                onClick={() => setShowLotPanel(value => !value)}
+                title={showLotPanel ? 'Lot havuzunu gizle, paletlere tam genişlik ver' : 'Lot havuzunu göster'}
+              >
+                <ClipboardList className="mr-1.5 h-3.5 w-3.5" />
+                {showLotPanel ? 'Lot Havuzunu Gizle' : `Lot Havuzu (${pendingLots.length})`}
+              </Button>
               {palletView === 'cards' && (
                 <Button
                   type="button"
@@ -863,10 +918,23 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
             </div>
           </div>
 
+          {pallets.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button type="button" onClick={() => setPalletStatusFilter('all')} className={cn('inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition', palletStatusFilter === 'all' ? 'border-primary bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}>
+                Tümü <span className="tabular-nums opacity-80">{lotFilteredPallets.length}</span>
+              </button>
+              {statusFilterOptions.filter(option => (statusCounts[option.value] || 0) > 0 || palletStatusFilter === option.value).map(option => (
+                <button key={option.value} type="button" onClick={() => setPalletStatusFilter(current => current === option.value ? 'all' : option.value)} className={cn('inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition', palletStatusFilter === option.value ? 'border-primary ring-2 ring-primary/30' : 'hover:opacity-80', palletStatusClass(option.value))}>
+                  {option.label} <span className="tabular-nums opacity-80">{statusCounts[option.value] || 0}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {pallets.length === 0 ? (
             <Card><EmptyState icon={<Layers3 />} title="Palet bulunmuyor" text="Bu sevkiyata yeni bir palet ekleyin." compact /></Card>
           ) : filteredPallets.length === 0 ? (
-            <Card><EmptyState icon={<Search />} title="Eşleşen palet bulunamadı" text={`“${lotSearch.trim()}” lotunu içeren palet bulunmuyor.`} compact /></Card>
+            <Card><EmptyState icon={<Search />} title="Eşleşen palet bulunamadı" text={normalizedLotQuery && lotFilteredPallets.length === 0 ? `“${lotSearch.trim()}” lotunu içeren palet bulunmuyor.` : 'Seçili durum filtresine uygun palet bulunmuyor.'} compact /></Card>
           ) : palletView === 'table' ? (
             <PalletCompactTable
               shipment={shipment}
