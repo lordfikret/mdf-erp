@@ -130,7 +130,7 @@ function IsometricPallet({ pallet, className, compact }: { pallet: ShipmentPalle
 
   return (
     <div className={cn('relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-50 to-slate-100 p-2 dark:from-slate-900 dark:to-slate-950', className)}>
-      <svg viewBox={`0 0 ${width} ${height}`} className={cn('block w-full', compact ? 'h-[130px]' : 'h-[220px]')} role="img" aria-label={`${pallet.code} izometrik palet görünümü`}>
+      <svg viewBox={`0 0 ${width} ${height}`} className={cn('block w-full', compact ? 'h-[96px]' : 'h-[220px]')} role="img" aria-label={`${pallet.code} izometrik palet görünümü`}>
         <defs>
           <linearGradient id={`iso-bg-${pallet.id}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#dbeafe" stopOpacity="0.48" />

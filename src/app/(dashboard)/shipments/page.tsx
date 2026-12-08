@@ -14,10 +14,14 @@ import {
   CircleGauge,
   ClipboardList,
   Download,
+  Eye,
+  EyeOff,
   Factory,
   FileCheck2,
   History,
   Layers3,
+  LayoutGrid,
+  List,
   Loader2,
   MoreHorizontal,
   Package,
@@ -458,53 +462,66 @@ export default function ShipmentsPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col gap-4 rounded-2xl border bg-card p-5 shadow-sm xl:flex-row xl:items-center xl:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Sevkiyat Yönetimi</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Palet hazırlama, kalite kontrol, depo transferi ve fabrika çıkışı</p>
+    <div className="space-y-3">
+      <div className="flex flex-col gap-3 rounded-xl border bg-card px-4 py-3 shadow-sm xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div>
+            <h1 className="text-xl font-bold tracking-tight">Sevkiyat Yönetimi</h1>
+            <p className="text-xs text-muted-foreground">Palet hazırlama, kalite kontrol, depo transferi ve fabrika çıkışı</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <SummaryPill icon={<Truck />} label={shipmentListMode === 'active' ? 'Açık' : 'Tamamlanan'} value={orderedShipments.length.toLocaleString('tr-TR')} tone="blue" />
+            <SummaryPill icon={<Layers3 />} label="Palet" value={overall.pallets.toLocaleString('tr-TR')} tone="violet" />
+            <SummaryPill icon={<Boxes />} label="Koli" value={overall.boxes.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} tone="amber" />
+            <SummaryPill icon={<ShieldCheck />} label="Onaylı" value={overall.qualityApproved.toLocaleString('tr-TR')} tone="emerald" />
+            <SummaryPill icon={<Factory />} label="Çıkış" value={overall.exited.toLocaleString('tr-TR')} tone="slate" />
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" asChild><Link href="/notification-settings?group=shipments"><Bell className="mr-2 h-4 w-4" />Sevkiyat Bildirimleri</Link></Button>
-          {canCreate && <Button size="lg" onClick={() => setCreateOpen(true)}><Plus className="mr-2 h-5 w-5" />Yeni Sevkiyat Planı</Button>}
+          <Button variant="outline" size="sm" asChild><Link href="/notification-settings?group=shipments"><Bell className="mr-1.5 h-3.5 w-3.5" />Bildirimler</Link></Button>
+          {canCreate && <Button size="sm" onClick={() => setCreateOpen(true)}><Plus className="mr-1.5 h-4 w-4" />Yeni Sevkiyat Planı</Button>}
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <SummaryCard icon={<Truck />} label={shipmentListMode === 'active' ? 'Açık plan' : 'Tamamlanan plan'} value={orderedShipments.length.toLocaleString('tr-TR')} tone="blue" />
-        <SummaryCard icon={<Layers3 />} label="Toplam palet" value={overall.pallets.toLocaleString('tr-TR')} tone="violet" />
-        <SummaryCard icon={<Boxes />} label="Toplam koli" value={overall.boxes.toLocaleString('tr-TR')} tone="amber" />
-        <SummaryCard icon={<ShieldCheck />} label="Kalite onaylı" value={overall.qualityApproved.toLocaleString('tr-TR')} tone="emerald" />
-        <SummaryCard icon={<Factory />} label="Çıkış yapılan" value={overall.exited.toLocaleString('tr-TR')} tone="slate" />
-      </div>
-
-      <div className="space-y-5">
-        <Card className="overflow-hidden">
-          <CardHeader className="space-y-3 border-b bg-muted/20 p-4">
-            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-              <div className="flex items-center gap-2"><CardTitle className="text-base">Sevkiyat Planları</CardTitle>{isFetchingShipments && <Loader2 className="h-4 w-4 animate-spin text-primary" />}</div>
+      <div className="space-y-3">
+        <Card className="overflow-hidden shadow-sm">
+          <CardHeader className="space-y-2 border-b bg-muted/20 px-3.5 py-2.5">
+            <div className="flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between">
+              <div className="flex items-center gap-2">
+                <CardTitle className="text-sm font-semibold">Sevkiyat Planları</CardTitle>
+                <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">{orderedShipments.length}</Badge>
+                {isFetchingShipments && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />}
+              </div>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex rounded-lg border bg-background p-1">
-                  <Button size="sm" variant={shipmentListMode === 'active' ? 'default' : 'ghost'} onClick={() => setShipmentListMode('active')}>Aktif Planlar</Button>
-                  <Button size="sm" variant={shipmentListMode === 'completed' ? 'default' : 'ghost'} onClick={() => setShipmentListMode('completed')}>Tamamlananlar</Button>
+                <div className="flex rounded-lg border bg-background p-0.5">
+                  <Button size="sm" className="h-7 px-2.5 text-xs" variant={shipmentListMode === 'active' ? 'default' : 'ghost'} onClick={() => setShipmentListMode('active')}>Aktif Planlar</Button>
+                  <Button size="sm" className="h-7 px-2.5 text-xs" variant={shipmentListMode === 'completed' ? 'default' : 'ghost'} onClick={() => setShipmentListMode('completed')}>Tamamlananlar</Button>
                 </div>
-                {shipmentListMode === 'completed' && <><Input type="date" value={historyFrom} onChange={event => setHistoryFrom(event.target.value)} className="h-9 w-[145px]" aria-label="Geçmiş başlangıç tarihi" /><Input type="date" value={historyTo} onChange={event => setHistoryTo(event.target.value)} className="h-9 w-[145px]" aria-label="Geçmiş bitiş tarihi" /><Button size="sm" variant="outline" onClick={applyHistoryFilter}>Geçmişi Getir</Button></>}
+                {shipmentListMode === 'completed' && <><Input type="date" value={historyFrom} onChange={event => setHistoryFrom(event.target.value)} className="h-8 w-[135px] text-xs" aria-label="Geçmiş başlangıç tarihi" /><Input type="date" value={historyTo} onChange={event => setHistoryTo(event.target.value)} className="h-8 w-[135px] text-xs" aria-label="Geçmiş bitiş tarihi" /><Button size="sm" className="h-8 text-xs" variant="outline" onClick={applyHistoryFilter}>Geçmişi Getir</Button></>}
               </div>
             </div>
-            {shipmentListMode === 'completed' && <p className="text-xs text-muted-foreground">Yalnızca seçilen tarih aralığında oluşturulan ve tamamlanan sevkiyatlar yüklenir.</p>}
+            {shipmentListMode === 'completed' && <p className="text-[11px] text-muted-foreground">Yalnızca seçilen tarih aralığında oluşturulan ve tamamlanan sevkiyatlar yüklenir.</p>}
           </CardHeader>
-          <CardContent className="p-3">
-            <div className="flex gap-3 overflow-x-auto pb-2">
-              {!isFetchingShipments && orderedShipments.length === 0 && <div className="min-w-full"><EmptyState icon={<Truck />} title={shipmentListMode === 'active' ? 'Aktif sevkiyat planı bulunmuyor' : 'Seçilen tarihlerde tamamlanan sevkiyat bulunmuyor'} text={shipmentListMode === 'active' ? 'Yeni bir plan oluşturarak başlayın.' : 'Tarih aralığını değiştirerek geçmiş kayıtlara ulaşabilirsiniz.'} /></div>}
+          <CardContent className="p-2.5">
+            <div className="flex gap-2.5 overflow-x-auto pb-1">
+              {!isFetchingShipments && orderedShipments.length === 0 && <div className="min-w-full"><EmptyState icon={<Truck />} title={shipmentListMode === 'active' ? 'Aktif sevkiyat planı bulunmuyor' : 'Seçilen tarihlerde tamamlanan sevkiyat bulunmuyor'} text={shipmentListMode === 'active' ? 'Yeni bir plan oluşturarak başlayın.' : 'Tarih aralığını değiştirerek geçmiş kayıtlara ulaşabilirsiniz.'} compact /></div>}
               {orderedShipments.map(shipment => {
                 const totals = getShipmentPlanningTotals(shipment);
                 return (
-                  <button key={shipment.id} type="button" onClick={() => setSelectedId(shipment.id)} className={cn('w-[290px] shrink-0 rounded-xl border p-3 text-left transition hover:border-primary/50 hover:bg-muted/30', selectedId === shipment.id && 'border-primary bg-primary/5 shadow-sm')}>
-                    <div className="flex items-start justify-between gap-2"><div><div className="font-mono text-xs font-semibold text-primary">İE {shipment.workOrderNumber}</div><div className="mt-1 line-clamp-1 font-semibold">{shipment.productName || shipment.product || 'Ürün belirtilmedi'}</div></div><ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" /></div>
-                    <div className="mt-2 line-clamp-1 text-xs text-muted-foreground">{shipment.customerName}</div>
-                    <div className="mt-3 flex items-center justify-between text-[11px] text-muted-foreground"><span>{shipment.pallets?.length || shipment.palletCount || 0} palet · {totals.boxCount} koli</span><span>{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</span></div>
-                    <div className="mt-2 flex justify-end"><Badge className={cn('h-5 px-1.5 text-[10px]', statusClass(shipment.status))}>{shipment.status}</Badge></div>
-                    <Progress value={totals.completionRate} className="mt-2 h-1.5" />
+                  <button key={shipment.id} type="button" onClick={() => setSelectedId(shipment.id)} className={cn('w-[250px] shrink-0 rounded-lg border px-3 py-2 text-left transition hover:border-primary/50 hover:bg-muted/30', selectedId === shipment.id && 'border-primary bg-primary/5 ring-1 ring-primary/20')}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-semibold text-primary">İE {shipment.workOrderNumber}</span>
+                      <Badge className={cn('h-4 px-1.5 text-[10px]', statusClass(shipment.status))}>{shipment.status}</Badge>
+                    </div>
+                    <div className="mt-1 line-clamp-1 text-sm font-semibold">{shipment.productName || shipment.product || 'Ürün belirtilmedi'}</div>
+                    <div className="line-clamp-1 text-[11px] text-muted-foreground">{shipment.customerName}</div>
+                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
+                      <span className="tabular-nums">{shipment.pallets?.length || shipment.palletCount || 0} palet · {totals.boxCount.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} koli</span>
+                      <span className="tabular-nums">{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                      <div className={cn('h-full rounded-full transition-all', totals.isOverTarget ? 'bg-rose-600' : totals.completionRate >= 100 ? 'bg-emerald-500' : 'bg-blue-600')} style={{ width: `${Math.max(0, Math.min(100, totals.completionRate))}%` }} />
+                    </div>
                   </button>
                 );
               })}
@@ -681,6 +698,8 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
   const distributedLots = lots.filter(lot => getLotRemainingQuantity(shipment, lot) === 0);
   const [witnessOpen, setWitnessOpen] = React.useState(false);
   const [lotSearch, setLotSearch] = React.useState('');
+  const [palletView, setPalletView] = React.useState<'cards' | 'table'>('cards');
+  const [showPalletVisual, setShowPalletVisual] = React.useState(true);
   React.useEffect(() => { setLotSearch(''); }, [shipment.id]);
   const normalizedLotQuery = lotSearch.trim().toLocaleLowerCase('tr-TR');
   const matchesLotQuery = (lotNumber: string, productName?: string) => {
@@ -698,32 +717,42 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
     ? pallets.filter(pallet => pallet.allocations.some(item => matchesLotQuery(item.lotNumber, item.productName)))
     : pallets;
   return (
-    <div className="min-w-0 space-y-5">
+    <div className="min-w-0 space-y-3">
       <WitnessSampleDialog shipment={shipment} open={witnessOpen} onOpenChange={setWitnessOpen} />
       <Card className="overflow-hidden shadow-sm">
-        <CardContent className="p-5">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-            <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><span className="font-mono text-sm font-semibold text-primary">İş Emri {shipment.workOrderNumber}</span><Badge className={statusClass(shipment.status)}>{shipment.status}</Badge><Badge variant="outline" className="font-mono">SKU {shipment.sku || '—'}</Badge></div><h2 className="mt-2 text-2xl font-bold">{shipment.productName || shipment.product || 'Ürün belirtilmedi'}</h2><p className="mt-1 text-sm text-muted-foreground">{shipment.customerName} · {shipment.operatorName}</p></div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant={reportReady ? 'default' : 'outline'} disabled={!reportReady} onClick={onPrintReport} title={reportReady ? 'Nihai sevkiyat raporunu yazdır' : 'Tüm lotlar dağıtılıp palet çıkışları tamamlandığında açılır'}><FileCheck2 className="mr-2 h-4 w-4" />Sevkiyat Raporu</Button>
+        <CardContent className="space-y-3 p-3.5">
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono text-xs font-semibold text-primary">İE {shipment.workOrderNumber}</span>
+                <Badge className={cn('h-5 px-1.5 text-[10px]', statusClass(shipment.status))}>{shipment.status}</Badge>
+                <Badge variant="outline" className="h-5 px-1.5 font-mono text-[10px]">SKU {shipment.sku || '—'}</Badge>
+                <span className="text-xs text-muted-foreground">· {shipment.customerName} · {shipment.operatorName}</span>
+              </div>
+              <h2 className="mt-1 truncate text-lg font-bold">{shipment.productName || shipment.product || 'Ürün belirtilmedi'}</h2>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button size="sm" variant={reportReady ? 'default' : 'outline'} disabled={!reportReady} onClick={onPrintReport} title={reportReady ? 'Nihai sevkiyat raporunu yazdır' : 'Tüm lotlar dağıtılıp palet çıkışları tamamlandığında açılır'}><FileCheck2 className="mr-1.5 h-3.5 w-3.5" />Sevkiyat Raporu</Button>
               {canManage && <ShipmentEditDialog shipment={shipment} onSave={onEdit} />}
-              <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="Plan işlemleri"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Plan İşlemleri</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem disabled={!pallets.length} onSelect={onPrintAllCards}><Printer className="mr-2 h-4 w-4" />Tüm Palet Kartlarını Yazdır</DropdownMenuItem><DropdownMenuItem onSelect={() => setWitnessOpen(true)}><ShieldCheck className="mr-2 h-4 w-4" />Şahit Numune Bilgileri</DropdownMenuItem><DropdownMenuItem onSelect={onExportPalletInformation}><Download className="mr-2 h-4 w-4" />Palet bilgilerini Excel'e aktar</DropdownMenuItem><DropdownMenuItem disabled={!pallets.length} onSelect={() => onExportApprovalForms()}><FileCheck2 className="mr-2 h-4 w-4" />Sevkiyat formlarını Excel'e aktar</DropdownMenuItem><DropdownMenuItem disabled={!pallets.length} onSelect={() => onExportApprovalForms(true)}><Settings2 className="mr-2 h-4 w-4" />Alan Seçerek Excel’e Aktar</DropdownMenuItem>{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Sevkiyat planını sil</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>
+              <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" className="h-8 w-8" aria-label="Plan işlemleri"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Plan İşlemleri</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem disabled={!pallets.length} onSelect={onPrintAllCards}><Printer className="mr-2 h-4 w-4" />Tüm Palet Kartlarını Yazdır</DropdownMenuItem><DropdownMenuItem onSelect={() => setWitnessOpen(true)}><ShieldCheck className="mr-2 h-4 w-4" />Şahit Numune Bilgileri</DropdownMenuItem><DropdownMenuItem onSelect={onExportPalletInformation}><Download className="mr-2 h-4 w-4" />Palet bilgilerini Excel'e aktar</DropdownMenuItem><DropdownMenuItem disabled={!pallets.length} onSelect={() => onExportApprovalForms()}><FileCheck2 className="mr-2 h-4 w-4" />Sevkiyat formlarını Excel'e aktar</DropdownMenuItem><DropdownMenuItem disabled={!pallets.length} onSelect={() => onExportApprovalForms(true)}><Settings2 className="mr-2 h-4 w-4" />Alan Seçerek Excel’e Aktar</DropdownMenuItem>{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Sevkiyat planını sil</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>
             </div>
           </div>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-7">
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-7">
             <Metric label="Palet" value={`${shipment.pallets?.length || 0}`} icon={<Layers3 />} />
             <Metric label="Koli" value={`${totals.boxCount.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}`} icon={<Boxes />} />
-            <Metric label="Dağıtılan" value={`${totals.allocatedQuantity.toLocaleString('tr-TR')} adet`} icon={<Package />} />
-            <Metric label="Kalan" value={`${totals.remainingQuantity.toLocaleString('tr-TR')} adet`} icon={<CircleGauge />} />
+            <Metric label="Dağıtılan" value={`${totals.allocatedQuantity.toLocaleString('tr-TR')}`} icon={<Package />} />
+            <Metric label="Kalan" value={`${totals.remainingQuantity.toLocaleString('tr-TR')}`} icon={<CircleGauge />} />
             <Metric label="Kalite Onaylı" value={`${qualityCount}/${pallets.length}`} icon={<ShieldCheck />} />
             <Metric label="Fabrika Çıkışı" value={`${exitedCount}/${pallets.length}`} icon={<Factory />} />
             <Metric label="Şahit Numune" value={totals.witnessSampleCount.toLocaleString('tr-TR')} icon={<ShieldCheck />} />
           </div>
-          <div className={cn('mt-4 rounded-xl border p-3.5 transition-colors', totals.isOverTarget ? 'border-rose-300 bg-rose-50/50 dark:border-rose-900/60 dark:bg-rose-950/20' : 'bg-muted/20')}>
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+
+          <div className={cn('rounded-lg border px-3 py-2 transition-colors', totals.isOverTarget ? 'border-rose-300 bg-rose-50/50 dark:border-rose-900/60 dark:bg-rose-950/20' : 'bg-muted/20')}>
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-foreground">Sevkiyat Ürün Dağıtım İlerlemesi</span>
-                <span className={cn('rounded-md bg-background px-2 py-0.5 font-mono text-[11px] tabular-nums ring-1', totals.isOverTarget ? 'text-rose-700 ring-rose-300 dark:text-rose-400 dark:ring-rose-800' : 'text-muted-foreground ring-border')}>
+                <span className={cn('rounded bg-background px-1.5 py-0.5 font-mono text-[11px] tabular-nums ring-1', totals.isOverTarget ? 'text-rose-700 ring-rose-300 dark:text-rose-400 dark:ring-rose-800' : 'text-muted-foreground ring-border')}>
                   {totals.allocatedQuantity.toLocaleString('tr-TR')} / {totals.targetQuantity.toLocaleString('tr-TR')} adet
                 </span>
               </div>
@@ -742,7 +771,7 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
                 </span>
               </div>
             </div>
-            <div className="h-3 w-full overflow-hidden rounded-full bg-muted">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
               <div
                 className={cn('h-full rounded-full transition-all duration-500', totals.isOverTarget ? 'bg-rose-600' : totals.completionRate >= 100 ? 'bg-emerald-500' : 'bg-blue-600')}
                 style={{ width: `${Math.max(0, Math.min(100, totals.completionRate))}%` }}
@@ -752,48 +781,14 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
         </CardContent>
       </Card>
 
-      <div className="flex flex-col gap-2 rounded-xl border bg-card p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={lotSearch}
-            onChange={event => setLotSearch(event.target.value)}
-            placeholder="Lot numarası veya ürün adı ara..."
-            className="h-10 pl-9 pr-9 font-mono text-sm"
-          />
-          {lotSearch && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              aria-label="Lot aramasını temizle"
-              onClick={() => setLotSearch('')}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-        {normalizedLotQuery && (
-          <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-            <Badge variant="secondary" className="tabular-nums">
-              {filteredPendingLots.length + filteredDistributedLots.length} lot
-            </Badge>
-            <Badge variant="secondary" className="tabular-nums">
-              {filteredPallets.length} palet
-            </Badge>
-          </div>
-        )}
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-[310px_minmax(0,1fr)]">
-        <div className="h-fit space-y-3">
+      <div className="grid gap-3.5 lg:grid-cols-[290px_minmax(0,1fr)]">
+        <div className="h-fit space-y-2.5">
           <Card className="overflow-hidden shadow-sm">
-            <CardHeader className="border-b bg-muted/20 p-4"><div className="flex items-center justify-between gap-2"><CardTitle className="text-base">Lot Havuzu</CardTitle><div className="flex items-center gap-2"> <Badge variant="outline" className="tabular-nums">{filteredPendingLots.length} bekleyen</Badge>{canManage && <Button size="sm" onClick={onAddLot}><Plus className="mr-1 h-4 w-4" />Lot Ekle</Button>}</div></div></CardHeader>
-            <CardContent className="space-y-3 p-3">
+            <CardHeader className="border-b bg-muted/20 px-3 py-2.5"><div className="flex items-center justify-between gap-2"><CardTitle className="text-sm font-semibold">Lot Havuzu</CardTitle><div className="flex items-center gap-1.5"><Badge variant="outline" className="h-5 px-1.5 text-[11px] tabular-nums">{filteredPendingLots.length}</Badge>{canManage && <Button size="sm" className="h-7 px-2 text-xs" onClick={onAddLot}><Plus className="mr-1 h-3.5 w-3.5" />Lot Ekle</Button>}</div></div></CardHeader>
+            <CardContent className="space-y-2 p-2.5">
               {lots.length === 0 && <EmptyState icon={<ClipboardList />} title="Lot eklenmedi" text="Paletlere dağıtılacak ürün lotlarını ekleyin." compact />}
-              {lots.length > 0 && pendingLots.length === 0 && !normalizedLotQuery && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center text-sm font-medium text-emerald-800"><CheckCircle2 className="mx-auto mb-2 h-5 w-5" />Tüm lotlar paletlere dağıtıldı.</div>}
-              {normalizedLotQuery && filteredPendingLots.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">Bekleyen lotlarda eşleşme bulunamadı.</p>}
+              {lots.length > 0 && pendingLots.length === 0 && !normalizedLotQuery && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-center text-xs font-medium text-emerald-800"><CheckCircle2 className="mx-auto mb-1 h-4 w-4" />Tüm lotlar paletlere dağıtıldı.</div>}
+              {normalizedLotQuery && filteredPendingLots.length === 0 && <p className="py-3 text-center text-xs text-muted-foreground">Bekleyen lotlarda eşleşme bulunamadı.</p>}
               {filteredPendingLots.map(lot => <ShipmentLotCard key={lot.id} shipment={shipment} lot={lot} canManage={canManage} canDelete={canDelete} onEdit={onEditLot} onDelete={onDeleteLot} />)}
             </CardContent>
           </Card>
@@ -801,11 +796,11 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
           {filteredDistributedLots.length > 0 && (
             <Card className="overflow-hidden border-emerald-200 shadow-sm">
               <details open={Boolean(normalizedLotQuery) || undefined}>
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">
-                  <span className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4" />Dağıtılan Lotlar</span>
-                  <Badge className="bg-emerald-600 hover:bg-emerald-600">{filteredDistributedLots.length}</Badge>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900">
+                  <span className="flex items-center gap-1.5"><CheckCircle2 className="h-3.5 w-3.5" />Dağıtılan Lotlar</span>
+                  <Badge className="h-5 bg-emerald-600 px-1.5 text-[11px] hover:bg-emerald-600">{filteredDistributedLots.length}</Badge>
                 </summary>
-                <CardContent className="space-y-3 p-3">
+                <CardContent className="space-y-2 p-2.5">
                   {filteredDistributedLots.map(lot => <ShipmentLotCard key={lot.id} shipment={shipment} lot={lot} canManage={canManage} canDelete={canDelete} onEdit={onEditLot} onDelete={onDeleteLot} completed />)}
                 </CardContent>
               </details>
@@ -813,19 +808,116 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
           )}
         </div>
 
-        <div className="min-w-0 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h3 className="font-semibold">Paletler</h3><p className="text-xs text-muted-foreground">İçerik ve sevkiyat aşamaları palet bazında yönetilir.</p></div>
-            <div className="flex flex-wrap gap-2">
+        <div className="min-w-0 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-3 py-2 shadow-sm">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold">Paletler <span className="font-normal text-muted-foreground">({filteredPallets.length})</span></h3>
+              <div className="relative min-w-[200px] flex-1 sm:max-w-[280px]">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={lotSearch}
+                  onChange={event => setLotSearch(event.target.value)}
+                  placeholder="Lot veya ürün ara..."
+                  className="h-8 pl-8 pr-7 font-mono text-xs"
+                />
+                {lotSearch && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-0.5 top-1/2 h-7 w-7 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    aria-label="Lot aramasını temizle"
+                    onClick={() => setLotSearch('')}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+              </div>
+              {normalizedLotQuery && (
+                <div className="flex items-center gap-1 text-[11px]">
+                  <Badge variant="secondary" className="h-5 px-1.5 text-[10px] tabular-nums">{filteredPendingLots.length + filteredDistributedLots.length} lot</Badge>
+                  <Badge variant="secondary" className="h-5 px-1.5 text-[10px] tabular-nums">{filteredPallets.length} palet</Badge>
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {palletView === 'cards' && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-8 px-2 text-xs"
+                  onClick={() => setShowPalletVisual(value => !value)}
+                  title={showPalletVisual ? 'Palet görsellerini gizle' : 'Palet görsellerini göster'}
+                >
+                  {showPalletVisual ? <EyeOff className="mr-1.5 h-3.5 w-3.5" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
+                  {showPalletVisual ? 'Görseli Gizle' : 'Görseli Göster'}
+                </Button>
+              )}
+              <div className="flex rounded-md border bg-muted/40 p-0.5">
+                <Button type="button" size="sm" variant={palletView === 'cards' ? 'default' : 'ghost'} className="h-7 px-2 text-xs" onClick={() => setPalletView('cards')} title="Kart görünümü"><LayoutGrid className="h-3.5 w-3.5" /></Button>
+                <Button type="button" size="sm" variant={palletView === 'table' ? 'default' : 'ghost'} className="h-7 px-2 text-xs" onClick={() => setPalletView('table')} title="Kompakt liste görünümü"><List className="h-3.5 w-3.5" /></Button>
+              </div>
               {canCompleteExit && <BulkPalletExit key={shipment.id} pallets={pallets} onConfirm={onBulkExit} />}
-              {canManage && <Button variant="outline" onClick={onAddPallet}><Plus className="mr-2 h-4 w-4" />Palet Ekle</Button>}
+              {canManage && <Button size="sm" variant="outline" className="h-8 text-xs" onClick={onAddPallet}><Plus className="mr-1.5 h-3.5 w-3.5" />Palet Ekle</Button>}
             </div>
           </div>
-          {pallets.length === 0 ? <Card><EmptyState icon={<Layers3 />} title="Palet bulunmuyor" text="Bu sevkiyata yeni bir palet ekleyin." /></Card> : filteredPallets.length === 0 ? <Card><EmptyState icon={<Search />} title="Eşleşen palet bulunamadı" text={`“${lotSearch.trim()}” lotunu içeren palet bulunmuyor.`} /></Card> : <div className="grid gap-3 xl:grid-cols-2 2xl:grid-cols-3 min-[1800px]:grid-cols-4">{filteredPallets.map(pallet => <PalletCard key={pallet.id} shipment={shipment} pallet={pallet} highlightLotQuery={normalizedLotQuery} canManage={canManage} canDelete={canDelete} canReview={canReview} canCompleteProduction={canCompleteProduction} canDispatchWarehouse={canDispatchWarehouse} canCompleteExit={canCompleteExit} canRevertWorkflow={canRevertWorkflow} onAllocate={() => onAllocate(pallet)} onRemove={() => onRemoveBoxes(pallet)} onSettings={() => onSettings(pallet)} onQr={() => onQr(pallet)} onPrintQr={() => onPrintQr(pallet)} onPrintCard={() => onPrintCard(pallet)} onApprovalForm={() => onApprovalForm(pallet)} onDelete={() => onDeletePallet(pallet)} onWorkflow={status => onWorkflow(pallet, status)} onRevert={() => onRevert(pallet)} />)}</div>}
+
+          {pallets.length === 0 ? (
+            <Card><EmptyState icon={<Layers3 />} title="Palet bulunmuyor" text="Bu sevkiyata yeni bir palet ekleyin." compact /></Card>
+          ) : filteredPallets.length === 0 ? (
+            <Card><EmptyState icon={<Search />} title="Eşleşen palet bulunamadı" text={`“${lotSearch.trim()}” lotunu içeren palet bulunmuyor.`} compact /></Card>
+          ) : palletView === 'table' ? (
+            <PalletCompactTable
+              shipment={shipment}
+              pallets={filteredPallets}
+              highlightLotQuery={normalizedLotQuery}
+              canManage={canManage}
+              canReview={canReview}
+              canCompleteProduction={canCompleteProduction}
+              canDispatchWarehouse={canDispatchWarehouse}
+              canCompleteExit={canCompleteExit}
+              onAllocate={onAllocate}
+              onRemove={onRemoveBoxes}
+              onQr={onQr}
+              onPrintCard={onPrintCard}
+              onApprovalForm={onApprovalForm}
+              onWorkflow={onWorkflow}
+            />
+          ) : (
+            <div className="grid gap-2.5 xl:grid-cols-2 2xl:grid-cols-3 min-[1800px]:grid-cols-4">
+              {filteredPallets.map(pallet => (
+                <PalletCard
+                  key={pallet.id}
+                  shipment={shipment}
+                  pallet={pallet}
+                  showVisual={showPalletVisual}
+                  highlightLotQuery={normalizedLotQuery}
+                  canManage={canManage}
+                  canDelete={canDelete}
+                  canReview={canReview}
+                  canCompleteProduction={canCompleteProduction}
+                  canDispatchWarehouse={canDispatchWarehouse}
+                  canCompleteExit={canCompleteExit}
+                  canRevertWorkflow={canRevertWorkflow}
+                  onAllocate={() => onAllocate(pallet)}
+                  onRemove={() => onRemoveBoxes(pallet)}
+                  onSettings={() => onSettings(pallet)}
+                  onQr={() => onQr(pallet)}
+                  onPrintQr={() => onPrintQr(pallet)}
+                  onPrintCard={() => onPrintCard(pallet)}
+                  onApprovalForm={() => onApprovalForm(pallet)}
+                  onDelete={() => onDeletePallet(pallet)}
+                  onWorkflow={status => onWorkflow(pallet, status)}
+                  onRevert={() => onRevert(pallet)}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      {!!shipment.activityHistory?.length && <Card><CardHeader className="border-b bg-muted/20 p-4"><CardTitle className="flex items-center gap-2 text-base"><History className="h-4 w-4" />Son İşlemler</CardTitle></CardHeader><CardContent className="divide-y p-0">{[...shipment.activityHistory].reverse().slice(0, 8).map(item => <div key={item.id} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><div><div className="text-sm font-medium">{item.detail}</div><div className="text-xs text-muted-foreground">{item.userName}</div></div><div className="text-xs text-muted-foreground">{new Date(item.timestamp).toLocaleString('tr-TR')}</div></div>)}</CardContent></Card>}
+      {!!shipment.activityHistory?.length && <Card><CardHeader className="border-b bg-muted/20 px-3.5 py-2.5"><CardTitle className="flex items-center gap-2 text-sm"><History className="h-3.5 w-3.5" />Son İşlemler</CardTitle></CardHeader><CardContent className="divide-y p-0">{[...shipment.activityHistory].reverse().slice(0, 8).map(item => <div key={item.id} className="flex flex-col gap-0.5 px-3.5 py-2 sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><span className="text-xs font-medium">{item.detail}</span> <span className="text-[11px] text-muted-foreground">· {item.userName}</span></div><div className="shrink-0 text-[11px] text-muted-foreground">{new Date(item.timestamp).toLocaleString('tr-TR')}</div></div>)}</CardContent></Card>}
     </div>
   );
 }
@@ -834,18 +926,123 @@ function ShipmentLotCard({ shipment, lot, canManage, canDelete, onEdit, onDelete
   const allocated = getLotAllocatedQuantity(shipment, lot.id);
   const remaining = getLotRemainingQuantity(shipment, lot);
   const rate = lot.quantity ? (allocated / lot.quantity) * 100 : 0;
-  return <div className={cn('rounded-xl border bg-card p-3', completed && 'border-emerald-200')}><div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="flex items-center gap-1.5"><div className="truncate font-mono text-sm font-semibold text-primary">{lot.lotNumber}</div>{completed && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />}</div><div className="truncate text-xs text-muted-foreground">{lot.productName}</div></div>{(canManage || canDelete) && <div className="flex shrink-0">{canManage && <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onEdit(lot)} title="Lotu düzenle"><Pencil className="h-3.5 w-3.5" /></Button>}{canDelete && <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={() => onDelete(lot)} title="Lotu kaldır"><Trash2 className="h-3.5 w-3.5" /></Button>}</div>}</div><div className="mt-3 grid grid-cols-3 gap-2 text-xs"><div><span className="text-muted-foreground">Toplam</span><div className="font-semibold">{lot.quantity.toLocaleString('tr-TR')}</div></div><div><span className="text-muted-foreground">Kalan</span><div className={cn('font-semibold', remaining === 0 && 'text-emerald-600')}>{remaining.toLocaleString('tr-TR')}</div></div><div><span className="text-muted-foreground">Şahit Numune</span><div className="font-semibold text-violet-700">{(lot.witnessSampleCount || 0).toLocaleString('tr-TR')}</div></div></div><Progress value={rate} className="mt-2 h-1.5" /><div className="mt-2 text-[11px] text-muted-foreground">{getLotAllocatedBoxes(shipment, lot.id).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} koliye dağıtıldı</div>{lot.notes && <p className="mt-2 line-clamp-2 border-t pt-2 text-[11px] text-muted-foreground">{lot.notes}</p>}</div>;
+  return (
+    <div className={cn('rounded-lg border bg-card p-2.5', completed && 'border-emerald-200')}>
+      <div className="flex items-start justify-between gap-1.5">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1"><div className="truncate font-mono text-xs font-semibold text-primary">{lot.lotNumber}</div>{completed && <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600" />}</div>
+          <div className="truncate text-[11px] text-muted-foreground">{lot.productName}</div>
+        </div>
+        {(canManage || canDelete) && <div className="flex shrink-0">{canManage && <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => onEdit(lot)} title="Lotu düzenle"><Pencil className="h-3 w-3" /></Button>}{canDelete && <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive" onClick={() => onDelete(lot)} title="Lotu kaldır"><Trash2 className="h-3 w-3" /></Button>}</div>}
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] tabular-nums">
+        <span><span className="text-muted-foreground">Top:</span> <strong>{lot.quantity.toLocaleString('tr-TR')}</strong></span>
+        <span><span className="text-muted-foreground">Kal:</span> <strong className={cn(remaining === 0 && 'text-emerald-600')}>{remaining.toLocaleString('tr-TR')}</strong></span>
+        <span><span className="text-muted-foreground">Şahit:</span> <strong className="text-violet-700">{(lot.witnessSampleCount || 0).toLocaleString('tr-TR')}</strong></span>
+      </div>
+      <div className="mt-1.5 flex items-center gap-2">
+        <Progress value={rate} className="h-1 flex-1" />
+        <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">{getLotAllocatedBoxes(shipment, lot.id).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} koli</span>
+      </div>
+      {lot.notes && <p className="mt-1.5 line-clamp-1 border-t pt-1 text-[10px] text-muted-foreground">{lot.notes}</p>}
+    </div>
+  );
 }
 
-function PalletCard({ shipment, pallet, highlightLotQuery = '', canManage, canDelete, canReview, canCompleteProduction, canDispatchWarehouse, canCompleteExit, canRevertWorkflow, onAllocate, onRemove, onSettings, onQr, onPrintQr, onPrintCard, onApprovalForm, onDelete, onWorkflow, onRevert }: { shipment: Shipment; pallet: ShipmentPallet; highlightLotQuery?: string; canManage: boolean; canDelete: boolean; canReview: boolean; canCompleteProduction: boolean; canDispatchWarehouse: boolean; canCompleteExit: boolean; canRevertWorkflow: boolean; onAllocate: () => void; onRemove: () => void; onSettings: () => void; onQr: () => void; onPrintQr: () => void; onPrintCard: () => void; onApprovalForm: () => void; onDelete: () => void; onWorkflow: (status: ShipmentPalletStatus) => void; onRevert: () => void }) {
+function PalletCompactTable({ shipment, pallets, highlightLotQuery = '', canManage, canReview, canCompleteProduction, canDispatchWarehouse, canCompleteExit, onAllocate, onRemove, onQr, onPrintCard, onApprovalForm, onWorkflow }: {
+  shipment: Shipment;
+  pallets: ShipmentPallet[];
+  highlightLotQuery?: string;
+  canManage: boolean;
+  canReview: boolean;
+  canCompleteProduction: boolean;
+  canDispatchWarehouse: boolean;
+  canCompleteExit: boolean;
+  onAllocate: (pallet: ShipmentPallet) => void;
+  onRemove: (pallet: ShipmentPallet) => void;
+  onQr: (pallet: ShipmentPallet) => void;
+  onPrintCard: (pallet: ShipmentPallet) => void;
+  onApprovalForm: (pallet: ShipmentPallet) => void;
+  onWorkflow: (pallet: ShipmentPallet, status: ShipmentPalletStatus) => void;
+}) {
+  return (
+    <Card className="overflow-hidden shadow-sm">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-xs">
+          <thead className="border-b bg-muted/40 text-[11px] text-muted-foreground">
+            <tr>
+              <th className="px-3 py-2 font-semibold">Palet</th>
+              <th className="px-3 py-2 font-semibold">Durum</th>
+              <th className="px-3 py-2 font-semibold">Lotlar</th>
+              <th className="px-3 py-2 text-right font-semibold">Koli</th>
+              <th className="px-3 py-2 text-right font-semibold">Adet</th>
+              <th className="px-3 py-2 text-right font-semibold">İşlemler</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {pallets.map(pallet => {
+              const grouped = groupPalletAllocations(pallet.allocations);
+              const status = getPalletStatus(pallet);
+              return (
+                <tr key={pallet.id} className="hover:bg-muted/20">
+                  <td className="whitespace-nowrap px-3 py-2">
+                    <div className="font-semibold">{pallet.name}</div>
+                    <div className="font-mono text-[10px] text-muted-foreground">{pallet.code}</div>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2">
+                    <Badge className={cn('h-5 px-1.5 text-[10px]', palletStatusClass(status))}>{status}</Badge>
+                  </td>
+                  <td className="px-3 py-2">
+                    {grouped.length === 0 ? (
+                      <span className="text-muted-foreground">Boş</span>
+                    ) : (
+                      <div className="flex flex-wrap gap-1">
+                        {grouped.map(item => {
+                          const highlighted = Boolean(highlightLotQuery) && (item.lotNumber.toLocaleLowerCase('tr-TR').includes(highlightLotQuery) || item.productName.toLocaleLowerCase('tr-TR').includes(highlightLotQuery));
+                          return (
+                            <span key={item.lotId} className={cn('inline-flex items-center gap-1 rounded border bg-muted/40 px-1.5 py-0.5 font-mono text-[11px]', highlighted && 'border-primary bg-primary/10 font-semibold')}>
+                              {item.lotNumber}
+                              <span className="font-sans text-[10px] text-muted-foreground">({item.boxCount.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}k · {item.quantity.toLocaleString('tr-TR')})</span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums">{getPalletBoxCount(pallet).toLocaleString('tr-TR', { maximumFractionDigits: 2 })}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums">{getPalletQuantity(pallet).toLocaleString('tr-TR')}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right">
+                    <div className="inline-flex items-center gap-1">
+                      {canManage && <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => onAllocate(pallet)}><PackagePlus className="mr-1 h-3 w-3" />Ekle</Button>}
+                      {canManage && <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" disabled={!grouped.length} onClick={() => onRemove(pallet)}><PackageMinus className="h-3 w-3" /></Button>}
+                      {status === 'Hazırlanıyor' && canCompleteProduction && <Button size="sm" className="h-7 px-2 text-[11px]" disabled={!pallet.allocations.length} onClick={() => onWorkflow(pallet, 'Üretim Tamamlandı')}>Üretimi Bitir</Button>}
+                      {status === 'Üretim Tamamlandı' && canReview && <Button size="sm" className="h-7 px-2 text-[11px]" onClick={() => onWorkflow(pallet, 'Kalite Onaylandı')}>Onayla</Button>}
+                      {status === 'Kalite Onaylandı' && canDispatchWarehouse && <Button size="sm" className="h-7 px-2 text-[11px]" onClick={() => onWorkflow(pallet, 'Depoya Sevk Edildi')}>Depoya Sevk</Button>}
+                      {status === 'Depoya Sevk Edildi' && canCompleteExit && <Button size="sm" className="h-7 px-2 text-[11px]" onClick={() => onWorkflow(pallet, 'Fabrikadan Çıkış Yapıldı')}>Çıkış</Button>}
+                      <Button size="icon" variant="ghost" className="h-7 w-7" title="QR" onClick={() => onQr(pallet)}><QrCode className="h-3.5 w-3.5" /></Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7" title="Palet Kartı" onClick={() => onPrintCard(pallet)}><Printer className="h-3.5 w-3.5" /></Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7" title="Sevkiyat Onay Formu" onClick={() => onApprovalForm(pallet)}><FileCheck2 className="h-3.5 w-3.5" /></Button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+function PalletCard({ shipment, pallet, showVisual = true, highlightLotQuery = '', canManage, canDelete, canReview, canCompleteProduction, canDispatchWarehouse, canCompleteExit, canRevertWorkflow, onAllocate, onRemove, onSettings, onQr, onPrintQr, onPrintCard, onApprovalForm, onDelete, onWorkflow, onRevert }: { shipment: Shipment; pallet: ShipmentPallet; showVisual?: boolean; highlightLotQuery?: string; canManage: boolean; canDelete: boolean; canReview: boolean; canCompleteProduction: boolean; canDispatchWarehouse: boolean; canCompleteExit: boolean; canRevertWorkflow: boolean; onAllocate: () => void; onRemove: () => void; onSettings: () => void; onQr: () => void; onPrintQr: () => void; onPrintCard: () => void; onApprovalForm: () => void; onDelete: () => void; onWorkflow: (status: ShipmentPalletStatus) => void; onRevert: () => void }) {
   const grouped = groupPalletAllocations(pallet.allocations);
   const status = getPalletStatus(pallet);
   const [witnessOpen, setWitnessOpen] = React.useState(false);
   const [editContentsLotId, setEditContentsLotId] = React.useState<string | null>(null);
-  return <><PalletBoxesDialog shipment={shipment} pallet={pallet} editLotId={editContentsLotId || undefined} open={!!editContentsLotId} onOpenChange={open => !open && setEditContentsLotId(null)} /><Card className="overflow-hidden shadow-sm"><WitnessSampleDialog shipment={shipment} pallet={pallet} open={witnessOpen} onOpenChange={setWitnessOpen} /><CardHeader className="border-b bg-muted/20 p-3"><div className="flex items-start justify-between gap-2"><div><div className="flex flex-wrap items-center gap-2"><CardTitle className="text-base">{pallet.name}</CardTitle><Badge className={palletStatusClass(status)}>{status}</Badge></div><div className="mt-1 font-mono text-xs text-muted-foreground">{pallet.code}</div></div><div className="flex gap-1"><Button variant="ghost" size="icon" className="h-8 w-8" onClick={onQr} title="QR kodu aç"><QrCode className="h-4 w-4" /></Button>{<DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => setWitnessOpen(true)}><ShieldCheck className="mr-2 h-4 w-4" />Şahit Numune Bilgileri</DropdownMenuItem>{canManage && <DropdownMenuItem onSelect={onSettings}><Settings2 className="mr-2 h-4 w-4" />Palet bilgileri</DropdownMenuItem>}{canManage && canDelete && <DropdownMenuSeparator />}{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Paleti kaldır</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>}</div></div></CardHeader><CardContent className="space-y-3 p-3"><PalletWorkflowTracker pallet={pallet} /><PalletVisual pallet={pallet} compact /><div className="grid grid-cols-3 gap-2 text-center"><MiniMetric label="Koli" value={getPalletBoxCount(pallet).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} /><MiniMetric label="Adet" value={getPalletQuantity(pallet).toLocaleString('tr-TR')} /><MiniMetric label="Şahit Numune" value={getPalletWitnessSampleCount(shipment, pallet).toLocaleString('tr-TR')} /></div><div className="rounded-xl border"><div className="flex flex-col gap-2 border-b p-3 sm:flex-row sm:items-center sm:justify-between"><span className="text-xs font-semibold">Palet İçeriği</span>{canManage && <div className="grid grid-cols-2 gap-2 sm:flex"><Button className="h-11 min-w-[118px] px-4 text-sm touch-manipulation" onClick={onAllocate}><PackagePlus className="mr-2 h-4 w-4" />Koli Ekle</Button><Button variant="outline" className="h-11 px-4 text-sm touch-manipulation" onClick={onRemove} disabled={!grouped.length}><PackageMinus className="mr-2 h-4 w-4" />Çıkar</Button></div>}</div><div className="space-y-1 p-2">{grouped.length === 0 ? <p className="py-3 text-center text-xs text-muted-foreground">Palet içeriği boş</p> : grouped.map(item => {
+  return <><PalletBoxesDialog shipment={shipment} pallet={pallet} editLotId={editContentsLotId || undefined} open={!!editContentsLotId} onOpenChange={open => !open && setEditContentsLotId(null)} /><Card className="overflow-hidden shadow-sm"><WitnessSampleDialog shipment={shipment} pallet={pallet} open={witnessOpen} onOpenChange={setWitnessOpen} /><CardHeader className="border-b bg-muted/20 px-3 py-2"><div className="flex items-center justify-between gap-2"><div className="min-w-0"><div className="flex flex-wrap items-center gap-1.5"><CardTitle className="text-sm font-semibold">{pallet.name}</CardTitle><Badge className={cn('h-5 px-1.5 text-[10px]', palletStatusClass(status))}>{status}</Badge></div><div className="font-mono text-[11px] text-muted-foreground">{pallet.code}</div></div><div className="flex shrink-0 gap-0.5"><Button variant="ghost" size="icon" className="h-7 w-7" onClick={onQr} title="QR kodu aç"><QrCode className="h-3.5 w-3.5" /></Button>{<DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-3.5 w-3.5" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => setWitnessOpen(true)}><ShieldCheck className="mr-2 h-4 w-4" />Şahit Numune Bilgileri</DropdownMenuItem>{canManage && <DropdownMenuItem onSelect={onSettings}><Settings2 className="mr-2 h-4 w-4" />Palet bilgileri</DropdownMenuItem>}{canManage && canDelete && <DropdownMenuSeparator />}{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Paleti kaldır</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>}</div></div></CardHeader><CardContent className="space-y-2.5 p-2.5"><PalletWorkflowTracker pallet={pallet} />{showVisual && <PalletVisual pallet={pallet} compact />}<div className="grid grid-cols-3 gap-1.5 text-center"><MiniMetric label="Koli" value={getPalletBoxCount(pallet).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} /><MiniMetric label="Adet" value={getPalletQuantity(pallet).toLocaleString('tr-TR')} /><MiniMetric label="Şahit" value={getPalletWitnessSampleCount(shipment, pallet).toLocaleString('tr-TR')} /></div><div className="rounded-lg border"><div className="flex items-center justify-between gap-2 border-b px-2.5 py-1.5"><span className="text-[11px] font-semibold">Palet İçeriği</span>{canManage && <div className="flex gap-1.5"><Button size="sm" className="h-8 px-2.5 text-xs touch-manipulation" onClick={onAllocate}><PackagePlus className="mr-1 h-3.5 w-3.5" />Koli Ekle</Button><Button size="sm" variant="outline" className="h-8 px-2 text-xs touch-manipulation" onClick={onRemove} disabled={!grouped.length}><PackageMinus className="h-3.5 w-3.5" /></Button></div>}</div><div className="space-y-1 p-1.5">{grouped.length === 0 ? <p className="py-2 text-center text-[11px] text-muted-foreground">Palet içeriği boş</p> : grouped.map(item => {
     const isHighlighted = Boolean(highlightLotQuery) && (item.lotNumber.toLocaleLowerCase('tr-TR').includes(highlightLotQuery) || item.productName.toLocaleLowerCase('tr-TR').includes(highlightLotQuery));
-    return <div key={item.lotId} className={cn('flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2 text-xs', isHighlighted && 'bg-primary/10 ring-1 ring-primary/40')}><div className="min-w-0"><div className="flex items-center gap-1.5"><div className="truncate font-mono font-semibold">{item.lotNumber}</div>{item.hasMixedBox && <span className="shrink-0 rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 dark:text-blue-300">Karışık</span>}</div><div className="truncate text-muted-foreground">{item.productName}</div><WitnessCollectedCheckbox shipmentId={shipment.id} palletId={pallet.id} lotId={item.lotId} lotNumber={item.lotNumber} checked={pallet.witnessSamplesCollectedByLot?.[item.lotId] === true} canEdit={canManage} /></div><div className="shrink-0 text-right"><div className="font-semibold">{item.boxCount.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} koli</div><div className="text-muted-foreground">{item.quantity.toLocaleString('tr-TR')} adet</div></div>{canManage && <Button variant="ghost" size="icon" className="ml-1 h-10 w-10 shrink-0" aria-label={`${item.lotNumber} koli bilgilerini düzenle`} onClick={() => setEditContentsLotId(item.lotId)}><Pencil className="h-4 w-4" /></Button>}</div>;
-  })}</div></div>{pallet.qualityNotes && <div className={cn('rounded-lg border p-2 text-xs', status === 'Kalite Reddedildi' ? 'border-red-200 bg-red-50 text-red-800' : 'bg-muted/30 text-muted-foreground')}><span className="font-semibold">Kalite notu: </span>{pallet.qualityNotes}</div>}{pallet.notes && <div className="rounded-lg border border-dashed p-2 text-xs text-muted-foreground">{pallet.notes}</div>}<PalletWorkflowActions pallet={pallet} canManage={canManage} canReview={canReview} canCompleteProduction={canCompleteProduction} canDispatchWarehouse={canDispatchWarehouse} canCompleteExit={canCompleteExit} onWorkflow={onWorkflow} />{canRevertWorkflow && status !== 'Hazırlanıyor' && <Button variant="outline" className="w-full border-amber-300 text-amber-800 hover:bg-amber-50 hover:text-amber-900" onClick={onRevert}><Undo2 className="mr-2 h-4 w-4" />Son İşlemi Geri Al</Button>}<div className="grid grid-cols-2 gap-2"><Button variant="outline" onClick={onPrintQr}><QrCode className="mr-2 h-4 w-4" />QR Yazdır</Button><Button variant="outline" onClick={onPrintCard}><Printer className="mr-2 h-4 w-4" />Palet Kartı</Button><Button variant="outline" className="col-span-2" onClick={onApprovalForm}><FileCheck2 className="mr-2 h-4 w-4" />Sevkiyat Onay Formu</Button></div></CardContent></Card></>;
+    return <div key={item.lotId} className={cn('flex items-center justify-between gap-2 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs', isHighlighted && 'bg-primary/10 ring-1 ring-primary/40')}><div className="min-w-0"><div className="flex items-center gap-1.5"><div className="truncate font-mono text-xs font-semibold">{item.lotNumber}</div>{item.hasMixedBox && <span className="shrink-0 rounded bg-blue-500/15 px-1 py-0.5 text-[9px] font-semibold text-blue-700 dark:text-blue-300">Karışık</span>}</div><div className="truncate text-[11px] text-muted-foreground">{item.productName}</div><WitnessCollectedCheckbox shipmentId={shipment.id} palletId={pallet.id} lotId={item.lotId} lotNumber={item.lotNumber} checked={pallet.witnessSamplesCollectedByLot?.[item.lotId] === true} canEdit={canManage} /></div><div className="shrink-0 text-right tabular-nums"><div className="text-xs font-semibold">{item.boxCount.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} koli</div><div className="text-[11px] text-muted-foreground">{item.quantity.toLocaleString('tr-TR')} adet</div></div>{canManage && <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label={`${item.lotNumber} koli bilgilerini düzenle`} onClick={() => setEditContentsLotId(item.lotId)}><Pencil className="h-3.5 w-3.5" /></Button>}</div>;
+  })}</div></div>{pallet.qualityNotes && <div className={cn('rounded-md border px-2.5 py-1.5 text-[11px]', status === 'Kalite Reddedildi' ? 'border-red-200 bg-red-50 text-red-800' : 'bg-muted/30 text-muted-foreground')}><span className="font-semibold">Kalite notu: </span>{pallet.qualityNotes}</div>}{pallet.notes && <div className="rounded-md border border-dashed px-2.5 py-1.5 text-[11px] text-muted-foreground">{pallet.notes}</div>}<PalletWorkflowActions pallet={pallet} canManage={canManage} canReview={canReview} canCompleteProduction={canCompleteProduction} canDispatchWarehouse={canDispatchWarehouse} canCompleteExit={canCompleteExit} onWorkflow={onWorkflow} />{canRevertWorkflow && status !== 'Hazırlanıyor' && <Button size="sm" variant="outline" className="h-8 w-full border-amber-300 text-xs text-amber-800 hover:bg-amber-50 hover:text-amber-900" onClick={onRevert}><Undo2 className="mr-1.5 h-3.5 w-3.5" />Son İşlemi Geri Al</Button>}<div className="grid grid-cols-3 gap-1.5"><Button size="sm" variant="outline" className="h-8 px-2 text-[11px]" onClick={onPrintQr}><QrCode className="mr-1 h-3.5 w-3.5" />QR</Button><Button size="sm" variant="outline" className="h-8 px-2 text-[11px]" onClick={onPrintCard}><Printer className="mr-1 h-3.5 w-3.5" />Kart</Button><Button size="sm" variant="outline" className="h-8 px-2 text-[11px]" onClick={onApprovalForm}><FileCheck2 className="mr-1 h-3.5 w-3.5" />Form</Button></div></CardContent></Card></>;
 }
 
 function PalletWorkflowTracker({ pallet }: { pallet: ShipmentPallet }) {
@@ -856,12 +1053,12 @@ function PalletWorkflowTracker({ pallet }: { pallet: ShipmentPallet }) {
 
 function PalletWorkflowActions({ pallet, canManage, canReview, canCompleteProduction, canDispatchWarehouse, canCompleteExit, onWorkflow }: { pallet: ShipmentPallet; canManage: boolean; canReview: boolean; canCompleteProduction: boolean; canDispatchWarehouse: boolean; canCompleteExit: boolean; onWorkflow: (status: ShipmentPalletStatus) => void }) {
   const status = getPalletStatus(pallet);
-  if (status === 'Hazırlanıyor' && canCompleteProduction) return <Button className="w-full" disabled={!pallet.allocations.length} onClick={() => onWorkflow('Üretim Tamamlandı')}><CheckCircle2 className="mr-2 h-4 w-4" />Üretimi Tamamla</Button>;
-  if (status === 'Kalite Reddedildi' && canCompleteProduction) return <Button className="w-full" onClick={() => onWorkflow('Üretim Tamamlandı')}><ArrowRight className="mr-2 h-4 w-4" />Düzeltme Sonrası Kaliteye Gönder</Button>;
-  if (status === 'Üretim Tamamlandı' && canReview) return <div className="grid grid-cols-2 gap-2"><Button onClick={() => onWorkflow('Kalite Onaylandı')}><ShieldCheck className="mr-2 h-4 w-4" />Onayla</Button><Button variant="destructive" onClick={() => onWorkflow('Kalite Reddedildi')}><XCircle className="mr-2 h-4 w-4" />Reddet</Button></div>;
-  if (status === 'Kalite Onaylandı' && canDispatchWarehouse) return <Button className="w-full" onClick={() => onWorkflow('Depoya Sevk Edildi')}><Warehouse className="mr-2 h-4 w-4" />Depoya Sevk Et</Button>;
-  if (status === 'Depoya Sevk Edildi' && canCompleteExit) return <Button className="w-full" onClick={() => onWorkflow('Fabrikadan Çıkış Yapıldı')}><Factory className="mr-2 h-4 w-4" />Fabrika Çıkışını Tamamla</Button>;
-  if (status === 'Fabrikadan Çıkış Yapıldı') return <div className="flex items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800"><CheckCircle2 className="mr-2 h-4 w-4" />Sevkiyat tamamlandı</div>;
+  if (status === 'Hazırlanıyor' && canCompleteProduction) return <Button size="sm" className="h-8 w-full text-xs" disabled={!pallet.allocations.length} onClick={() => onWorkflow('Üretim Tamamlandı')}><CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />Üretimi Tamamla</Button>;
+  if (status === 'Kalite Reddedildi' && canCompleteProduction) return <Button size="sm" className="h-8 w-full text-xs" onClick={() => onWorkflow('Üretim Tamamlandı')}><ArrowRight className="mr-1.5 h-3.5 w-3.5" />Düzeltme Sonrası Kaliteye Gönder</Button>;
+  if (status === 'Üretim Tamamlandı' && canReview) return <div className="grid grid-cols-2 gap-1.5"><Button size="sm" className="h-8 text-xs" onClick={() => onWorkflow('Kalite Onaylandı')}><ShieldCheck className="mr-1.5 h-3.5 w-3.5" />Onayla</Button><Button size="sm" className="h-8 text-xs" variant="destructive" onClick={() => onWorkflow('Kalite Reddedildi')}><XCircle className="mr-1.5 h-3.5 w-3.5" />Reddet</Button></div>;
+  if (status === 'Kalite Onaylandı' && canDispatchWarehouse) return <Button size="sm" className="h-8 w-full text-xs" onClick={() => onWorkflow('Depoya Sevk Edildi')}><Warehouse className="mr-1.5 h-3.5 w-3.5" />Depoya Sevk Et</Button>;
+  if (status === 'Depoya Sevk Edildi' && canCompleteExit) return <Button size="sm" className="h-8 w-full text-xs" onClick={() => onWorkflow('Fabrikadan Çıkış Yapıldı')}><Factory className="mr-1.5 h-3.5 w-3.5" />Fabrika Çıkışını Tamamla</Button>;
+  if (status === 'Fabrikadan Çıkış Yapıldı') return <div className="flex items-center justify-center rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800"><CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />Sevkiyat tamamlandı</div>;
   return null;
 }
 
@@ -966,8 +1163,8 @@ function BulkPalletExit({ pallets, onConfirm }: { pallets: readonly ShipmentPall
     }
   };
   return <>
-    <Button variant="outline" disabled={!eligible.length || saving} onClick={() => { setSelected(new Set()); setError(''); setCandidates(eligible); }}>
-      <Factory className="mr-2 h-4 w-4" />Toplu Fabrika Çıkışı
+    <Button size="sm" variant="outline" className="h-8 text-xs" disabled={!eligible.length || saving} onClick={() => { setSelected(new Set()); setError(''); setCandidates(eligible); }}>
+      <Factory className="mr-1.5 h-3.5 w-3.5" />Toplu Çıkış
     </Button>
     <Dialog open={candidates !== null} onOpenChange={open => { if (!open && !submitting.current) setCandidates(null); }}>
       <DialogContent className="flex max-h-[85dvh] max-w-md flex-col">
@@ -1028,7 +1225,7 @@ function ShipmentEditDialog({ shipment, onSave }: { shipment: Shipment; onSave: 
   const [open, setOpen] = React.useState(false); const [workOrderNumber, setWorkOrderNumber] = React.useState(shipment.workOrderNumber); const [marking, setMarking] = React.useState(shipment.workOrderMarking || ''); const [sku, setSku] = React.useState(shipment.sku || ''); const [customer, setCustomer] = React.useState(shipment.customerName); const [product, setProduct] = React.useState(shipment.productName || shipment.product || ''); const [plannedQuantity, setPlannedQuantity] = React.useState(shipment.plannedQuantity ? String(shipment.plannedQuantity) : ''); const [notes, setNotes] = React.useState(shipment.notes || shipment.description || ''); const [saving, setSaving] = React.useState(false);
   React.useEffect(() => { if (open) { setWorkOrderNumber(shipment.workOrderNumber); setMarking(shipment.workOrderMarking || ''); setSku(shipment.sku || ''); setCustomer(shipment.customerName); setProduct(shipment.productName || shipment.product || ''); setPlannedQuantity(shipment.plannedQuantity ? String(shipment.plannedQuantity) : ''); setNotes(shipment.notes || shipment.description || ''); } }, [open, shipment]);
   const submit = async () => { setSaving(true); const targetQty = parseCountInput(plannedQuantity); try { await onSave({ workOrderNumber: workOrderNumber.trim(), workOrderMarking: marking.trim(), sku: sku.trim(), customerName: customer.trim(), product: product.trim(), productName: product.trim(), ...(targetQty > 0 ? { plannedQuantity: targetQty } : {}), notes: notes.trim(), description: notes.trim() }); setOpen(false); } finally { setSaving(false); } };
-  return <Dialog open={open} onOpenChange={setOpen}><Button variant="outline" onClick={() => setOpen(true)}><Settings2 className="mr-2 h-4 w-4" />Bilgiler</Button><DialogContent><DialogHeader><DialogTitle>Sevkiyat Bilgilerini Düzenle</DialogTitle></DialogHeader><div className="grid gap-4 py-2 sm:grid-cols-2"><Field label="İş Emri Numarası"><Input className="font-mono" value={workOrderNumber} onChange={e => setWorkOrderNumber(e.target.value)} /></Field><Field label="Markalama"><Input value={marking} onChange={e => setMarking(e.target.value)} /></Field><Field label="SKU Kodu"><Input className="font-mono uppercase" value={sku} onChange={e => setSku(e.target.value)} /></Field><Field label="Müşteri / Firma"><Input value={customer} onChange={e => setCustomer(e.target.value)} /></Field><Field label="Ürün Adı"><Input value={product} onChange={e => setProduct(e.target.value)} /></Field><Field label="Sevkiyat Ürün Adedi"><CountInput value={plannedQuantity} onValueChange={setPlannedQuantity} placeholder="Örn. 500.000" /></Field><div className="sm:col-span-2"><Field label="Sevkiyat Notu"><Textarea rows={4} value={notes} onChange={e => setNotes(e.target.value)} /></Field></div></div><DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>İptal</Button><Button onClick={submit} disabled={saving || !workOrderNumber.trim() || !customer.trim() || !product.trim()}>{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Kaydet</Button></DialogFooter></DialogContent></Dialog>;
+  return <Dialog open={open} onOpenChange={setOpen}><Button size="sm" variant="outline" onClick={() => setOpen(true)}><Settings2 className="mr-1.5 h-3.5 w-3.5" />Bilgiler</Button><DialogContent><DialogHeader><DialogTitle>Sevkiyat Bilgilerini Düzenle</DialogTitle></DialogHeader><div className="grid gap-4 py-2 sm:grid-cols-2"><Field label="İş Emri Numarası"><Input className="font-mono" value={workOrderNumber} onChange={e => setWorkOrderNumber(e.target.value)} /></Field><Field label="Markalama"><Input value={marking} onChange={e => setMarking(e.target.value)} /></Field><Field label="SKU Kodu"><Input className="font-mono uppercase" value={sku} onChange={e => setSku(e.target.value)} /></Field><Field label="Müşteri / Firma"><Input value={customer} onChange={e => setCustomer(e.target.value)} /></Field><Field label="Ürün Adı"><Input value={product} onChange={e => setProduct(e.target.value)} /></Field><Field label="Sevkiyat Ürün Adedi"><CountInput value={plannedQuantity} onValueChange={setPlannedQuantity} placeholder="Örn. 500.000" /></Field><div className="sm:col-span-2"><Field label="Sevkiyat Notu"><Textarea rows={4} value={notes} onChange={e => setNotes(e.target.value)} /></Field></div></div><DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>İptal</Button><Button onClick={submit} disabled={saving || !workOrderNumber.trim() || !customer.trim() || !product.trim()}>{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Kaydet</Button></DialogFooter></DialogContent></Dialog>;
 }
 
 function QrDialog({ shipment, pallet, dataUrl, marking, open, onOpenChange, onPrintQr, onPrintCard }: { shipment: Shipment | null; pallet: ShipmentPallet | null; dataUrl: string; marking: string; open: boolean; onOpenChange: (open: boolean) => void; onPrintQr: () => void; onPrintCard: () => void }) {
@@ -1058,8 +1255,8 @@ function ShipmentFinalReport({ shipment, marking }: { shipment: Shipment; markin
 const formatPrintDate = (value?: string | null) => value ? new Date(value).toLocaleString('tr-TR') : '—';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) { return <div className="space-y-2"><Label>{label}</Label>{children}</div>; }
-function MiniMetric({ label, value }: { label: string; value: string }) { return <div className="rounded-lg bg-muted/60 p-2"><div className="text-[10px] uppercase text-muted-foreground">{label}</div><div className="mt-1 font-semibold">{value}</div></div>; }
-function Metric({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) { return <div className="flex items-center gap-3 rounded-xl border bg-muted/20 p-3"><div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary [&>svg]:h-4 [&>svg]:w-4">{icon}</div><div><div className="text-xs text-muted-foreground">{label}</div><div className="font-bold">{value}</div></div></div>; }
-function SummaryCard({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone: 'blue' | 'violet' | 'amber' | 'emerald' | 'slate' }) { const colors = { blue: 'bg-blue-50 text-blue-700', violet: 'bg-violet-50 text-violet-700', amber: 'bg-amber-50 text-amber-700', emerald: 'bg-emerald-50 text-emerald-700', slate: 'bg-slate-100 text-slate-700' }; return <Card className="shadow-sm"><CardContent className="flex items-center gap-3 p-4"><div className={cn('flex h-10 w-10 items-center justify-center rounded-xl [&>svg]:h-5 [&>svg]:w-5', colors[tone])}>{icon}</div><div><p className="text-xs text-muted-foreground">{label}</p><p className="text-xl font-bold">{value}</p></div></CardContent></Card>; }
+function MiniMetric({ label, value }: { label: string; value: string }) { return <div className="rounded-md bg-muted/60 px-2 py-1"><div className="text-[10px] uppercase text-muted-foreground">{label}</div><div className="text-xs font-semibold tabular-nums">{value}</div></div>; }
+function Metric({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) { return <div className="flex items-center gap-2 rounded-lg border bg-muted/20 px-2.5 py-1.5"><div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary [&>svg]:h-3.5 [&>svg]:w-3.5">{icon}</div><div className="min-w-0"><div className="truncate text-[10px] text-muted-foreground">{label}</div><div className="truncate text-sm font-bold leading-tight tabular-nums">{value}</div></div></div>; }
+function SummaryPill({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone: 'blue' | 'violet' | 'amber' | 'emerald' | 'slate' }) { const colors = { blue: 'bg-blue-50 text-blue-700 border-blue-200/70 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-900', violet: 'bg-violet-50 text-violet-700 border-violet-200/70 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-900', amber: 'bg-amber-50 text-amber-700 border-amber-200/70 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900', emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200/70 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900', slate: 'bg-slate-100 text-slate-700 border-slate-200/70 dark:bg-slate-800/60 dark:text-slate-200 dark:border-slate-700' }; return <div className={cn('inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs [&>svg]:h-3.5 [&>svg]:w-3.5', colors[tone])}>{icon}<span className="opacity-80">{label}:</span><strong className="tabular-nums">{value}</strong></div>; }
 function EmptyState({ icon, title, text, compact = false }: { icon: React.ReactNode; title: string; text: string; compact?: boolean }) { return <div className={cn('flex flex-col items-center justify-center px-5 text-center text-muted-foreground', compact ? 'min-h-40' : 'min-h-64')}><div className="mb-3 text-primary [&>svg]:h-9 [&>svg]:w-9">{icon}</div><div className="font-semibold text-foreground">{title}</div><p className="mt-1 max-w-sm text-xs">{text}</p></div>; }
 function LegacyShipmentCard({ shipment, canManage, canDelete, onInitialize, onDelete }: { shipment: Shipment; canManage: boolean; canDelete: boolean; onInitialize: () => Promise<void>; onDelete: () => void }) { const [loading, setLoading] = React.useState(false); return <Card className="flex items-center justify-center"><div className="max-w-lg p-8 text-center"><Warehouse className="mx-auto h-12 w-12 text-primary" /><h2 className="mt-4 text-xl font-bold">Eski sevkiyat kaydı</h2><p className="mt-2 text-sm text-muted-foreground">İE {shipment.workOrderNumber} kaydı korunuyor. Palet ve lot çalışma alanını kullanmak için mevcut {shipment.palletCount || 1} paletle planı başlatabilirsiniz.</p><div className="mt-5 flex flex-wrap justify-center gap-2">{canManage && <Button disabled={loading} onClick={async () => { setLoading(true); try { await onInitialize(); } finally { setLoading(false); } }}>{loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Palet Planını Başlat</Button>}{canDelete && <Button variant="destructive" onClick={onDelete}><Trash2 className="mr-2 h-4 w-4" />Eski Planı Sil</Button>}</div></div></Card>; }
