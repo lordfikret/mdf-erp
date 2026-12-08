@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { dashboardShortcutSlots } from '@/lib/dashboard-shortcuts'
+import { isPagePathDisabled, useDisabledPages } from '@/lib/page-access'
 import { useStore } from '@/lib/store'
 import { useToast } from '@/hooks/use-toast'
 
@@ -16,7 +17,11 @@ export function DashboardShortcuts() {
   const { currentUser, hasPermission, saveDashboardShortcuts } = useStore()
   const { toast } = useToast()
   const pathname = usePathname()
-  const options = useMemo(() => availableDashboardShortcuts(hasPermission), [hasPermission])
+  const { disabledPages } = useDisabledPages()
+  const options = useMemo(
+    () => availableDashboardShortcuts(hasPermission).filter(option => !isPagePathDisabled(option.href, disabledPages)),
+    [hasPermission, disabledPages],
+  )
   const byHref = useMemo(() => new Map(options.map(option => [option.href, option])), [options])
   const allowed = useMemo(() => new Set(byHref.keys()), [byHref])
   const slots = dashboardShortcutSlots(currentUser?.dashboardShortcuts, allowed)

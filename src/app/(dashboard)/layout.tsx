@@ -18,11 +18,14 @@ import { UserNav } from "@/components/user-nav";
 import { DashboardShortcuts } from "@/components/dashboard-shortcuts";
 import { TaskNotificationBell } from '@/components/task-notification-bell';
 import { useStore } from "@/lib/store";
-import { Loader2 } from "lucide-react";
+import { Loader2, Lock } from "lucide-react";
+import Link from "next/link";
 import { GlobalDataLoader } from "@/components/global-data-loader";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { FirebaseErrorListener } from "@/components/FirebaseErrorListener";
+import { isPagePathDisabled, useDisabledPages } from "@/lib/page-access";
 
 
 const sidebarContent = (
@@ -51,6 +54,8 @@ export default function DashboardLayout({
   const { loggedInUserEmail, currentUser, isLoading } = useStore();
   const router = useRouter();
   const pathname = usePathname();
+  const { disabledPages } = useDisabledPages();
+  const pageBlocked = isPagePathDisabled(pathname, disabledPages);
 
   React.useEffect(() => {
     if (!isLoading && !loggedInUserEmail) {
@@ -116,7 +121,31 @@ export default function DashboardLayout({
             </div>
           </div>
         </header>
-        <main className={cn("flex-1", pathname === '/yoklama' ? 'p-0' : ['/mesailer', '/mesailerim'].includes(pathname) ? 'p-2 md:p-3' : 'p-4 md:p-8')}>{children}</main>
+        <main className={cn("flex-1", pathname === '/yoklama' ? 'p-0' : ['/mesailer', '/mesailerim'].includes(pathname) ? 'p-2 md:p-3' : 'p-4 md:p-8')}>
+          {pageBlocked ? (
+            <div className="mx-auto my-12 flex max-w-md flex-col items-center gap-4 rounded-2xl border bg-card p-8 text-center shadow-sm">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/10 text-rose-600">
+                <Lock className="h-6 w-6" />
+              </div>
+              <div className="space-y-1">
+                <h1 className="text-lg font-semibold">Bu Sayfa Geçici Olarak Kapatılmıştır</h1>
+                <p className="text-sm text-muted-foreground">
+                  Bu modüle erişim yönetici tarafından devre dışı bırakılmıştır.
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-2 pt-2">
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/dashboard">Ana Sayfaya Dön</Link>
+                </Button>
+                {currentUser.role === 'Admin' && (
+                  <Button asChild size="sm">
+                    <Link href="/permissions">Sayfa Yönetimine Git</Link>
+                  </Button>
+                )}
+              </div>
+            </div>
+          ) : children}
+        </main>
       </SidebarInset>
     </SidebarProvider>
   );

@@ -46,7 +46,7 @@ export async function dispatchWorkflowNotification(eventId: unknown, secret: unk
   const db = pushDatabase(), ref = db.collection('workflowNotificationEvents').doc(eventId);
   const snapshot = await ref.get(), event = snapshot.data() as WorkflowEvent | undefined;
   const age = event ? Date.now() - Date.parse(event.createdAt) : NaN;
-  const moduleKinds = { cup: ['cup_pending', 'cup_conditional', 'cup_result'], gkk: ['gkk_created', 'gkk_result'], quarantine: ['quarantine_created', 'quarantine_request', 'quarantine_result', 'quarantine_released'], overtime: ['overtime_result', 'overtime_pending'], shipment: ['shipment_production', 'shipment_warehouse'] };
+  const moduleKinds = { cup: ['cup_pending', 'cup_conditional', 'cup_result'], gkk: ['gkk_created', 'gkk_result'], quarantine: ['quarantine_created', 'quarantine_request', 'quarantine_result', 'quarantine_released'], overtime: ['overtime_result', 'overtime_pending'], shipment: ['shipment_production', 'shipment_warehouse'], issue: ['issue_created', 'issue_updated'] };
   if (!event || !Object.hasOwn(moduleKinds, event.module) || !moduleKinds[event.module].includes(event.kind) || typeof event.created !== 'boolean' || typeof event.previousStatus !== 'string' || !validId(event.sourceId) || !validId(event.actorId) || !Number.isFinite(age) || age < -60000 || age > 30 * 60000 || !equalPushSecret(secret, event.pushDispatchHash)) throw new PushError('Bildirim doğrulanamadı veya süresi doldu.', 403);
   if (snapshot.data()?.complete) return true;
   if (await isNotificationsGloballyMuted(db)) {
@@ -98,7 +98,7 @@ export async function dispatchWorkflowNotification(eventId: unknown, secret: unk
       const canApproveOvertime = user.role === 'Admin' || (permissions.view_overtime === true && permissions.approve_overtime === true);
       if (overtimePending && !canApproveOvertime && !pendingParticipants.includes(id)) continue;
       const ledger = ref.collection('deliveries').doc(id), notification = db.collection('users').doc(id).collection('taskNotifications').doc(`wf-${eventId}`);
-      const path = event.module === 'cup' ? '/cup-ors-sevkiyat' : event.module === 'gkk' ? '/kalite-kontrol/gkk-takip' : '/karantina';
+      const path = event.module === 'issue' ? '/issue-tickets' : event.module === 'cup' ? '/cup-ors-sevkiyat' : event.module === 'gkk' ? '/kalite-kontrol/gkk-takip' : '/karantina';
       const overtime = overtimeSource ? (await import('./overtime-delivery-server')).overtimeNotice(overtimeSource, overtimeSource.rows.filter(row => event.overtimeRowIds?.includes(row.id)), id, user.role === 'Admin' || permissions.view_overtime === true, overtimePending, canApproveOvertime) : null;
       const url = overtime?.url || (event.module === 'shipment' ? '/shipments' : `${path}?notificationRecord=${encodeURIComponent(event.sourceId)}`);
       const shipmentTitle = shipment ? (event.kind === 'shipment_production' ? 'Palet üretimi tamamlandı' : 'Palet depoya sevk edildi') : null;

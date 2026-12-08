@@ -1,6 +1,7 @@
 "use client"
 import { normalizeTaskPermissions } from '@/lib/task-permissions';
 import { RegistrationRequests } from '@/components/registration-requests';
+import { AdminPageAccessPanel } from '@/components/admin-page-access-panel';
 
 import * as React from "react"
 import { canManageLowerRole, mergeRolePermissionEdits } from '@/lib/role-hierarchy';
@@ -485,8 +486,10 @@ export default function PermissionsPage() {
             <TabsTrigger value="users" disabled={!canViewUsers}>Kullanıcılar</TabsTrigger>
             <TabsTrigger value="roles" disabled={!canManageRoles}>Roller ve Yetkiler</TabsTrigger>
             {hasPermission('view_registration_requests') && <TabsTrigger value="requests">Kayıt Talepleri</TabsTrigger>}
+            {isAdmin && <TabsTrigger value="pages">Sayfa Yönetimi</TabsTrigger>}
           </TabsList>
           {hasPermission('view_registration_requests') && <TabsContent value="requests"><RegistrationRequests /></TabsContent>}
+          {isAdmin && <TabsContent value="pages"><AdminPageAccessPanel /></TabsContent>}
           <TabsContent value="users">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-7">

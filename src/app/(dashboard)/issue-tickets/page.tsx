@@ -38,6 +38,7 @@ import {
 
 import { db } from "@/lib/firebase/config";
 import { useStore } from "@/lib/store";
+import { prepareWorkflowNotification } from "@/lib/workflow-notification-client";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { Badge } from "@/components/ui/badge";
@@ -259,6 +260,7 @@ export default function IssueTicketsPage() {
     try {
       const ticketRef = doc(collection(db, "issueTickets"));
       const eventRef = doc(collection(ticketRef, "events"));
+      const notice = await prepareWorkflowNotification(currentUser, "issue", ticketRef.id);
       const todayKey = format(new Date(), "yyyyMMdd");
       const counterRef = doc(db, "issueTicketCounters", todayKey);
       const ticketNo = await runTransaction(db, async (transaction) => {
@@ -302,9 +304,11 @@ export default function IssueTicketsPage() {
           authorName: currentUser.name.slice(0, 80),
           createdAt: serverTimestamp(),
         });
+        notice.write(transaction, null, { ticketNo: nextTicketNo, title, status: "Açık" });
 
         return nextTicketNo;
       });
+      notice.dispatch();
 
       setCreateForm(initialCreateForm);
       setIsCreateOpen(false);
@@ -360,6 +364,7 @@ export default function IssueTicketsPage() {
       const ticketRef = doc(db, "issueTickets", selectedTicket.id);
       const eventRef = doc(collection(ticketRef, "events"));
       const statusChanged = editStatus !== selectedTicket.status;
+      const notice = statusChanged ? await prepareWorkflowNotification(currentUser, "issue", selectedTicket.id) : null;
       const batch = writeBatch(db);
       batch.update(ticketRef, {
         status: editStatus,
@@ -379,7 +384,11 @@ export default function IssueTicketsPage() {
         authorName: currentUser.name.slice(0, 80),
         createdAt: serverTimestamp(),
       });
+      if (notice) {
+        notice.write(batch, { status: selectedTicket.status }, { ticketNo: selectedTicket.ticketNo, title: selectedTicket.title, status: editStatus });
+      }
       await batch.commit();
+      notice?.dispatch();
 
       setSelectedTicket(null);
       toast({ title: "Ticket güncellendi", description: `${selectedTicket.ticketNo} başarıyla güncellendi.` });

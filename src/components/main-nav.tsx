@@ -5,6 +5,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useStore } from "@/lib/store";
+import { isPagePathDisabled, PROTECTED_PAGE_HREFS, useDisabledPages } from "@/lib/page-access";
 import {
   LayoutDashboard,
   Cog,
@@ -357,8 +358,37 @@ export function availableDashboardShortcuts(hasPermission: CheckPermission) {
   return [...options.values()].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
 }
 
+export function getAllManageablePages(): { href: string; name: string; group: string }[] {
+  const seen = new Set<string>();
+  const list: { href: string; name: string; group: string }[] = [];
+  const add = (href: string, name: string, group: string) => {
+    if (!href || PROTECTED_PAGE_HREFS.has(href) || seen.has(href)) return;
+    seen.add(href);
+    list.push({ href, name, group });
+  };
+  for (const link of [...mainFactoryLinks, ...reportingLinks]) {
+    if (link.href === '/tasks') {
+      add('/tasks', 'Görevlerim', 'Görevler');
+      add('/tasks/calendar', 'Takvimim', 'Görevler');
+      add('/notification-settings', 'Bildirim Ayarları', 'Görevler');
+      continue;
+    }
+    if (link.subItems?.length) {
+      for (const sub of link.subItems) add(sub.href, sub.name, link.name);
+    } else {
+      add(link.href, link.name, 'Genel Sayfalar');
+    }
+  }
+  for (const link of capsuleFactoryLinks) {
+    add(link.href, link.name, 'Kapsül Fabrikası');
+  }
+  add('/settings', 'Ayarlar', 'Genel Sayfalar');
+  return list;
+}
+
 const NavContent = ({ links }: { links: NavLink[] }) => {
     const pathname = usePathname();
+    const { disabledPages } = useDisabledPages();
     const { 
         unreadAnnouncementsCount, 
         pendingQcApprovalCount, 
@@ -380,6 +410,9 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
                 if (!canViewLink) {
                     return null;
                 }
+                if (!link.subItems && link.href !== '/tasks' && isPagePathDisabled(link.href, disabledPages)) {
+                    return null;
+                }
 
                 const Icon = link.icon;
 
@@ -388,10 +421,16 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
                 }
 
                 if (link.href === '/tasks') {
-                    return <SidebarMenuItem key={link.name}><SidebarMenuButton asChild isActive={pathname === '/tasks'}><Link href="/tasks"><Icon /><span>Görevlerim</span>{taskTodoCount + taskInProgressCount + taskInReviewCount > 0 && <Badge variant="secondary" className="ml-auto">{taskTodoCount + taskInProgressCount + taskInReviewCount}</Badge>}</Link></SidebarMenuButton>{hasPermission('view_task_calendar') && <SidebarMenuSub><SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === '/tasks/calendar'}><Link href="/tasks/calendar"><Calendar /><span>Takvimim</span></Link></SidebarMenuSubButton></SidebarMenuSubItem></SidebarMenuSub>}<SidebarMenuSub><SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === '/notification-settings'}><Link href="/notification-settings"><Settings /><span>Bildirim Ayarları</span></Link></SidebarMenuSubButton></SidebarMenuSubItem></SidebarMenuSub></SidebarMenuItem>;
+                    const tasksHidden = isPagePathDisabled('/tasks', disabledPages);
+                    const calHidden = isPagePathDisabled('/tasks/calendar', disabledPages);
+                    const notifHidden = isPagePathDisabled('/notification-settings', disabledPages);
+                    if (tasksHidden && calHidden && notifHidden) return null;
+                    return <SidebarMenuItem key={link.name}>{!tasksHidden && <SidebarMenuButton asChild isActive={pathname === '/tasks'}><Link href="/tasks"><Icon /><span>Görevlerim</span>{taskTodoCount + taskInProgressCount + taskInReviewCount > 0 && <Badge variant="secondary" className="ml-auto">{taskTodoCount + taskInProgressCount + taskInReviewCount}</Badge>}</Link></SidebarMenuButton>}{hasPermission('view_task_calendar') && !calHidden && <SidebarMenuSub><SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === '/tasks/calendar'}><Link href="/tasks/calendar"><Calendar /><span>Takvimim</span></Link></SidebarMenuSubButton></SidebarMenuSubItem></SidebarMenuSub>}{!notifHidden && <SidebarMenuSub><SidebarMenuSubItem><SidebarMenuSubButton asChild isActive={pathname === '/notification-settings'}><Link href="/notification-settings"><Settings /><span>Bildirim Ayarları</span></Link></SidebarMenuSubButton></SidebarMenuSubItem></SidebarMenuSub>}</SidebarMenuItem>;
                 }
                 if (link.subItems) {
-                    const isActive = isSubItemActive(link.subItems);
+                    const visibleSubItems = link.subItems.filter(sub => canViewPermission(hasPermission, sub.permission) && !isPagePathDisabled(sub.href, disabledPages));
+                    if (!visibleSubItems.length) return null;
+                    const isActive = isSubItemActive(visibleSubItems);
                     return (
                         <Collapsible key={link.name} asChild defaultOpen={isActive}>
                             <SidebarMenuItem>
@@ -415,10 +454,7 @@ const NavContent = ({ links }: { links: NavLink[] }) => {
                                 </CollapsibleTrigger>
                                 <CollapsibleContent className="pl-6 pt-1">
                                     <SidebarMenu>
-                                        {link.subItems.map(subItem => {
-                                            if (!canViewPermission(hasPermission, subItem.permission)) {
-                                                return null;
-                                            }
+                                        {visibleSubItems.map(subItem => {
                                             const SubIcon = subItem.icon;
                                             return (
                                                 <SidebarMenuItem key={subItem.name}>
