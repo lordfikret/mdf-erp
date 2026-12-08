@@ -29,6 +29,7 @@ export type PalletLotSummary = {
   productName: string;
   boxCount: number;
   quantity: number;
+  hasMixedBox?: boolean;
 };
 
 export const getPalletBoxCount = (pallet: ShipmentPallet) => pallet.allocations.reduce((sum, item) => sum + item.boxCount, 0);
@@ -56,9 +57,13 @@ export const groupPalletAllocations = (allocations: ShipmentPalletAllocation[]):
       productName: allocation.productName,
       boxCount: 0,
       quantity: 0,
+      hasMixedBox: false,
     };
-    current.boxCount += allocation.boxCount;
+    current.boxCount = Number((current.boxCount + allocation.boxCount).toFixed(4));
     current.quantity += allocation.totalQuantity;
+    if (allocation.mixedBoxGroupId || !Number.isInteger(allocation.boxCount)) {
+      current.hasMixedBox = true;
+    }
     grouped.set(allocation.lotId, current);
   });
   return [...grouped.values()];
@@ -122,6 +127,9 @@ export const getShipmentPlanningTotals = (shipment: Shipment) => {
     : 0;
   const targetQuantity = plannedQuantity > 0 ? plannedQuantity : totalLotQuantity;
   const remainingQuantity = Math.max(0, targetQuantity - allocatedQuantity);
+  const exceededQuantity = Math.max(0, allocatedQuantity - targetQuantity);
+  const isOverTarget = targetQuantity > 0 && allocatedQuantity > targetQuantity;
+  const rawCompletionRate = targetQuantity > 0 ? (allocatedQuantity / targetQuantity) * 100 : 0;
   return {
     totalLotQuantity,
     plannedQuantity,
@@ -129,10 +137,13 @@ export const getShipmentPlanningTotals = (shipment: Shipment) => {
     allocatedQuantity,
     unallocatedQuantity: Math.max(0, totalLotQuantity - allocatedQuantity),
     remainingQuantity,
-    boxCount,
+    exceededQuantity,
+    isOverTarget,
+    boxCount: Number(boxCount.toFixed(4)),
     lotWitnessSampleCount,
     legacyPalletWitnessSampleCount,
     witnessSampleCount,
-    completionRate: targetQuantity > 0 ? Math.min(100, (allocatedQuantity / targetQuantity) * 100) : 0,
+    completionRate: Math.min(100, rawCompletionRate),
+    rawCompletionRate,
   };
 };

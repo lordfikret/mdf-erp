@@ -42,8 +42,8 @@ function IsometricPallet({ pallet, className, compact }: { pallet: ShipmentPalle
   // Farklı yönlerdeki koli genişlikleri paletin toplam genişliğine ölçeklenir.
   const rowPatternScale = loadWidth / (cartonWidth * 2 + cartonDepth * 2);
   const maxBoxes = 360;
-  const totalBoxCount = getPalletBoxCount(pallet);
-  const visibleCount = Math.min(totalBoxCount, maxBoxes);
+  const totalBoxCount = Number(getPalletBoxCount(pallet).toFixed(4));
+  const visibleCount = Math.min(Math.ceil(totalBoxCount), maxBoxes);
   const layerCount = Math.max(1, Math.ceil(Math.max(visibleCount, 1) / layerCapacity));
   const halfBoxWidth = 15;
   const halfBoxDepth = 6.2;
@@ -54,10 +54,25 @@ function IsometricPallet({ pallet, className, compact }: { pallet: ShipmentPalle
   ];
   const visibleBoxes = React.useMemo(() => {
     const result: Array<{ id: string; productName: string; lotNumber: string; quantity: number; color: IsometricPalette }> = [];
+    const seenMixedGroups = new Set<string>();
     for (const allocation of pallet.allocations) {
       const remaining = visibleCount - result.length;
       if (remaining <= 0) break;
-      for (let index = 0; index < Math.min(allocation.boxCount, remaining); index += 1) {
+      if (allocation.mixedBoxGroupId) {
+        if (seenMixedGroups.has(allocation.mixedBoxGroupId)) continue;
+        seenMixedGroups.add(allocation.mixedBoxGroupId);
+        const siblings = pallet.allocations.filter(item => item.mixedBoxGroupId === allocation.mixedBoxGroupId);
+        result.push({
+          id: `mixed-${allocation.mixedBoxGroupId}`,
+          productName: siblings.map(item => item.productName).filter((v, i, a) => a.indexOf(v) === i).join(' / '),
+          lotNumber: siblings.map(item => item.lotNumber).join(' + '),
+          quantity: siblings.reduce((sum, item) => sum + item.totalQuantity, 0),
+          color: isometricColors[colorIndex(allocation.mixedBoxGroupId)],
+        });
+        continue;
+      }
+      const boxLoops = Math.min(Math.ceil(allocation.boxCount), remaining);
+      for (let index = 0; index < boxLoops; index += 1) {
         result.push({
           id: `${allocation.id}-${index}`,
           productName: allocation.productName,
@@ -228,7 +243,7 @@ function IsometricPallet({ pallet, className, compact }: { pallet: ShipmentPalle
       </svg>
       <div className="relative mt-1 flex items-center justify-between text-xs">
         <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">{pallet.code}</span>
-        <span className="rounded-full bg-background/90 px-2 py-1 font-semibold shadow-sm">{totalBoxCount} koli</span>
+        <span className="rounded-full bg-background/90 px-2 py-1 font-semibold shadow-sm">{totalBoxCount.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} koli</span>
       </div>
     </div>
   );

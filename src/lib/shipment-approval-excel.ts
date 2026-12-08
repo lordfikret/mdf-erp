@@ -95,7 +95,7 @@ function buildShipmentSummarySheet(workbook: Workbook, shipment: Shipment, marki
       columns.filter(({ index }) => index >= 1 && index <= values.length).forEach(({ left, right, index }) => {
         const value = values[index - 1];
         const cell = cellBlock(sheet, row, left, row, right, value, { center: true, size: 11 });
-        if (typeof value === 'number') cell.numFmt = '#,##0';
+        if (typeof value === 'number') cell.numFmt = index === 5 ? '#,##0.##' : '#,##0';
       });
       sheet.getRow(row).height = rowHeight(28);
     });

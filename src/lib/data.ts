@@ -226,6 +226,8 @@ export type ShipmentPalletAllocation = {
   boxCount: number;
   quantityPerBox: number;
   totalQuantity: number;
+  /** Aynı fiziksel kolide birleştirilen 2 lotun ortak grup kimliği. */
+  mixedBoxGroupId?: string;
   createdAt: string;
   createdBy: string;
   lastEditRequestId?: string;
