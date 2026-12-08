@@ -21,7 +21,7 @@ export type MixedBoxItemInput = {
 
 export type MixedBoxInput = {
   requestId: string
-  items: [MixedBoxItemInput, MixedBoxItemInput]
+  items: MixedBoxItemInput[]
 }
 
 const normalizeLot = (value: string) => value.trim().toLocaleLowerCase('tr-TR')
@@ -36,9 +36,9 @@ export function planPalletBoxesChange(shipment: Shipment, palletId: string, inpu
   const lotNumber = input.lotNumber.trim()
   const productName = input.productName.trim()
   if (!lotNumber || !productName) throw new Error('Lot numarası ve ürün adı zorunludur.')
-  const isHalfBoxEdit = Boolean(input.allocationId && input.boxCount === 0.5)
-  const total = isHalfBoxEdit ? input.quantityPerBox : input.boxCount * input.quantityPerBox
-  if (isHalfBoxEdit) {
+  const isPartialBoxEdit = Boolean(input.allocationId && input.boxCount > 0 && input.boxCount < 1)
+  const total = isPartialBoxEdit ? input.quantityPerBox : input.boxCount * input.quantityPerBox
+  if (isPartialBoxEdit) {
     if (!Number.isSafeInteger(input.quantityPerBox) || input.quantityPerBox <= 0) throw new Error('Karışık koli adedi pozitif tam sayı olmalıdır.')
   } else if (![input.boxCount, input.quantityPerBox, total].every(value => Number.isSafeInteger(value) && value > 0)) {
     throw new Error('Koli sayısı ve koli başı adet pozitif tam sayı olmalıdır.')
@@ -94,14 +94,15 @@ export function planPalletBoxesChange(shipment: Shipment, palletId: string, inpu
   return { lots: nextLots, pallet: { ...pallet, allocations }, old, allocation }
 }
 
-/** 1 fiziksel koliye 2 farklı lot ekler (her lot 0,5 koli olarak kaydedilir, toplam 1 koli). */
+/** 1 fiziksel koliye 2 veya daha fazla farklı lot ekler (toplam 1 koli). */
 export function planMixedBoxAddition(
   shipment: Shipment,
   palletId: string,
   input: MixedBoxInput,
-  context: { newLotIds: [string, string]; now: string; userName: string }
+  context: { createLotId: (index: number) => string; now: string; userName: string }
 ) {
   if (!/^[a-zA-Z0-9-]{8,100}$/.test(input.requestId)) throw new Error('İşlem kimliği geçersiz.')
+  if (!Array.isArray(input.items) || input.items.length < 2) throw new Error('Karışık koli için en az 2 farklı lot girmelisiniz.')
   const pallet = shipment.pallets?.find(item => item.id === palletId)
   if (!pallet) throw new Error('Palet bulunamadı.')
 
@@ -116,16 +117,21 @@ export function planMixedBoxAddition(
   }))
 
   for (const item of normalizedItems) {
-    if (!item.lotNumber || !item.productName) throw new Error('Her iki lot için lot numarası ve ürün adı zorunludur.')
-    if (!Number.isSafeInteger(item.quantity) || item.quantity <= 0) throw new Error('Her iki lot için adet pozitif tam sayı olmalıdır.')
+    if (!item.lotNumber || !item.productName) throw new Error('Tüm lotlar için lot numarası ve ürün adı zorunludur.')
+    if (!Number.isSafeInteger(item.quantity) || item.quantity <= 0) throw new Error('Tüm lotlar için adet pozitif tam sayı olmalıdır.')
     if (!Number.isSafeInteger(item.witnessSampleCount) || item.witnessSampleCount < 0 || item.witnessSampleCount > item.quantity) {
       throw new Error('Şahit numune adedi ürün adedini aşamaz.')
     }
   }
 
-  if (normalizeLot(normalizedItems[0].lotNumber) === normalizeLot(normalizedItems[1].lotNumber)) {
-    throw new Error('Karışık koli için iki farklı lot numarası girmelisiniz.')
+  const uniqueNormalized = new Set(normalizedItems.map(item => normalizeLot(item.lotNumber)))
+  if (uniqueNormalized.size !== normalizedItems.length) {
+    throw new Error('Karışık koli içindeki tüm lot numaraları birbirinden farklı olmalıdır.')
   }
+
+  const count = normalizedItems.length
+  const baseShare = Number((1 / count).toFixed(4))
+  const lastShare = Number((1 - baseShare * (count - 1)).toFixed(4))
 
   const nextLots: ShipmentLot[] = [...(shipment.lots || [])]
   const newAllocations: ShipmentPalletAllocation[] = []
@@ -155,7 +161,7 @@ export function planMixedBoxAddition(
         nextLots[lotIndex] = { ...existing, quantity: existing.quantity + deficit }
       }
     } else {
-      targetId = context.newLotIds[index]
+      targetId = context.createLotId(index)
       resolvedLotNumber = item.lotNumber
       nextLots.push({
         id: targetId,
@@ -168,12 +174,13 @@ export function planMixedBoxAddition(
       })
     }
 
+    const boxShare = index === count - 1 ? lastShare : baseShare
     newAllocations.push({
       id: `${input.requestId}-${index + 1}`,
       lotId: targetId,
       lotNumber: resolvedLotNumber,
       productName: item.productName,
-      boxCount: 0.5,
+      boxCount: boxShare,
       quantityPerBox: item.quantity,
       totalQuantity: item.quantity,
       mixedBoxGroupId: input.requestId,

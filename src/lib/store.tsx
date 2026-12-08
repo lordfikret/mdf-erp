@@ -3607,23 +3607,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const saveShipmentMixedBox = React.useCallback(async (shipmentId: string, palletId: string, input: MixedBoxInput) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Palet içeriğini düzenleme yetkiniz bulunmuyor.');
-    const newLotIds: [string, string] = [createShipmentEntityId('LOT'), createShipmentEntityId('LOT')];
+    const lotIds = input.items.map(() => createShipmentEntityId('LOT'));
     await runTransaction(db, async transaction => {
       const shipmentRef = doc(db, 'shipments', shipmentId);
       const snapshot = await transaction.get(shipmentRef);
       if (!snapshot.exists()) throw new Error('Sevkiyat kaydı bulunamadı.');
       const shipment = snapshot.data() as Shipment;
       const now = new Date().toISOString();
-      const change = planMixedBoxAddition(shipment, palletId, input, { newLotIds, now, userName: currentUser.name });
+      const change = planMixedBoxAddition(shipment, palletId, input, { createLotId: index => lotIds[index] || createShipmentEntityId('LOT'), now, userName: currentUser.name });
       if (!change) return;
-      const [first, second] = change.allocations;
-      const totalQty = first.totalQuantity + second.totalQuantity;
+      const totalQty = change.allocations.reduce((sum, item) => sum + item.totalQuantity, 0);
+      const summary = change.allocations.map(item => `${item.lotNumber} (${item.totalQuantity.toLocaleString('tr-TR')} adet)`).join(' + ');
       const activity: ShipmentActivity = {
         id: createShipmentEntityId('SHA'),
         action: 'boxes_added',
         timestamp: now,
         userName: currentUser.name,
-        detail: `${change.pallet.name} üzerine 1 karışık koli eklendi: ${first.lotNumber} (${first.totalQuantity.toLocaleString('tr-TR')} adet) + ${second.lotNumber} (${second.totalQuantity.toLocaleString('tr-TR')} adet) = ${totalQty.toLocaleString('tr-TR')} adet.`,
+        detail: `${change.pallet.name} üzerine 1 karışık koli eklendi: ${summary} = ${totalQty.toLocaleString('tr-TR')} adet.`,
       };
       transaction.update(shipmentRef, {
         lots: change.lots,
@@ -3637,7 +3637,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const removeShipmentBoxes = React.useCallback(async (shipmentId: string, palletId: string, lotId: string, boxCount: number) => {
     const currentUser = state.currentUser;
     if (!currentUser || !hasShipmentPermission('edit_shipments')) throw new Error('Koli çıkarma yetkiniz bulunmuyor.');
-    const requestedCount = Math.round(boxCount * 2) / 2;
+    const requestedCount = Number(boxCount.toFixed(4));
     if (!Number.isFinite(requestedCount) || requestedCount <= 0) throw new Error('Çıkarılacak koli sayısı sıfırdan büyük olmalıdır.');
     await runTransaction(db, async transaction => {
       const shipmentRef = doc(db, 'shipments', shipmentId);
