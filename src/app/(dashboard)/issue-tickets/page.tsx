@@ -201,10 +201,15 @@ export default function IssueTicketsPage() {
       if (options.to) {
         constraints.push(where("createdAt", "<=", Timestamp.fromDate(endOfDay(new Date(`${options.to}T00:00:00`)))));
       }
-      constraints.push(orderBy("createdAt", "desc"), limit(options.recordLimit));
+      const fetchLimit = canManage ? options.recordLimit : Math.max(options.recordLimit * 5, 100);
+      constraints.push(orderBy("createdAt", "desc"), limit(fetchLimit));
 
       const snapshot = await getDocs(query(collection(db, "issueTickets"), ...constraints));
-      setTickets(snapshot.docs.map(ticketDoc => ({ id: ticketDoc.id, ...ticketDoc.data() } as IssueTicket)));
+      const allLoaded = snapshot.docs.map(ticketDoc => ({ id: ticketDoc.id, ...ticketDoc.data() } as IssueTicket));
+      const scoped = canManage
+        ? allLoaded
+        : allLoaded.filter(ticket => ticket.reporterId === currentUser?.id).slice(0, options.recordLimit);
+      setTickets(scoped);
       setLoadedScope(options);
     } catch (error) {
       console.error("Sorun bildirimleri yüklenemedi:", error);
@@ -212,7 +217,7 @@ export default function IssueTicketsPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [canView, toast]);
+  }, [canView, canManage, currentUser?.id, toast]);
 
   React.useEffect(() => {
     if (canView) {

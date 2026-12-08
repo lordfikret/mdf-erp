@@ -85,10 +85,7 @@ export function workflowPermissions(role: string, permissions: Partial<Record<Pe
 }
 export function workflowRecipient(event: Pick<WorkflowEvent, 'module' | 'kind' | 'status'>, role: string, permissions: Partial<Record<Permission, boolean>>) {
   const has = workflowPermissions(role, permissions);
-  if (event.module === 'issue') {
-    if (event.kind === 'issue_created') return has('manage_issue_tickets');
-    return has('view_issue_tickets') || has('manage_issue_tickets');
-  }
+  if (event.module === 'issue') return has('manage_issue_tickets');
   if (event.module === 'shipment') return has('view_general_shipments') || has('manage_shipments');
   if (event.module === 'overtime') return has('view_overtime') || has('view_own_overtime');
   if (!has(workflowViews[event.module])) return false;
@@ -124,7 +121,7 @@ export function workflowPublisher(event: WorkflowEvent, role: string, permission
   return has('manage_quarantine');
 }
 export function workflowCandidatePermissions(module: WorkflowModule): Permission[] {
-  if (module === 'issue') return ['view_issue_tickets', 'manage_issue_tickets'];
+  if (module === 'issue') return ['manage_issue_tickets'];
   if (module === 'shipment') return ['view_general_shipments', 'manage_shipments'];
   if (module === 'overtime') return ['view_overtime', 'view_own_overtime'];
   return module === 'cup' ? ['view_shipments', 'create_cup_shipment', 'review_cup_shipment_qc', 'review_cup_shipment_kf', 'review_cup_shipment_conditional'] : module === 'gkk' ? ['view_gkk_tracking', 'view_quality_control', 'create_gkk_item', 'edit_gkk_item', 'edit_gkk_reports', 'manage_gkk_definitions'] : ['view_quarantine', 'manage_quarantine', 'approve_quarantine_release', 'approve_quarantine_gm'];

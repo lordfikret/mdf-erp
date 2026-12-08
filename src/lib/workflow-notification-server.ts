@@ -19,6 +19,13 @@ export async function workflowTargets(db: Firestore, event: WorkflowEvent, roles
     participants = knownParticipants ?? await overtimeTargets(db, event, source);
     if (!overtimePending) return participants;
   }
+  if (event.module === 'issue' && event.kind === 'issue_updated') {
+    const ticket = (await db.collection('issueTickets').doc(event.sourceId).get()).data();
+    const reporterId = typeof ticket?.reporterId === 'string' ? ticket.reporterId : '';
+    if (validId(reporterId) && reporterId !== event.actorId) {
+      participants = [reporterId];
+    }
+  }
   const eligible = (role: string, permissions: Record<string, boolean>) => overtimePending ? approver(role, permissions) : workflowRecipient(event, role, permissions);
   const roleIds = [...new Set(['Admin', ...[...roles].filter(([role, permissions]) => eligible(role, permissions)).map(([role]) => role)])];
   const candidates = new Map<string, FirebaseFirestore.DocumentData>();
