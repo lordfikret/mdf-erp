@@ -37,10 +37,157 @@ function cellBlock(sheet: Worksheet, top: number, left: number, bottom: number, 
   return master;
 }
 
+const shipmentColumns = [[1, 1], [2, 3], [4, 4], [5, 5], [6, 7], [8, 8], [9, 10], [11, 12], [13, 14]] as const;
+
+function buildShipmentSummarySheet(workbook: Workbook, shipment: Shipment, marking: string, fields: ShipmentApprovalExcelFields) {
+  const sheet = workbook.addWorksheet('SHIPMENT', {
+    pageSetup: {
+      paperSize: 9,
+      orientation: 'landscape',
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      horizontalCentered: true,
+      margins: { left: 0.25, right: 0.25, top: 0.3, bottom: 0.3, header: 0, footer: 0 },
+    },
+    properties: { defaultRowHeight: rowHeight(24) },
+    views: [{ showGridLines: false }],
+  });
+  sheet.columns = [9.5, 25.5, 10, 24.5, 13, 10, 6, 10, 7.5, 8.5, 6.5, 6.5, 7.5, 8.5].map(width => ({ width }));
+
+  const columns = shipmentColumns.map(([left, right], index) => ({
+    left,
+    right: index === 2 && fields.sku === false ? 5 : right,
+    index,
+  })).filter(({ index }) => index !== 3 || fields.sku !== false);
+
+  const headers = ['PALLET', 'PRODUCT', 'Case Headstamp / FMJ Type', 'SKU', 'LOT', 'BOX', 'PCS', 'TOTAL BOX', 'TOTAL PCS'];
+  columns.forEach(({ left, right, index }) => {
+    cellBlock(sheet, 1, left, 1, right, headers[index], {
+      fill: gray,
+      bold: true,
+      center: true,
+      size: 12,
+      border: { top: medium, bottom: medium, left: index === 0 ? medium : thin, right: index === 8 ? medium : thin },
+    });
+  });
+  sheet.getRow(1).height = rowHeight(34);
+
+  let currentRow = 2;
+  let grandBoxes = 0;
+  let grandPcs = 0;
+
+  (shipment.pallets || []).forEach((pallet, palletIndex) => {
+    const grouped = groupPalletAllocations(pallet.allocations);
+    const rows = grouped.length ? grouped : [null];
+    const firstRow = currentRow;
+
+    rows.forEach((item) => {
+      const row = currentRow++;
+      const values = [
+        item?.productName || shipment.productName || shipment.product || '',
+        marking,
+        shipment.sku || '',
+        item?.lotNumber || '',
+        item?.boxCount || 0,
+        item?.quantity || 0,
+      ];
+      columns.filter(({ index }) => index >= 1 && index <= values.length).forEach(({ left, right, index }) => {
+        const value = values[index - 1];
+        const cell = cellBlock(sheet, row, left, row, right, value, { center: true, size: 11 });
+        if (typeof value === 'number') cell.numFmt = '#,##0';
+      });
+      sheet.getRow(row).height = rowHeight(28);
+    });
+
+    const lastRow = currentRow - 1;
+    const palletBoxes = getPalletBoxCount(pallet);
+    const palletPcs = getPalletQuantity(pallet);
+    grandBoxes += palletBoxes;
+    grandPcs += palletPcs;
+
+    cellBlock(sheet, firstRow, 1, lastRow, 1, palletIndex + 1, {
+      bold: true,
+      center: true,
+      size: 12,
+      border: { left: medium, top: thin, bottom: medium },
+    });
+    const totalBox = cellBlock(sheet, firstRow, 11, lastRow, 12, null, {
+      bold: true,
+      center: true,
+      size: 11,
+      border: { bottom: medium },
+    });
+    const totalPcs = cellBlock(sheet, firstRow, 13, lastRow, 14, null, {
+      bold: true,
+      center: true,
+      size: 11,
+      border: { right: medium, bottom: medium },
+    });
+    totalBox.value = { formula: `SUM(H${firstRow}:H${lastRow})`, result: palletBoxes };
+    totalPcs.value = { formula: `SUM(I${firstRow}:I${lastRow})`, result: palletPcs };
+    totalBox.numFmt = totalPcs.numFmt = '#,##0';
+  });
+
+  const lastDataRow = Math.max(2, currentRow - 1);
+  const grandRow = currentRow;
+  cellBlock(sheet, grandRow, 1, grandRow, 7, 'GRAND TOTAL', {
+    bold: true,
+    center: true,
+    size: 15,
+    fill: gray,
+    border: { top: medium, bottom: medium, left: medium, right: thin },
+  });
+  const grandBoxCell = cellBlock(sheet, grandRow, 8, grandRow, 8, null, {
+    bold: true,
+    center: true,
+    size: 15,
+    fill: gray,
+    border: { top: medium, bottom: medium },
+  });
+  const grandPcsCell = cellBlock(sheet, grandRow, 9, grandRow, 10, null, {
+    bold: true,
+    center: true,
+    size: 15,
+    fill: gray,
+    border: { top: medium, bottom: medium },
+  });
+  const grandTotalBoxCell = cellBlock(sheet, grandRow, 11, grandRow, 12, null, {
+    bold: true,
+    center: true,
+    size: 15,
+    fill: gray,
+    border: { top: medium, bottom: medium },
+  });
+  const grandTotalPcsCell = cellBlock(sheet, grandRow, 13, grandRow, 14, null, {
+    bold: true,
+    center: true,
+    size: 15,
+    fill: gray,
+    border: { top: medium, bottom: medium, right: medium },
+  });
+
+  if (currentRow > 2) {
+    grandBoxCell.value = { formula: `SUM(H2:H${lastDataRow})`, result: grandBoxes };
+    grandPcsCell.value = { formula: `SUM(I2:I${lastDataRow})`, result: grandPcs };
+    grandTotalBoxCell.value = { formula: `SUM(K2:K${lastDataRow})`, result: grandBoxes };
+    grandTotalPcsCell.value = { formula: `SUM(M2:M${lastDataRow})`, result: grandPcs };
+  } else {
+    grandBoxCell.value = grandBoxes;
+    grandPcsCell.value = grandPcs;
+    grandTotalBoxCell.value = grandBoxes;
+    grandTotalPcsCell.value = grandPcs;
+  }
+  grandBoxCell.numFmt = grandPcsCell.numFmt = grandTotalBoxCell.numFmt = grandTotalPcsCell.numFmt = '#,##0';
+  sheet.getRow(grandRow).height = rowHeight(42);
+  sheet.pageSetup.printArea = `A1:N${grandRow}`;
+}
+
 export async function buildShipmentApprovalWorkbook(shipment: Shipment, marking: string, logo?: ArrayBuffer, fields: ShipmentApprovalExcelFields = {}): Promise<Workbook> {
   const ExcelJS = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'MEDEF';
+  buildShipmentSummarySheet(workbook, shipment, marking, fields);
   const includeHeading = fields.heading !== false;
   const logoId = logo && includeHeading ? workbook.addImage({ buffer: logo as unknown as Parameters<Workbook['addImage']>[0]['buffer'], extension: 'png' }) : undefined;
   const columns = palletColumns.map(([left, right], index) => ({
