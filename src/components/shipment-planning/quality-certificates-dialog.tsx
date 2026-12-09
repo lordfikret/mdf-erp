@@ -189,8 +189,8 @@ function QualityCertificateSheetPage({
                 <th style={{ width: '19%' }}>{template.dimensions.fullLengthLabel?.trim() || 'Full Lenght'}</th>
                 <th style={{ width: '19%' }}>{template.dimensions.cartridgeWeightLabel?.trim() || 'Cartridge Weight'}</th>
                 <th style={{ width: '20%' }}>{template.dimensions.bulletExtForceLabel?.trim() || 'Bullet Ext. Force'}</th>
-                <th style={{ width: '17%' }}>FULL FORM GAUGE</th>
-                <th style={{ width: '17%' }}>FULL LENGHT GAUGE</th>
+                <th style={{ width: '17%' }}>{template.dimensions.fullFormGaugeLabel?.trim() || 'FULL FORM GAUGE'}</th>
+                <th style={{ width: '17%' }}>{template.dimensions.fullLengthGaugeLabel?.trim() || 'FULL LENGHT GAUGE'}</th>
               </tr>
               <tr className="qc-spec-row">
                 <td>{fullLenSpec}</td>
@@ -846,6 +846,10 @@ export function QualityCertificatesDialog({
                     <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Boy Spec Yazısı</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.fullLengthSpec || ''} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullLengthSpec: e.target.value } }))} placeholder="28.89 - 29.69" /></div>
                     <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Ağırlık Spec Yazısı</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.cartridgeWeightSpec} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, cartridgeWeightSpec: e.target.value } }))} /></div>
                     <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Çekme Kuvveti Spec</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.bulletExtForceSpec} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, bulletExtForceSpec: e.target.value } }))} /></div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 border-t pt-2">
+                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">1. Mastar Başlığı</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.fullFormGaugeLabel ?? 'FULL FORM GAUGE'} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullFormGaugeLabel: e.target.value } }))} placeholder="FULL FORM GAUGE" /></div>
+                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">2. Mastar Başlığı</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.fullLengthGaugeLabel ?? 'FULL LENGHT GAUGE'} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullLengthGaugeLabel: e.target.value } }))} placeholder="FULL LENGHT GAUGE" /></div>
                   </div>
                 </div>
 

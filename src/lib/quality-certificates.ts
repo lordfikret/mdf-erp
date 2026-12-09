@@ -30,6 +30,8 @@ export type QualityCertificateTemplate = {
     bulletExtForce: MinMaxRange;
     bulletExtForceLabel?: string;
     bulletExtForceSpec: string;
+    fullFormGaugeLabel?: string;
+    fullLengthGaugeLabel?: string;
   };
   epvat: {
     pressure: MinMaxRange;
@@ -191,6 +193,8 @@ function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: Q
       bulletExtForce: { ...fallback.dimensions.bulletExtForce, ...(raw.dimensions?.bulletExtForce || {}) },
       bulletExtForceLabel: raw.dimensions?.bulletExtForceLabel ?? fallback.dimensions.bulletExtForceLabel ?? 'Bullet Ext. Force',
       bulletExtForceSpec: raw.dimensions?.bulletExtForceSpec ?? fallback.dimensions.bulletExtForceSpec,
+      fullFormGaugeLabel: raw.dimensions?.fullFormGaugeLabel ?? fallback.dimensions.fullFormGaugeLabel ?? 'FULL FORM GAUGE',
+      fullLengthGaugeLabel: raw.dimensions?.fullLengthGaugeLabel ?? fallback.dimensions.fullLengthGaugeLabel ?? 'FULL LENGHT GAUGE',
     },
     epvat: {
       pressure: { ...fallback.epvat.pressure, ...(raw.epvat?.pressure || {}) },
