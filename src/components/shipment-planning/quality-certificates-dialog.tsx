@@ -25,6 +25,16 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 type CertificatePrintContext = {
   shipment: Shipment;
@@ -428,6 +438,7 @@ export function QualityCertificatesDialog({
   const [selectedTemplateId, setSelectedTemplateId] = React.useState<string>(DEFAULT_QUALITY_CERTIFICATE_TEMPLATES[0].id);
   const [loading, setLoading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false);
 
   // Basım sekmesindeki anlık override alanları
   const [startCertNumber, setStartCertNumber] = React.useState('QC-FFKK-9CRT-260001');
@@ -535,6 +546,7 @@ export function QualityCertificatesDialog({
     applyTemplateToPrintFields(remaining[0]);
     try {
       await saveQualityCertificateTemplates(remaining);
+      setDeleteConfirmOpen(false);
       toast({ title: 'Şablon silindi' });
     } catch (error) {
       toast({ title: 'Silinemedi', description: error instanceof Error ? error.message : 'Şablon silinemedi.', variant: 'destructive' });
@@ -616,6 +628,7 @@ export function QualityCertificatesDialog({
   if (!shipment) return null;
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1rem)] max-w-5xl flex-col gap-3 p-4 sm:p-6">
         <DialogHeader>
@@ -766,7 +779,7 @@ export function QualityCertificatesDialog({
                     <Copy className="mr-1 h-3.5 w-3.5" />Kopyala
                   </Button>
                   {templates.length > 1 && (
-                    <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs text-destructive hover:text-destructive" onClick={handleDeleteTemplate} title="Seçili şablonu sil">
+                    <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs text-destructive hover:text-destructive" onClick={() => setDeleteConfirmOpen(true)} title="Seçili şablonu sil">
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   )}
@@ -930,6 +943,30 @@ export function QualityCertificatesDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>“{activeTemplate.name}” şablonu silinsin mi?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Bu şablon ve içindeki tüm kalite değerleri kalıcı olarak silinecektir. Bu işlem geri alınamaz.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Vazgeç</AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={event => {
+              event.preventDefault();
+              void handleDeleteTemplate();
+            }}
+          >
+            Şablonu Sil
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }
 
