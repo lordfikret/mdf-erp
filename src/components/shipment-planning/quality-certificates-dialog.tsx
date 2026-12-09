@@ -467,6 +467,8 @@ export function QualityCertificatesDialog({
       ...base,
       id: newId,
       name: duplicateCurrent ? `${base.name} (Kopya)` : `Yeni Şablon ${templates.length + 1}`,
+      controlledByName: duplicateCurrent ? base.controlledByName : '',
+      approvedByName: duplicateCurrent ? base.approvedByName : '',
       dimensions: {
         ...base.dimensions,
         fullLength: { ...base.dimensions.fullLength },
@@ -780,9 +782,9 @@ export function QualityCertificatesDialog({
                 <div className="space-y-3 rounded-xl border p-3.5">
                   <h4 className="text-sm font-semibold">Kontrol ve Onay (Controlled / Approval By)</h4>
                   <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-1"><Label className="text-xs">Controlled By (Ad Soyad)</Label><Input className="h-8 text-xs" value={activeTemplate.controlledByName} onChange={e => updateActiveTemplate(prev => ({ ...prev, controlledByName: e.target.value }))} /></div>
+                    <div className="space-y-1"><Label className="text-xs">Controlled By (Ad Soyad)</Label><Input className="h-8 text-xs" value={activeTemplate.controlledByName} onChange={e => updateActiveTemplate(prev => ({ ...prev, controlledByName: e.target.value }))} placeholder="Ad Soyad giriniz" /></div>
                     <div className="space-y-1"><Label className="text-xs">Ünvan</Label><Input className="h-8 text-xs" value={activeTemplate.controlledByTitle} onChange={e => updateActiveTemplate(prev => ({ ...prev, controlledByTitle: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label className="text-xs">Approval By (Ad Soyad)</Label><Input className="h-8 text-xs" value={activeTemplate.approvedByName} onChange={e => updateActiveTemplate(prev => ({ ...prev, approvedByName: e.target.value }))} /></div>
+                    <div className="space-y-1"><Label className="text-xs">Approval By (Ad Soyad)</Label><Input className="h-8 text-xs" value={activeTemplate.approvedByName} onChange={e => updateActiveTemplate(prev => ({ ...prev, approvedByName: e.target.value }))} placeholder="Ad Soyad giriniz" /></div>
                     <div className="space-y-1"><Label className="text-xs">Ünvan</Label><Input className="h-8 text-xs" value={activeTemplate.approvedByTitle} onChange={e => updateActiveTemplate(prev => ({ ...prev, approvedByTitle: e.target.value }))} /></div>
                   </div>
                 </div>
