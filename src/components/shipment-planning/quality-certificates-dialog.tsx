@@ -344,7 +344,7 @@ const CERTIFICATE_PRINT_CSS = `
   .qc-header-table td { border: 1px solid #000; padding: 3px 6px; font-size: 9pt; }
   .qc-logo-cell { width: 22%; text-align: center; vertical-align: middle; }
   .qc-logo { max-height: 44px; max-width: 110px; object-fit: contain; }
-  .qc-title-cell { width: 46%; text-align: center; font-size: 22pt; font-weight: 800; letter-spacing: 0.8px; }
+  .qc-header-table td.qc-title-cell { width: 46%; text-align: center; font-size: 24pt !important; font-weight: 800; letter-spacing: 0.8px; white-space: nowrap; }
   .qc-doc-label { width: 18%; font-weight: 600; font-size: 8pt; background: #f3f4f6; }
   .qc-doc-val { width: 14%; text-align: center; font-size: 8.5pt; }
   .qc-info-table { margin-top: 6px; }
