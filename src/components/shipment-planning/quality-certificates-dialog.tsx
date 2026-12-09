@@ -46,8 +46,9 @@ function QualityCertificateListPage({
   rows: CertificateLotRow[];
   ctx: CertificatePrintContext;
 }) {
+  const listDensity = rows.length > 32 ? 'qc-list-tight' : rows.length > 18 ? 'qc-list-compact' : 'qc-list-normal';
   return (
-    <div className="qc-page qc-list-page">
+    <div className={`qc-page qc-list-page ${listDensity}`}>
       <div className="qc-list-header">
         <img src={ctx.logoUrl} alt="MD Logo" className="qc-list-logo" />
         <h1 className="qc-list-title">QUALITY CERTIFICATE LIST</h1>
@@ -98,9 +99,16 @@ function QualityCertificateSheetPage({
   const fullLenSpec = template.dimensions.fullLengthSpec?.trim() || `${Math.min(template.dimensions.fullLength.min, template.dimensions.fullLength.max).toFixed(2)} - ${Math.max(template.dimensions.fullLength.min, template.dimensions.fullLength.max).toFixed(2)}`;
   const visualItems = template.visualDefects?.length ? template.visualDefects : VISUAL_DEFECT_ITEMS;
   const leakPass = template.leakTest.nok <= 1;
+  const sampleCount = data.dimensions.length;
+  const rightRowCount = visualItems.length + (template.leakTest.enabled !== false ? 4 : 0);
+  const densityClass = (sampleCount > 14 || rightRowCount > 19)
+    ? 'qc-density-tight'
+    : (sampleCount > 10 || rightRowCount > 16)
+      ? 'qc-density-compact'
+      : 'qc-density-normal';
 
   return (
-    <div className="qc-page">
+    <div className={`qc-page qc-cert-page ${densityClass}`}>
       <table className="qc-header-table">
         <tbody>
           <tr>
@@ -161,154 +169,162 @@ function QualityCertificateSheetPage({
         </tbody>
       </table>
 
-      <div className="qc-section-bar">1.DIMENSIONS</div>
-      <table className="qc-data-table">
-        <thead>
-          <tr>
-            <th rowSpan={2} style={{ width: '8%' }}>Item</th>
-            <th style={{ width: '19%' }}>Full Lenght</th>
-            <th style={{ width: '19%' }}>Cartridge Weight</th>
-            <th style={{ width: '20%' }}>Bullet Ext. Force</th>
-            <th style={{ width: '17%' }}>FULL FORM GAUGE</th>
-            <th style={{ width: '17%' }}>FULL LENGHT GAUGE</th>
-          </tr>
-          <tr className="qc-spec-row">
-            <td>{fullLenSpec}</td>
-            <td>{template.dimensions.cartridgeWeightSpec || '≈ 12.5'}</td>
-            <td>{template.dimensions.bulletExtForceSpec || 'Min. 200 N / 20.4 kgf'}</td>
-            <td>√ / X</td>
-            <td>√ / X</td>
-          </tr>
-        </thead>
-        <tbody>
-          {data.dimensions.map(item => (
-            <tr key={item.item}>
-              <td>{item.item}</td>
-              <td>{fmtFixed(item.fullLength, 2)}</td>
-              <td>{fmtFixed(item.cartridgeWeight, 3)}</td>
-              <td>{fmtFixed(item.bulletExtForce, 2)}</td>
-              <td>√</td>
-              <td>√</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <div className="qc-bottom-grid">
+      <div className="qc-cert-body">
         <div>
-          <div className="qc-section-bar qc-section-light">2. EPVAT</div>
+          <div className="qc-section-bar">1.DIMENSIONS</div>
           <table className="qc-data-table">
             <thead>
               <tr>
-                <th style={{ width: '13%' }}>#</th>
-                <th style={{ width: '29%' }}>Pressure - P1<br />(bar)</th>
-                <th style={{ width: '29%' }}>Velocity<br />(m/s)</th>
-                <th style={{ width: '29%' }}>Action Time<br />(ms)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.epvat.map(item => (
-                <tr key={item.item}>
-                  <td>{item.item}</td>
-                  <td>{fmtFixed(item.pressure, 1)}</td>
-                  <td>{fmtFixed(item.velocity, 1)}</td>
-                  <td>{fmtFixed(item.actionTime, 4)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <table className="qc-data-table" style={{ marginTop: '6px' }}>
-            <thead>
-              <tr>
-                <th style={{ width: '13%' }}>#</th>
-                <th style={{ width: '29%' }}>Pressure - P1<br />(bar)</th>
-                <th style={{ width: '29%' }}>Velocity<br />(m/s)</th>
-                <th style={{ width: '29%' }}>Action Time (ms)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td className="qc-stat-lbl">Avg</td>
-                <td>{fmtFixed(data.stats.pressure.avg, 1)}</td>
-                <td>{fmtFixed(data.stats.velocity.avg, 1)}</td>
-                <td>{fmtFixed(data.stats.actionTime.avg, 4)}</td>
-              </tr>
-              <tr>
-                <td className="qc-stat-lbl">SD</td>
-                <td>{fmtFixed(data.stats.pressure.sd, 2)}</td>
-                <td>{fmtFixed(data.stats.velocity.sd, 2)}</td>
-                <td>{fmtFixed(data.stats.actionTime.sd, 4)}</td>
-              </tr>
-              <tr>
-                <td className="qc-stat-lbl">Max</td>
-                <td>{fmtFixed(data.stats.pressure.max, 1)}</td>
-                <td>{fmtFixed(data.stats.velocity.max, 1)}</td>
-                <td>{fmtFixed(data.stats.actionTime.max, 4)}</td>
-              </tr>
-              <tr>
-                <td className="qc-stat-lbl">Min</td>
-                <td>{fmtFixed(data.stats.pressure.min, 1)}</td>
-                <td>{fmtFixed(data.stats.velocity.min, 1)}</td>
-                <td>{fmtFixed(data.stats.actionTime.min, 4)}</td>
-              </tr>
-              <tr>
-                <td className="qc-stat-lbl">Delta</td>
-                <td>{fmtFixed(data.stats.pressure.delta, 1)}</td>
-                <td>{fmtFixed(data.stats.velocity.delta, 1)}</td>
-                <td>{fmtFixed(data.stats.actionTime.delta, 4)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div>
-          <div className="qc-section-bar qc-section-light">3. VISUAL INSPECT</div>
-          <table className="qc-data-table">
-            <thead>
-              <tr>
-                <th rowSpan={2} style={{ width: '16%' }}>Item</th>
-                <th rowSpan={2} style={{ width: '64%' }}>Defect Types</th>
-                <th style={{ width: '20%' }}>Result</th>
+                <th rowSpan={2} style={{ width: '8%' }}>Item</th>
+                <th style={{ width: '19%' }}>Full Lenght</th>
+                <th style={{ width: '19%' }}>Cartridge Weight</th>
+                <th style={{ width: '20%' }}>Bullet Ext. Force</th>
+                <th style={{ width: '17%' }}>FULL FORM GAUGE</th>
+                <th style={{ width: '17%' }}>FULL LENGHT GAUGE</th>
               </tr>
               <tr className="qc-spec-row">
+                <td>{fullLenSpec}</td>
+                <td>{template.dimensions.cartridgeWeightSpec || '≈ 12.5'}</td>
+                <td>{template.dimensions.bulletExtForceSpec || 'Min. 200 N / 20.4 kgf'}</td>
+                <td>√ / X</td>
                 <td>√ / X</td>
               </tr>
             </thead>
             <tbody>
-              {visualItems.map((item, idx) => (
-                <tr key={`${item.code}-${idx}`}>
-                  <td>{item.code}</td>
-                  <td className="qc-left">{item.label}</td>
+              {data.dimensions.map(item => (
+                <tr key={item.item}>
+                  <td>{item.item}</td>
+                  <td>{fmtFixed(item.fullLength, 2)}</td>
+                  <td>{fmtFixed(item.cartridgeWeight, 3)}</td>
+                  <td>{fmtFixed(item.bulletExtForce, 2)}</td>
+                  <td>√</td>
                   <td>√</td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
 
-          {template.leakTest.enabled !== false && (
-            <>
-              <div className="qc-section-bar qc-section-light" style={{ marginTop: '6px' }}>4. LEAK TEST</div>
+        <div className="qc-bottom-grid">
+          <div className="qc-col-stack">
+            <div>
+              <div className="qc-section-bar qc-section-light">2. EPVAT</div>
               <table className="qc-data-table">
                 <thead>
                   <tr>
-                    <th>Sample Qty</th>
-                    <th>Ok</th>
-                    <th>Nok</th>
-                    <th>Result √ / X</th>
+                    <th style={{ width: '13%' }}>#</th>
+                    <th style={{ width: '29%' }}>Pressure - P1<br />(bar)</th>
+                    <th style={{ width: '29%' }}>Velocity<br />(m/s)</th>
+                    <th style={{ width: '29%' }}>Action Time<br />(ms)</th>
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <td>{template.leakTest.sampleQty}</td>
-                    <td>{template.leakTest.ok}</td>
-                    <td>{template.leakTest.nok}</td>
-                    <td>{leakPass ? '√' : 'X'}</td>
-                  </tr>
+                  {data.epvat.map(item => (
+                    <tr key={item.item}>
+                      <td>{item.item}</td>
+                      <td>{fmtFixed(item.pressure, 1)}</td>
+                      <td>{fmtFixed(item.velocity, 1)}</td>
+                      <td>{fmtFixed(item.actionTime, 4)}</td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
-            </>
-          )}
+            </div>
+
+            <table className="qc-data-table" style={{ marginTop: '6px' }}>
+              <thead>
+                <tr>
+                  <th style={{ width: '13%' }}>#</th>
+                  <th style={{ width: '29%' }}>Pressure - P1<br />(bar)</th>
+                  <th style={{ width: '29%' }}>Velocity<br />(m/s)</th>
+                  <th style={{ width: '29%' }}>Action Time (ms)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="qc-stat-lbl">Avg</td>
+                  <td>{fmtFixed(data.stats.pressure.avg, 1)}</td>
+                  <td>{fmtFixed(data.stats.velocity.avg, 1)}</td>
+                  <td>{fmtFixed(data.stats.actionTime.avg, 4)}</td>
+                </tr>
+                <tr>
+                  <td className="qc-stat-lbl">SD</td>
+                  <td>{fmtFixed(data.stats.pressure.sd, 2)}</td>
+                  <td>{fmtFixed(data.stats.velocity.sd, 2)}</td>
+                  <td>{fmtFixed(data.stats.actionTime.sd, 4)}</td>
+                </tr>
+                <tr>
+                  <td className="qc-stat-lbl">Max</td>
+                  <td>{fmtFixed(data.stats.pressure.max, 1)}</td>
+                  <td>{fmtFixed(data.stats.velocity.max, 1)}</td>
+                  <td>{fmtFixed(data.stats.actionTime.max, 4)}</td>
+                </tr>
+                <tr>
+                  <td className="qc-stat-lbl">Min</td>
+                  <td>{fmtFixed(data.stats.pressure.min, 1)}</td>
+                  <td>{fmtFixed(data.stats.velocity.min, 1)}</td>
+                  <td>{fmtFixed(data.stats.actionTime.min, 4)}</td>
+                </tr>
+                <tr>
+                  <td className="qc-stat-lbl">Delta</td>
+                  <td>{fmtFixed(data.stats.pressure.delta, 1)}</td>
+                  <td>{fmtFixed(data.stats.velocity.delta, 1)}</td>
+                  <td>{fmtFixed(data.stats.actionTime.delta, 4)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="qc-col-stack">
+            <div>
+              <div className="qc-section-bar qc-section-light">3. VISUAL INSPECT</div>
+              <table className="qc-data-table">
+                <thead>
+                  <tr>
+                    <th rowSpan={2} style={{ width: '16%' }}>Item</th>
+                    <th rowSpan={2} style={{ width: '64%' }}>Defect Types</th>
+                    <th style={{ width: '20%' }}>Result</th>
+                  </tr>
+                  <tr className="qc-spec-row">
+                    <td>√ / X</td>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visualItems.map((item, idx) => (
+                    <tr key={`${item.code}-${idx}`}>
+                      <td>{item.code}</td>
+                      <td className="qc-left">{item.label}</td>
+                      <td>√</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {template.leakTest.enabled !== false && (
+              <div style={{ marginTop: '6px' }}>
+                <div className="qc-section-bar qc-section-light">4. LEAK TEST</div>
+                <table className="qc-data-table">
+                  <thead>
+                    <tr>
+                      <th>Sample Qty</th>
+                      <th>Ok</th>
+                      <th>Nok</th>
+                      <th>Result √ / X</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>{template.leakTest.sampleQty}</td>
+                      <td>{template.leakTest.ok}</td>
+                      <td>{template.leakTest.nok}</td>
+                      <td>{leakPass ? '√' : 'X'}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -335,42 +351,64 @@ function QualityCertificateSheetPage({
 }
 
 const CERTIFICATE_PRINT_CSS = `
-  @page { size: A4 portrait; margin: 8mm; }
+  @page { size: A4 portrait; margin: 7mm; }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .qc-page { width: 100%; page-break-after: always; break-after: page; }
   .qc-page:last-child { page-break-after: auto; break-after: auto; }
+  .qc-cert-page { height: 282mm; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+  .qc-cert-body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-evenly; gap: 6px; min-height: 0; }
   .qc-header-table, .qc-info-table, .qc-data-table, .qc-sign-table, .qc-list-table { width: 100%; border-collapse: collapse; }
-  .qc-header-table td { border: 1px solid #000; padding: 3px 6px; font-size: 9pt; }
+  .qc-header-table { flex-shrink: 0; }
+  .qc-header-table td { border: 1px solid #000; padding: 3.5px 6px; font-size: 9pt; }
   .qc-logo-cell { width: 22%; text-align: center; vertical-align: middle; }
-  .qc-logo { max-height: 44px; max-width: 110px; object-fit: contain; }
+  .qc-logo { max-height: 46px; max-width: 112px; object-fit: contain; }
   .qc-header-table td.qc-title-cell { width: 46%; text-align: center; font-size: 18pt !important; font-weight: 800; letter-spacing: 0.6px; white-space: nowrap; }
   .qc-doc-label { width: 18%; font-weight: 600; font-size: 8pt; background: #f3f4f6; }
   .qc-doc-val { width: 14%; text-align: center; font-size: 8.5pt; }
-  .qc-info-table { margin-top: 6px; }
-  .qc-info-table td { border: 1px solid #000; padding: 3px 6px; font-size: 9pt; }
+  .qc-info-table { margin-top: 6px; flex-shrink: 0; }
+  .qc-info-table td { border: 1px solid #000; padding: 4px 7px; font-size: 9.5pt; }
   .qc-lbl { width: 18%; font-weight: 700; background: #f3f4f6; }
   .qc-val { width: 32%; font-weight: 600; }
-  .qc-section-bar { margin-top: 6px; border: 1px solid #000; border-bottom: 0; background: #f79646; padding: 3.5px 6px; font-size: 10.5pt; font-weight: 800; text-align: center; color: #000; }
+  .qc-section-bar { border: 1px solid #000; border-bottom: 0; background: #f79646; padding: 4px 6px; font-size: 10.5pt; font-weight: 800; text-align: center; color: #000; }
   .qc-section-light { background: #f79646; }
-  .qc-data-table th, .qc-data-table td { border: 1px solid #000; padding: 2.5px 4px; text-align: center; font-size: 8.5pt; }
+  .qc-data-table th, .qc-data-table td { border: 1px solid #000; text-align: center; }
   .qc-data-table th { font-weight: 700; background: #f8fafc; line-height: 1.15; }
-  .qc-spec-row td { font-weight: 600; background: #fafafa; font-size: 8pt; }
+  .qc-spec-row td { font-weight: 600; background: #fafafa; }
   .qc-left { text-align: left !important; padding-left: 6px !important; }
   .qc-stat-lbl { font-weight: 700; background: #f3f4f6; }
-  .qc-bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; align-items: start; }
-  .qc-sign-table { margin-top: 8px; }
+  .qc-bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; }
+  .qc-col-stack { display: flex; flex-direction: column; justify-content: space-between; }
+  .qc-sign-table { margin-top: 6px; flex-shrink: 0; }
   .qc-sign-table td { width: 50%; border: 1px solid #000; padding: 6px 10px; text-align: center; vertical-align: top; }
-  .qc-sign-role { font-size: 9pt; font-weight: 700; }
-  .qc-sign-space { height: 34px; }
-  .qc-sign-name { font-size: 9.5pt; font-weight: 700; }
+  .qc-sign-role { font-size: 9.5pt; font-weight: 700; }
+  .qc-sign-space { height: 38px; }
+  .qc-sign-name { font-size: 10pt; font-weight: 700; }
   .qc-sign-title { font-size: 8.5pt; color: #222; }
-  .qc-list-page { padding-top: 8mm; }
-  .qc-list-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10mm; }
+  /* Satır yoğunluğu: az veride A4'ü ferah doldurur, fazla veride tek sayfaya sığdırır */
+  .qc-density-normal .qc-data-table th { padding: 4.5px 5px; font-size: 9.2pt; }
+  .qc-density-normal .qc-data-table td { padding: 4px 5px; font-size: 9.2pt; }
+  .qc-density-normal .qc-spec-row td { font-size: 8.5pt; padding: 3.5px 5px; }
+  .qc-density-compact .qc-info-table td { padding: 3px 6px; font-size: 8.8pt; }
+  .qc-density-compact .qc-section-bar { padding: 3px 6px; font-size: 9.8pt; }
+  .qc-density-compact .qc-data-table th { padding: 3px 4px; font-size: 8.4pt; }
+  .qc-density-compact .qc-data-table td { padding: 2.5px 4px; font-size: 8.4pt; }
+  .qc-density-compact .qc-sign-space { height: 28px; }
+  .qc-density-tight .qc-info-table td { padding: 2px 5px; font-size: 8.2pt; }
+  .qc-density-tight .qc-section-bar { padding: 2px 5px; font-size: 9pt; }
+  .qc-density-tight .qc-data-table th { padding: 2px 3px; font-size: 7.6pt; }
+  .qc-density-tight .qc-data-table td { padding: 1.5px 3px; font-size: 7.6pt; }
+  .qc-density-tight .qc-sign-space { height: 22px; }
+  /* Certificate List Page */
+  .qc-list-page { padding-top: 6mm; }
+  .qc-list-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8mm; }
   .qc-list-logo { height: 48px; object-fit: contain; }
   .qc-list-title { margin: 0; font-size: 18pt; font-weight: 800; letter-spacing: 0.6px; text-align: center; }
   .qc-list-spacer { width: 110px; }
-  .qc-list-table th, .qc-list-table td { border: 1.5px solid #000; padding: 5px 8px; text-align: center; font-size: 10.5pt; }
+  .qc-list-table th, .qc-list-table td { border: 1.5px solid #000; text-align: center; }
+  .qc-list-normal .qc-list-table th, .qc-list-normal .qc-list-table td { padding: 7px 8px; font-size: 11pt; }
+  .qc-list-compact .qc-list-table th, .qc-list-compact .qc-list-table td { padding: 4.5px 6px; font-size: 9.5pt; }
+  .qc-list-tight .qc-list-table th, .qc-list-tight .qc-list-table td { padding: 2.8px 5px; font-size: 8.5pt; }
   .qc-yellow { background: #ffc000 !important; font-weight: 800; }
   .qc-group-th { font-size: 12pt !important; padding: 7px 8px !important; }
 `;
