@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   ArrowRight,
+  Award,
   Bell,
   Boxes,
   CheckCircle2,
@@ -71,6 +72,7 @@ import { PalletCardPrintDialog, type PalletCardPrintTarget } from '@/components/
 import type { ShipmentApprovalExcelFields } from '@/lib/shipment-approval-excel';
 import type { ShipmentExitTarget } from '@/lib/data';
 import { PalletBoxesDialog } from '@/components/shipment-planning/pallet-boxes-dialog';
+import { QualityCertificatesDialog } from '@/components/shipment-planning/quality-certificates-dialog';
 import { WitnessSampleDialog } from '@/components/shipment-planning/witness-samples';
 import { WitnessCollectedCheckbox } from '@/components/shipment-planning/witness-collected-checkbox';
 import { CountInput, parseCountInput } from '@/components/shipment-planning/count-input';
@@ -720,6 +722,7 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
   const pendingLots = lots.filter(lot => getLotRemainingQuantity(shipment, lot) > 0);
   const distributedLots = lots.filter(lot => getLotRemainingQuantity(shipment, lot) === 0);
   const [witnessOpen, setWitnessOpen] = React.useState(false);
+  const [certificatesOpen, setCertificatesOpen] = React.useState(false);
   const [lotSearch, setLotSearch] = React.useState('');
   const [palletView, setPalletView] = React.useState<'cards' | 'table'>('cards');
   const [showPalletVisual, setShowPalletVisual] = React.useState(true);
@@ -791,6 +794,7 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
   return (
     <div className="min-w-0 space-y-3">
       <WitnessSampleDialog shipment={shipment} open={witnessOpen} onOpenChange={setWitnessOpen} />
+      <QualityCertificatesDialog shipment={shipment} open={certificatesOpen} onOpenChange={setCertificatesOpen} />
       <Card className="overflow-hidden shadow-sm">
         <CardContent className="space-y-3 p-3.5">
           <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
@@ -806,6 +810,7 @@ function ShipmentWorkspace({ shipment, canManage, canDelete, canReview, canCompl
             <div className="flex flex-wrap items-center gap-1.5">
               <Button size="sm" variant={reportReady ? 'default' : 'outline'} disabled={!reportReady} onClick={onPrintReport} title={reportReady ? 'Nihai sevkiyat raporunu yazdır' : 'Tüm lotlar dağıtılıp palet çıkışları tamamlandığında açılır'}><FileCheck2 className="mr-1.5 h-3.5 w-3.5" />Sevkiyat Raporu</Button>
               {canManage && <ShipmentEditDialog shipment={shipment} onSave={onEdit} />}
+              <Button size="sm" variant="outline" onClick={() => setCertificatesOpen(true)}><Award className="mr-1.5 h-3.5 w-3.5" />Kalite Sertifikaları</Button>
               <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="icon" className="h-8 w-8" aria-label="Plan işlemleri"><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuLabel>Plan İşlemleri</DropdownMenuLabel><DropdownMenuSeparator /><DropdownMenuItem disabled={!pallets.length} onSelect={onPrintAllCards}><Printer className="mr-2 h-4 w-4" />Tüm Palet Kartlarını Yazdır</DropdownMenuItem><DropdownMenuItem onSelect={() => setWitnessOpen(true)}><ShieldCheck className="mr-2 h-4 w-4" />Şahit Numune Bilgileri</DropdownMenuItem><DropdownMenuItem onSelect={onExportPalletInformation}><Download className="mr-2 h-4 w-4" />Palet bilgilerini Excel'e aktar</DropdownMenuItem><DropdownMenuItem disabled={!pallets.length} onSelect={() => onExportApprovalForms()}><FileCheck2 className="mr-2 h-4 w-4" />Sevkiyat formlarını Excel'e aktar</DropdownMenuItem><DropdownMenuItem disabled={!pallets.length} onSelect={() => onExportApprovalForms(true)}><Settings2 className="mr-2 h-4 w-4" />Alan Seçerek Excel’e Aktar</DropdownMenuItem>{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Sevkiyat planını sil</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>
             </div>
           </div>
@@ -1231,6 +1236,7 @@ function PalletCard({ shipment, pallet, showVisual = true, highlightLotQuery = '
   const grouped = groupPalletAllocations(pallet.allocations);
   const status = getPalletStatus(pallet);
   const [witnessOpen, setWitnessOpen] = React.useState(false);
+  const [certificatesOpen, setCertificatesOpen] = React.useState(false);
   const [editContentsLotId, setEditContentsLotId] = React.useState<string | null>(null);
   return <><PalletBoxesDialog shipment={shipment} pallet={pallet} editLotId={editContentsLotId || undefined} open={!!editContentsLotId} onOpenChange={open => !open && setEditContentsLotId(null)} /><Card className="overflow-hidden shadow-sm"><WitnessSampleDialog shipment={shipment} pallet={pallet} open={witnessOpen} onOpenChange={setWitnessOpen} /><CardHeader className="border-b bg-muted/20 px-3 py-2"><div className="flex items-center justify-between gap-2"><div className="min-w-0"><div className="flex flex-wrap items-center gap-1.5"><CardTitle className="text-sm font-semibold">{pallet.name}</CardTitle><Badge className={cn('h-5 px-1.5 text-[10px]', palletStatusClass(status))}>{status}</Badge></div><div className="font-mono text-[11px] text-muted-foreground">{pallet.code}</div></div><div className="flex shrink-0 gap-0.5"><Button variant="ghost" size="icon" className="h-7 w-7" onClick={onQr} title="QR kodu aç"><QrCode className="h-3.5 w-3.5" /></Button>{<DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-3.5 w-3.5" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => setWitnessOpen(true)}><ShieldCheck className="mr-2 h-4 w-4" />Şahit Numune Bilgileri</DropdownMenuItem>{canManage && <DropdownMenuItem onSelect={onSettings}><Settings2 className="mr-2 h-4 w-4" />Palet bilgileri</DropdownMenuItem>}{canManage && canDelete && <DropdownMenuSeparator />}{canDelete && <DropdownMenuItem className="text-destructive" onSelect={onDelete}><Trash2 className="mr-2 h-4 w-4" />Paleti kaldır</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>}</div></div></CardHeader><CardContent className="space-y-2.5 p-2.5"><PalletWorkflowTracker pallet={pallet} />{showVisual && <PalletVisual pallet={pallet} compact />}<div className="grid grid-cols-3 gap-1.5 text-center"><MiniMetric label="Koli" value={getPalletBoxCount(pallet).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} /><MiniMetric label="Adet" value={getPalletQuantity(pallet).toLocaleString('tr-TR')} /><MiniMetric label="Şahit" value={getPalletWitnessSampleCount(shipment, pallet).toLocaleString('tr-TR')} /></div><div className="rounded-lg border"><div className="flex flex-wrap items-center justify-between gap-1.5 border-b px-2.5 py-1.5"><span className="text-[11px] font-semibold">Palet İçeriği</span>{canManage && <div className="flex flex-wrap gap-1"><Button size="sm" className="h-9 px-2.5 text-xs touch-manipulation sm:h-8" onClick={onAllocate}><PackagePlus className="mr-1 h-3.5 w-3.5" />Ekle</Button>{canTransfer && <Button size="sm" variant="outline" className="h-9 px-2.5 text-xs touch-manipulation sm:h-8" title="Başka palete koli taşı" onClick={onTransfer} disabled={!grouped.length}><ArrowLeftRight className="mr-1 h-3.5 w-3.5" />Taşı</Button>}<Button size="sm" variant="outline" className="h-9 px-2 text-xs touch-manipulation sm:h-8" title="Koli çıkar" onClick={onRemove} disabled={!grouped.length}><PackageMinus className="h-3.5 w-3.5" /></Button></div>}</div><div className="space-y-1 p-1.5">{grouped.length === 0 ? <p className="py-2 text-center text-[11px] text-muted-foreground">Palet içeriği boş</p> : grouped.map(item => {
     const isHighlighted = Boolean(highlightLotQuery) && (item.lotNumber.toLocaleLowerCase('tr-TR').includes(highlightLotQuery) || item.productName.toLocaleLowerCase('tr-TR').includes(highlightLotQuery));
