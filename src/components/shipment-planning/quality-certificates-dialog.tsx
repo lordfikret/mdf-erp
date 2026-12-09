@@ -104,7 +104,7 @@ function QualityCertificateSheetPage({
   ctx: CertificatePrintContext;
 }) {
   const { template } = ctx;
-  const data = generateCertificateMeasurements(template, `${ctx.shipment.id}-${template.id}-${row.lotNumber}-${ctx.seedNonce}`);
+  const data = generateCertificateMeasurements(template, `${ctx.shipment.id}-${template.id}-${row.id}-${ctx.seedNonce}`);
   const fullLenSpec = template.dimensions.fullLengthSpec?.trim() || `${Math.min(template.dimensions.fullLength.min, template.dimensions.fullLength.max).toFixed(2)} - ${Math.max(template.dimensions.fullLength.min, template.dimensions.fullLength.max).toFixed(2)}`;
   const visualItems = template.visualDefects?.length ? template.visualDefects : VISUAL_DEFECT_ITEMS;
   const leakPass = template.leakTest.nok <= 1;

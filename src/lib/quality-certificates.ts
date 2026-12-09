@@ -262,58 +262,45 @@ export type CertificateLotRow = {
   palletNumberText: string;
 };
 
-/** Sevkiyattaki lotları palet sırasına göre birleştirir (her lot için 1 sertifika satırı). */
+/** Sevkiyattaki paletleri sırayla gezer; her palet-lot eşleşmesi için ayrı sertifika satırı oluşturur. */
 export function buildShipmentCertificateRows(shipment: Shipment): CertificateLotRow[] {
   const pallets = shipment.pallets || [];
-  const byLot = new Map<string, {
-    lotId: string;
-    lotNumber: string;
-    productName: string;
-    quantity: number;
-    palletNumbers: number[];
-  }>();
+  const rows: CertificateLotRow[] = [];
+  const allocatedLotIds = new Set<string>();
 
   pallets.forEach((pallet, index) => {
     const palletNum = index + 1;
     const grouped = groupPalletAllocations(pallet.allocations);
     grouped.forEach(item => {
-      const existing = byLot.get(item.lotId);
-      if (existing) {
-        existing.quantity += item.quantity;
-        if (!existing.palletNumbers.includes(palletNum)) existing.palletNumbers.push(palletNum);
-      } else {
-        byLot.set(item.lotId, {
-          lotId: item.lotId,
-          lotNumber: item.lotNumber,
-          productName: item.productName,
-          quantity: item.quantity,
-          palletNumbers: [palletNum],
-        });
-      }
+      allocatedLotIds.add(item.lotId);
+      rows.push({
+        id: `${pallet.id}-${item.lotId}`,
+        lotId: item.lotId,
+        lotNumber: item.lotNumber,
+        productName: item.productName,
+        quantity: item.quantity,
+        palletLabel: String(palletNum),
+        palletNumberText: `Pallet#${palletNum}`,
+      });
     });
   });
 
+  // Henüz hiçbir palete dağıtılmamış lotlar varsa sonuna ekle
   (shipment.lots || []).forEach(lot => {
-    if (!byLot.has(lot.id)) {
-      byLot.set(lot.id, {
+    if (!allocatedLotIds.has(lot.id)) {
+      rows.push({
+        id: `unallocated-${lot.id}`,
         lotId: lot.id,
         lotNumber: lot.lotNumber,
         productName: lot.productName,
         quantity: lot.quantity,
-        palletNumbers: [],
+        palletLabel: '—',
+        palletNumberText: '—',
       });
     }
   });
 
-  return [...byLot.values()].map(item => ({
-    id: item.lotId,
-    lotId: item.lotId,
-    lotNumber: item.lotNumber,
-    productName: item.productName,
-    quantity: item.quantity,
-    palletLabel: item.palletNumbers.length ? item.palletNumbers.join(', ') : '—',
-    palletNumberText: item.palletNumbers.length ? `Pallet#${item.palletNumbers.join(', ')}` : '—',
-  }));
+  return rows;
 }
 
 /** Başlangıç sertifika numarasını (örn. QC-FFKK-9CRT-260060) index kadar artırır. */
