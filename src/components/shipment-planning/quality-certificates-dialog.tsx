@@ -186,9 +186,9 @@ function QualityCertificateSheetPage({
             <thead>
               <tr>
                 <th rowSpan={2} style={{ width: '8%' }}>Item</th>
-                <th style={{ width: '19%' }}>Full Lenght</th>
-                <th style={{ width: '19%' }}>Cartridge Weight</th>
-                <th style={{ width: '20%' }}>Bullet Ext. Force</th>
+                <th style={{ width: '19%' }}>{template.dimensions.fullLengthLabel?.trim() || 'Full Lenght'}</th>
+                <th style={{ width: '19%' }}>{template.dimensions.cartridgeWeightLabel?.trim() || 'Cartridge Weight'}</th>
+                <th style={{ width: '20%' }}>{template.dimensions.bulletExtForceLabel?.trim() || 'Bullet Ext. Force'}</th>
                 <th style={{ width: '17%' }}>FULL FORM GAUGE</th>
                 <th style={{ width: '17%' }}>FULL LENGHT GAUGE</th>
               </tr>
@@ -806,11 +806,42 @@ export function QualityCertificatesDialog({
               </div>
 
               <div className="grid gap-3 md:grid-cols-2">
-                <div className="space-y-3 rounded-xl border p-3.5">
-                  <h4 className="text-sm font-semibold">1. Dimensions (Min / Max Aralıkları)</h4>
-                  <RangeRow label="Full Length Tolerans (mm)" min={activeTemplate.dimensions.fullLength.min} max={activeTemplate.dimensions.fullLength.max} step="0.01" onMin={v => updateNumberField('fullLength.min', v)} onMax={v => updateNumberField('fullLength.max', v)} />
-                  <RangeRow label="Cartridge Weight (g)" min={activeTemplate.dimensions.cartridgeWeight.min} max={activeTemplate.dimensions.cartridgeWeight.max} step="0.01" onMin={v => updateNumberField('cartridgeWeight.min', v)} onMax={v => updateNumberField('cartridgeWeight.max', v)} />
-                  <RangeRow label="Bullet Ext. Force (kgf)" min={activeTemplate.dimensions.bulletExtForce.min} max={activeTemplate.dimensions.bulletExtForce.max} step="0.01" onMin={v => updateNumberField('bulletExtForce.min', v)} onMax={v => updateNumberField('bulletExtForce.max', v)} />
+                <div className="space-y-2.5 rounded-xl border p-3.5">
+                  <div className="grid grid-cols-[1fr_84px_84px] items-center gap-2">
+                    <h4 className="text-sm font-semibold">1. Dimensions (Başlık / Min / Max)</h4>
+                    <span className="text-center text-[11px] text-muted-foreground">Min</span>
+                    <span className="text-center text-[11px] text-muted-foreground">Max</span>
+                  </div>
+                  <EditableRangeRow
+                    label={activeTemplate.dimensions.fullLengthLabel ?? 'Full Lenght'}
+                    placeholder="Full Lenght"
+                    onLabel={value => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullLengthLabel: value } }))}
+                    min={activeTemplate.dimensions.fullLength.min}
+                    max={activeTemplate.dimensions.fullLength.max}
+                    step="0.01"
+                    onMin={v => updateNumberField('fullLength.min', v)}
+                    onMax={v => updateNumberField('fullLength.max', v)}
+                  />
+                  <EditableRangeRow
+                    label={activeTemplate.dimensions.cartridgeWeightLabel ?? 'Cartridge Weight'}
+                    placeholder="Cartridge Weight"
+                    onLabel={value => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, cartridgeWeightLabel: value } }))}
+                    min={activeTemplate.dimensions.cartridgeWeight.min}
+                    max={activeTemplate.dimensions.cartridgeWeight.max}
+                    step="0.01"
+                    onMin={v => updateNumberField('cartridgeWeight.min', v)}
+                    onMax={v => updateNumberField('cartridgeWeight.max', v)}
+                  />
+                  <EditableRangeRow
+                    label={activeTemplate.dimensions.bulletExtForceLabel ?? 'Bullet Ext. Force'}
+                    placeholder="Bullet Ext. Force"
+                    onLabel={value => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, bulletExtForceLabel: value } }))}
+                    min={activeTemplate.dimensions.bulletExtForce.min}
+                    max={activeTemplate.dimensions.bulletExtForce.max}
+                    step="0.01"
+                    onMin={v => updateNumberField('bulletExtForce.min', v)}
+                    onMax={v => updateNumberField('bulletExtForce.max', v)}
+                  />
                   <div className="grid grid-cols-3 gap-2 border-t pt-2">
                     <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Boy Spec Yazısı</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.fullLengthSpec || ''} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullLengthSpec: e.target.value } }))} placeholder="28.89 - 29.69" /></div>
                     <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Ağırlık Spec Yazısı</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.cartridgeWeightSpec} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, cartridgeWeightSpec: e.target.value } }))} /></div>
@@ -967,6 +998,34 @@ export function QualityCertificatesDialog({
       </AlertDialogContent>
     </AlertDialog>
     </>
+  );
+}
+
+function EditableRangeRow({
+  label,
+  placeholder,
+  onLabel,
+  min,
+  max,
+  step,
+  onMin,
+  onMax,
+}: {
+  label: string;
+  placeholder: string;
+  onLabel: (value: string) => void;
+  min: number;
+  max: number;
+  step: string;
+  onMin: (value: string) => void;
+  onMax: (value: string) => void;
+}) {
+  return (
+    <div className="grid grid-cols-[1fr_84px_84px] items-center gap-2">
+      <Input className="h-8 text-xs font-medium" value={label} placeholder={placeholder} onChange={e => onLabel(e.target.value)} />
+      <Input type="number" step={step} className="h-8 text-xs" value={min} onChange={e => onMin(e.target.value)} aria-label={`${label} alt sınır`} />
+      <Input type="number" step={step} className="h-8 text-xs" value={max} onChange={e => onMax(e.target.value)} aria-label={`${label} üst sınır`} />
+    </div>
   );
 }
 

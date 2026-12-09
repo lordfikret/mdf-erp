@@ -22,10 +22,13 @@ export type QualityCertificateTemplate = {
   sampleQuantity: number;
   dimensions: {
     fullLength: MinMaxRange;
+    fullLengthLabel?: string;
     fullLengthSpec: string;
     cartridgeWeight: MinMaxRange;
+    cartridgeWeightLabel?: string;
     cartridgeWeightSpec: string;
     bulletExtForce: MinMaxRange;
+    bulletExtForceLabel?: string;
     bulletExtForceSpec: string;
   };
   epvat: {
@@ -180,10 +183,13 @@ function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: Q
     ...raw,
     dimensions: {
       fullLength: { ...fallback.dimensions.fullLength, ...(raw.dimensions?.fullLength || {}) },
+      fullLengthLabel: raw.dimensions?.fullLengthLabel ?? fallback.dimensions.fullLengthLabel ?? 'Full Lenght',
       fullLengthSpec: raw.dimensions?.fullLengthSpec ?? fallback.dimensions.fullLengthSpec,
       cartridgeWeight: { ...fallback.dimensions.cartridgeWeight, ...(raw.dimensions?.cartridgeWeight || {}) },
+      cartridgeWeightLabel: raw.dimensions?.cartridgeWeightLabel ?? fallback.dimensions.cartridgeWeightLabel ?? 'Cartridge Weight',
       cartridgeWeightSpec: raw.dimensions?.cartridgeWeightSpec ?? fallback.dimensions.cartridgeWeightSpec,
       bulletExtForce: { ...fallback.dimensions.bulletExtForce, ...(raw.dimensions?.bulletExtForce || {}) },
+      bulletExtForceLabel: raw.dimensions?.bulletExtForceLabel ?? fallback.dimensions.bulletExtForceLabel ?? 'Bullet Ext. Force',
       bulletExtForceSpec: raw.dimensions?.bulletExtForceSpec ?? fallback.dimensions.bulletExtForceSpec,
     },
     epvat: {
