@@ -377,7 +377,7 @@ const CERTIFICATE_PRINT_CSS = `
   .qc-doc-label { width: 18%; font-weight: 600; font-size: 8pt; background: #f3f4f6; }
   .qc-doc-val { width: 14%; text-align: center; font-size: 8.5pt; }
   .qc-info-table { margin-top: 0; flex-shrink: 0; }
-  .qc-info-table td { border: 1px solid #000; padding: 3.2px 7px; font-size: 9pt; }
+  .qc-info-table td { border: 1px solid #000; padding: 5px 8px; font-size: 9.8pt; }
   .qc-lbl { width: 18%; font-weight: 700; background: #f3f4f6; }
   .qc-val { width: 32%; font-weight: 600; }
   .qc-section-bar { border: 1px solid #000; border-bottom: 0; background: #f79646; padding: 4.5px 6px; font-size: 11.5pt; font-weight: 800; text-align: center; color: #000; }
