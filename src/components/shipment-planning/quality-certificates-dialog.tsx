@@ -366,39 +366,39 @@ const CERTIFICATE_PRINT_CSS = `
   body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .qc-page { width: 100%; page-break-after: always; break-after: page; }
   .qc-page:last-child { page-break-after: auto; break-after: auto; }
-  .qc-cert-page { min-height: 280mm; display: flex; flex-direction: column; justify-content: space-between; gap: 5px; }
-  .qc-cert-body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+  .qc-cert-page { min-height: 280mm; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
+  .qc-cert-body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; }
   .qc-header-table, .qc-info-table, .qc-data-table, .qc-sign-table, .qc-list-table { width: 100%; border-collapse: collapse; }
   .qc-header-table { flex-shrink: 0; }
-  .qc-header-table td { border: 1px solid #000; padding: 3px 6px; font-size: 8.8pt; }
+  .qc-header-table td { border: 1px solid #000; padding: 3.5px 6px; font-size: 9pt; }
   .qc-logo-cell { width: 22%; text-align: center; vertical-align: middle; }
-  .qc-logo { max-height: 44px; max-width: 112px; object-fit: contain; }
+  .qc-logo { max-height: 46px; max-width: 115px; object-fit: contain; }
   .qc-header-table td.qc-title-cell { width: 46%; text-align: center; font-size: 18pt !important; font-weight: 800; letter-spacing: 0.6px; white-space: nowrap; }
   .qc-doc-label { width: 18%; font-weight: 600; font-size: 8pt; background: #f3f4f6; }
   .qc-doc-val { width: 14%; text-align: center; font-size: 8.5pt; }
   .qc-info-table { margin-top: 2px; flex-shrink: 0; }
-  .qc-info-table td { border: 1px solid #000; padding: 3px 7px; font-size: 9pt; }
+  .qc-info-table td { border: 1px solid #000; padding: 3.8px 7px; font-size: 9.2pt; }
   .qc-lbl { width: 18%; font-weight: 700; background: #f3f4f6; }
   .qc-val { width: 32%; font-weight: 600; }
-  .qc-section-bar { border: 1px solid #000; border-bottom: 0; background: #f79646; padding: 3px 6px; font-size: 10pt; font-weight: 800; text-align: center; color: #000; }
+  .qc-section-bar { border: 1px solid #000; border-bottom: 0; background: #f79646; padding: 3.5px 6px; font-size: 10pt; font-weight: 800; text-align: center; color: #000; }
   .qc-section-light { background: #f79646; }
-  .qc-data-table th, .qc-data-table td { border: 1px solid #000; text-align: center; line-height: 1.2; }
+  .qc-data-table th, .qc-data-table td { border: 1px solid #000; text-align: center; line-height: 1.22; }
   .qc-data-table th { font-weight: 700; background: #f8fafc; line-height: 1.15; }
   .qc-spec-row td { font-weight: 600; background: #fafafa; }
   .qc-left { text-align: left !important; padding-left: 6px !important; }
   .qc-stat-lbl { font-weight: 700; background: #f3f4f6; }
-  .qc-bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; }
-  .qc-col-stack { display: flex; flex-direction: column; justify-content: space-between; }
-  .qc-sign-table { margin-top: 4px; flex-shrink: 0; }
-  .qc-sign-table td { width: 50%; border: 1px solid #000; padding: 5px 10px; text-align: center; vertical-align: top; }
-  .qc-sign-role { font-size: 9pt; font-weight: 700; }
-  .qc-sign-space { height: 28px; }
-  .qc-sign-name { font-size: 9.5pt; font-weight: 700; }
+  .qc-bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+  .qc-col-stack { display: flex; flex-direction: column; gap: 6px; }
+  .qc-sign-table { margin-top: auto; flex-shrink: 0; }
+  .qc-sign-table td { width: 50%; border: 1px solid #000; padding: 6px 10px; text-align: center; vertical-align: top; }
+  .qc-sign-role { font-size: 9.2pt; font-weight: 700; }
+  .qc-sign-space { height: 34px; }
+  .qc-sign-name { font-size: 9.8pt; font-weight: 700; }
   .qc-sign-title { font-size: 8.5pt; color: #222; }
-  /* Satır yoğunluğu: çakışma olmadan tek A4 sayfasını dengeli doldurur */
-  .qc-density-normal .qc-data-table th { padding: 3.5px 5px; font-size: 8.8pt; }
-  .qc-density-normal .qc-data-table td { padding: 2.8px 5px; font-size: 8.8pt; }
-  .qc-density-normal .qc-spec-row td { font-size: 8.2pt; padding: 2.8px 5px; }
+  /* Satır yoğunluğu: tablolar arası sıkı, satırlar ferah */
+  .qc-density-normal .qc-data-table th { padding: 3.8px 5px; font-size: 9pt; }
+  .qc-density-normal .qc-data-table td { padding: 3.4px 5px; font-size: 9pt; }
+  .qc-density-normal .qc-spec-row td { font-size: 8.4pt; padding: 3px 5px; }
   .qc-density-compact .qc-info-table td { padding: 2.5px 6px; font-size: 8.4pt; }
   .qc-density-compact .qc-section-bar { padding: 2.5px 6px; font-size: 9.2pt; }
   .qc-density-compact .qc-data-table th { padding: 2.5px 4px; font-size: 8pt; }
