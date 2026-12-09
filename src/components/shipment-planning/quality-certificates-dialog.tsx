@@ -380,7 +380,7 @@ const CERTIFICATE_PRINT_CSS = `
   .qc-info-table td { border: 1px solid #000; padding: 3.2px 7px; font-size: 9pt; }
   .qc-lbl { width: 18%; font-weight: 700; background: #f3f4f6; }
   .qc-val { width: 32%; font-weight: 600; }
-  .qc-section-bar { border: 1px solid #000; border-bottom: 0; background: #f79646; padding: 3px 6px; font-size: 10pt; font-weight: 800; text-align: center; color: #000; }
+  .qc-section-bar { border: 1px solid #000; border-bottom: 0; background: #f79646; padding: 4.5px 6px; font-size: 11.5pt; font-weight: 800; text-align: center; color: #000; }
   .qc-section-light { background: #f79646; }
   .qc-data-table th, .qc-data-table td { border: 1px solid #000; text-align: center; line-height: 1.18; }
   .qc-data-table th { font-weight: 700; background: #f8fafc; line-height: 1.12; }
