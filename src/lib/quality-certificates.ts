@@ -22,6 +22,7 @@ export type QualityCertificateTemplate = {
   sampleQuantity: number;
   dimensions: {
     fullLength: MinMaxRange;
+    fullLengthSpec: string;
     cartridgeWeight: MinMaxRange;
     cartridgeWeightSpec: string;
     bulletExtForce: MinMaxRange;
@@ -32,6 +33,7 @@ export type QualityCertificateTemplate = {
     velocity: MinMaxRange;
     actionTime: MinMaxRange;
   };
+  visualDefects?: Array<{ code: string; label: string }>;
   leakTest: {
     enabled?: boolean;
     sampleQty: number;
@@ -58,7 +60,8 @@ export const DEFAULT_QUALITY_CERTIFICATE_TEMPLATES: QualityCertificateTemplate[]
     certificatePrefix: 'QC-FFKK-9CRT-',
     sampleQuantity: 10,
     dimensions: {
-      fullLength: { min: 28.89, max: 29.69 },
+      fullLength: { min: 29.10, max: 29.45 },
+      fullLengthSpec: '28.89 - 29.69',
       cartridgeWeight: { min: 12.10, max: 12.25 },
       cartridgeWeightSpec: '≈ 12.5',
       bulletExtForce: { min: 29.10, max: 38.46 },
@@ -93,7 +96,8 @@ export const DEFAULT_QUALITY_CERTIFICATE_TEMPLATES: QualityCertificateTemplate[]
     certificatePrefix: 'QC-FFKK-9CRT-',
     sampleQuantity: 10,
     dimensions: {
-      fullLength: { min: 28.89, max: 29.69 },
+      fullLength: { min: 29.10, max: 29.45 },
+      fullLengthSpec: '28.89 - 29.69',
       cartridgeWeight: { min: 12.40, max: 12.60 },
       cartridgeWeightSpec: '≈ 12.5',
       bulletExtForce: { min: 29.10, max: 38.46 },
@@ -128,7 +132,8 @@ export const DEFAULT_QUALITY_CERTIFICATE_TEMPLATES: QualityCertificateTemplate[]
     certificatePrefix: 'QC-FFKK-918-',
     sampleQuantity: 10,
     dimensions: {
-      fullLength: { min: 24.50, max: 25.00 },
+      fullLength: { min: 24.60, max: 24.90 },
+      fullLengthSpec: '24.50 - 25.00',
       cartridgeWeight: { min: 9.80, max: 10.10 },
       cartridgeWeightSpec: '≈ 10.0',
       bulletExtForce: { min: 25.00, max: 35.00 },
@@ -175,6 +180,7 @@ function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: Q
     ...raw,
     dimensions: {
       fullLength: { ...fallback.dimensions.fullLength, ...(raw.dimensions?.fullLength || {}) },
+      fullLengthSpec: raw.dimensions?.fullLengthSpec ?? fallback.dimensions.fullLengthSpec,
       cartridgeWeight: { ...fallback.dimensions.cartridgeWeight, ...(raw.dimensions?.cartridgeWeight || {}) },
       cartridgeWeightSpec: raw.dimensions?.cartridgeWeightSpec ?? fallback.dimensions.cartridgeWeightSpec,
       bulletExtForce: { ...fallback.dimensions.bulletExtForce, ...(raw.dimensions?.bulletExtForce || {}) },
@@ -185,6 +191,9 @@ function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: Q
       velocity: { ...fallback.epvat.velocity, ...(raw.epvat?.velocity || {}) },
       actionTime: { ...fallback.epvat.actionTime, ...(raw.epvat?.actionTime || {}) },
     },
+    visualDefects: Array.isArray(raw.visualDefects) && raw.visualDefects.length > 0
+      ? raw.visualDefects
+      : VISUAL_DEFECT_ITEMS.map(item => ({ ...item })),
     leakTest: {
       ...fallback.leakTest,
       ...(raw.leakTest || {}),

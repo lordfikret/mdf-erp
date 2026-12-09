@@ -95,7 +95,8 @@ function QualityCertificateSheetPage({
 }) {
   const { template } = ctx;
   const data = generateCertificateMeasurements(template, `${ctx.shipment.id}-${template.id}-${row.lotNumber}-${ctx.seedNonce}`);
-  const fullLenSpec = `${Math.min(template.dimensions.fullLength.min, template.dimensions.fullLength.max).toFixed(2)} - ${Math.max(template.dimensions.fullLength.min, template.dimensions.fullLength.max).toFixed(2)}`;
+  const fullLenSpec = template.dimensions.fullLengthSpec?.trim() || `${Math.min(template.dimensions.fullLength.min, template.dimensions.fullLength.max).toFixed(2)} - ${Math.max(template.dimensions.fullLength.min, template.dimensions.fullLength.max).toFixed(2)}`;
+  const visualItems = template.visualDefects?.length ? template.visualDefects : VISUAL_DEFECT_ITEMS;
   const leakPass = template.leakTest.nok <= 1;
 
   return (
@@ -164,7 +165,7 @@ function QualityCertificateSheetPage({
       <table className="qc-data-table">
         <thead>
           <tr>
-            <th style={{ width: '8%' }}>Item</th>
+            <th rowSpan={2} style={{ width: '8%' }}>Item</th>
             <th style={{ width: '19%' }}>Full Lenght</th>
             <th style={{ width: '19%' }}>Cartridge Weight</th>
             <th style={{ width: '20%' }}>Bullet Ext. Force</th>
@@ -172,7 +173,6 @@ function QualityCertificateSheetPage({
             <th style={{ width: '17%' }}>FULL LENGHT GAUGE</th>
           </tr>
           <tr className="qc-spec-row">
-            <td />
             <td>{fullLenSpec}</td>
             <td>{template.dimensions.cartridgeWeightSpec || '≈ 12.5'}</td>
             <td>{template.dimensions.bulletExtForceSpec || 'Min. 200 N / 20.4 kgf'}</td>
@@ -267,19 +267,17 @@ function QualityCertificateSheetPage({
           <table className="qc-data-table">
             <thead>
               <tr>
-                <th style={{ width: '16%' }}>Item</th>
-                <th style={{ width: '64%' }}>Defect Types</th>
+                <th rowSpan={2} style={{ width: '16%' }}>Item</th>
+                <th rowSpan={2} style={{ width: '64%' }}>Defect Types</th>
                 <th style={{ width: '20%' }}>Result</th>
               </tr>
               <tr className="qc-spec-row">
-                <td />
-                <td />
                 <td>√ / X</td>
               </tr>
             </thead>
             <tbody>
-              {VISUAL_DEFECT_ITEMS.map(item => (
-                <tr key={item.code}>
+              {visualItems.map((item, idx) => (
+                <tr key={`${item.code}-${idx}`}>
                   <td>{item.code}</td>
                   <td className="qc-left">{item.label}</td>
                   <td>√</td>
@@ -346,15 +344,15 @@ const CERTIFICATE_PRINT_CSS = `
   .qc-header-table td { border: 1px solid #000; padding: 3px 6px; font-size: 9pt; }
   .qc-logo-cell { width: 22%; text-align: center; vertical-align: middle; }
   .qc-logo { max-height: 44px; max-width: 110px; object-fit: contain; }
-  .qc-title-cell { width: 46%; text-align: center; font-size: 16pt; font-weight: 700; letter-spacing: 0.5px; }
+  .qc-title-cell { width: 46%; text-align: center; font-size: 22pt; font-weight: 800; letter-spacing: 0.8px; }
   .qc-doc-label { width: 18%; font-weight: 600; font-size: 8pt; background: #f3f4f6; }
   .qc-doc-val { width: 14%; text-align: center; font-size: 8.5pt; }
   .qc-info-table { margin-top: 6px; }
   .qc-info-table td { border: 1px solid #000; padding: 3px 6px; font-size: 9pt; }
   .qc-lbl { width: 18%; font-weight: 700; background: #f3f4f6; }
   .qc-val { width: 32%; font-weight: 600; }
-  .qc-section-bar { margin-top: 6px; border: 1px solid #000; border-bottom: 0; background: #bfbfbf; padding: 3px 6px; font-size: 10pt; font-weight: 700; }
-  .qc-section-light { background: #d8d8d8; }
+  .qc-section-bar { margin-top: 6px; border: 1px solid #000; border-bottom: 0; background: #f79646; padding: 3.5px 6px; font-size: 10.5pt; font-weight: 800; text-align: center; color: #000; }
+  .qc-section-light { background: #f79646; }
   .qc-data-table th, .qc-data-table td { border: 1px solid #000; padding: 2.5px 4px; text-align: center; font-size: 8.5pt; }
   .qc-data-table th { font-weight: 700; background: #f8fafc; line-height: 1.15; }
   .qc-spec-row td { font-weight: 600; background: #fafafa; font-size: 8pt; }
@@ -762,9 +760,10 @@ export function QualityCertificatesDialog({
                   <RangeRow label="Full Length Tolerans (mm)" min={activeTemplate.dimensions.fullLength.min} max={activeTemplate.dimensions.fullLength.max} step="0.01" onMin={v => updateNumberField('fullLength.min', v)} onMax={v => updateNumberField('fullLength.max', v)} />
                   <RangeRow label="Cartridge Weight (g)" min={activeTemplate.dimensions.cartridgeWeight.min} max={activeTemplate.dimensions.cartridgeWeight.max} step="0.01" onMin={v => updateNumberField('cartridgeWeight.min', v)} onMax={v => updateNumberField('cartridgeWeight.max', v)} />
                   <RangeRow label="Bullet Ext. Force (kgf)" min={activeTemplate.dimensions.bulletExtForce.min} max={activeTemplate.dimensions.bulletExtForce.max} step="0.01" onMin={v => updateNumberField('bulletExtForce.min', v)} onMax={v => updateNumberField('bulletExtForce.max', v)} />
-                  <div className="grid grid-cols-2 gap-2 border-t pt-2">
+                  <div className="grid grid-cols-3 gap-2 border-t pt-2">
+                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Boy Spec Yazısı</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.fullLengthSpec || ''} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullLengthSpec: e.target.value } }))} placeholder="28.89 - 29.69" /></div>
                     <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Ağırlık Spec Yazısı</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.cartridgeWeightSpec} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, cartridgeWeightSpec: e.target.value } }))} /></div>
-                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Çekme Kuvveti Spec Yazısı</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.bulletExtForceSpec} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, bulletExtForceSpec: e.target.value } }))} /></div>
+                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Çekme Kuvveti Spec</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.bulletExtForceSpec} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, bulletExtForceSpec: e.target.value } }))} /></div>
                   </div>
                 </div>
 
@@ -819,6 +818,64 @@ export function QualityCertificatesDialog({
                   </div>
                 </div>
               </div>
+
+              <details className="rounded-xl border">
+                <summary className="flex cursor-pointer items-center justify-between px-3.5 py-2.5 text-sm font-semibold">
+                  <span>3. Visual Inspect Maddeleri ({(activeTemplate.visualDefects?.length ? activeTemplate.visualDefects : VISUAL_DEFECT_ITEMS).length} madde — Düzenlemek için açın)</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2 text-xs"
+                    onClick={event => {
+                      event.preventDefault();
+                      const current = activeTemplate.visualDefects?.length ? activeTemplate.visualDefects : VISUAL_DEFECT_ITEMS.map(i => ({ ...i }));
+                      updateActiveTemplate(prev => ({
+                        ...prev,
+                        visualDefects: [...current, { code: `3.${current.length + 1}`, label: '' }],
+                      }));
+                    }}
+                  >
+                    <Plus className="mr-1 h-3 w-3" />Madde Ekle
+                  </Button>
+                </summary>
+                <div className="space-y-1.5 border-t p-3">
+                  {(activeTemplate.visualDefects?.length ? activeTemplate.visualDefects : VISUAL_DEFECT_ITEMS).map((item, idx, arr) => (
+                    <div key={idx} className="grid grid-cols-[72px_1fr_32px] items-center gap-2">
+                      <Input
+                        className="h-8 font-mono text-xs"
+                        value={item.code}
+                        onChange={e => {
+                          const next = arr.map((row, i) => (i === idx ? { ...row, code: e.target.value } : { ...row }));
+                          updateActiveTemplate(prev => ({ ...prev, visualDefects: next }));
+                        }}
+                      />
+                      <Input
+                        className="h-8 text-xs"
+                        value={item.label}
+                        placeholder="Hata açıklaması..."
+                        onChange={e => {
+                          const next = arr.map((row, i) => (i === idx ? { ...row, label: e.target.value } : { ...row }));
+                          updateActiveTemplate(prev => ({ ...prev, visualDefects: next }));
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                        disabled={arr.length <= 1}
+                        onClick={() => {
+                          const next = arr.filter((_, i) => i !== idx).map(row => ({ ...row }));
+                          updateActiveTemplate(prev => ({ ...prev, visualDefects: next }));
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </details>
 
               <div className="flex justify-end">
                 <Button type="button" onClick={handleSaveTemplates} disabled={saving}>
