@@ -452,24 +452,45 @@ export function QualityCertificatesDialog({
     [templates, selectedTemplateId]
   );
 
-  const applyTemplateToPrintFields = React.useCallback((tpl: QualityCertificateTemplate) => {
+  const applyTemplateToPrintFields = React.useCallback((tpl: QualityCertificateTemplate, preserveStartCert = false) => {
     setProductName(tpl.productName);
     setGrain(tpl.grain);
     setTechDraw(tpl.techDrawNumber);
-    const yearShort = String(new Date().getFullYear()).slice(-2);
-    setStartCertNumber(`${tpl.certificatePrefix}${yearShort}0001`);
+    if (!preserveStartCert) {
+      const yearShort = String(new Date().getFullYear()).slice(-2);
+      setStartCertNumber(`${tpl.certificatePrefix}${yearShort}0001`);
+    }
   }, []);
+
+  const handleStartCertChange = (value: string) => {
+    setStartCertNumber(value);
+    try {
+      if (shipment?.id) window.localStorage.setItem(`qc-start-cert:${shipment.id}`, value);
+      if (value.trim()) window.localStorage.setItem('qc-start-cert:last', value);
+    } catch { /* yoksay */ }
+  };
 
   React.useEffect(() => {
     if (!open || !shipment) return;
     let active = true;
     setLoading(true);
+    let savedCert = '';
+    try {
+      savedCert = window.localStorage.getItem(`qc-start-cert:${shipment.id}`)
+        || window.localStorage.getItem('qc-start-cert:last')
+        || '';
+    } catch { /* yoksay */ }
     loadQualityCertificateTemplates().then(loaded => {
       if (!active) return;
       setTemplates(loaded);
       const matched = matchTemplateForShipment(shipment, loaded);
       setSelectedTemplateId(matched.id);
-      applyTemplateToPrintFields(matched);
+      if (savedCert.trim()) {
+        setStartCertNumber(savedCert);
+        applyTemplateToPrintFields(matched, true);
+      } else {
+        applyTemplateToPrintFields(matched, false);
+      }
     }).finally(() => {
       if (active) setLoading(false);
     });
@@ -479,7 +500,7 @@ export function QualityCertificatesDialog({
   const handleSelectTemplate = (templateId: string) => {
     setSelectedTemplateId(templateId);
     const found = templates.find(t => t.id === templateId);
-    if (found) applyTemplateToPrintFields(found);
+    if (found) applyTemplateToPrintFields(found, Boolean(startCertNumber.trim()));
   };
 
   const updateActiveTemplate = (updater: (prev: QualityCertificateTemplate) => QualityCertificateTemplate) => {
@@ -668,7 +689,7 @@ export function QualityCertificatesDialog({
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Başlangıç Sertifika No</Label>
-                  <Input className="h-9 font-mono text-xs" value={startCertNumber} onChange={e => setStartCertNumber(e.target.value)} placeholder="QC-FFKK-9CRT-260060" />
+                  <Input className="h-9 font-mono text-xs" value={startCertNumber} onChange={e => handleStartCertChange(e.target.value)} placeholder="QC-FFKK-9CRT-260060" />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Ürün Adı</Label>
