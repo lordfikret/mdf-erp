@@ -707,7 +707,7 @@ export function QualityCertificatesDialog({
                   <FileText className="mr-1.5 h-3.5 w-3.5" />Sadece Liste (A4)
                 </Button>
                 <Button type="button" size="sm" disabled={!rows.length} onClick={printAllWithList}>
-                  <Printer className="mr-1.5 h-3.5 w-3.5" />Tümünü PDF Al (Liste + {rows.length} Sertifika)
+                  <Printer className="mr-1.5 h-3.5 w-3.5" />Tümünü PDF Yazdır
                 </Button>
               </div>
 
