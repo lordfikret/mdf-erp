@@ -627,14 +627,14 @@ export function QualityCertificatesDialog({
         ))}
       </>
     );
-    openPrintWindow(`Kalite Sertifikaları - ${shipment.workOrderNumber}`, markup);
+    openPrintWindow('Quality Certificate', markup);
   };
 
   const printOnlyList = () => {
     if (!shipment || !rows.length) return;
     const ctx = makeCtx();
     const markup = renderToStaticMarkup(<QualityCertificateListPage rows={rows} ctx={ctx} />);
-    openPrintWindow(`Quality Certificate List - ${shipment.workOrderNumber}`, markup);
+    openPrintWindow('Quality Certificate', markup);
   };
 
   const printSingleLot = (row: CertificateLotRow, index: number) => {
@@ -642,7 +642,7 @@ export function QualityCertificatesDialog({
     const ctx = makeCtx();
     const certNo = incrementCertificateNumber(ctx.startCertificateNumber, index);
     const markup = renderToStaticMarkup(<QualityCertificateSheetPage row={row} certificateNumber={certNo} ctx={ctx} />);
-    openPrintWindow(`${certNo} - ${row.lotNumber}`, markup);
+    openPrintWindow('Quality Certificate', markup);
   };
 
   if (!shipment) return null;
