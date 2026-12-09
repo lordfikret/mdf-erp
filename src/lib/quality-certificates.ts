@@ -33,6 +33,7 @@ export type QualityCertificateTemplate = {
     actionTime: MinMaxRange;
   };
   leakTest: {
+    enabled?: boolean;
     sampleQty: number;
     ok: number;
     nok: number;
@@ -69,6 +70,7 @@ export const DEFAULT_QUALITY_CERTIFICATE_TEMPLATES: QualityCertificateTemplate[]
       actionTime: { min: 0.5, max: 0.6 },
     },
     leakTest: {
+      enabled: true,
       sampleQty: 10,
       ok: 10,
       nok: 0,
@@ -103,6 +105,7 @@ export const DEFAULT_QUALITY_CERTIFICATE_TEMPLATES: QualityCertificateTemplate[]
       actionTime: { min: 0.5, max: 0.6 },
     },
     leakTest: {
+      enabled: true,
       sampleQty: 10,
       ok: 10,
       nok: 0,
@@ -137,6 +140,7 @@ export const DEFAULT_QUALITY_CERTIFICATE_TEMPLATES: QualityCertificateTemplate[]
       actionTime: { min: 0.5, max: 0.6 },
     },
     leakTest: {
+      enabled: true,
       sampleQty: 10,
       ok: 10,
       nok: 0,

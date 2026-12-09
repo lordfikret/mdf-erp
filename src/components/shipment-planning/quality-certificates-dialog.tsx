@@ -288,25 +288,29 @@ function QualityCertificateSheetPage({
             </tbody>
           </table>
 
-          <div className="qc-section-bar qc-section-light" style={{ marginTop: '6px' }}>4. LEAK TEST</div>
-          <table className="qc-data-table">
-            <thead>
-              <tr>
-                <th>Sample Qty</th>
-                <th>Ok</th>
-                <th>Nok</th>
-                <th>Result √ / X</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>{template.leakTest.sampleQty}</td>
-                <td>{template.leakTest.ok}</td>
-                <td>{template.leakTest.nok}</td>
-                <td>{leakPass ? '√' : 'X'}</td>
-              </tr>
-            </tbody>
-          </table>
+          {template.leakTest.enabled !== false && (
+            <>
+              <div className="qc-section-bar qc-section-light" style={{ marginTop: '6px' }}>4. LEAK TEST</div>
+              <table className="qc-data-table">
+                <thead>
+                  <tr>
+                    <th>Sample Qty</th>
+                    <th>Ok</th>
+                    <th>Nok</th>
+                    <th>Result √ / X</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>{template.leakTest.sampleQty}</td>
+                    <td>{template.leakTest.ok}</td>
+                    <td>{template.leakTest.nok}</td>
+                    <td>{leakPass ? '√' : 'X'}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </>
+          )}
         </div>
       </div>
 
@@ -769,11 +773,27 @@ export function QualityCertificatesDialog({
                   <RangeRow label="Pressure - P1 (bar)" min={activeTemplate.epvat.pressure.min} max={activeTemplate.epvat.pressure.max} step="1" onMin={v => updateNumberField('pressure.min', v)} onMax={v => updateNumberField('pressure.max', v)} />
                   <RangeRow label="Velocity (m/s)" min={activeTemplate.epvat.velocity.min} max={activeTemplate.epvat.velocity.max} step="0.5" onMin={v => updateNumberField('velocity.min', v)} onMax={v => updateNumberField('velocity.max', v)} />
                   <RangeRow label="Action Time (ms)" min={activeTemplate.epvat.actionTime.min} max={activeTemplate.epvat.actionTime.max} step="0.01" onMin={v => updateNumberField('actionTime.min', v)} onMax={v => updateNumberField('actionTime.max', v)} />
-                  <div className="grid grid-cols-4 gap-2 border-t pt-2">
-                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Numune</Label><Input type="number" className="h-8 text-xs" value={activeTemplate.sampleQuantity} onChange={e => updateNumberField('sampleQuantity', e.target.value)} /></div>
-                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Leak Qty</Label><Input type="number" className="h-8 text-xs" value={activeTemplate.leakTest.sampleQty} onChange={e => updateNumberField('leak.sampleQty', e.target.value)} /></div>
-                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Leak Ok</Label><Input type="number" className="h-8 text-xs" value={activeTemplate.leakTest.ok} onChange={e => updateNumberField('leak.ok', e.target.value)} /></div>
-                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Leak Nok</Label><Input type="number" className="h-8 text-xs" value={activeTemplate.leakTest.nok} onChange={e => updateNumberField('leak.nok', e.target.value)} /></div>
+                  <div className="space-y-2 border-t pt-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-primary"
+                          checked={activeTemplate.leakTest.enabled !== false}
+                          onChange={e => updateActiveTemplate(prev => ({
+                            ...prev,
+                            leakTest: { ...prev.leakTest, enabled: e.target.checked },
+                          }))}
+                        />
+                        Sızdırmazlık Testi (4. LEAK TEST) Raporda Göster
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-4 gap-2">
+                      <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Numune</Label><Input type="number" className="h-8 text-xs" value={activeTemplate.sampleQuantity} onChange={e => updateNumberField('sampleQuantity', e.target.value)} /></div>
+                      <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Leak Qty</Label><Input type="number" disabled={activeTemplate.leakTest.enabled === false} className="h-8 text-xs" value={activeTemplate.leakTest.sampleQty} onChange={e => updateNumberField('leak.sampleQty', e.target.value)} /></div>
+                      <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Leak Ok</Label><Input type="number" disabled={activeTemplate.leakTest.enabled === false} className="h-8 text-xs" value={activeTemplate.leakTest.ok} onChange={e => updateNumberField('leak.ok', e.target.value)} /></div>
+                      <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Leak Nok</Label><Input type="number" disabled={activeTemplate.leakTest.enabled === false} className="h-8 text-xs" value={activeTemplate.leakTest.nok} onChange={e => updateNumberField('leak.nok', e.target.value)} /></div>
+                    </div>
                   </div>
                 </div>
               </div>
