@@ -8,19 +8,24 @@ export type MinMaxRange = {
   max: number;
 };
 
-export type QualityCertificateSettings = {
+export type QualityCertificateTemplate = {
+  id: string;
+  name: string;
+  productName: string;
+  grain: string;
+  techDrawNumber: string;
   documentNumber: string;
   revisionNo: string;
   revisionDate: string;
   publishedDate: string;
   certificatePrefix: string;
-  defaultProductName: string;
   sampleQuantity: number;
-  techDrawByGrain: Record<string, string>;
   dimensions: {
     fullLength: MinMaxRange;
     cartridgeWeight: MinMaxRange;
+    cartridgeWeightSpec: string;
     bulletExtForce: MinMaxRange;
+    bulletExtForceSpec: string;
   };
   epvat: {
     pressure: MinMaxRange;
@@ -38,38 +43,110 @@ export type QualityCertificateSettings = {
   approvedByTitle: string;
 };
 
-export const DEFAULT_QUALITY_CERTIFICATE_SETTINGS: QualityCertificateSettings = {
-  documentNumber: 'QC-FFKK-01',
-  revisionNo: '-',
-  revisionDate: '-',
-  publishedDate: '03.04.2025',
-  certificatePrefix: 'QC-FFKK-9CRT-',
-  defaultProductName: '9x19 mm Cartridge',
-  sampleQuantity: 10,
-  techDrawByGrain: {
-    '115': '100501-M18-001-R00',
-    '124': '100501-M19-001-R00',
+export const DEFAULT_QUALITY_CERTIFICATE_TEMPLATES: QualityCertificateTemplate[] = [
+  {
+    id: 'tpl-9x19-115',
+    name: '9x19mm 115 Grain',
+    productName: '9x19 mm Cartridge',
+    grain: '115',
+    techDrawNumber: '100501-M18-001-R00',
+    documentNumber: 'QC-FFKK-01',
+    revisionNo: '-',
+    revisionDate: '-',
+    publishedDate: '03.04.2025',
+    certificatePrefix: 'QC-FFKK-9CRT-',
+    sampleQuantity: 10,
+    dimensions: {
+      fullLength: { min: 28.89, max: 29.69 },
+      cartridgeWeight: { min: 12.10, max: 12.25 },
+      cartridgeWeightSpec: '≈ 12.5',
+      bulletExtForce: { min: 29.10, max: 38.46 },
+      bulletExtForceSpec: 'Min. 200 N / 20.4 kgf',
+    },
+    epvat: {
+      pressure: { min: 2000, max: 2100 },
+      velocity: { min: 355, max: 360 },
+      actionTime: { min: 0.5, max: 0.6 },
+    },
+    leakTest: {
+      sampleQty: 10,
+      ok: 10,
+      nok: 0,
+    },
+    controlledByName: 'Fikret İMURGE',
+    controlledByTitle: 'Quality Technician',
+    approvedByName: 'Ahmet Sezer DURAK',
+    approvedByTitle: 'Quality Engineer',
   },
-  dimensions: {
-    fullLength: { min: 28.89, max: 29.69 },
-    cartridgeWeight: { min: 12.10, max: 12.25 },
-    bulletExtForce: { min: 29.10, max: 38.46 },
+  {
+    id: 'tpl-9x19-124',
+    name: '9x19mm 124 Grain',
+    productName: '9x19 mm Cartridge',
+    grain: '124',
+    techDrawNumber: '100501-M19-001-R00',
+    documentNumber: 'QC-FFKK-01',
+    revisionNo: '-',
+    revisionDate: '-',
+    publishedDate: '03.04.2025',
+    certificatePrefix: 'QC-FFKK-9CRT-',
+    sampleQuantity: 10,
+    dimensions: {
+      fullLength: { min: 28.89, max: 29.69 },
+      cartridgeWeight: { min: 12.40, max: 12.60 },
+      cartridgeWeightSpec: '≈ 12.5',
+      bulletExtForce: { min: 29.10, max: 38.46 },
+      bulletExtForceSpec: 'Min. 200 N / 20.4 kgf',
+    },
+    epvat: {
+      pressure: { min: 2000, max: 2100 },
+      velocity: { min: 345, max: 355 },
+      actionTime: { min: 0.5, max: 0.6 },
+    },
+    leakTest: {
+      sampleQty: 10,
+      ok: 10,
+      nok: 0,
+    },
+    controlledByName: 'Fikret İMURGE',
+    controlledByTitle: 'Quality Technician',
+    approvedByName: 'Ahmet Sezer DURAK',
+    approvedByTitle: 'Quality Engineer',
   },
-  epvat: {
-    pressure: { min: 2000, max: 2100 },
-    velocity: { min: 355, max: 360 },
-    actionTime: { min: 0.5, max: 0.6 },
+  {
+    id: 'tpl-9x18-95',
+    name: '9x18mm 95 Grain',
+    productName: '9x18 mm Makarov Cartridge',
+    grain: '95',
+    techDrawNumber: '-',
+    documentNumber: 'QC-FFKK-01',
+    revisionNo: '-',
+    revisionDate: '-',
+    publishedDate: '03.04.2025',
+    certificatePrefix: 'QC-FFKK-918-',
+    sampleQuantity: 10,
+    dimensions: {
+      fullLength: { min: 24.50, max: 25.00 },
+      cartridgeWeight: { min: 9.80, max: 10.10 },
+      cartridgeWeightSpec: '≈ 10.0',
+      bulletExtForce: { min: 25.00, max: 35.00 },
+      bulletExtForceSpec: 'Min. 200 N / 20.4 kgf',
+    },
+    epvat: {
+      pressure: { min: 1450, max: 1550 },
+      velocity: { min: 310, max: 320 },
+      actionTime: { min: 0.5, max: 0.6 },
+    },
+    leakTest: {
+      sampleQty: 10,
+      ok: 10,
+      nok: 0,
+    },
+    controlledByName: 'Fikret İMURGE',
+    controlledByTitle: 'Quality Technician',
+    approvedByName: 'Ahmet Sezer DURAK',
+    approvedByTitle: 'Quality Engineer',
   },
-  leakTest: {
-    sampleQty: 10,
-    ok: 10,
-    nok: 0,
-  },
-  controlledByName: 'Fikret İMURGE',
-  controlledByTitle: 'Quality Technician',
-  approvedByName: 'Ahmet Sezer DURAK',
-  approvedByTitle: 'Quality Engineer',
-};
+];
 
 export const VISUAL_DEFECT_ITEMS: Array<{ code: string; label: string }> = [
   { code: '3.1', label: 'Dirty' },
@@ -86,42 +163,70 @@ export const VISUAL_DEFECT_ITEMS: Array<{ code: string; label: string }> = [
   { code: '3.12', label: 'Scaly Metal (Bullet)' },
 ];
 
-const SETTINGS_DOC = doc(db, 'systemSettings', 'qualityCertificateDefaults');
+const TEMPLATES_DOC = doc(db, 'systemSettings', 'qualityCertificateTemplates');
 
-export async function loadQualityCertificateSettings(): Promise<QualityCertificateSettings> {
+function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: QualityCertificateTemplate): QualityCertificateTemplate {
+  return {
+    ...fallback,
+    ...raw,
+    dimensions: {
+      fullLength: { ...fallback.dimensions.fullLength, ...(raw.dimensions?.fullLength || {}) },
+      cartridgeWeight: { ...fallback.dimensions.cartridgeWeight, ...(raw.dimensions?.cartridgeWeight || {}) },
+      cartridgeWeightSpec: raw.dimensions?.cartridgeWeightSpec ?? fallback.dimensions.cartridgeWeightSpec,
+      bulletExtForce: { ...fallback.dimensions.bulletExtForce, ...(raw.dimensions?.bulletExtForce || {}) },
+      bulletExtForceSpec: raw.dimensions?.bulletExtForceSpec ?? fallback.dimensions.bulletExtForceSpec,
+    },
+    epvat: {
+      pressure: { ...fallback.epvat.pressure, ...(raw.epvat?.pressure || {}) },
+      velocity: { ...fallback.epvat.velocity, ...(raw.epvat?.velocity || {}) },
+      actionTime: { ...fallback.epvat.actionTime, ...(raw.epvat?.actionTime || {}) },
+    },
+    leakTest: {
+      ...fallback.leakTest,
+      ...(raw.leakTest || {}),
+    },
+  };
+}
+
+export async function loadQualityCertificateTemplates(): Promise<QualityCertificateTemplate[]> {
   try {
-    const snap = await getDoc(SETTINGS_DOC);
-    if (!snap.exists()) return DEFAULT_QUALITY_CERTIFICATE_SETTINGS;
-    const raw = snap.data() as Partial<QualityCertificateSettings>;
-    return {
-      ...DEFAULT_QUALITY_CERTIFICATE_SETTINGS,
-      ...raw,
-      techDrawByGrain: {
-        ...DEFAULT_QUALITY_CERTIFICATE_SETTINGS.techDrawByGrain,
-        ...(raw.techDrawByGrain || {}),
-      },
-      dimensions: {
-        fullLength: { ...DEFAULT_QUALITY_CERTIFICATE_SETTINGS.dimensions.fullLength, ...(raw.dimensions?.fullLength || {}) },
-        cartridgeWeight: { ...DEFAULT_QUALITY_CERTIFICATE_SETTINGS.dimensions.cartridgeWeight, ...(raw.dimensions?.cartridgeWeight || {}) },
-        bulletExtForce: { ...DEFAULT_QUALITY_CERTIFICATE_SETTINGS.dimensions.bulletExtForce, ...(raw.dimensions?.bulletExtForce || {}) },
-      },
-      epvat: {
-        pressure: { ...DEFAULT_QUALITY_CERTIFICATE_SETTINGS.epvat.pressure, ...(raw.epvat?.pressure || {}) },
-        velocity: { ...DEFAULT_QUALITY_CERTIFICATE_SETTINGS.epvat.velocity, ...(raw.epvat?.velocity || {}) },
-        actionTime: { ...DEFAULT_QUALITY_CERTIFICATE_SETTINGS.epvat.actionTime, ...(raw.epvat?.actionTime || {}) },
-      },
-      leakTest: {
-        ...DEFAULT_QUALITY_CERTIFICATE_SETTINGS.leakTest,
-        ...(raw.leakTest || {}),
-      },
-    };
+    const snap = await getDoc(TEMPLATES_DOC);
+    if (!snap.exists()) return DEFAULT_QUALITY_CERTIFICATE_TEMPLATES;
+    const data = snap.data() as { templates?: Partial<QualityCertificateTemplate>[] };
+    if (!Array.isArray(data.templates) || data.templates.length === 0) {
+      return DEFAULT_QUALITY_CERTIFICATE_TEMPLATES;
+    }
+    const base = DEFAULT_QUALITY_CERTIFICATE_TEMPLATES[0];
+    return data.templates.map((item, idx) =>
+      normalizeTemplate(item, { ...base, id: item.id || `tpl-${idx + 1}`, name: item.name || `Şablon ${idx + 1}` })
+    );
   } catch {
-    return DEFAULT_QUALITY_CERTIFICATE_SETTINGS;
+    return DEFAULT_QUALITY_CERTIFICATE_TEMPLATES;
   }
 }
 
-export async function saveQualityCertificateSettings(settings: QualityCertificateSettings): Promise<void> {
-  await setDoc(SETTINGS_DOC, { ...settings, updatedAt: new Date().toISOString() }, { merge: true });
+export async function saveQualityCertificateTemplates(templates: QualityCertificateTemplate[]): Promise<void> {
+  await setDoc(TEMPLATES_DOC, { templates, updatedAt: new Date().toISOString() }, { merge: true });
+}
+
+export function matchTemplateForShipment(
+  shipment: Shipment,
+  templates: QualityCertificateTemplate[]
+): QualityCertificateTemplate {
+  const haystack = `${shipment.productName || ''} ${shipment.product || ''} ${shipment.workOrderMarking || ''}`.toLocaleLowerCase('tr-TR');
+  // Hem kalibre hem grain eşleşen en iyi şablonu bul
+  const scored = templates.map(tpl => {
+    let score = 0;
+    const grain = tpl.grain.trim().toLocaleLowerCase('tr-TR');
+    const name = tpl.name.toLocaleLowerCase('tr-TR');
+    if (grain && new RegExp(`\\b${grain}\\b`).test(haystack)) score += 3;
+    if (name.includes('9x18') && haystack.includes('9x18')) score += 5;
+    if (name.includes('9x19') && haystack.includes('9x19')) score += 2;
+    if (name.includes('5.56') && haystack.includes('5.56')) score += 5;
+    return { tpl, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  return scored[0]?.tpl || templates[0] || DEFAULT_QUALITY_CERTIFICATE_TEMPLATES[0];
 }
 
 export type CertificateLotRow = {
@@ -165,7 +270,6 @@ export function buildShipmentCertificateRows(shipment: Shipment): CertificateLot
     });
   });
 
-  // Henüz palete dağıtılmamış lotlar varsa sonuna ekle
   (shipment.lots || []).forEach(lot => {
     if (!byLot.has(lot.id)) {
       byLot.set(lot.id, {
@@ -187,15 +291,6 @@ export function buildShipmentCertificateRows(shipment: Shipment): CertificateLot
     palletLabel: item.palletNumbers.length ? item.palletNumbers.join(', ') : '—',
     palletNumberText: item.palletNumbers.length ? `Pallet#${item.palletNumbers.join(', ')}` : '—',
   }));
-}
-
-export function detectGrainFromShipment(shipment: Shipment, fallback = '115'): string {
-  const haystack = `${shipment.productName || ''} ${shipment.product || ''} ${shipment.workOrderMarking || ''}`;
-  if (/\b124\b/.test(haystack)) return '124';
-  if (/\b115\b/.test(haystack)) return '115';
-  if (/\b147\b/.test(haystack)) return '147';
-  if (/\b95\b/.test(haystack)) return '95';
-  return fallback;
 }
 
 /** Başlangıç sertifika numarasını (örn. QC-FFKK-9CRT-260060) index kadar artırır. */
@@ -241,7 +336,6 @@ export type GeneratedCertificateData = {
   };
 };
 
-// Basit deterministik PRNG (mulberry32) — aynı seed için sabit, yenile deyince yeni değerler üretir
 function createSeededRandom(seedText: string) {
   let hash = 2166136261;
   for (let i = 0; i < seedText.length; i += 1) {
@@ -282,24 +376,24 @@ function computeStats(values: number[]): EpvatStats {
 }
 
 export function generateCertificateMeasurements(
-  settings: QualityCertificateSettings,
+  template: QualityCertificateTemplate,
   seedKey: string
 ): GeneratedCertificateData {
   const rand = createSeededRandom(seedKey);
-  const count = Math.max(1, Math.min(20, Math.floor(settings.sampleQuantity || 10)));
+  const count = Math.max(1, Math.min(20, Math.floor(template.sampleQuantity || 10)));
 
   const dimensions: DimensionMeasurement[] = Array.from({ length: count }, (_, idx) => ({
     item: idx + 1,
-    fullLength: Number(randomInRange(rand, settings.dimensions.fullLength).toFixed(2)),
-    cartridgeWeight: Number(randomInRange(rand, settings.dimensions.cartridgeWeight).toFixed(3)),
-    bulletExtForce: Number(randomInRange(rand, settings.dimensions.bulletExtForce).toFixed(2)),
+    fullLength: Number(randomInRange(rand, template.dimensions.fullLength).toFixed(2)),
+    cartridgeWeight: Number(randomInRange(rand, template.dimensions.cartridgeWeight).toFixed(3)),
+    bulletExtForce: Number(randomInRange(rand, template.dimensions.bulletExtForce).toFixed(2)),
   }));
 
   const epvat: EpvatMeasurement[] = Array.from({ length: count }, (_, idx) => ({
     item: idx + 1,
-    pressure: Number(randomInRange(rand, settings.epvat.pressure).toFixed(1)),
-    velocity: Number(randomInRange(rand, settings.epvat.velocity).toFixed(1)),
-    actionTime: Number(randomInRange(rand, settings.epvat.actionTime).toFixed(4)),
+    pressure: Number(randomInRange(rand, template.epvat.pressure).toFixed(1)),
+    velocity: Number(randomInRange(rand, template.epvat.velocity).toFixed(1)),
+    actionTime: Number(randomInRange(rand, template.epvat.actionTime).toFixed(4)),
   }));
 
   return {

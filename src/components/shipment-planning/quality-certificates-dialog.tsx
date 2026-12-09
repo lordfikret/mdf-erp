@@ -2,31 +2,33 @@
 
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Award, FileText, Loader2, Printer, RefreshCw, Save, Settings2 } from 'lucide-react';
+import { Award, Copy, FileText, Loader2, Plus, Printer, RefreshCw, Save, Settings2, Trash2 } from 'lucide-react';
 import type { Shipment } from '@/lib/data';
 import {
-  DEFAULT_QUALITY_CERTIFICATE_SETTINGS,
+  DEFAULT_QUALITY_CERTIFICATE_TEMPLATES,
   VISUAL_DEFECT_ITEMS,
   buildShipmentCertificateRows,
-  detectGrainFromShipment,
   generateCertificateMeasurements,
   incrementCertificateNumber,
-  loadQualityCertificateSettings,
-  saveQualityCertificateSettings,
+  loadQualityCertificateTemplates,
+  matchTemplateForShipment,
+  saveQualityCertificateTemplates,
   type CertificateLotRow,
-  type QualityCertificateSettings,
+  type QualityCertificateTemplate,
 } from '@/lib/quality-certificates';
 import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 type CertificatePrintContext = {
   shipment: Shipment;
-  settings: QualityCertificateSettings;
+  template: QualityCertificateTemplate;
   productName: string;
   grain: string;
   techDraw: string;
@@ -91,10 +93,10 @@ function QualityCertificateSheetPage({
   certificateNumber: string;
   ctx: CertificatePrintContext;
 }) {
-  const { settings } = ctx;
-  const data = generateCertificateMeasurements(settings, `${ctx.shipment.id}-${row.lotNumber}-${ctx.seedNonce}`);
-  const fullLenSpec = `${Math.min(settings.dimensions.fullLength.min, settings.dimensions.fullLength.max).toFixed(2)} - ${Math.max(settings.dimensions.fullLength.min, settings.dimensions.fullLength.max).toFixed(2)}`;
-  const leakPass = settings.leakTest.nok <= 1;
+  const { template } = ctx;
+  const data = generateCertificateMeasurements(template, `${ctx.shipment.id}-${template.id}-${row.lotNumber}-${ctx.seedNonce}`);
+  const fullLenSpec = `${Math.min(template.dimensions.fullLength.min, template.dimensions.fullLength.max).toFixed(2)} - ${Math.max(template.dimensions.fullLength.min, template.dimensions.fullLength.max).toFixed(2)}`;
+  const leakPass = template.leakTest.nok <= 1;
 
   return (
     <div className="qc-page">
@@ -106,19 +108,19 @@ function QualityCertificateSheetPage({
             </td>
             <td rowSpan={4} className="qc-title-cell">QUALITY CERTIFICATE</td>
             <td className="qc-doc-label">Document Number</td>
-            <td className="qc-doc-val">{settings.documentNumber}</td>
+            <td className="qc-doc-val">{template.documentNumber}</td>
           </tr>
           <tr>
             <td className="qc-doc-label">Doc.Revision No.</td>
-            <td className="qc-doc-val">{settings.revisionNo}</td>
+            <td className="qc-doc-val">{template.revisionNo}</td>
           </tr>
           <tr>
             <td className="qc-doc-label">Doc.Revision Date</td>
-            <td className="qc-doc-val">{settings.revisionDate}</td>
+            <td className="qc-doc-val">{template.revisionDate}</td>
           </tr>
           <tr>
             <td className="qc-doc-label">Doc.Published Date</td>
-            <td className="qc-doc-val">{settings.publishedDate}</td>
+            <td className="qc-doc-val">{template.publishedDate}</td>
           </tr>
         </tbody>
       </table>
@@ -153,7 +155,7 @@ function QualityCertificateSheetPage({
             <td className="qc-lbl">Lot Quantity</td>
             <td className="qc-val">{row.quantity.toLocaleString('tr-TR')} pcs</td>
             <td className="qc-lbl">Sample Quantity</td>
-            <td className="qc-val">{settings.sampleQuantity} pcs</td>
+            <td className="qc-val">{template.sampleQuantity} pcs</td>
           </tr>
         </tbody>
       </table>
@@ -172,8 +174,8 @@ function QualityCertificateSheetPage({
           <tr className="qc-spec-row">
             <td />
             <td>{fullLenSpec}</td>
-            <td>≈ 12.5</td>
-            <td>Min. 200 N / 20.4 kgf</td>
+            <td>{template.dimensions.cartridgeWeightSpec || '≈ 12.5'}</td>
+            <td>{template.dimensions.bulletExtForceSpec || 'Min. 200 N / 20.4 kgf'}</td>
             <td>√ / X</td>
             <td>√ / X</td>
           </tr>
@@ -298,9 +300,9 @@ function QualityCertificateSheetPage({
             </thead>
             <tbody>
               <tr>
-                <td>{settings.leakTest.sampleQty}</td>
-                <td>{settings.leakTest.ok}</td>
-                <td>{settings.leakTest.nok}</td>
+                <td>{template.leakTest.sampleQty}</td>
+                <td>{template.leakTest.ok}</td>
+                <td>{template.leakTest.nok}</td>
                 <td>{leakPass ? '√' : 'X'}</td>
               </tr>
             </tbody>
@@ -314,14 +316,14 @@ function QualityCertificateSheetPage({
             <td>
               <div className="qc-sign-role">Controlled By</div>
               <div className="qc-sign-space" />
-              <div className="qc-sign-name">{settings.controlledByName || '—'}</div>
-              <div className="qc-sign-title">{settings.controlledByTitle || ''}</div>
+              <div className="qc-sign-name">{template.controlledByName || '—'}</div>
+              <div className="qc-sign-title">{template.controlledByTitle || ''}</div>
             </td>
             <td>
               <div className="qc-sign-role">Approval By</div>
               <div className="qc-sign-space" />
-              <div className="qc-sign-name">{settings.approvedByName || '—'}</div>
-              <div className="qc-sign-title">{settings.approvedByTitle || ''}</div>
+              <div className="qc-sign-name">{template.approvedByName || '—'}</div>
+              <div className="qc-sign-title">{template.approvedByTitle || ''}</div>
             </td>
           </tr>
         </tbody>
@@ -361,7 +363,6 @@ const CERTIFICATE_PRINT_CSS = `
   .qc-sign-space { height: 34px; }
   .qc-sign-name { font-size: 9.5pt; font-weight: 700; }
   .qc-sign-title { font-size: 8.5pt; color: #222; }
-  /* Certificate List Page */
   .qc-list-page { padding-top: 8mm; }
   .qc-list-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10mm; }
   .qc-list-logo { height: 48px; object-fit: contain; }
@@ -383,46 +384,62 @@ export function QualityCertificatesDialog({
 }) {
   const { toast } = useToast();
   const [tab, setTab] = React.useState<'certificates' | 'values'>('certificates');
-  const [settings, setSettings] = React.useState<QualityCertificateSettings>(DEFAULT_QUALITY_CERTIFICATE_SETTINGS);
-  const [loadingSettings, setLoadingSettings] = React.useState(false);
-  const [savingSettings, setSavingSettings] = React.useState(false);
+  const [templates, setTemplates] = React.useState<QualityCertificateTemplate[]>(DEFAULT_QUALITY_CERTIFICATE_TEMPLATES);
+  const [selectedTemplateId, setSelectedTemplateId] = React.useState<string>(DEFAULT_QUALITY_CERTIFICATE_TEMPLATES[0].id);
+  const [loading, setLoading] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+
+  // Basım sekmesindeki anlık override alanları
   const [startCertNumber, setStartCertNumber] = React.useState('QC-FFKK-9CRT-260001');
-  const [grain, setGrain] = React.useState('115');
   const [productName, setProductName] = React.useState('9x19 mm Cartridge');
+  const [grain, setGrain] = React.useState('115');
   const [techDraw, setTechDraw] = React.useState('100501-M18-001-R00');
   const [seedNonce, setSeedNonce] = React.useState(1);
 
   const rows = React.useMemo(() => (shipment ? buildShipmentCertificateRows(shipment) : []), [shipment]);
+  const activeTemplate = React.useMemo(
+    () => templates.find(t => t.id === selectedTemplateId) || templates[0] || DEFAULT_QUALITY_CERTIFICATE_TEMPLATES[0],
+    [templates, selectedTemplateId]
+  );
+
+  const applyTemplateToPrintFields = React.useCallback((tpl: QualityCertificateTemplate) => {
+    setProductName(tpl.productName);
+    setGrain(tpl.grain);
+    setTechDraw(tpl.techDrawNumber);
+    const yearShort = String(new Date().getFullYear()).slice(-2);
+    setStartCertNumber(`${tpl.certificatePrefix}${yearShort}0001`);
+  }, []);
 
   React.useEffect(() => {
     if (!open || !shipment) return;
     let active = true;
-    setLoadingSettings(true);
-    loadQualityCertificateSettings().then(loaded => {
+    setLoading(true);
+    loadQualityCertificateTemplates().then(loaded => {
       if (!active) return;
-      setSettings(loaded);
-      const detectedGrain = detectGrainFromShipment(shipment, '115');
-      setGrain(detectedGrain);
-      setTechDraw(loaded.techDrawByGrain[detectedGrain] || loaded.techDrawByGrain['115'] || '100501-M18-001-R00');
-      setProductName(loaded.defaultProductName || '9x19 mm Cartridge');
-      const yearShort = String(new Date().getFullYear()).slice(-2);
-      setStartCertNumber(`${loaded.certificatePrefix}${yearShort}0001`);
+      setTemplates(loaded);
+      const matched = matchTemplateForShipment(shipment, loaded);
+      setSelectedTemplateId(matched.id);
+      applyTemplateToPrintFields(matched);
     }).finally(() => {
-      if (active) setLoadingSettings(false);
+      if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [open, shipment]);
+  }, [open, shipment, applyTemplateToPrintFields]);
 
-  const handleGrainChange = (nextGrain: string) => {
-    setGrain(nextGrain);
-    const mapped = settings.techDrawByGrain[nextGrain.trim()];
-    if (mapped) setTechDraw(mapped);
+  const handleSelectTemplate = (templateId: string) => {
+    setSelectedTemplateId(templateId);
+    const found = templates.find(t => t.id === templateId);
+    if (found) applyTemplateToPrintFields(found);
+  };
+
+  const updateActiveTemplate = (updater: (prev: QualityCertificateTemplate) => QualityCertificateTemplate) => {
+    setTemplates(prev => prev.map(tpl => (tpl.id === activeTemplate.id ? updater(tpl) : tpl)));
   };
 
   const updateNumberField = (path: string, raw: string) => {
     const parsed = Number(raw.replace(',', '.'));
     if (!Number.isFinite(parsed)) return;
-    setSettings(prev => {
+    updateActiveTemplate(prev => {
       if (path === 'fullLength.min') return { ...prev, dimensions: { ...prev.dimensions, fullLength: { ...prev.dimensions.fullLength, min: parsed } } };
       if (path === 'fullLength.max') return { ...prev, dimensions: { ...prev.dimensions, fullLength: { ...prev.dimensions.fullLength, max: parsed } } };
       if (path === 'cartridgeWeight.min') return { ...prev, dimensions: { ...prev.dimensions, cartridgeWeight: { ...prev.dimensions.cartridgeWeight, min: parsed } } };
@@ -438,19 +455,64 @@ export function QualityCertificatesDialog({
       if (path === 'leak.sampleQty') return { ...prev, leakTest: { ...prev.leakTest, sampleQty: Math.max(1, Math.floor(parsed)) } };
       if (path === 'leak.ok') return { ...prev, leakTest: { ...prev.leakTest, ok: Math.max(0, Math.floor(parsed)) } };
       if (path === 'leak.nok') return { ...prev, leakTest: { ...prev.leakTest, nok: Math.max(0, Math.floor(parsed)) } };
+      if (path === 'sampleQuantity') return { ...prev, sampleQuantity: Math.max(1, Math.min(20, Math.floor(parsed))) };
       return prev;
     });
   };
 
-  const handleSaveDefaults = async () => {
-    setSavingSettings(true);
+  const handleCreateTemplate = (duplicateCurrent = false) => {
+    const newId = `tpl-${Date.now()}`;
+    const base = duplicateCurrent ? activeTemplate : DEFAULT_QUALITY_CERTIFICATE_TEMPLATES[0];
+    const next: QualityCertificateTemplate = {
+      ...base,
+      id: newId,
+      name: duplicateCurrent ? `${base.name} (Kopya)` : `Yeni Şablon ${templates.length + 1}`,
+      dimensions: {
+        ...base.dimensions,
+        fullLength: { ...base.dimensions.fullLength },
+        cartridgeWeight: { ...base.dimensions.cartridgeWeight },
+        bulletExtForce: { ...base.dimensions.bulletExtForce },
+      },
+      epvat: {
+        pressure: { ...base.epvat.pressure },
+        velocity: { ...base.epvat.velocity },
+        actionTime: { ...base.epvat.actionTime },
+      },
+      leakTest: { ...base.leakTest },
+    };
+    setTemplates(prev => [...prev, next]);
+    setSelectedTemplateId(newId);
+    applyTemplateToPrintFields(next);
+  };
+
+  const handleDeleteTemplate = async () => {
+    if (templates.length <= 1) return;
+    const remaining = templates.filter(t => t.id !== activeTemplate.id);
+    setTemplates(remaining);
+    setSelectedTemplateId(remaining[0].id);
+    applyTemplateToPrintFields(remaining[0]);
     try {
-      await saveQualityCertificateSettings(settings);
-      toast({ title: 'Kalite sertifikası değerleri kaydedildi', description: 'Sonraki sertifikalarda bu değerler varsayılan olarak açılır.' });
+      await saveQualityCertificateTemplates(remaining);
+      toast({ title: 'Şablon silindi' });
     } catch (error) {
-      toast({ title: 'Kaydedilemedi', description: error instanceof Error ? error.message : 'Ayarlar kaydedilemedi.', variant: 'destructive' });
+      toast({ title: 'Silinemedi', description: error instanceof Error ? error.message : 'Şablon silinemedi.', variant: 'destructive' });
+    }
+  };
+
+  const handleSaveTemplates = async () => {
+    if (!activeTemplate.name.trim()) {
+      toast({ title: 'Şablon adı boş olamaz', variant: 'destructive' });
+      return;
+    }
+    setSaving(true);
+    try {
+      await saveQualityCertificateTemplates(templates);
+      applyTemplateToPrintFields(activeTemplate);
+      toast({ title: 'Şablonlar kaydedildi', description: `"${activeTemplate.name}" şablonu kaydedildi ve basım ekranında seçilebilir.` });
+    } catch (error) {
+      toast({ title: 'Kaydedilemedi', description: error instanceof Error ? error.message : 'Şablonlar kaydedilemedi.', variant: 'destructive' });
     } finally {
-      setSavingSettings(false);
+      setSaving(false);
     }
   };
 
@@ -466,9 +528,9 @@ export function QualityCertificatesDialog({
 
   const makeCtx = (): CertificatePrintContext => ({
     shipment: shipment!,
-    settings,
-    productName: productName.trim() || '9x19 mm Cartridge',
-    grain: grain.trim() || '115',
+    template: activeTemplate,
+    productName: productName.trim() || activeTemplate.productName,
+    grain: grain.trim() || activeTemplate.grain,
     techDraw: techDraw.trim(),
     startCertificateNumber: startCertNumber.trim(),
     seedNonce,
@@ -520,32 +582,47 @@ export function QualityCertificatesDialog({
             Kalite Sertifikaları · İE {shipment.workOrderNumber}
           </DialogTitle>
           <DialogDescription>
-            9x19 mm kalite sertifikalarını ve sertifika listesini lot bazlı A4 PDF olarak oluşturun; tolerans ve onay kişilerini düzenleyin.
+            Ürün/kalibre şablonu seçerek lot bazlı A4 kalite sertifikası ve sertifika listesi oluşturun veya yeni şablon tanımlayın.
           </DialogDescription>
         </DialogHeader>
 
-        {loadingSettings ? (
+        {loading ? (
           <div className="flex min-h-[260px] items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-primary" /></div>
         ) : (
           <Tabs value={tab} onValueChange={v => setTab(v as 'certificates' | 'values')} className="flex min-h-0 flex-1 flex-col gap-3">
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="certificates" className="gap-1.5"><FileText className="h-4 w-4" />Sertifikalar & A4 PDF ({rows.length} Lot)</TabsTrigger>
-              <TabsTrigger value="values" className="gap-1.5"><Settings2 className="h-4 w-4" />Kalite Sertifikası Değerleri</TabsTrigger>
+              <TabsTrigger value="values" className="gap-1.5"><Settings2 className="h-4 w-4" />Şablonlar & Kalite Değerleri ({templates.length})</TabsTrigger>
             </TabsList>
 
             <TabsContent value="certificates" className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-              <div className="grid gap-3 rounded-xl border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-3 rounded-xl border bg-muted/20 p-3 sm:grid-cols-2 lg:grid-cols-5">
+                <div className="space-y-1 sm:col-span-2 lg:col-span-1">
+                  <Label className="text-xs font-semibold text-primary">Kalite Şablonu *</Label>
+                  <Select value={activeTemplate.id} onValueChange={handleSelectTemplate}>
+                    <SelectTrigger className="h-9 bg-background text-xs font-medium">
+                      <SelectValue placeholder="Şablon seçin" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {templates.map(tpl => (
+                        <SelectItem key={tpl.id} value={tpl.id}>
+                          {tpl.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Başlangıç Sertifika No</Label>
                   <Input className="h-9 font-mono text-xs" value={startCertNumber} onChange={e => setStartCertNumber(e.target.value)} placeholder="QC-FFKK-9CRT-260060" />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs">Ürün Adı (Sertifika)</Label>
+                  <Label className="text-xs">Ürün Adı</Label>
                   <Input className="h-9 text-xs" value={productName} onChange={e => setProductName(e.target.value)} />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Grain</Label>
-                  <Input className="h-9 font-mono text-xs" value={grain} onChange={e => handleGrainChange(e.target.value)} placeholder="115" />
+                  <Input className="h-9 font-mono text-xs" value={grain} onChange={e => setGrain(e.target.value)} />
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Tech. Draw. #</Label>
@@ -553,23 +630,30 @@ export function QualityCertificatesDialog({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                  <span>Controlled: <strong className="text-foreground">{settings.controlledByName}</strong></span>
-                  <span>·</span>
-                  <span>Approval: <strong className="text-foreground">{settings.approvedByName}</strong></span>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/10 px-3 py-2 text-[11px] text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span>Boy: <strong className="text-foreground">{activeTemplate.dimensions.fullLength.min}–{activeTemplate.dimensions.fullLength.max}</strong></span>
+                  <span>Ağırlık: <strong className="text-foreground">{activeTemplate.dimensions.cartridgeWeight.min}–{activeTemplate.dimensions.cartridgeWeight.max}</strong></span>
+                  <span>Basınç: <strong className="text-foreground">{activeTemplate.epvat.pressure.min}–{activeTemplate.epvat.pressure.max}</strong></span>
+                  <span>Hız: <strong className="text-foreground">{activeTemplate.epvat.velocity.min}–{activeTemplate.epvat.velocity.max}</strong></span>
+                  <span>Controlled: <strong className="text-foreground">{activeTemplate.controlledByName}</strong></span>
+                  <span>Approval: <strong className="text-foreground">{activeTemplate.approvedByName}</strong></span>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={() => setSeedNonce(n => n + 1)}>
-                    <RefreshCw className="mr-1.5 h-3.5 w-3.5" />Ölçümleri Yenile
-                  </Button>
-                  <Button type="button" size="sm" variant="outline" disabled={!rows.length} onClick={printOnlyList}>
-                    <FileText className="mr-1.5 h-3.5 w-3.5" />Sadece Liste (A4)
-                  </Button>
-                  <Button type="button" size="sm" disabled={!rows.length} onClick={printAllWithList}>
-                    <Printer className="mr-1.5 h-3.5 w-3.5" />Tümünü PDF Al (Liste + {rows.length} Sertifika)
-                  </Button>
-                </div>
+                <Button type="button" size="sm" variant="link" className="h-auto p-0 text-xs" onClick={() => setTab('values')}>
+                  Şablonu Düzenle
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button type="button" size="sm" variant="outline" onClick={() => setSeedNonce(n => n + 1)}>
+                  <RefreshCw className="mr-1.5 h-3.5 w-3.5" />Ölçümleri Yenile
+                </Button>
+                <Button type="button" size="sm" variant="outline" disabled={!rows.length} onClick={printOnlyList}>
+                  <FileText className="mr-1.5 h-3.5 w-3.5" />Sadece Liste (A4)
+                </Button>
+                <Button type="button" size="sm" disabled={!rows.length} onClick={printAllWithList}>
+                  <Printer className="mr-1.5 h-3.5 w-3.5" />Tümünü PDF Al (Liste + {rows.length} Sertifika)
+                </Button>
               </div>
 
               {rows.length === 0 ? (
@@ -613,20 +697,82 @@ export function QualityCertificatesDialog({
               )}
             </TabsContent>
 
-            <TabsContent value="values" className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+            <TabsContent value="values" className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/20 p-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {templates.map(tpl => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => handleSelectTemplate(tpl.id)}
+                      className={cn(
+                        'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition',
+                        tpl.id === activeTemplate.id
+                          ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                          : 'bg-background hover:bg-muted'
+                      )}
+                    >
+                      {tpl.name}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={() => handleCreateTemplate(false)}>
+                    <Plus className="mr-1 h-3.5 w-3.5" />Yeni Şablon
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={() => handleCreateTemplate(true)}>
+                    <Copy className="mr-1 h-3.5 w-3.5" />Kopyala
+                  </Button>
+                  {templates.length > 1 && (
+                    <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs text-destructive hover:text-destructive" onClick={handleDeleteTemplate} title="Seçili şablonu sil">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid gap-3 rounded-xl border p-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">Şablon Adı *</Label>
+                  <Input className="h-9 text-xs font-medium" value={activeTemplate.name} onChange={e => updateActiveTemplate(prev => ({ ...prev, name: e.target.value }))} placeholder="Örn. 9x19mm 115 Grain" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Ürün Adı (Sertifikada)</Label>
+                  <Input className="h-9 text-xs" value={activeTemplate.productName} onChange={e => updateActiveTemplate(prev => ({ ...prev, productName: e.target.value }))} />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Grain</Label>
+                  <Input className="h-9 font-mono text-xs" value={activeTemplate.grain} onChange={e => updateActiveTemplate(prev => ({ ...prev, grain: e.target.value }))} />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Tech. Draw. #</Label>
+                  <Input className="h-9 font-mono text-xs" value={activeTemplate.techDrawNumber} onChange={e => updateActiveTemplate(prev => ({ ...prev, techDrawNumber: e.target.value }))} />
+                </div>
+              </div>
+
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="space-y-3 rounded-xl border p-3.5">
-                  <h4 className="text-sm font-semibold">1. Dimensions (Otomatik Değer Aralıkları)</h4>
-                  <RangeRow label="Full Length Tolerans (mm)" min={settings.dimensions.fullLength.min} max={settings.dimensions.fullLength.max} step="0.01" onMin={v => updateNumberField('fullLength.min', v)} onMax={v => updateNumberField('fullLength.max', v)} />
-                  <RangeRow label="Cartridge Weight (g)" min={settings.dimensions.cartridgeWeight.min} max={settings.dimensions.cartridgeWeight.max} step="0.01" onMin={v => updateNumberField('cartridgeWeight.min', v)} onMax={v => updateNumberField('cartridgeWeight.max', v)} />
-                  <RangeRow label="Bullet Ext. Force (kgf)" min={settings.dimensions.bulletExtForce.min} max={settings.dimensions.bulletExtForce.max} step="0.01" onMin={v => updateNumberField('bulletExtForce.min', v)} onMax={v => updateNumberField('bulletExtForce.max', v)} />
+                  <h4 className="text-sm font-semibold">1. Dimensions (Min / Max Aralıkları)</h4>
+                  <RangeRow label="Full Length Tolerans (mm)" min={activeTemplate.dimensions.fullLength.min} max={activeTemplate.dimensions.fullLength.max} step="0.01" onMin={v => updateNumberField('fullLength.min', v)} onMax={v => updateNumberField('fullLength.max', v)} />
+                  <RangeRow label="Cartridge Weight (g)" min={activeTemplate.dimensions.cartridgeWeight.min} max={activeTemplate.dimensions.cartridgeWeight.max} step="0.01" onMin={v => updateNumberField('cartridgeWeight.min', v)} onMax={v => updateNumberField('cartridgeWeight.max', v)} />
+                  <RangeRow label="Bullet Ext. Force (kgf)" min={activeTemplate.dimensions.bulletExtForce.min} max={activeTemplate.dimensions.bulletExtForce.max} step="0.01" onMin={v => updateNumberField('bulletExtForce.min', v)} onMax={v => updateNumberField('bulletExtForce.max', v)} />
+                  <div className="grid grid-cols-2 gap-2 border-t pt-2">
+                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Ağırlık Spec Yazısı</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.cartridgeWeightSpec} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, cartridgeWeightSpec: e.target.value } }))} /></div>
+                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Çekme Kuvveti Spec Yazısı</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.bulletExtForceSpec} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, bulletExtForceSpec: e.target.value } }))} /></div>
+                  </div>
                 </div>
 
                 <div className="space-y-3 rounded-xl border p-3.5">
-                  <h4 className="text-sm font-semibold">2. EPVAT (Otomatik Değer Aralıkları)</h4>
-                  <RangeRow label="Pressure - P1 (bar)" min={settings.epvat.pressure.min} max={settings.epvat.pressure.max} step="1" onMin={v => updateNumberField('pressure.min', v)} onMax={v => updateNumberField('pressure.max', v)} />
-                  <RangeRow label="Velocity (m/s)" min={settings.epvat.velocity.min} max={settings.epvat.velocity.max} step="0.5" onMin={v => updateNumberField('velocity.min', v)} onMax={v => updateNumberField('velocity.max', v)} />
-                  <RangeRow label="Action Time (ms)" min={settings.epvat.actionTime.min} max={settings.epvat.actionTime.max} step="0.01" onMin={v => updateNumberField('actionTime.min', v)} onMax={v => updateNumberField('actionTime.max', v)} />
+                  <h4 className="text-sm font-semibold">2. EPVAT (Min / Max Aralıkları)</h4>
+                  <RangeRow label="Pressure - P1 (bar)" min={activeTemplate.epvat.pressure.min} max={activeTemplate.epvat.pressure.max} step="1" onMin={v => updateNumberField('pressure.min', v)} onMax={v => updateNumberField('pressure.max', v)} />
+                  <RangeRow label="Velocity (m/s)" min={activeTemplate.epvat.velocity.min} max={activeTemplate.epvat.velocity.max} step="0.5" onMin={v => updateNumberField('velocity.min', v)} onMax={v => updateNumberField('velocity.max', v)} />
+                  <RangeRow label="Action Time (ms)" min={activeTemplate.epvat.actionTime.min} max={activeTemplate.epvat.actionTime.max} step="0.01" onMin={v => updateNumberField('actionTime.min', v)} onMax={v => updateNumberField('actionTime.max', v)} />
+                  <div className="grid grid-cols-4 gap-2 border-t pt-2">
+                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Numune</Label><Input type="number" className="h-8 text-xs" value={activeTemplate.sampleQuantity} onChange={e => updateNumberField('sampleQuantity', e.target.value)} /></div>
+                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Leak Qty</Label><Input type="number" className="h-8 text-xs" value={activeTemplate.leakTest.sampleQty} onChange={e => updateNumberField('leak.sampleQty', e.target.value)} /></div>
+                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Leak Ok</Label><Input type="number" className="h-8 text-xs" value={activeTemplate.leakTest.ok} onChange={e => updateNumberField('leak.ok', e.target.value)} /></div>
+                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Leak Nok</Label><Input type="number" className="h-8 text-xs" value={activeTemplate.leakTest.nok} onChange={e => updateNumberField('leak.nok', e.target.value)} /></div>
+                  </div>
                 </div>
               </div>
 
@@ -634,36 +780,28 @@ export function QualityCertificatesDialog({
                 <div className="space-y-3 rounded-xl border p-3.5">
                   <h4 className="text-sm font-semibold">Kontrol ve Onay (Controlled / Approval By)</h4>
                   <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-1"><Label className="text-xs">Controlled By (Ad Soyad)</Label><Input className="h-9 text-xs" value={settings.controlledByName} onChange={e => setSettings(prev => ({ ...prev, controlledByName: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label className="text-xs">Ünvan</Label><Input className="h-9 text-xs" value={settings.controlledByTitle} onChange={e => setSettings(prev => ({ ...prev, controlledByTitle: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label className="text-xs">Approval By (Ad Soyad)</Label><Input className="h-9 text-xs" value={settings.approvedByName} onChange={e => setSettings(prev => ({ ...prev, approvedByName: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label className="text-xs">Ünvan</Label><Input className="h-9 text-xs" value={settings.approvedByTitle} onChange={e => setSettings(prev => ({ ...prev, approvedByTitle: e.target.value }))} /></div>
+                    <div className="space-y-1"><Label className="text-xs">Controlled By (Ad Soyad)</Label><Input className="h-8 text-xs" value={activeTemplate.controlledByName} onChange={e => updateActiveTemplate(prev => ({ ...prev, controlledByName: e.target.value }))} /></div>
+                    <div className="space-y-1"><Label className="text-xs">Ünvan</Label><Input className="h-8 text-xs" value={activeTemplate.controlledByTitle} onChange={e => updateActiveTemplate(prev => ({ ...prev, controlledByTitle: e.target.value }))} /></div>
+                    <div className="space-y-1"><Label className="text-xs">Approval By (Ad Soyad)</Label><Input className="h-8 text-xs" value={activeTemplate.approvedByName} onChange={e => updateActiveTemplate(prev => ({ ...prev, approvedByName: e.target.value }))} /></div>
+                    <div className="space-y-1"><Label className="text-xs">Ünvan</Label><Input className="h-8 text-xs" value={activeTemplate.approvedByTitle} onChange={e => updateActiveTemplate(prev => ({ ...prev, approvedByTitle: e.target.value }))} /></div>
                   </div>
                 </div>
 
                 <div className="space-y-3 rounded-xl border p-3.5">
-                  <h4 className="text-sm font-semibold">Doküman, Leak Test & Tech. Draw. #</h4>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="space-y-1"><Label className="text-xs">Document No</Label><Input className="h-9 font-mono text-xs" value={settings.documentNumber} onChange={e => setSettings(prev => ({ ...prev, documentNumber: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label className="text-xs">Published Date</Label><Input className="h-9 text-xs" value={settings.publishedDate} onChange={e => setSettings(prev => ({ ...prev, publishedDate: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label className="text-xs">Sertifika Ön Eki</Label><Input className="h-9 font-mono text-xs" value={settings.certificatePrefix} onChange={e => setSettings(prev => ({ ...prev, certificatePrefix: e.target.value }))} /></div>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="space-y-1"><Label className="text-xs">Leak Sample Qty</Label><Input type="number" className="h-9 text-xs" value={settings.leakTest.sampleQty} onChange={e => updateNumberField('leak.sampleQty', e.target.value)} /></div>
-                    <div className="space-y-1"><Label className="text-xs">Leak Ok</Label><Input type="number" className="h-9 text-xs" value={settings.leakTest.ok} onChange={e => updateNumberField('leak.ok', e.target.value)} /></div>
-                    <div className="space-y-1"><Label className="text-xs">Leak Nok</Label><Input type="number" className="h-9 text-xs" value={settings.leakTest.nok} onChange={e => updateNumberField('leak.nok', e.target.value)} /></div>
-                  </div>
+                  <h4 className="text-sm font-semibold">Doküman Bilgileri</h4>
                   <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-1"><Label className="text-xs">115 gr Tech. Draw. #</Label><Input className="h-9 font-mono text-xs" value={settings.techDrawByGrain['115'] || ''} onChange={e => setSettings(prev => ({ ...prev, techDrawByGrain: { ...prev.techDrawByGrain, '115': e.target.value } }))} /></div>
-                    <div className="space-y-1"><Label className="text-xs">124 gr Tech. Draw. #</Label><Input className="h-9 font-mono text-xs" value={settings.techDrawByGrain['124'] || ''} onChange={e => setSettings(prev => ({ ...prev, techDrawByGrain: { ...prev.techDrawByGrain, '124': e.target.value } }))} /></div>
+                    <div className="space-y-1"><Label className="text-xs">Document Number</Label><Input className="h-8 font-mono text-xs" value={activeTemplate.documentNumber} onChange={e => updateActiveTemplate(prev => ({ ...prev, documentNumber: e.target.value }))} /></div>
+                    <div className="space-y-1"><Label className="text-xs">Sertifika Ön Eki</Label><Input className="h-8 font-mono text-xs" value={activeTemplate.certificatePrefix} onChange={e => updateActiveTemplate(prev => ({ ...prev, certificatePrefix: e.target.value }))} /></div>
+                    <div className="space-y-1"><Label className="text-xs">Revision No</Label><Input className="h-8 text-xs" value={activeTemplate.revisionNo} onChange={e => updateActiveTemplate(prev => ({ ...prev, revisionNo: e.target.value }))} /></div>
+                    <div className="space-y-1"><Label className="text-xs">Published Date</Label><Input className="h-8 text-xs" value={activeTemplate.publishedDate} onChange={e => updateActiveTemplate(prev => ({ ...prev, publishedDate: e.target.value }))} /></div>
                   </div>
                 </div>
               </div>
 
               <div className="flex justify-end">
-                <Button type="button" onClick={handleSaveDefaults} disabled={savingSettings}>
-                  {savingSettings ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                  Varsayılan Değerler Olarak Kaydet
+                <Button type="button" onClick={handleSaveTemplates} disabled={saving}>
+                  {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                  Şablonları Kaydet
                 </Button>
               </div>
             </TabsContent>
@@ -694,7 +832,7 @@ function RangeRow({
   onMax: (value: string) => void;
 }) {
   return (
-    <div className="grid grid-cols-[1fr_88px_88px] items-center gap-2">
+    <div className="grid grid-cols-[1fr_84px_84px] items-center gap-2">
       <span className="text-xs font-medium">{label}</span>
       <Input type="number" step={step} className="h-8 text-xs" value={min} onChange={e => onMin(e.target.value)} aria-label={`${label} alt sınır`} />
       <Input type="number" step={step} className="h-8 text-xs" value={max} onChange={e => onMax(e.target.value)} aria-label={`${label} üst sınır`} />
