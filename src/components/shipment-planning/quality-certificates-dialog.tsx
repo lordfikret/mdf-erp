@@ -68,8 +68,7 @@ function QualityCertificateListPage({
       <table className="qc-list-table">
         <thead>
           <tr>
-            <th colSpan={4} className="qc-yellow qc-group-th">CARTRIDGE</th>
-            <th className="qc-yellow qc-group-th" />
+            <th colSpan={5} className="qc-yellow qc-group-th">CARTRIDGE</th>
           </tr>
           <tr>
             <th className="qc-yellow">CERTIFICATE NUMBER</th>
