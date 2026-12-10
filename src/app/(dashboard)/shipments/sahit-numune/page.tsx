@@ -12,6 +12,7 @@ import {
   Loader2,
   LogOut,
   PackagePlus,
+  Pencil,
   Plus,
   Search,
   Settings2,
@@ -62,6 +63,17 @@ import {
 } from '@/components/ui/alert-dialog';
 
 const createId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+const toDateInput = (iso?: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const dateInputToIso = (val: string) => {
+  if (!val.trim()) return new Date().toISOString();
+  const parsed = new Date(`${val.trim()}T12:00:00`);
+  return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
+};
 
 export default function WitnessSamplePalletStoragePage() {
   const { currentUser, shipments, fetchAndSetShipments, hasPermission } = useStore();
@@ -80,6 +92,7 @@ export default function WitnessSamplePalletStoragePage() {
   const [settingsPallet, setSettingsPallet] = React.useState<WitnessStoragePallet | null>(null);
   const [historyOpen, setHistoryOpen] = React.useState(false);
   const [placeOpen, setPlaceOpen] = React.useState(false);
+  const [editItem, setEditItem] = React.useState<WitnessSlotItem | null>(null);
   const [moveItem, setMoveItem] = React.useState<WitnessSlotItem | null>(null);
   const [checkoutItem, setCheckoutItem] = React.useState<WitnessSlotItem | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<{ type: 'pallet' | 'layer'; palletId: string; palletName: string; layer?: string } | null>(null);
@@ -268,20 +281,23 @@ export default function WitnessSamplePalletStoragePage() {
       return;
     }
     const now = new Date().toISOString();
-    const newItems: WitnessSlotItem[] = validDrafts.map(draft => ({
-      id: createId('WSI'),
-      lotNumber: draft.lotNumber.trim(),
-      productName: draft.productName.trim(),
-      workOrderNumber: draft.workOrderNumber.trim(),
-      customerName: draft.customerName.trim(),
-      quantity: draft.quantity,
-      placedAt: now,
-      placedBy: currentUser?.name || 'Kullanıcı',
-      expiresAt: draft.retentionMonths > 0 ? addMonthsIso(now, draft.retentionMonths) : null,
-      notes: draft.notes.trim(),
-      ...(draft.shipmentId ? { shipmentId: draft.shipmentId } : {}),
-      ...(draft.sourceKey ? { sourceKey: draft.sourceKey } : {}),
-    }));
+    const newItems: WitnessSlotItem[] = validDrafts.map(draft => {
+      const placedIso = draft.placedAt || now;
+      return {
+        id: createId('WSI'),
+        lotNumber: draft.lotNumber.trim(),
+        productName: draft.productName.trim(),
+        workOrderNumber: draft.workOrderNumber.trim(),
+        customerName: draft.customerName.trim(),
+        quantity: draft.quantity,
+        placedAt: placedIso,
+        placedBy: currentUser?.name || 'Kullanıcı',
+        expiresAt: draft.retentionMonths > 0 ? addMonthsIso(placedIso, draft.retentionMonths) : null,
+        notes: draft.notes.trim(),
+        ...(draft.shipmentId ? { shipmentId: draft.shipmentId } : {}),
+        ...(draft.sourceKey ? { sourceKey: draft.sourceKey } : {}),
+      };
+    });
     const nextPallets = storage.pallets.map(p => {
       if (p.id !== selectedPallet.id) return p;
       const existing = p.slots?.[selectedSlotCode] || [];
@@ -305,6 +321,22 @@ export default function WitnessSamplePalletStoragePage() {
       `${selectedPallet.name} · ${selectedSlotCode} konumuna ${newItems.length} lot yerleştirildi`
     );
     setPlaceOpen(false);
+  };
+
+  const handleUpdateItem = async (
+    item: WitnessSlotItem,
+    patch: { placedAt: string; expiresAt: string | null; quantity: number; notes: string }
+  ) => {
+    if (!selectedPallet || !selectedSlotCode) return;
+    const nextPallets = storage.pallets.map(p => {
+      if (p.id !== selectedPallet.id) return p;
+      const updated = (p.slots?.[selectedSlotCode] || []).map(row =>
+        row.id === item.id ? { ...row, ...patch } : row
+      );
+      return { ...p, slots: { ...(p.slots || {}), [selectedSlotCode]: updated } };
+    });
+    await persist({ ...storage, pallets: nextPallets }, `${item.lotNumber} bilgileri güncellendi`);
+    setEditItem(null);
   };
 
   const handleCheckoutItem = async (item: WitnessSlotItem, reason: string) => {
@@ -658,6 +690,9 @@ export default function WitnessSamplePalletStoragePage() {
                           <td className="px-3 py-2 text-right">
                             {canManage && (
                               <div className="inline-flex gap-1">
+                                <Button size="icon" variant="ghost" className="h-7 w-7" title="Tarih ve bilgileri düzenle" onClick={() => setEditItem(item)}>
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
                                 <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => setMoveItem(item)}>
                                   <ArrowLeftRight className="mr-1 h-3 w-3" />Taşı
                                 </Button>
@@ -707,6 +742,18 @@ export default function WitnessSamplePalletStoragePage() {
         placedShipmentLotLocation={placedShipmentLotLocation}
         saving={saving}
         onSave={handlePlaceItems}
+      />
+
+      {/* Numune Tarih & Bilgi Düzenle Modalı */}
+      <EditSampleDialog
+        open={!!editItem}
+        onOpenChange={open => !open && setEditItem(null)}
+        item={editItem}
+        defaultRetentionMonths={selectedPalletSettings.retentionMonths}
+        saving={saving}
+        onSave={async patch => {
+          if (editItem) await handleUpdateItem(editItem, patch);
+        }}
       />
 
       {/* Başka Göze Taşı Modalı */}
@@ -909,6 +956,7 @@ type PlaceDraft = {
   workOrderNumber: string;
   customerName: string;
   quantity: number;
+  placedAt: string;
   retentionMonths: number;
   notes: string;
   shipmentId?: string;
@@ -963,6 +1011,7 @@ function PlaceSampleDialog({
   const [workOrderNumber, setWorkOrderNumber] = React.useState('');
   const [productName, setProductName] = React.useState('');
   const [customerName, setCustomerName] = React.useState('');
+  const [placedDate, setPlacedDate] = React.useState(() => toDateInput(new Date().toISOString()));
   const [retentionMonths, setRetentionMonths] = React.useState(String(settings.retentionMonths || 24));
   const [notes, setNotes] = React.useState('');
 
@@ -976,6 +1025,7 @@ function PlaceSampleDialog({
     setWorkOrderNumber('');
     setProductName('');
     setCustomerName('');
+    setPlacedDate(toDateInput(new Date().toISOString()));
     setRetentionMonths(String(settings.retentionMonths || 24));
     setNotes('');
   }, [open, settings.retentionMonths, shipments.length]);
@@ -1098,6 +1148,7 @@ function PlaceSampleDialog({
 
   const handleSubmit = async () => {
     const retMonths = Math.max(0, Math.floor(Number(retentionMonths) || 0));
+    const placedIso = dateInputToIso(placedDate);
     if (mode === 'shipment' && selectedShipment) {
       const drafts: PlaceDraft[] = selectedOptions.map(opt => ({
         lotNumber: opt.lotNumber,
@@ -1105,6 +1156,7 @@ function PlaceSampleDialog({
         workOrderNumber: selectedShipment.workOrderNumber || '',
         customerName: selectedShipment.customerName || '',
         quantity: getOptionQty(opt),
+        placedAt: placedIso,
         retentionMonths: retMonths,
         notes: notes.trim() ? `${opt.palletName} · ${notes.trim()}` : opt.palletName,
         shipmentId: selectedShipment.id,
@@ -1120,6 +1172,7 @@ function PlaceSampleDialog({
         workOrderNumber,
         customerName,
         quantity: Math.floor(Number(row.quantity) || 0),
+        placedAt: placedIso,
         retentionMonths: retMonths,
         notes,
       }))
@@ -1296,9 +1349,10 @@ function PlaceSampleDialog({
             </div>
           )}
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1"><Label className="text-xs">Saklama Süresi (Ay)</Label><Input type="number" min="0" value={retentionMonths} onChange={e => setRetentionMonths(e.target.value)} /></div>
-            <div className="space-y-1"><Label className="text-xs">Not (İsteğe Bağlı)</Label><Input value={notes} onChange={e => setNotes(e.target.value)} placeholder="Açıklama" /></div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1"><Label className="text-xs">Giriş Tarihi</Label><Input type="date" className="h-9 text-xs" value={placedDate} onChange={e => setPlacedDate(e.target.value)} /></div>
+            <div className="space-y-1"><Label className="text-xs">Saklama Süresi (Ay)</Label><Input type="number" min="0" className="h-9 text-xs" value={retentionMonths} onChange={e => setRetentionMonths(e.target.value)} /></div>
+            <div className="space-y-1"><Label className="text-xs">Not (İsteğe Bağlı)</Label><Input className="h-9 text-xs" value={notes} onChange={e => setNotes(e.target.value)} placeholder="Açıklama" /></div>
           </div>
 
           <div className={cn('rounded-lg border px-3 py-2 text-xs', nextTotal > settings.boxCapacity ? 'border-amber-300 bg-amber-50 text-amber-900' : 'bg-muted/30 text-muted-foreground')}>
@@ -1315,6 +1369,89 @@ function PlaceSampleDialog({
             {mode === 'shipment'
               ? `Seçili Lotları Yerleştir (${selectedOptions.length})`
               : `Lotları Yerleştir (${validManualRows.length})`}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EditSampleDialog({
+  open,
+  onOpenChange,
+  item,
+  defaultRetentionMonths,
+  saving,
+  onSave,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  item: WitnessSlotItem | null;
+  defaultRetentionMonths: number;
+  saving: boolean;
+  onSave: (patch: { placedAt: string; expiresAt: string | null; quantity: number; notes: string }) => Promise<void>;
+}) {
+  const [placedDate, setPlacedDate] = React.useState('');
+  const [expiresDate, setExpiresDate] = React.useState('');
+  const [quantity, setQuantity] = React.useState('');
+  const [notes, setNotes] = React.useState('');
+
+  React.useEffect(() => {
+    if (!open || !item) return;
+    setPlacedDate(toDateInput(item.placedAt));
+    setExpiresDate(toDateInput(item.expiresAt));
+    setQuantity(String(item.quantity));
+    setNotes(item.notes || '');
+  }, [open, item]);
+
+  const handlePlacedChange = (nextDate: string) => {
+    setPlacedDate(nextDate);
+    if (nextDate && defaultRetentionMonths > 0) {
+      setExpiresDate(toDateInput(addMonthsIso(dateInputToIso(nextDate), defaultRetentionMonths)));
+    }
+  };
+
+  const qtyNum = Math.floor(Number(quantity) || 0);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Numune Tarih & Bilgilerini Düzenle</DialogTitle>
+          <DialogDescription>{item?.lotNumber} · {item?.productName}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3 py-2">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <Label className="text-xs">Giriş Tarihi *</Label>
+              <Input type="date" value={placedDate} onChange={e => handlePlacedChange(e.target.value)} />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Saklama Bitiş Tarihi</Label>
+              <Input type="date" value={expiresDate} onChange={e => setExpiresDate(e.target.value)} />
+            </div>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Adet *</Label>
+            <Input type="number" min="1" value={quantity} onChange={e => setQuantity(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Not</Label>
+            <Textarea rows={2} value={notes} onChange={e => setNotes(e.target.value)} />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>İptal</Button>
+          <Button
+            disabled={saving || qtyNum <= 0}
+            onClick={() => onSave({
+              placedAt: dateInputToIso(placedDate),
+              expiresAt: expiresDate.trim() ? dateInputToIso(expiresDate) : null,
+              quantity: qtyNum,
+              notes: notes.trim(),
+            })}
+          >
+            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Kaydet
           </Button>
         </DialogFooter>
       </DialogContent>
