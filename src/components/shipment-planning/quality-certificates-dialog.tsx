@@ -108,6 +108,9 @@ function QualityCertificateSheetPage({
   const fullLenSpec = template.dimensions.fullLengthSpec?.trim() || `${Math.min(template.dimensions.fullLength.min, template.dimensions.fullLength.max).toFixed(2)} - ${Math.max(template.dimensions.fullLength.min, template.dimensions.fullLength.max).toFixed(2)}`;
   const visualItems = template.visualDefects?.length ? template.visualDefects : VISUAL_DEFECT_ITEMS;
   const leakPass = template.leakTest.nok <= 1;
+  const showCertDate = template.showCertificateDate === true;
+  const certDateValue = template.certificateDate?.trim() || new Date().toLocaleDateString('tr-TR');
+  const headerRowSpan = showCertDate ? 5 : 4;
   const sampleCount = data.dimensions.length;
   const rightRowCount = visualItems.length + (template.leakTest.enabled !== false ? 4 : 0);
   const densityClass = (sampleCount > 14 || rightRowCount > 19)
@@ -121,10 +124,10 @@ function QualityCertificateSheetPage({
       <table className="qc-header-table">
         <tbody>
           <tr>
-            <td rowSpan={4} className="qc-logo-cell">
+            <td rowSpan={headerRowSpan} className="qc-logo-cell">
               <img src={ctx.logoUrl} alt="MD Logo" className="qc-logo" />
             </td>
-            <td rowSpan={4} className="qc-title-cell">QUALITY CERTIFICATE</td>
+            <td rowSpan={headerRowSpan} className="qc-title-cell">QUALITY CERTIFICATE</td>
             <td className="qc-doc-label">Document Number</td>
             <td className="qc-doc-val">{template.documentNumber}</td>
           </tr>
@@ -140,6 +143,12 @@ function QualityCertificateSheetPage({
             <td className="qc-doc-label">Doc.Published Date</td>
             <td className="qc-doc-val">{template.publishedDate}</td>
           </tr>
+          {showCertDate && (
+            <tr>
+              <td className="qc-doc-label">Certificate Date</td>
+              <td className="qc-doc-val">{certDateValue}</td>
+            </tr>
+          )}
         </tbody>
       </table>
 
@@ -921,6 +930,28 @@ export function QualityCertificatesDialog({
                     <div className="space-y-1"><Label className="text-xs">Sertifika Ön Eki</Label><Input className="h-8 font-mono text-xs" value={activeTemplate.certificatePrefix} onChange={e => updateActiveTemplate(prev => ({ ...prev, certificatePrefix: e.target.value }))} /></div>
                     <div className="space-y-1"><Label className="text-xs">Revision No</Label><Input className="h-8 text-xs" value={activeTemplate.revisionNo} onChange={e => updateActiveTemplate(prev => ({ ...prev, revisionNo: e.target.value }))} /></div>
                     <div className="space-y-1"><Label className="text-xs">Published Date</Label><Input className="h-8 text-xs" value={activeTemplate.publishedDate} onChange={e => updateActiveTemplate(prev => ({ ...prev, publishedDate: e.target.value }))} /></div>
+                  </div>
+                  <div className="space-y-2 border-t pt-2.5">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-primary"
+                        checked={activeTemplate.showCertificateDate === true}
+                        onChange={e => updateActiveTemplate(prev => ({
+                          ...prev,
+                          showCertificateDate: e.target.checked,
+                          certificateDate: e.target.checked && !prev.certificateDate ? new Date().toLocaleDateString('tr-TR') : prev.certificateDate,
+                        }))}
+                      />
+                      Certificate Date Raporda Göster
+                    </label>
+                    <Input
+                      className="h-8 text-xs"
+                      disabled={activeTemplate.showCertificateDate !== true}
+                      value={activeTemplate.certificateDate || ''}
+                      onChange={e => updateActiveTemplate(prev => ({ ...prev, certificateDate: e.target.value }))}
+                      placeholder={new Date().toLocaleDateString('tr-TR')}
+                    />
                   </div>
                 </div>
               </div>

@@ -18,6 +18,8 @@ export type QualityCertificateTemplate = {
   revisionNo: string;
   revisionDate: string;
   publishedDate: string;
+  showCertificateDate?: boolean;
+  certificateDate?: string;
   certificatePrefix: string;
   sampleQuantity: number;
   dimensions: {
@@ -183,6 +185,8 @@ function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: Q
   return {
     ...fallback,
     ...raw,
+    showCertificateDate: raw.showCertificateDate ?? fallback.showCertificateDate ?? false,
+    certificateDate: raw.certificateDate ?? fallback.certificateDate ?? '',
     dimensions: {
       fullLength: { ...fallback.dimensions.fullLength, ...(raw.dimensions?.fullLength || {}) },
       fullLengthLabel: raw.dimensions?.fullLengthLabel ?? fallback.dimensions.fullLengthLabel ?? 'Full Lenght',
