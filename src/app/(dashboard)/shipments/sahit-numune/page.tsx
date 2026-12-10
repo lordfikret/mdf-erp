@@ -453,14 +453,25 @@ export default function WitnessSamplePalletStoragePage() {
 
   return (
     <div className="space-y-4">
-      {/* Üst Başlık ve Kontroller */}
+      {/* Üst Başlık, Özet Rozetler ve Kontroller (Kompakt Tek Bar) */}
       <div className="flex flex-col gap-3 rounded-xl border bg-card px-4 py-3 shadow-sm xl:flex-row xl:items-center xl:justify-between">
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="ghost" size="icon" className="h-8 w-8" asChild title="Sevkiyatlara Dön">
             <Link href="/shipments"><ArrowLeft className="h-4 w-4" /></Link>
           </Button>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">Şahit Numune Deposu</h1>
+          <h1 className="text-lg font-bold tracking-tight sm:text-xl">Şahit Numune Deposu</h1>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border bg-slate-50 px-2 py-1 text-xs text-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+              <Layers3 className="h-3.5 w-3.5" />Göz: <strong className="tabular-nums">{stats.occupiedSlots}/{stats.totalSlots}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200/80 bg-emerald-50 px-2 py-1 text-xs text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
+              <ShieldCheck className="h-3.5 w-3.5" />Numune: <strong className="tabular-nums">{stats.totalQuantity.toLocaleString('tr-TR')}</strong>
+            </span>
+            {stats.expiringSlots > 0 && (
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+                <AlertTriangle className="h-3.5 w-3.5" />Süresi Yaklaşan: <strong className="tabular-nums">{stats.expiringSlots}</strong>
+              </span>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -513,15 +524,7 @@ export default function WitnessSamplePalletStoragePage() {
         </div>
       )}
 
-      {/* KPI Şeridi */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        <KpiBox icon={<Layers3 />} label="Toplam Koli Konumu" value={stats.totalSlots.toLocaleString('tr-TR')} tone="slate" />
-        <KpiBox icon={<Boxes />} label="Dolu Koli" value={`${stats.occupiedSlots} / ${stats.totalSlots}`} tone="blue" />
-        <KpiBox icon={<ShieldCheck />} label="Toplam Şahit Numune" value={`${stats.totalQuantity.toLocaleString('tr-TR')} adet`} tone="emerald" />
-        <KpiBox icon={<AlertTriangle />} label="Süresi Yaklaşan / Dolan" value={stats.expiringSlots.toLocaleString('tr-TR')} tone={stats.expiringSlots > 0 ? 'amber' : 'slate'} />
-      </div>
-
-      {/* Yan Yana 3D İzometrik Paletler */}
+      {/* Yan Yana 3D Paletler */}
       <div className="grid gap-4 xl:grid-cols-2">
         {storage.pallets.map(pallet => {
           const activeLayer = getActiveLayer(pallet);
