@@ -44,8 +44,11 @@ export type QualityCertificateTemplate = {
   };
   epvat: {
     pressure: MinMaxRange;
+    pressureLabel?: string;
     velocity: MinMaxRange;
+    velocityLabel?: string;
     actionTime: MinMaxRange;
+    actionTimeLabel?: string;
   };
   visualDefects?: Array<{ code: string; label: string }>;
   leakTest: {
@@ -221,8 +224,11 @@ function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: Q
     },
     epvat: {
       pressure: { ...fallback.epvat.pressure, ...(raw.epvat?.pressure || {}) },
+      pressureLabel: raw.epvat?.pressureLabel ?? fallback.epvat.pressureLabel ?? 'Pressure - P1 (bar)',
       velocity: { ...fallback.epvat.velocity, ...(raw.epvat?.velocity || {}) },
+      velocityLabel: raw.epvat?.velocityLabel ?? fallback.epvat.velocityLabel ?? 'Velocity (m/s)',
       actionTime: { ...fallback.epvat.actionTime, ...(raw.epvat?.actionTime || {}) },
+      actionTimeLabel: raw.epvat?.actionTimeLabel ?? fallback.epvat.actionTimeLabel ?? 'Action Time (ms)',
     },
     visualDefects: Array.isArray(raw.visualDefects) && raw.visualDefects.length > 0
       ? raw.visualDefects

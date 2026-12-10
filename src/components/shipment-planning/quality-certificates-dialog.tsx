@@ -253,9 +253,9 @@ function QualityCertificateSheetPage({
                 <thead>
                   <tr>
                     <th style={{ width: '13%' }}>#</th>
-                    <th style={{ width: '29%' }}>Pressure - P1<br />(bar)</th>
-                    <th style={{ width: '29%' }}>Velocity<br />(m/s)</th>
-                    <th style={{ width: '29%' }}>Action Time<br />(ms)</th>
+                    <th style={{ width: '29%' }}>{template.epvat.pressureLabel?.trim() || 'Pressure - P1 (bar)'}</th>
+                    <th style={{ width: '29%' }}>{template.epvat.velocityLabel?.trim() || 'Velocity (m/s)'}</th>
+                    <th style={{ width: '29%' }}>{template.epvat.actionTimeLabel?.trim() || 'Action Time (ms)'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -275,9 +275,9 @@ function QualityCertificateSheetPage({
               <thead>
                 <tr>
                   <th style={{ width: '13%' }}>#</th>
-                  <th style={{ width: '29%' }}>Pressure - P1<br />(bar)</th>
-                  <th style={{ width: '29%' }}>Velocity<br />(m/s)</th>
-                  <th style={{ width: '29%' }}>Action Time (ms)</th>
+                  <th style={{ width: '29%' }}>{template.epvat.pressureLabel?.trim() || 'Pressure - P1 (bar)'}</th>
+                  <th style={{ width: '29%' }}>{template.epvat.velocityLabel?.trim() || 'Velocity (m/s)'}</th>
+                  <th style={{ width: '29%' }}>{template.epvat.actionTimeLabel?.trim() || 'Action Time (ms)'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -951,11 +951,42 @@ export function QualityCertificatesDialog({
                   </div>
                 </div>
 
-                <div className="space-y-3 rounded-xl border p-3.5">
-                  <h4 className="text-sm font-semibold">2. EPVAT (Min / Max Aralıkları)</h4>
-                  <RangeRow label="Pressure - P1 (bar)" min={activeTemplate.epvat.pressure.min} max={activeTemplate.epvat.pressure.max} step="1" onMin={v => updateNumberField('pressure.min', v)} onMax={v => updateNumberField('pressure.max', v)} />
-                  <RangeRow label="Velocity (m/s)" min={activeTemplate.epvat.velocity.min} max={activeTemplate.epvat.velocity.max} step="0.5" onMin={v => updateNumberField('velocity.min', v)} onMax={v => updateNumberField('velocity.max', v)} />
-                  <RangeRow label="Action Time (ms)" min={activeTemplate.epvat.actionTime.min} max={activeTemplate.epvat.actionTime.max} step="0.01" onMin={v => updateNumberField('actionTime.min', v)} onMax={v => updateNumberField('actionTime.max', v)} />
+                <div className="space-y-2.5 rounded-xl border p-3.5">
+                  <div className="grid grid-cols-[1fr_84px_84px] items-center gap-2">
+                    <h4 className="text-sm font-semibold">2. EPVAT (Başlık / Min / Max)</h4>
+                    <span className="text-center text-[11px] text-muted-foreground">Min</span>
+                    <span className="text-center text-[11px] text-muted-foreground">Max</span>
+                  </div>
+                  <EditableRangeRow
+                    label={activeTemplate.epvat.pressureLabel ?? 'Pressure - P1 (bar)'}
+                    placeholder="Pressure - P1 (bar)"
+                    onLabel={value => updateActiveTemplate(prev => ({ ...prev, epvat: { ...prev.epvat, pressureLabel: value } }))}
+                    min={activeTemplate.epvat.pressure.min}
+                    max={activeTemplate.epvat.pressure.max}
+                    step="1"
+                    onMin={v => updateNumberField('pressure.min', v)}
+                    onMax={v => updateNumberField('pressure.max', v)}
+                  />
+                  <EditableRangeRow
+                    label={activeTemplate.epvat.velocityLabel ?? 'Velocity (m/s)'}
+                    placeholder="Velocity (m/s)"
+                    onLabel={value => updateActiveTemplate(prev => ({ ...prev, epvat: { ...prev.epvat, velocityLabel: value } }))}
+                    min={activeTemplate.epvat.velocity.min}
+                    max={activeTemplate.epvat.velocity.max}
+                    step="0.5"
+                    onMin={v => updateNumberField('velocity.min', v)}
+                    onMax={v => updateNumberField('velocity.max', v)}
+                  />
+                  <EditableRangeRow
+                    label={activeTemplate.epvat.actionTimeLabel ?? 'Action Time (ms)'}
+                    placeholder="Action Time (ms)"
+                    onLabel={value => updateActiveTemplate(prev => ({ ...prev, epvat: { ...prev.epvat, actionTimeLabel: value } }))}
+                    min={activeTemplate.epvat.actionTime.min}
+                    max={activeTemplate.epvat.actionTime.max}
+                    step="0.01"
+                    onMin={v => updateNumberField('actionTime.min', v)}
+                    onMax={v => updateNumberField('actionTime.max', v)}
+                  />
                   <div className="space-y-2 border-t pt-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
