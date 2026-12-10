@@ -389,7 +389,6 @@ export default function WitnessSamplePalletStoragePage() {
           </Button>
           <div>
             <h1 className="text-xl font-bold tracking-tight">Şahit Numune Deposu</h1>
-            <p className="text-xs text-muted-foreground">Önden 3D palet yerleşimi (9+2+9+2 = 22 koli/kat) ve sirkülasyon takibi</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
