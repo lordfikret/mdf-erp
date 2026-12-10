@@ -40,6 +40,7 @@ import {
   Trash2,
   Truck,
   Undo2,
+  Upload,
   Warehouse,
   X,
   XCircle,
@@ -73,6 +74,7 @@ import type { ShipmentApprovalExcelFields } from '@/lib/shipment-approval-excel'
 import type { ShipmentExitTarget } from '@/lib/data';
 import { PalletBoxesDialog } from '@/components/shipment-planning/pallet-boxes-dialog';
 import { QualityCertificatesDialog } from '@/components/shipment-planning/quality-certificates-dialog';
+import { ImportShipmentDialog } from '@/components/shipment-planning/import-shipment-dialog';
 import { WitnessSampleDialog } from '@/components/shipment-planning/witness-samples';
 import { WitnessCollectedCheckbox } from '@/components/shipment-planning/witness-collected-checkbox';
 import { CountInput, parseCountInput } from '@/components/shipment-planning/count-input';
@@ -176,6 +178,7 @@ export default function ShipmentsPage() {
   const { toast } = useToast();
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [createOpen, setCreateOpen] = React.useState(false);
+  const [importOpen, setImportOpen] = React.useState(false);
   const [lotOpen, setLotOpen] = React.useState(false);
   const [editLot, setEditLot] = React.useState<ShipmentLot | null>(null);
   const [allocationPallet, setAllocationPallet] = React.useState<ShipmentPallet | null>(null);
@@ -491,7 +494,8 @@ export default function ShipmentsPage() {
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <Button variant="outline" size="sm" className="h-9 touch-manipulation sm:h-8" asChild><Link href="/notification-settings?group=shipments"><Bell className="mr-1.5 h-3.5 w-3.5" />Bildirimler</Link></Button>
-          {canCreate && <Button size="sm" className="h-9 touch-manipulation sm:h-8" onClick={() => setCreateOpen(true)}><Plus className="mr-1.5 h-4 w-4" />Yeni Plan</Button>}
+          {canCreate && <Button variant="outline" size="sm" className="h-9 touch-manipulation sm:h-8" onClick={() => setImportOpen(true)}><Upload className="mr-1.5 h-3.5 w-3.5" />Sevkiyat Yükle</Button>}
+          {canCreate && <Button size="sm" className="col-span-2 h-9 touch-manipulation sm:col-span-1 sm:h-8" onClick={() => setCreateOpen(true)}><Plus className="mr-1.5 h-4 w-4" />Yeni Plan</Button>}
         </div>
       </div>
 
@@ -618,6 +622,12 @@ export default function ShipmentsPage() {
         await run(async () => { createdId = await addShipment(data as Parameters<typeof addShipment>[0]); }, 'Sevkiyat planı oluşturuldu');
         setSelectedId(createdId);
         setCreateOpen(false);
+      }} />
+      <ImportShipmentDialog open={importOpen} onOpenChange={setImportOpen} workOrders={workOrders} onSave={async data => {
+        let createdId = '';
+        await run(async () => { createdId = await addShipment(data as Parameters<typeof addShipment>[0]); }, 'Sevkiyat Excel’den yüklendi');
+        setSelectedId(createdId);
+        setImportOpen(false);
       }} />
       <LotDialog open={lotOpen} onOpenChange={setLotOpen} productName={selected?.productName || selected?.product || ''} onSave={async data => {
         if (!selected) return;

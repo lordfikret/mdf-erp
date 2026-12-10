@@ -3039,30 +3039,56 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const currentUser = state.currentUser;
     if (!currentUser || !hasShipmentPermission('create_shipments')) throw new Error('Sevkiyat planı oluşturma yetkiniz bulunmuyor.');
     const now = new Date().toISOString();
-    const requestedPalletCount = Math.max(1, Math.floor(data.palletCount || 1));
-    const pallets: ShipmentPallet[] = Array.from({ length: requestedPalletCount }, (_, index) => ({
-      id: createShipmentEntityId('PAL'),
-      code: `PLT-${data.workOrderNumber}-${String(index + 1).padStart(2, '0')}`,
-      name: `Palet ${index + 1}`,
-      qrToken: createCupShipmentQrToken(),
-      witnessSampleCount: 0,
-      allocations: [],
-      createdAt: now,
-      workflowStatus: 'Hazırlanıyor',
+    const providedPallets = Array.isArray(data.pallets) && data.pallets.length > 0 ? data.pallets : null;
+    const requestedPalletCount = providedPallets ? providedPallets.length : Math.max(1, Math.floor(data.palletCount || 1));
+    const pallets: ShipmentPallet[] = providedPallets
+      ? providedPallets.map((pallet, index) => ({
+          ...pallet,
+          id: pallet.id || createShipmentEntityId('PAL'),
+          code: pallet.code || `PLT-${data.workOrderNumber}-${String(index + 1).padStart(2, '0')}`,
+          name: pallet.name || `Palet ${index + 1}`,
+          qrToken: pallet.qrToken || createCupShipmentQrToken(),
+          witnessSampleCount: pallet.witnessSampleCount ?? 0,
+          allocations: (pallet.allocations || []).map(alloc => ({
+            ...alloc,
+            id: alloc.id || createShipmentEntityId('BOX'),
+            createdAt: alloc.createdAt || now,
+            createdBy: alloc.createdBy || currentUser.name,
+          })),
+          createdAt: pallet.createdAt || now,
+          workflowStatus: pallet.workflowStatus || 'Hazırlanıyor',
+        }))
+      : Array.from({ length: requestedPalletCount }, (_, index) => ({
+          id: createShipmentEntityId('PAL'),
+          code: `PLT-${data.workOrderNumber}-${String(index + 1).padStart(2, '0')}`,
+          name: `Palet ${index + 1}`,
+          qrToken: createCupShipmentQrToken(),
+          witnessSampleCount: 0,
+          allocations: [],
+          createdAt: now,
+          workflowStatus: 'Hazırlanıyor',
+        }));
+    const normalizedLots: ShipmentLot[] = (data.lots || []).map(lot => ({
+      ...lot,
+      id: lot.id || createShipmentEntityId('LOT'),
+      createdAt: lot.createdAt || now,
+      createdBy: lot.createdBy || currentUser.name,
     }));
     const initialActivity: ShipmentActivity = {
       id: createShipmentEntityId('SHA'),
       action: 'plan_created',
       timestamp: now,
       userName: currentUser.name,
-      detail: `${requestedPalletCount} paletli sevkiyat planı oluşturuldu.`,
+      detail: providedPallets
+        ? `Excel’den ${requestedPalletCount} paletli ve ${normalizedLots.length} lotlu sevkiyat planı yüklendi.`
+        : `${requestedPalletCount} paletli sevkiyat planı oluşturuldu.`,
     };
     const newShipmentData = {
       ...data,
       schemaVersion: 2 as const,
       productName: data.productName || data.product || '',
       palletCount: requestedPalletCount,
-      lots: data.lots || [],
+      lots: normalizedLots,
       pallets,
       activityHistory: [initialActivity],
       operatorName: currentUser.name,
