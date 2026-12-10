@@ -138,27 +138,67 @@ export default function WitnessSamplePalletStoragePage() {
 
   const getActiveLayer = (pallet: WitnessStoragePallet) => activeLayerByPallet[pallet.id] || pallet.layers[0] || 'A';
 
-  // Arama sonuçları
+  // Arama sonuçları (lot, iş emri, ürün, müşteri, not VEYA doğrudan konum kodu örn. A3 / B14)
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase('tr-TR');
   const searchMatches = React.useMemo(() => {
     if (!normalizedQuery) return [];
     const results: Array<{ pallet: WitnessStoragePallet; layer: string; slotCode: string; items: WitnessSlotItem[] }> = [];
+    const seen = new Set<string>();
+
     for (const pallet of storage.pallets) {
+      // Önce dolu kolilerde ara (lot, iş emri, ürün, müşteri, not, konum kodu)
       for (const [slotCode, items] of Object.entries(pallet.slots || {})) {
         if (!items.length) continue;
-        const hitSlot = slotCode.toLocaleLowerCase('tr-TR').includes(normalizedQuery);
+        const hitSlot = slotCode.toLocaleLowerCase('tr-TR') === normalizedQuery ||
+          `${pallet.name} ${slotCode}`.toLocaleLowerCase('tr-TR').includes(normalizedQuery);
         const hitItem = items.some(item =>
           [item.lotNumber, item.workOrderNumber, item.productName, item.customerName, item.notes]
             .some(v => (v || '').toLocaleLowerCase('tr-TR').includes(normalizedQuery))
         );
         if (hitSlot || hitItem) {
           const layer = slotCode.replace(/\d+$/, '') || 'A';
+          const key = `${pallet.id}:${slotCode}`;
+          seen.add(key);
           results.push({ pallet, layer, slotCode, items });
+        }
+      }
+
+      // Doğrudan konum kodu yazıldıysa (örn. "A3", "B14") boş olsa bile bul
+      if (/^[a-z]\d{1,2}$/i.test(normalizedQuery)) {
+        const upperCode = normalizedQuery.toUpperCase();
+        const layer = upperCode.replace(/\d+$/, '');
+        const num = Number(upperCode.replace(/^[A-Z]+/, ''));
+        const key = `${pallet.id}:${upperCode}`;
+        if (!seen.has(key) && pallet.layers.includes(layer) && num >= 1 && num <= 22) {
+          seen.add(key);
+          results.push({ pallet, layer, slotCode: upperCode, items: pallet.slots?.[upperCode] || [] });
         }
       }
     }
     return results;
   }, [normalizedQuery, storage.pallets]);
+
+  // Arama eşleşme bulduğunda ilgili paletleri otomatik eşleşen kata geçir ve ilk koliyi seç
+  React.useEffect(() => {
+    if (!normalizedQuery || searchMatches.length === 0) return;
+    setActiveLayerByPallet(prev => {
+      const next = { ...prev };
+      let changed = false;
+      for (const match of searchMatches) {
+        if (next[match.pallet.id] !== match.layer) {
+          next[match.pallet.id] = match.layer;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+    const first = searchMatches[0];
+    setSelectedTarget(prev =>
+      prev?.palletId === first.pallet.id && prev?.slotCode === first.slotCode
+        ? prev
+        : { palletId: first.pallet.id, slotCode: first.slotCode }
+    );
+  }, [normalizedQuery, searchMatches]);
 
   // KPI özetleri
   const stats = React.useMemo(() => {
@@ -587,6 +627,7 @@ export default function WitnessSamplePalletStoragePage() {
                     const items = pallet.slots?.[code] || [];
                     const isOccupied = items.length > 0;
                     const isSelected = selectedTarget?.palletId === pallet.id && selectedTarget.slotCode === code;
+                    const isMatched = matchedSet.has(code);
                     const expiry = getSlotExpiryStatus(items, palletSettings.warningDaysBeforeExpiry);
                     return (
                       <button
@@ -595,15 +636,17 @@ export default function WitnessSamplePalletStoragePage() {
                         onClick={() => setSelectedTarget({ palletId: pallet.id, slotCode: code })}
                         className={cn(
                           'h-7 rounded border font-mono text-[10px] font-semibold transition touch-manipulation',
-                          isSelected
-                            ? 'border-primary bg-primary text-primary-foreground ring-2 ring-primary/30'
-                            : expiry === 'expired'
-                              ? 'border-red-400 bg-red-100 text-red-900'
-                              : expiry === 'warning'
-                                ? 'border-amber-400 bg-amber-100 text-amber-900'
-                                : isOccupied
-                                  ? 'border-blue-300 bg-blue-50 text-blue-900 hover:bg-blue-100'
-                                  : 'border-dashed bg-muted/30 text-muted-foreground hover:bg-muted'
+                          isMatched
+                            ? 'border-emerald-500 bg-emerald-500 text-white ring-2 ring-emerald-400/50'
+                            : isSelected
+                              ? 'border-primary bg-primary text-primary-foreground ring-2 ring-primary/30'
+                              : expiry === 'expired'
+                                ? 'border-red-400 bg-red-100 text-red-900'
+                                : expiry === 'warning'
+                                  ? 'border-amber-400 bg-amber-100 text-amber-900'
+                                  : isOccupied
+                                    ? 'border-blue-300 bg-blue-50 text-blue-900 hover:bg-blue-100'
+                                    : 'border-dashed bg-muted/30 text-muted-foreground hover:bg-muted'
                         )}
                       >
                         {code}
@@ -670,8 +713,10 @@ export default function WitnessSamplePalletStoragePage() {
                   <tbody className="divide-y">
                     {selectedSlotItems.map(item => {
                       const expiry = getSlotExpiryStatus([item], selectedPalletSettings.warningDaysBeforeExpiry);
+                      const isRowMatched = Boolean(normalizedQuery) && [item.lotNumber, item.workOrderNumber, item.productName, item.customerName, item.notes]
+                        .some(v => (v || '').toLocaleLowerCase('tr-TR').includes(normalizedQuery));
                       return (
-                        <tr key={item.id} className="hover:bg-muted/20">
+                        <tr key={item.id} className={cn('hover:bg-muted/20', isRowMatched && 'bg-emerald-50/80 dark:bg-emerald-950/30')}>
                           <td className="px-3 py-2 font-mono font-semibold text-primary">{item.lotNumber}</td>
                           <td className="px-3 py-2 font-mono">{item.workOrderNumber || '—'}</td>
                           <td className="px-3 py-2">
