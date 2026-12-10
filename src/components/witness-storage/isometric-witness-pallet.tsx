@@ -106,7 +106,7 @@ export function IsometricWitnessPallet({
     <div className="relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-50 to-slate-100/90 p-2 dark:from-slate-900 dark:to-slate-950">
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="block h-auto w-full select-none"
+        className="mx-auto block w-full max-w-[440px] select-none"
         role="img"
         aria-label={`${pallet.name} ${layer} katı önden 3D şahit numune paleti`}
       >
