@@ -210,6 +210,10 @@ const mainFactoryLinks: NavLink[] = [
     href: "/shipments",
     icon: Package,
     permission: 'view_general_shipments',
+    subItems: [
+      { name: "Sevkiyat Planları", href: "/shipments", icon: Package, permission: 'view_general_shipments' },
+      { name: "Şahit Numune Deposu", href: "/shipments/sahit-numune", icon: TestTube, permission: 'view_general_shipments' },
+    ],
   },
   {
     name: "Otomasyon Arıza Yönetim",
