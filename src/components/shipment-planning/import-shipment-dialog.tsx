@@ -233,90 +233,37 @@ async function downloadEmptyShipmentTemplate() {
     }
   });
 
-  const sampleGroups: Array<{ pallet: number; rows: Array<{ product: string; marking: string; sku: string; lot: string; box: number; pcs: number }> }> = [
-    {
-      pallet: 1,
-      rows: [
-        { product: '9x19 mm Luger 115 Grain FMJ Cartridge', marking: '9x19 VNM', sku: '919001VM', lot: '32160805', box: 99, pcs: 99000 },
-        { product: '9x19 mm Luger 115 Grain FMJ Cartridge', marking: '9x19 VNM', sku: '919001VM', lot: '31160806', box: 69, pcs: 69000 },
-      ],
-    },
-    {
-      pallet: 2,
-      rows: [
-        { product: '9x19 mm Luger 115 Grain FMJ Cartridge', marking: '9x19 VNM', sku: '919001VM', lot: '12160802', box: 110, pcs: 110000 },
-        { product: '9x19 mm Luger 115 Grain FMJ Cartridge', marking: '9x19 VNM', sku: '919001VM', lot: '11160803', box: 58, pcs: 58000 },
-      ],
-    },
-  ];
-
-  let currentRow = 2;
-  sampleGroups.forEach(group => {
-    const firstRow = currentRow;
-    group.rows.forEach(item => {
-      const r = currentRow++;
-      sheet.getRow(r).height = 24;
-      const blocks: Array<[number, number, string | number, string?]> = [
-        [2, 3, item.product],
-        [4, 4, item.marking],
-        [5, 5, item.sku],
-        [6, 7, item.lot],
-        [8, 8, item.box, '#,##0.##'],
-        [9, 10, item.pcs, '#,##0'],
-      ];
-      blocks.forEach(([left, right, val, numFmt]) => {
-        if (right > left) sheet.mergeCells(r, left, r, right);
-        const cell = sheet.getCell(r, left);
-        cell.value = val;
-        cell.font = { name: 'Arial', size: 10 };
-        cell.alignment = { horizontal: 'center', vertical: 'middle' };
-        if (numFmt) cell.numFmt = numFmt;
-        for (let c = left; c <= right; c += 1) {
-          sheet.getCell(r, c).border = { top: thin, bottom: thin, left: thin, right: thin };
-        }
-      });
-    });
-    const lastRow = currentRow - 1;
-    // PALLET merged
-    if (lastRow > firstRow) sheet.mergeCells(firstRow, 1, lastRow, 1);
-    const palCell = sheet.getCell(firstRow, 1);
-    palCell.value = group.pallet;
-    palCell.font = { name: 'Arial', size: 11, bold: true };
-    palCell.alignment = { horizontal: 'center', vertical: 'middle' };
-    for (let r = firstRow; r <= lastRow; r += 1) {
-      sheet.getCell(r, 1).border = { left: medium, right: thin, top: r === firstRow ? thin : undefined, bottom: r === lastRow ? medium : undefined };
-    }
-    // TOTAL BOX merged
-    sheet.mergeCells(firstRow, 11, lastRow, 12);
-    const totalBoxCell = sheet.getCell(firstRow, 11);
-    totalBoxCell.value = { formula: `SUM(H${firstRow}:H${lastRow})`, result: group.rows.reduce((s, i) => s + i.box, 0) };
-    totalBoxCell.font = { name: 'Arial', size: 10, bold: true };
-    totalBoxCell.alignment = { horizontal: 'center', vertical: 'middle' };
-    totalBoxCell.numFmt = '#,##0.##';
-    // TOTAL PCS merged
-    sheet.mergeCells(firstRow, 13, lastRow, 14);
-    const totalPcsCell = sheet.getCell(firstRow, 13);
-    totalPcsCell.value = { formula: `SUM(I${firstRow}:I${lastRow})`, result: group.rows.reduce((s, i) => s + i.pcs, 0) };
-    totalPcsCell.font = { name: 'Arial', size: 10, bold: true };
-    totalPcsCell.alignment = { horizontal: 'center', vertical: 'middle' };
-    totalPcsCell.numFmt = '#,##0';
-
-    for (let r = firstRow; r <= lastRow; r += 1) {
-      for (let c = 11; c <= 14; c += 1) {
+  // 20 adet doldurmaya hazır boş veri satırı (birleşik sütun yapısıyla)
+  for (let r = 2; r <= 21; r += 1) {
+    sheet.getRow(r).height = 24;
+    const rowBlocks: Array<[number, number, string?]> = [
+      [1, 1],
+      [2, 3],
+      [4, 4],
+      [5, 5],
+      [6, 7],
+      [8, 8, '#,##0.##'],
+      [9, 10, '#,##0'],
+      [11, 12, '#,##0.##'],
+      [13, 14, '#,##0'],
+    ];
+    rowBlocks.forEach(([left, right, numFmt], idx) => {
+      if (right > left) sheet.mergeCells(r, left, r, right);
+      const cell = sheet.getCell(r, left);
+      cell.value = null;
+      cell.font = { name: 'Arial', size: 10, bold: idx === 0 || idx >= 7 };
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+      if (numFmt) cell.numFmt = numFmt;
+      for (let c = left; c <= right; c += 1) {
         sheet.getCell(r, c).border = {
-          top: r === firstRow ? thin : undefined,
-          bottom: r === lastRow ? medium : undefined,
-          left: c === 11 || c === 13 ? thin : undefined,
-          right: c === 14 ? medium : c === 12 ? thin : undefined,
+          top: thin,
+          bottom: r === 21 ? medium : thin,
+          left: c === left ? (idx === 0 ? medium : thin) : undefined,
+          right: c === right ? (idx === rowBlocks.length - 1 ? medium : thin) : undefined,
         };
       }
-      for (let c = 2; c <= 10; c += 1) {
-        if (r === lastRow) {
-          sheet.getCell(r, c).border = { ...sheet.getCell(r, c).border, bottom: medium };
-        }
-      }
-    }
-  });
+    });
+  }
 
   const buffer = await workbook.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
