@@ -12,18 +12,18 @@ import { cn } from '@/lib/utils';
 
 type BoxPalette = {
   top: string;
-  front: string;
-  side: string;
+  left: string;
+  right: string;
   stroke: string;
-  accent: string;
+  tape: string;
 };
 
 const BOX_THEMES: Record<'partial' | 'full' | 'warning' | 'expired' | 'matched', BoxPalette> = {
-  partial: { top: '#f5dfb8', front: '#d49a5a', side: '#b07639', stroke: '#784a1e', accent: '#fff7e6' },
-  full: { top: '#dbeafe', front: '#3b82f6', side: '#1d4ed8', stroke: '#1e3a8a', accent: '#eff6ff' },
-  warning: { top: '#fef08a', front: '#f59e0b', side: '#d97706', stroke: '#92400e', accent: '#fefce8' },
-  expired: { top: '#fecaca', front: '#ef4444', side: '#b91c1c', stroke: '#7f1d1d', accent: '#fef2f2' },
-  matched: { top: '#a7f3d0', front: '#10b981', side: '#047857', stroke: '#064e3b', accent: '#ecfdf5' },
+  partial: { top: '#f2d8ad', left: '#cb9050', right: '#a46a2f', stroke: '#6c421d', tape: '#fff6e3' },
+  full: { top: '#dbeafe', left: '#3b82f6', right: '#1d4ed8', stroke: '#1e3a8a', tape: '#eff6ff' },
+  warning: { top: '#fef08a', left: '#f59e0b', right: '#d97706', stroke: '#92400e', tape: '#fefce8' },
+  expired: { top: '#fecaca', left: '#ef4444', right: '#b91c1c', stroke: '#7f1d1d', tape: '#fef2f2' },
+  matched: { top: '#a7f3d0', left: '#10b981', right: '#047857', stroke: '#064e3b', tape: '#ecfdf5' },
 };
 
 const poly = (points: Array<[number, number]>) => points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
@@ -44,30 +44,27 @@ export function IsometricWitnessPallet({
   onSelectSlot: (slotCode: string) => void;
 }) {
   const activeLayerIndex = Math.max(0, pallet.layers.indexOf(layer));
-  // Her kolinin yüksekliği (20px) satır adımından (30px) küçük tutulduğu için hiçbir koli arkasındakini örtmez!
-  const layerStepZ = 23;
+  const layerStepZ = 22;
   const boxHeight = 20;
   const extraTopSpace = activeLayerIndex * layerStepZ;
-  const width = 600;
-  const height = 395 + extraTopSpace;
-  const originX = 300;
-  const baseY = 200 + extraTopSpace;
-  const scaleX = 50;
-  const scaleY = 27;
+  const width = 580;
+  const height = 365 + extraTopSpace;
+  const originX = 290;
+  const baseY = 186 + extraTopSpace;
+  const scaleX = 25.5;
+  const scaleY = 13.4;
 
-  const project = (x: number, y: number, z = 0): [number, number] => {
-    const depthFactor = 1 - (5.45 - y) * 0.02;
-    return [
-      originX + x * scaleX * depthFactor,
-      baseY + y * scaleY - z,
-    ];
-  };
+  // Gerçekçi 3D İzometrik Projeksiyon
+  const project = (x: number, y: number, z = 0): [number, number] => [
+    originX + (x - y) * scaleX,
+    baseY + (x + y) * scaleY - z,
+  ];
 
   const pxMin = -5.2;
   const pxMax = 5.2;
   const pyMin = -5.45;
   const pyMax = 5.45;
-  const pThick = 15;
+  const pThick = 12;
 
   const palletTop = [
     project(pxMin, pyMin),
@@ -81,13 +78,20 @@ export function IsometricWitnessPallet({
     project(pxMax, pyMax, -pThick),
     project(pxMin, pyMax, -pThick),
   ];
+  const palletSide = [
+    palletTop[1],
+    palletTop[2],
+    project(pxMax, pyMax, -pThick),
+    project(pxMax, pyMin, -pThick),
+  ];
 
+  // İzometrik arkadan öne (painter's algorithm) çizim sırası
   const orderedSlots = React.useMemo(
     () =>
       [...WITNESS_PALLET_22_SLOTS].sort((a, b) => {
-        const yDiff = a.y1 - b.y1;
-        if (Math.abs(yDiff) > 0.05) return yDiff;
-        return Math.abs((b.x0 + b.x1) / 2) - Math.abs((a.x0 + a.x1) / 2);
+        const depthA = (a.x0 + a.x1) / 2 + (a.y0 + a.y1) / 2;
+        const depthB = (b.x0 + b.x1) / 2 + (b.y0 + b.y1) / 2;
+        return depthA - depthB;
       }),
     []
   );
@@ -101,51 +105,73 @@ export function IsometricWitnessPallet({
         viewBox={`0 0 ${width} ${height}`}
         className="mx-auto block w-full max-w-[490px] select-none"
         role="img"
-        aria-label={`${pallet.name} ${layer} katı önden 3D şahit numune paleti`}
+        aria-label={`${pallet.name} ${layer} katı 3D izometrik şahit numune paleti`}
       >
         <defs>
-          <radialGradient id={`wp-bg-${pallet.id}`} cx="50%" cy="45%" r="60%">
-            <stop offset="0%" stopColor="#eff6ff" stopOpacity="0.85" />
-            <stop offset="100%" stopColor="#e2e8f0" stopOpacity="0.18" />
+          <radialGradient id={`iso-bg-${pallet.id}`} cx="50%" cy="42%" r="62%">
+            <stop offset="0%" stopColor="#eff6ff" stopOpacity="0.9" />
+            <stop offset="100%" stopColor="#e2e8f0" stopOpacity="0.16" />
           </radialGradient>
-          <filter id={`wp-shadow-${pallet.id}`} x="-15%" y="-15%" width="130%" height="140%">
-            <feDropShadow dx="0" dy="6" stdDeviation="5" floodColor="#0f172a" floodOpacity="0.16" />
+          <linearGradient id={`wood-top-${pallet.id}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#d8ab74" />
+            <stop offset="100%" stopColor="#bd8549" />
+          </linearGradient>
+          <filter id={`iso-shadow-${pallet.id}`} x="-20%" y="-20%" width="140%" height="150%">
+            <feDropShadow dx="0" dy="7" stdDeviation="6" floodColor="#0f172a" floodOpacity="0.2" />
           </filter>
-          <filter id={`wp-glow-${pallet.id}`} x="-20%" y="-20%" width="140%" height="140%">
+          <filter id={`iso-glow-${pallet.id}`} x="-20%" y="-20%" width="140%" height="140%">
             <feDropShadow dx="0" dy="2" stdDeviation="2.5" floodColor="#2563eb" floodOpacity="0.45" />
           </filter>
         </defs>
 
-        <rect width={width} height={height} rx="14" fill={`url(#wp-bg-${pallet.id})`} />
-        <ellipse cx={originX} cy={height - 14} rx="252" ry="8" fill="#0f172a" opacity="0.1" />
+        <rect width={width} height={height} rx="14" fill={`url(#iso-bg-${pallet.id})`} />
+        <ellipse cx={originX} cy={height - 18} rx="225" ry="11" fill="#0f172a" opacity="0.12" />
 
-        {/* Ahşap Euro Palet Tabanı */}
-        <g filter={`url(#wp-shadow-${pallet.id})`}>
-          <polygon points={poly(palletTop)} fill="#cfa06a" stroke="#7c4a21" strokeWidth="1.2" />
+        {/* Gerçekçi Ahşap Euro Palet Tabanı */}
+        <g filter={`url(#iso-shadow-${pallet.id})`}>
+          <polygon points={poly(palletFront)} fill="#9c6132" stroke="#5d341a" strokeWidth="1.2" />
+          <polygon points={poly(palletSide)} fill="#7e4a25" stroke="#4a2815" strokeWidth="1.2" />
+          <polygon points={poly(palletTop)} fill={`url(#wood-top-${pallet.id})`} stroke="#70401f" strokeWidth="1.3" />
+          {/* Üst ahşap tahta çıtaları */}
           {Array.from({ length: 9 }).map((_, idx) => {
             const y = pyMin + ((idx + 0.5) / 9) * (pyMax - pyMin);
-            const start = project(pxMin + 0.08, y, 0.2);
-            const end = project(pxMax - 0.08, y, 0.2);
-            return <path key={`slat-${idx}`} d={`M ${start[0]} ${start[1]} L ${end[0]} ${end[1]}`} stroke="#855127" strokeWidth="0.9" strokeOpacity="0.4" />;
+            const start = project(pxMin + 0.1, y, 0.25);
+            const end = project(pxMax - 0.1, y, 0.25);
+            return <path key={`slat-${idx}`} d={`M ${start[0]} ${start[1]} L ${end[0]} ${end[1]}`} stroke="#754522" strokeWidth="1" strokeOpacity="0.45" />;
           })}
-          <polygon points={poly(palletFront)} fill="#9b6032" stroke="#5f351c" strokeWidth="1.2" />
-          {[[-3.65, -0.95], [0.95, 3.65]].map(([x0, x1], idx) => (
+          {/* Ön ve yan forklift açıklıkları */}
+          {[[-3.55, -1.05], [1.05, 3.55]].map(([x0, x1], idx) => (
             <polygon
               key={`f-open-${idx}`}
-              points={poly([project(x0, pyMax, -2.5), project(x1, pyMax, -2.5), project(x1, pyMax, -12), project(x0, pyMax, -12)])}
-              fill="#26140c"
-              opacity="0.9"
+              points={poly([project(x0, pyMax, -2), project(x1, pyMax, -2), project(x1, pyMax, -10.5), project(x0, pyMax, -10.5)])}
+              fill="#2b170e"
+              opacity="0.92"
             />
           ))}
+          {[[-3.7, -1.15], [1.15, 3.7]].map(([y0, y1], idx) => (
+            <polygon
+              key={`s-open-${idx}`}
+              points={poly([project(pxMax, y0, -2), project(pxMax, y1, -2), project(pxMax, y1, -10.5), project(pxMax, y0, -10.5)])}
+              fill="#22120a"
+              opacity="0.92"
+            />
+          ))}
+          {/* Alt kızak tahtaları */}
           <polygon
-            points={poly([project(pxMin + 0.04, pyMax, -12.5), project(pxMax - 0.04, pyMax, -12.5), project(pxMax - 0.04, pyMax, -16.5), project(pxMin + 0.04, pyMax, -16.5)])}
-            fill="#7a4525"
+            points={poly([project(pxMin + 0.08, pyMax, -11), project(pxMax - 0.08, pyMax, -11), project(pxMax - 0.08, pyMax, -15.5), project(pxMin + 0.08, pyMax, -15.5)])}
+            fill="#7b4626"
             stroke="#4b2918"
-            strokeWidth="0.9"
+            strokeWidth="0.95"
+          />
+          <polygon
+            points={poly([project(pxMax, pyMin + 0.08, -11), project(pxMax, pyMax - 0.08, -11), project(pxMax, pyMax - 0.08, -15.5), project(pxMax, pyMin + 0.08, -15.5)])}
+            fill="#62351c"
+            stroke="#3a1e11"
+            strokeWidth="0.95"
           />
         </g>
 
-        {/* Katlar: Alttan Üste */}
+        {/* Katlar: Alttan Üste (A -> B -> C ...) */}
         {visibleLayers.map((layerLetter, layerIdx) => {
           const isCurrentLayer = layerIdx === activeLayerIndex;
           const layerBaseZ = layerIdx * layerStepZ;
@@ -159,16 +185,23 @@ export function IsometricWitnessPallet({
           const sepFront = layerIdx > 0 ? [
             project(pxMin + inset, pyMax - inset, layerBaseZ),
             project(pxMax - inset, pyMax - inset, layerBaseZ),
-            project(pxMax - inset, pyMax - inset, layerBaseZ - 2),
-            project(pxMin + inset, pyMax - inset, layerBaseZ - 2),
+            project(pxMax - inset, pyMax - inset, layerBaseZ - 1.8),
+            project(pxMin + inset, pyMax - inset, layerBaseZ - 1.8),
+          ] : null;
+          const sepSide = layerIdx > 0 ? [
+            project(pxMax - inset, pyMin + inset, layerBaseZ),
+            project(pxMax - inset, pyMax - inset, layerBaseZ),
+            project(pxMax - inset, pyMax - inset, layerBaseZ - 1.8),
+            project(pxMax - inset, pyMin + inset, layerBaseZ - 1.8),
           ] : null;
 
           return (
             <React.Fragment key={`layer-${layerLetter}`}>
               {sepTop && (
-                <g opacity={isCurrentLayer ? 0.55 : 0.8}>
-                  <polygon points={poly(sepTop)} fill="#d9ad74" stroke="#8a5a2b" strokeWidth="0.7" />
-                  {sepFront && <polygon points={poly(sepFront)} fill="#b37f44" stroke="#704522" strokeWidth="0.6" />}
+                <g opacity={isCurrentLayer ? 0.52 : 0.78}>
+                  <polygon points={poly(sepTop)} fill="#d8ab72" stroke="#8a5a2b" strokeWidth="0.7" />
+                  {sepFront && <polygon points={poly(sepFront)} fill="#b68145" stroke="#704522" strokeWidth="0.6" />}
+                  {sepSide && <polygon points={poly(sepSide)} fill="#9b6832" stroke="#5f381b" strokeWidth="0.6" />}
                 </g>
               )}
 
@@ -187,10 +220,8 @@ export function IsometricWitnessPallet({
 
                 const cx = (slot.x0 + slot.x1) / 2;
                 const cy = (slot.y0 + slot.y1) / 2;
-                const showRightSide = cx < -0.05;
-                const showLeftSide = cx > 0.05;
 
-                // BOŞ KONUM: Zarif yarı saydam hayalet konum + net etiket
+                // BOŞ KONUM: Hayalet (yarı saydam ince 3D izometrik çerçeve) + net etiket
                 if (!isOccupied) {
                   const ghostH = 6;
                   const bZ = layerBaseZ + (isSelected ? 3 : 0);
@@ -202,6 +233,7 @@ export function IsometricWitnessPallet({
                     project(slot.x0, slot.y1, tZ),
                   ];
                   const front = [top[3], top[2], project(slot.x1, slot.y1, bZ), project(slot.x0, slot.y1, bZ)];
+                  const side = [top[1], top[2], project(slot.x1, slot.y1, bZ), project(slot.x1, slot.y0, bZ)];
                   const center = project(cx, cy, tZ);
 
                   return (
@@ -209,13 +241,22 @@ export function IsometricWitnessPallet({
                       key={slotCode}
                       onClick={() => onSelectSlot(slotCode)}
                       className="cursor-pointer"
-                      filter={isSelected ? `url(#wp-glow-${pallet.id})` : undefined}
+                      filter={isSelected ? `url(#iso-glow-${pallet.id})` : undefined}
                     >
                       <title>{`${slotCode} · Boş konum (numune yerleştirmek için tıklayın)`}</title>
                       <polygon
                         points={poly(front)}
                         fill={isSelected ? '#93c5fd' : '#e2e8f0'}
-                        fillOpacity={isSelected ? 0.55 : 0.2}
+                        fillOpacity={isSelected ? 0.5 : 0.16}
+                        stroke={isSelected ? '#2563eb' : '#64748b'}
+                        strokeOpacity={isSelected ? 1 : 0.45}
+                        strokeWidth={isSelected ? 1.5 : 0.75}
+                        strokeDasharray="3 2.5"
+                      />
+                      <polygon
+                        points={poly(side)}
+                        fill={isSelected ? '#60a5fa' : '#cbd5e1'}
+                        fillOpacity={isSelected ? 0.5 : 0.16}
                         stroke={isSelected ? '#2563eb' : '#64748b'}
                         strokeOpacity={isSelected ? 1 : 0.45}
                         strokeWidth={isSelected ? 1.5 : 0.75}
@@ -224,21 +265,21 @@ export function IsometricWitnessPallet({
                       <polygon
                         points={poly(top)}
                         fill={isSelected ? '#dbeafe' : '#ffffff'}
-                        fillOpacity={isSelected ? 0.85 : 0.35}
+                        fillOpacity={isSelected ? 0.8 : 0.34}
                         stroke={isSelected ? '#2563eb' : '#64748b'}
-                        strokeOpacity={isSelected ? 1 : 0.55}
+                        strokeOpacity={isSelected ? 1 : 0.58}
                         strokeWidth={isSelected ? 1.8 : 0.85}
                         strokeDasharray="3 2.5"
                       />
                       <text
                         x={center[0]}
-                        y={center[1] + 3.5}
+                        y={center[1] + 3.2}
                         textAnchor="middle"
-                        fill={isSelected ? '#1d4ed8' : '#1e293b'}
+                        fill={isSelected ? '#1d4ed8' : '#0f172a'}
                         stroke="#ffffff"
                         strokeWidth="2.8"
                         paintOrder="stroke"
-                        fontSize="10.5"
+                        fontSize="10"
                         fontWeight="800"
                         style={{ pointerEvents: 'none' }}
                       >
@@ -248,7 +289,7 @@ export function IsometricWitnessPallet({
                   );
                 }
 
-                // DOLU KONUM: Temiz, örtüşmeyen 3D karton koli
+                // DOLU KONUM: Gerçekçi 3D İzometrik Karton Koli
                 const themeKey = isMatched
                   ? 'matched'
                   : expiry === 'expired'
@@ -260,7 +301,7 @@ export function IsometricWitnessPallet({
                         : 'partial';
                 const theme = BOX_THEMES[themeKey];
 
-                const lift = isSelected ? 4 : 0;
+                const lift = isSelected ? 4.5 : 0;
                 const bZ = layerBaseZ + lift;
                 const tZ = bZ + boxHeight;
 
@@ -271,35 +312,37 @@ export function IsometricWitnessPallet({
                   project(slot.x0, slot.y1, tZ),
                 ];
                 const front = [top[3], top[2], project(slot.x1, slot.y1, bZ), project(slot.x0, slot.y1, bZ)];
-                const sidePoly = showRightSide
-                  ? [top[1], top[2], project(slot.x1, slot.y1, bZ), project(slot.x1, slot.y0, bZ)]
-                  : showLeftSide
-                    ? [top[0], top[3], project(slot.x0, slot.y1, bZ), project(slot.x0, slot.y0, bZ)]
-                    : null;
+                const side = [top[1], top[2], project(slot.x1, slot.y1, bZ), project(slot.x1, slot.y0, bZ)];
                 const center = project(cx, cy, tZ);
 
                 const isVertical = slot.zone === 'middle' || slot.zone === 'front';
                 const tape = isVertical
                   ? [
-                      project(slot.x0 + 0.08, cy - 0.14, tZ + 0.2),
-                      project(slot.x1 - 0.08, cy - 0.14, tZ + 0.2),
-                      project(slot.x1 - 0.08, cy + 0.14, tZ + 0.2),
-                      project(slot.x0 + 0.08, cy + 0.14, tZ + 0.2),
+                      project(slot.x0 + 0.06, cy - 0.15, tZ + 0.15),
+                      project(slot.x1 - 0.06, cy - 0.15, tZ + 0.15),
+                      project(slot.x1 - 0.06, cy + 0.15, tZ + 0.15),
+                      project(slot.x0 + 0.06, cy + 0.15, tZ + 0.15),
                     ]
                   : [
-                      project(cx - 0.14, slot.y0 + 0.06, tZ + 0.2),
-                      project(cx + 0.14, slot.y0 + 0.06, tZ + 0.2),
-                      project(cx + 0.14, slot.y1 - 0.06, tZ + 0.2),
-                      project(cx - 0.14, slot.y1 - 0.06, tZ + 0.2),
+                      project(cx - 0.15, slot.y0 + 0.05, tZ + 0.15),
+                      project(cx + 0.15, slot.y0 + 0.05, tZ + 0.15),
+                      project(cx + 0.15, slot.y1 - 0.05, tZ + 0.15),
+                      project(cx - 0.15, slot.y1 - 0.05, tZ + 0.15),
                     ];
 
+                // Ön yüzdeki kargo/numune etiketi
                 const boxW = slot.x1 - slot.x0;
                 const frontLabel = [
-                  project(slot.x0 + boxW * 0.15, slot.y1, bZ + boxHeight * 0.74),
-                  project(slot.x0 + boxW * 0.52, slot.y1, bZ + boxHeight * 0.74),
-                  project(slot.x0 + boxW * 0.52, slot.y1, bZ + boxHeight * 0.26),
-                  project(slot.x0 + boxW * 0.15, slot.y1, bZ + boxHeight * 0.26),
+                  project(slot.x0 + boxW * 0.14, slot.y1, bZ + boxHeight * 0.74),
+                  project(slot.x0 + boxW * 0.5, slot.y1, bZ + boxHeight * 0.74),
+                  project(slot.x0 + boxW * 0.5, slot.y1, bZ + boxHeight * 0.26),
+                  project(slot.x0 + boxW * 0.14, slot.y1, bZ + boxHeight * 0.26),
                 ];
+                // Koli orta dikiş çizgileri
+                const frontSeamTop = project(cx, slot.y1, tZ);
+                const frontSeamBot = project(cx, slot.y1, bZ);
+                const sideSeamTop = project(slot.x1, cy, tZ);
+                const sideSeamBot = project(slot.x1, cy, bZ);
 
                 const tooltipText = `${slotCode} · ${items.length} lot · ${qty.toLocaleString('tr-TR')}/${capacity.toLocaleString('tr-TR')} adet (${items.map(i => i.lotNumber).join(', ')})`;
 
@@ -308,28 +351,28 @@ export function IsometricWitnessPallet({
                     key={slotCode}
                     onClick={() => isCurrentLayer && onSelectSlot(slotCode)}
                     className={isCurrentLayer ? 'cursor-pointer' : ''}
-                    opacity={isCurrentLayer ? 1 : 0.82}
-                    filter={isSelected ? `url(#wp-glow-${pallet.id})` : undefined}
+                    opacity={isCurrentLayer ? 1 : 0.85}
+                    filter={isSelected ? `url(#iso-glow-${pallet.id})` : undefined}
                   >
                     <title>{tooltipText}</title>
-                    {sidePoly && (
-                      <polygon points={poly(sidePoly)} fill={theme.side} stroke={isSelected ? '#2563eb' : theme.stroke} strokeWidth={isSelected ? 1.6 : 0.85} />
-                    )}
-                    <polygon points={poly(front)} fill={theme.front} stroke={isSelected ? '#2563eb' : theme.stroke} strokeWidth={isSelected ? 1.8 : 0.95} />
+                    <polygon points={poly(front)} fill={theme.left} stroke={isSelected ? '#2563eb' : theme.stroke} strokeWidth={isSelected ? 1.8 : 0.9} />
+                    <polygon points={poly(side)} fill={theme.right} stroke={isSelected ? '#2563eb' : theme.stroke} strokeWidth={isSelected ? 1.8 : 0.9} />
                     <polygon points={poly(top)} fill={theme.top} stroke={isSelected ? '#2563eb' : theme.stroke} strokeWidth={isSelected ? 2 : 1} />
-                    <polygon points={poly(tape)} fill={theme.accent} opacity="0.55" />
-                    <polygon points={poly(frontLabel)} fill="#ffffff" stroke="#7c5a35" strokeWidth="0.4" opacity="0.88" />
+                    <polygon points={poly(tape)} fill={theme.tape} opacity="0.58" />
+                    <path d={`M ${frontSeamTop[0]} ${frontSeamTop[1]} L ${frontSeamBot[0]} ${frontSeamBot[1]}`} stroke="#5a3419" strokeOpacity="0.3" strokeWidth="0.7" />
+                    <path d={`M ${sideSeamTop[0]} ${sideSeamTop[1]} L ${sideSeamBot[0]} ${sideSeamBot[1]}`} stroke="#442510" strokeOpacity="0.28" strokeWidth="0.65" />
+                    <polygon points={poly(frontLabel)} fill="#fffdf8" stroke="#7c5a35" strokeWidth="0.4" opacity="0.92" />
                     {isCurrentLayer && (
                       <>
                         <text
                           x={center[0]}
-                          y={center[1] + 3.5}
+                          y={center[1] + 3.2}
                           textAnchor="middle"
                           fill={isSelected ? '#1d4ed8' : '#0f172a'}
                           stroke="#ffffff"
                           strokeWidth="3"
                           paintOrder="stroke"
-                          fontSize="11"
+                          fontSize="10.5"
                           fontWeight="900"
                           style={{ pointerEvents: 'none' }}
                         >
@@ -338,13 +381,13 @@ export function IsometricWitnessPallet({
                         {isVertical && (
                           <text
                             x={center[0]}
-                            y={center[1] + 15.5}
+                            y={center[1] + 14}
                             textAnchor="middle"
                             fill="#0f172a"
                             stroke="#ffffff"
                             strokeWidth="2.4"
                             paintOrder="stroke"
-                            fontSize="8.5"
+                            fontSize="8"
                             fontWeight="800"
                             style={{ pointerEvents: 'none' }}
                           >
