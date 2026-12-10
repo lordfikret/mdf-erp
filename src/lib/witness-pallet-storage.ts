@@ -29,8 +29,18 @@ export type WitnessStoragePallet = {
   layers: string[]; // ['A', 'B', 'C']
   /** key: `${layer}${slotNumber}` (örn. "A3", "B14") */
   slots: Record<string, WitnessSlotItem[]>;
+  settings?: WitnessStorageSettings;
   createdAt: string;
 };
+
+export const getEffectivePalletSettings = (
+  pallet: WitnessStoragePallet | null | undefined,
+  fallback: WitnessStorageSettings = DEFAULT_WITNESS_STORAGE_SETTINGS
+): WitnessStorageSettings => ({
+  ...DEFAULT_WITNESS_STORAGE_SETTINGS,
+  ...fallback,
+  ...(pallet?.settings || {}),
+});
 
 export type WitnessCirculationLog = {
   id: string;
