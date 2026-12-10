@@ -212,7 +212,7 @@ const mainFactoryLinks: NavLink[] = [
     permission: 'view_general_shipments',
     subItems: [
       { name: "Sevkiyat Planları", href: "/shipments", icon: Package, permission: 'view_general_shipments' },
-      { name: "Şahit Numune Deposu", href: "/shipments/sahit-numune", icon: TestTube, permission: 'view_general_shipments' },
+      { name: "Şahit Numune Deposu", href: "/shipments/sahit-numune", icon: TestTube, permission: 'view_witness_pallet_storage' },
     ],
   },
   {
@@ -336,7 +336,9 @@ const canViewNavLink = (hasPermission: CheckPermission, link: NavLink) => link.n
     : link.permission === 'view_own_overtime'
     ? hasPermission('view_overtime') || hasPermission('view_own_overtime')
     : link.permission === 'view_general_shipments'
-    ? hasPermission('view_general_shipments') || hasPermission('manage_shipments')
+    ? hasPermission('view_general_shipments') || hasPermission('manage_shipments') || (link.subItems ? hasPermission('view_witness_pallet_storage') || hasPermission('manage_witness_pallet_storage') : false)
+    : link.permission === 'view_witness_pallet_storage'
+    ? hasPermission('view_witness_pallet_storage') || hasPermission('manage_witness_pallet_storage')
     : link.permission === 'view_permissions'
     ? hasPermission('view_permissions') || hasPermission('view_registration_requests')
     : hasPermission(link.permission);

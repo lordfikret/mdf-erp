@@ -97,7 +97,8 @@ export default function WitnessSamplePalletStoragePage() {
   const [checkoutItem, setCheckoutItem] = React.useState<WitnessSlotItem | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<{ type: 'pallet' | 'layer'; palletId: string; palletName: string; layer?: string } | null>(null);
 
-  const canManage = hasPermission('edit_shipments') || hasPermission('manage_shipments') || currentUser?.role === 'Admin';
+  const canView = hasPermission('view_witness_pallet_storage') || hasPermission('manage_witness_pallet_storage') || currentUser?.role === 'Admin';
+  const canManage = hasPermission('manage_witness_pallet_storage') || currentUser?.role === 'Admin';
 
   React.useEffect(() => {
     let unsubShipments: (() => void) | undefined;
@@ -446,6 +447,17 @@ export default function WitnessSamplePalletStoragePage() {
     setSelectedTarget({ palletId: toPalletId, slotCode: toSlotCode });
     setMoveItem(null);
   };
+
+  if (!canView) {
+    return (
+      <Card className="mx-auto mt-10 max-w-xl">
+        <CardContent className="p-8 text-center">
+          <h1 className="text-xl font-bold">Şahit Numune Deposu sayfasına erişim yok</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Bu sayfayı görüntülemek için Yetki Yönetimi üzerinden “Şahit Numune Deposunu Görüntüle” yetkisi gerekir.</p>
+        </CardContent>
+      </Card>
+    );
+  }
 
   if (!loaded) {
     return <div className="flex min-h-[55vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
