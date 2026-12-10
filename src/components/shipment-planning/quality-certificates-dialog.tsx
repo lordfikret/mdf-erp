@@ -184,6 +184,28 @@ function QualityCertificateSheetPage({
             <td className="qc-lbl">Sample Quantity</td>
             <td className="qc-val">{template.sampleQuantity} pcs</td>
           </tr>
+          {(template.extraInfoFields?.[0]?.enabled || template.extraInfoFields?.[1]?.enabled) && (
+            <tr>
+              {template.extraInfoFields?.[0]?.enabled && template.extraInfoFields?.[1]?.enabled ? (
+                <>
+                  <td className="qc-lbl">{template.extraInfoFields[0].label || '—'}</td>
+                  <td className="qc-val">{template.extraInfoFields[0].value || '—'}</td>
+                  <td className="qc-lbl">{template.extraInfoFields[1].label || '—'}</td>
+                  <td className="qc-val">{template.extraInfoFields[1].value || '—'}</td>
+                </>
+              ) : (
+                (() => {
+                  const single = template.extraInfoFields?.[0]?.enabled ? template.extraInfoFields[0] : template.extraInfoFields?.[1];
+                  return (
+                    <>
+                      <td className="qc-lbl">{single?.label || '—'}</td>
+                      <td colSpan={3} className="qc-val">{single?.value || '—'}</td>
+                    </>
+                  );
+                })()
+              )}
+            </tr>
+          )}
         </tbody>
       </table>
 
@@ -831,6 +853,53 @@ export function QualityCertificatesDialog({
                 <div className="space-y-1">
                   <Label className="text-xs">Tech. Draw. #</Label>
                   <Input className="h-9 font-mono text-xs" value={activeTemplate.techDrawNumber} onChange={e => updateActiveTemplate(prev => ({ ...prev, techDrawNumber: e.target.value }))} />
+                </div>
+                <div className="space-y-2 border-t pt-2.5 sm:col-span-2 lg:col-span-4">
+                  <span className="text-xs font-semibold text-muted-foreground">Üst Bilgi Tablosu Ek Alanları (İsteğe Bağlı — En Fazla 2 Alan)</span>
+                  <div className="grid gap-2 md:grid-cols-2">
+                    {([0, 1] as const).map(idx => {
+                      const field = activeTemplate.extraInfoFields?.[idx] || { enabled: false, label: '', value: '' };
+                      const updateExtra = (patch: Partial<typeof field>) => {
+                        updateActiveTemplate(prev => {
+                          const current: [typeof field, typeof field] = [
+                            prev.extraInfoFields?.[0] || { enabled: false, label: '', value: '' },
+                            prev.extraInfoFields?.[1] || { enabled: false, label: '', value: '' },
+                          ];
+                          current[idx] = { ...current[idx], ...patch };
+                          return { ...prev, extraInfoFields: current };
+                        });
+                      };
+                      return (
+                        <div key={idx} className="space-y-1.5 rounded-lg border bg-muted/15 p-2.5">
+                          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 accent-primary"
+                              checked={field.enabled}
+                              onChange={e => updateExtra({ enabled: e.target.checked })}
+                            />
+                            {idx + 1}. Ek Bilgi Alanını Raporda Göster
+                          </label>
+                          <div className="grid grid-cols-2 gap-2">
+                            <Input
+                              className="h-8 text-xs"
+                              disabled={!field.enabled}
+                              value={field.label}
+                              onChange={e => updateExtra({ label: e.target.value })}
+                              placeholder="Başlık (örn. Headstamp)"
+                            />
+                            <Input
+                              className="h-8 text-xs"
+                              disabled={!field.enabled}
+                              value={field.value}
+                              onChange={e => updateExtra({ value: e.target.value })}
+                              placeholder="Değer (örn. MD 26)"
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 

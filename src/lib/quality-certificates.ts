@@ -8,6 +8,12 @@ export type MinMaxRange = {
   max: number;
 };
 
+export type CertificateExtraInfoField = {
+  enabled: boolean;
+  label: string;
+  value: string;
+};
+
 export type QualityCertificateTemplate = {
   id: string;
   name: string;
@@ -20,6 +26,7 @@ export type QualityCertificateTemplate = {
   publishedDate: string;
   showCertificateDate?: boolean;
   certificateDate?: string;
+  extraInfoFields?: [CertificateExtraInfoField, CertificateExtraInfoField];
   certificatePrefix: string;
   sampleQuantity: number;
   dimensions: {
@@ -187,6 +194,18 @@ function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: Q
     ...raw,
     showCertificateDate: raw.showCertificateDate ?? fallback.showCertificateDate ?? false,
     certificateDate: raw.certificateDate ?? fallback.certificateDate ?? '',
+    extraInfoFields: [
+      {
+        enabled: raw.extraInfoFields?.[0]?.enabled ?? false,
+        label: raw.extraInfoFields?.[0]?.label ?? '',
+        value: raw.extraInfoFields?.[0]?.value ?? '',
+      },
+      {
+        enabled: raw.extraInfoFields?.[1]?.enabled ?? false,
+        label: raw.extraInfoFields?.[1]?.label ?? '',
+        value: raw.extraInfoFields?.[1]?.value ?? '',
+      },
+    ],
     dimensions: {
       fullLength: { ...fallback.dimensions.fullLength, ...(raw.dimensions?.fullLength || {}) },
       fullLengthLabel: raw.dimensions?.fullLengthLabel ?? fallback.dimensions.fullLengthLabel ?? 'Full Lenght',
