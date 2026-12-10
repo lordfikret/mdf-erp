@@ -128,24 +128,24 @@ function QualityCertificateSheetPage({
               <img src={ctx.logoUrl} alt="MD Logo" className="qc-logo" />
             </td>
             <td rowSpan={headerRowSpan} className="qc-title-cell">QUALITY CERTIFICATE</td>
-            <td className="qc-doc-label">Document Number</td>
+            <td className="qc-doc-label">{template.labels?.documentNumber?.trim() || 'Document Number'}</td>
             <td className="qc-doc-val">{template.documentNumber}</td>
           </tr>
           <tr>
-            <td className="qc-doc-label">Doc.Revision No.</td>
+            <td className="qc-doc-label">{template.labels?.revisionNo?.trim() || 'Doc.Revision No.'}</td>
             <td className="qc-doc-val">{template.revisionNo}</td>
           </tr>
           <tr>
-            <td className="qc-doc-label">Doc.Revision Date</td>
+            <td className="qc-doc-label">{template.labels?.revisionDate?.trim() || 'Doc.Revision Date'}</td>
             <td className="qc-doc-val">{template.revisionDate}</td>
           </tr>
           <tr>
-            <td className="qc-doc-label">Doc.Published Date</td>
+            <td className="qc-doc-label">{template.labels?.publishedDate?.trim() || 'Doc.Published Date'}</td>
             <td className="qc-doc-val">{template.publishedDate}</td>
           </tr>
           {showCertDate && (
             <tr>
-              <td className="qc-doc-label">Certificate Date</td>
+              <td className="qc-doc-label">{template.labels?.certificateDate?.trim() || 'Certificate Date'}</td>
               <td className="qc-doc-val">{certDateValue}</td>
             </tr>
           )}
@@ -343,14 +343,14 @@ function QualityCertificateSheetPage({
 
             {template.leakTest.enabled !== false && (
               <div style={{ marginTop: '6px' }}>
-                <div className="qc-section-bar qc-section-light">4. LEAK TEST</div>
+                <div className="qc-section-bar qc-section-light">{template.labels?.leakTestTitle?.trim() || '4. LEAK TEST'}</div>
                 <table className="qc-data-table">
                   <thead>
                     <tr>
-                      <th>Sample Qty</th>
-                      <th>Ok</th>
-                      <th>Nok</th>
-                      <th>Result √ / X</th>
+                      <th>{template.labels?.leakSampleQty?.trim() || 'Sample Qty'}</th>
+                      <th>{template.labels?.leakOk?.trim() || 'Ok'}</th>
+                      <th>{template.labels?.leakNok?.trim() || 'Nok'}</th>
+                      <th>{template.labels?.leakResult?.trim() || 'Result √ / X'}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -988,7 +988,7 @@ export function QualityCertificatesDialog({
                     onMax={v => updateNumberField('actionTime.max', v)}
                   />
                   <div className="space-y-2 border-t pt-2.5">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
                         <input
                           type="checkbox"
@@ -999,14 +999,33 @@ export function QualityCertificatesDialog({
                             leakTest: { ...prev.leakTest, enabled: e.target.checked },
                           }))}
                         />
-                        Sızdırmazlık Testi (4. LEAK TEST) Raporda Göster
+                        Raporda Göster:
                       </label>
+                      <Input
+                        className="h-7 flex-1 text-xs font-semibold"
+                        disabled={activeTemplate.leakTest.enabled === false}
+                        value={activeTemplate.labels?.leakTestTitle ?? '4. LEAK TEST'}
+                        onChange={e => updateActiveTemplate(prev => ({ ...prev, labels: { ...prev.labels, leakTestTitle: e.target.value } }))}
+                        placeholder="4. LEAK TEST"
+                      />
                     </div>
                     <div className="grid grid-cols-4 gap-2">
-                      <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Numune</Label><Input type="number" className="h-8 text-xs" value={activeTemplate.sampleQuantity} onChange={e => updateNumberField('sampleQuantity', e.target.value)} /></div>
-                      <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Leak Qty</Label><Input type="number" disabled={activeTemplate.leakTest.enabled === false} className="h-8 text-xs" value={activeTemplate.leakTest.sampleQty} onChange={e => updateNumberField('leak.sampleQty', e.target.value)} /></div>
-                      <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Leak Ok</Label><Input type="number" disabled={activeTemplate.leakTest.enabled === false} className="h-8 text-xs" value={activeTemplate.leakTest.ok} onChange={e => updateNumberField('leak.ok', e.target.value)} /></div>
-                      <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Leak Nok</Label><Input type="number" disabled={activeTemplate.leakTest.enabled === false} className="h-8 text-xs" value={activeTemplate.leakTest.nok} onChange={e => updateNumberField('leak.nok', e.target.value)} /></div>
+                      <div className="space-y-1">
+                        <Label className="block h-7 pt-1.5 text-[11px] text-muted-foreground">Numune</Label>
+                        <Input type="number" className="h-8 text-xs" value={activeTemplate.sampleQuantity} onChange={e => updateNumberField('sampleQuantity', e.target.value)} />
+                      </div>
+                      <div className="space-y-1">
+                        <Input className="h-7 px-2 text-[11px] text-muted-foreground" disabled={activeTemplate.leakTest.enabled === false} value={activeTemplate.labels?.leakSampleQty ?? 'Sample Qty'} onChange={e => updateActiveTemplate(prev => ({ ...prev, labels: { ...prev.labels, leakSampleQty: e.target.value } }))} placeholder="Sample Qty" />
+                        <Input type="number" disabled={activeTemplate.leakTest.enabled === false} className="h-8 text-xs" value={activeTemplate.leakTest.sampleQty} onChange={e => updateNumberField('leak.sampleQty', e.target.value)} />
+                      </div>
+                      <div className="space-y-1">
+                        <Input className="h-7 px-2 text-[11px] text-muted-foreground" disabled={activeTemplate.leakTest.enabled === false} value={activeTemplate.labels?.leakOk ?? 'Ok'} onChange={e => updateActiveTemplate(prev => ({ ...prev, labels: { ...prev.labels, leakOk: e.target.value } }))} placeholder="Ok" />
+                        <Input type="number" disabled={activeTemplate.leakTest.enabled === false} className="h-8 text-xs" value={activeTemplate.leakTest.ok} onChange={e => updateNumberField('leak.ok', e.target.value)} />
+                      </div>
+                      <div className="space-y-1">
+                        <Input className="h-7 px-2 text-[11px] text-muted-foreground" disabled={activeTemplate.leakTest.enabled === false} value={activeTemplate.labels?.leakNok ?? 'Nok'} onChange={e => updateActiveTemplate(prev => ({ ...prev, labels: { ...prev.labels, leakNok: e.target.value } }))} placeholder="Nok" />
+                        <Input type="number" disabled={activeTemplate.leakTest.enabled === false} className="h-8 text-xs" value={activeTemplate.leakTest.nok} onChange={e => updateNumberField('leak.nok', e.target.value)} />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1023,15 +1042,33 @@ export function QualityCertificatesDialog({
                   </div>
                 </div>
 
-                <div className="space-y-3 rounded-xl border p-3.5">
-                  <h4 className="text-sm font-semibold">Doküman Bilgileri</h4>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-1"><Label className="text-xs">Document Number</Label><Input className="h-8 font-mono text-xs" value={activeTemplate.documentNumber} onChange={e => updateActiveTemplate(prev => ({ ...prev, documentNumber: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label className="text-xs">Sertifika Ön Eki</Label><Input className="h-8 font-mono text-xs" value={activeTemplate.certificatePrefix} onChange={e => updateActiveTemplate(prev => ({ ...prev, certificatePrefix: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label className="text-xs">Revision No</Label><Input className="h-8 text-xs" value={activeTemplate.revisionNo} onChange={e => updateActiveTemplate(prev => ({ ...prev, revisionNo: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label className="text-xs">Published Date</Label><Input className="h-8 text-xs" value={activeTemplate.publishedDate} onChange={e => updateActiveTemplate(prev => ({ ...prev, publishedDate: e.target.value }))} /></div>
+                <div className="space-y-2.5 rounded-xl border p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-semibold">Doküman Bilgileri (Başlık / Değer)</h4>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] text-muted-foreground">Ön Ek:</span>
+                      <Input className="h-7 w-36 font-mono text-xs" value={activeTemplate.certificatePrefix} onChange={e => updateActiveTemplate(prev => ({ ...prev, certificatePrefix: e.target.value }))} />
+                    </div>
                   </div>
-                  <div className="space-y-2 border-t pt-2.5">
+                  <div className="space-y-1.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input className="h-8 text-xs font-medium text-muted-foreground" value={activeTemplate.labels?.documentNumber ?? 'Document Number'} onChange={e => updateActiveTemplate(prev => ({ ...prev, labels: { ...prev.labels, documentNumber: e.target.value } }))} placeholder="Document Number" />
+                      <Input className="h-8 font-mono text-xs" value={activeTemplate.documentNumber} onChange={e => updateActiveTemplate(prev => ({ ...prev, documentNumber: e.target.value }))} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input className="h-8 text-xs font-medium text-muted-foreground" value={activeTemplate.labels?.revisionNo ?? 'Doc.Revision No.'} onChange={e => updateActiveTemplate(prev => ({ ...prev, labels: { ...prev.labels, revisionNo: e.target.value } }))} placeholder="Doc.Revision No." />
+                      <Input className="h-8 text-xs" value={activeTemplate.revisionNo} onChange={e => updateActiveTemplate(prev => ({ ...prev, revisionNo: e.target.value }))} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input className="h-8 text-xs font-medium text-muted-foreground" value={activeTemplate.labels?.revisionDate ?? 'Doc.Revision Date'} onChange={e => updateActiveTemplate(prev => ({ ...prev, labels: { ...prev.labels, revisionDate: e.target.value } }))} placeholder="Doc.Revision Date" />
+                      <Input className="h-8 text-xs" value={activeTemplate.revisionDate} onChange={e => updateActiveTemplate(prev => ({ ...prev, revisionDate: e.target.value }))} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input className="h-8 text-xs font-medium text-muted-foreground" value={activeTemplate.labels?.publishedDate ?? 'Doc.Published Date'} onChange={e => updateActiveTemplate(prev => ({ ...prev, labels: { ...prev.labels, publishedDate: e.target.value } }))} placeholder="Doc.Published Date" />
+                      <Input className="h-8 text-xs" value={activeTemplate.publishedDate} onChange={e => updateActiveTemplate(prev => ({ ...prev, publishedDate: e.target.value }))} />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5 border-t pt-2">
                     <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
                       <input
                         type="checkbox"
@@ -1043,15 +1080,24 @@ export function QualityCertificatesDialog({
                           certificateDate: e.target.checked && !prev.certificateDate ? new Date().toLocaleDateString('tr-TR') : prev.certificateDate,
                         }))}
                       />
-                      Certificate Date Raporda Göster
+                      5. Satırı Raporda Göster (Tarih)
                     </label>
-                    <Input
-                      className="h-8 text-xs"
-                      disabled={activeTemplate.showCertificateDate !== true}
-                      value={activeTemplate.certificateDate || ''}
-                      onChange={e => updateActiveTemplate(prev => ({ ...prev, certificateDate: e.target.value }))}
-                      placeholder={new Date().toLocaleDateString('tr-TR')}
-                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <Input
+                        className="h-8 text-xs font-medium text-muted-foreground"
+                        disabled={activeTemplate.showCertificateDate !== true}
+                        value={activeTemplate.labels?.certificateDate ?? 'Certificate Date'}
+                        onChange={e => updateActiveTemplate(prev => ({ ...prev, labels: { ...prev.labels, certificateDate: e.target.value } }))}
+                        placeholder="Certificate Date"
+                      />
+                      <Input
+                        className="h-8 text-xs"
+                        disabled={activeTemplate.showCertificateDate !== true}
+                        value={activeTemplate.certificateDate || ''}
+                        onChange={e => updateActiveTemplate(prev => ({ ...prev, certificateDate: e.target.value }))}
+                        placeholder={new Date().toLocaleDateString('tr-TR')}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>

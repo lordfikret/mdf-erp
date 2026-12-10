@@ -14,6 +14,19 @@ export type CertificateExtraInfoField = {
   value: string;
 };
 
+export type CertificateCustomLabels = {
+  documentNumber?: string;
+  revisionNo?: string;
+  revisionDate?: string;
+  publishedDate?: string;
+  certificateDate?: string;
+  leakTestTitle?: string;
+  leakSampleQty?: string;
+  leakOk?: string;
+  leakNok?: string;
+  leakResult?: string;
+};
+
 export type QualityCertificateTemplate = {
   id: string;
   name: string;
@@ -57,6 +70,7 @@ export type QualityCertificateTemplate = {
     ok: number;
     nok: number;
   };
+  labels?: CertificateCustomLabels;
   controlledByName: string;
   controlledByTitle: string;
   approvedByName: string;
@@ -236,6 +250,10 @@ function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: Q
     leakTest: {
       ...fallback.leakTest,
       ...(raw.leakTest || {}),
+    },
+    labels: {
+      ...(fallback.labels || {}),
+      ...(raw.labels || {}),
     },
   };
 }
