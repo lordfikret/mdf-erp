@@ -182,43 +182,150 @@ function parseShipmentWorkbook(workbook: XLSX.WorkBook): ParsedImportResult {
   };
 }
 
-function downloadEmptyShipmentTemplate() {
-  const sampleRows = [
+async function downloadEmptyShipmentTemplate() {
+  const { default: ExcelJS } = await import('exceljs');
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet('SHIPMENT', {
+    pageSetup: {
+      paperSize: 9,
+      orientation: 'landscape',
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      horizontalCentered: true,
+    },
+    views: [{ showGridLines: true }],
+  });
+
+  sheet.columns = [9.5, 25.5, 10, 24.5, 13, 10, 6, 10, 7.5, 8.5, 6.5, 6.5, 7.5, 8.5].map(width => ({ width }));
+
+  const thin = { style: 'thin' as const, color: { argb: 'FF000000' } };
+  const medium = { style: 'medium' as const, color: { argb: 'FF000000' } };
+  const grayFill = { type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: 'FFD9D9D9' } };
+
+  const headerBlocks: Array<[number, number, string]> = [
+    [1, 1, 'PALLET'],
+    [2, 3, 'PRODUCT'],
+    [4, 4, 'Case Headstamp / FMJ Type'],
+    [5, 5, 'SKU'],
+    [6, 7, 'LOT'],
+    [8, 8, 'BOX'],
+    [9, 10, 'PCS'],
+    [11, 12, 'TOTAL BOX'],
+    [13, 14, 'TOTAL PCS'],
+  ];
+
+  sheet.getRow(1).height = 30;
+  headerBlocks.forEach(([left, right, title], idx) => {
+    if (right > left) sheet.mergeCells(1, left, 1, right);
+    const cell = sheet.getCell(1, left);
+    cell.value = title;
+    cell.font = { name: 'Arial', size: 11, bold: true };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+    cell.fill = grayFill;
+    for (let c = left; c <= right; c += 1) {
+      sheet.getCell(1, c).border = {
+        top: medium,
+        bottom: medium,
+        left: c === left ? (idx === 0 ? medium : thin) : undefined,
+        right: c === right ? (idx === headerBlocks.length - 1 ? medium : thin) : undefined,
+      };
+    }
+  });
+
+  const sampleGroups: Array<{ pallet: number; rows: Array<{ product: string; marking: string; sku: string; lot: string; box: number; pcs: number }> }> = [
     {
-      'PALLET': 1,
-      'PRODUCT': '9x19mm 115 Grain FMJ',
-      'Case Headstamp / FMJ Type': 'VNM 9x19',
-      'SKU': '919001VM',
-      'LOT': '51160302',
-      'BOX': 42,
-      'PCS': 42000,
+      pallet: 1,
+      rows: [
+        { product: '9x19 mm Luger 115 Grain FMJ Cartridge', marking: '9x19 VNM', sku: '919001VM', lot: '32160805', box: 99, pcs: 99000 },
+        { product: '9x19 mm Luger 115 Grain FMJ Cartridge', marking: '9x19 VNM', sku: '919001VM', lot: '31160806', box: 69, pcs: 69000 },
+      ],
     },
     {
-      'PALLET': 1,
-      'PRODUCT': '9x19mm 115 Grain FMJ',
-      'Case Headstamp / FMJ Type': 'VNM 9x19',
-      'SKU': '919001VM',
-      'LOT': '51160303',
-      'BOX': 42,
-      'PCS': 42000,
-    },
-    {
-      'PALLET': 2,
-      'PRODUCT': '9x19mm 115 Grain FMJ',
-      'Case Headstamp / FMJ Type': 'VNM 9x19',
-      'SKU': '919001VM',
-      'LOT': '51160304',
-      'BOX': 84,
-      'PCS': 84000,
+      pallet: 2,
+      rows: [
+        { product: '9x19 mm Luger 115 Grain FMJ Cartridge', marking: '9x19 VNM', sku: '919001VM', lot: '12160802', box: 110, pcs: 110000 },
+        { product: '9x19 mm Luger 115 Grain FMJ Cartridge', marking: '9x19 VNM', sku: '919001VM', lot: '11160803', box: 58, pcs: 58000 },
+      ],
     },
   ];
-  const sheet = XLSX.utils.json_to_sheet(sampleRows);
-  sheet['!cols'] = [
-    { wch: 10 }, { wch: 28 }, { wch: 26 }, { wch: 14 }, { wch: 16 }, { wch: 10 }, { wch: 14 },
-  ];
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, sheet, 'SHIPMENT');
-  XLSX.writeFile(wb, 'Sevkiyat_Yukleme_Sablonu.xlsx');
+
+  let currentRow = 2;
+  sampleGroups.forEach(group => {
+    const firstRow = currentRow;
+    group.rows.forEach(item => {
+      const r = currentRow++;
+      sheet.getRow(r).height = 24;
+      const blocks: Array<[number, number, string | number, string?]> = [
+        [2, 3, item.product],
+        [4, 4, item.marking],
+        [5, 5, item.sku],
+        [6, 7, item.lot],
+        [8, 8, item.box, '#,##0.##'],
+        [9, 10, item.pcs, '#,##0'],
+      ];
+      blocks.forEach(([left, right, val, numFmt]) => {
+        if (right > left) sheet.mergeCells(r, left, r, right);
+        const cell = sheet.getCell(r, left);
+        cell.value = val;
+        cell.font = { name: 'Arial', size: 10 };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        if (numFmt) cell.numFmt = numFmt;
+        for (let c = left; c <= right; c += 1) {
+          sheet.getCell(r, c).border = { top: thin, bottom: thin, left: thin, right: thin };
+        }
+      });
+    });
+    const lastRow = currentRow - 1;
+    // PALLET merged
+    if (lastRow > firstRow) sheet.mergeCells(firstRow, 1, lastRow, 1);
+    const palCell = sheet.getCell(firstRow, 1);
+    palCell.value = group.pallet;
+    palCell.font = { name: 'Arial', size: 11, bold: true };
+    palCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    for (let r = firstRow; r <= lastRow; r += 1) {
+      sheet.getCell(r, 1).border = { left: medium, right: thin, top: r === firstRow ? thin : undefined, bottom: r === lastRow ? medium : undefined };
+    }
+    // TOTAL BOX merged
+    sheet.mergeCells(firstRow, 11, lastRow, 12);
+    const totalBoxCell = sheet.getCell(firstRow, 11);
+    totalBoxCell.value = { formula: `SUM(H${firstRow}:H${lastRow})`, result: group.rows.reduce((s, i) => s + i.box, 0) };
+    totalBoxCell.font = { name: 'Arial', size: 10, bold: true };
+    totalBoxCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    totalBoxCell.numFmt = '#,##0.##';
+    // TOTAL PCS merged
+    sheet.mergeCells(firstRow, 13, lastRow, 14);
+    const totalPcsCell = sheet.getCell(firstRow, 13);
+    totalPcsCell.value = { formula: `SUM(I${firstRow}:I${lastRow})`, result: group.rows.reduce((s, i) => s + i.pcs, 0) };
+    totalPcsCell.font = { name: 'Arial', size: 10, bold: true };
+    totalPcsCell.alignment = { horizontal: 'center', vertical: 'middle' };
+    totalPcsCell.numFmt = '#,##0';
+
+    for (let r = firstRow; r <= lastRow; r += 1) {
+      for (let c = 11; c <= 14; c += 1) {
+        sheet.getCell(r, c).border = {
+          top: r === firstRow ? thin : undefined,
+          bottom: r === lastRow ? medium : undefined,
+          left: c === 11 || c === 13 ? thin : undefined,
+          right: c === 14 ? medium : c === 12 ? thin : undefined,
+        };
+      }
+      for (let c = 2; c <= 10; c += 1) {
+        if (r === lastRow) {
+          sheet.getCell(r, c).border = { ...sheet.getCell(r, c).border, bottom: medium };
+        }
+      }
+    }
+  });
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = 'Sevkiyat_Yukleme_Sablonu.xlsx';
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
 
 export function ImportShipmentDialog({
