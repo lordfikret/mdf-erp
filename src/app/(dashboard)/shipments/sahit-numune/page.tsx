@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '@/lib/store';
+import { getShipmentWitnessLots, groupPalletAllocations } from '@/lib/shipment-planning';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import {
@@ -237,7 +238,7 @@ export default function WitnessSamplePalletStoragePage() {
     }
   };
 
-  const handlePlaceItem = async (draft: {
+  const handlePlaceItems = async (drafts: Array<{
     lotNumber: string;
     productName: string;
     workOrderNumber: string;
@@ -246,10 +247,10 @@ export default function WitnessSamplePalletStoragePage() {
     retentionMonths: number;
     notes: string;
     shipmentId?: string;
-  }) => {
-    if (!selectedPallet || !selectedSlotCode) return;
+  }>) => {
+    if (!selectedPallet || !selectedSlotCode || !drafts.length) return;
     const now = new Date().toISOString();
-    const newItem: WitnessSlotItem = {
+    const newItems: WitnessSlotItem[] = drafts.map(draft => ({
       id: createId('WSI'),
       lotNumber: draft.lotNumber.trim(),
       productName: draft.productName.trim(),
@@ -261,13 +262,13 @@ export default function WitnessSamplePalletStoragePage() {
       expiresAt: draft.retentionMonths > 0 ? addMonthsIso(now, draft.retentionMonths) : null,
       notes: draft.notes.trim(),
       ...(draft.shipmentId ? { shipmentId: draft.shipmentId } : {}),
-    };
+    }));
     const nextPallets = storage.pallets.map(p => {
       if (p.id !== selectedPallet.id) return p;
       const existing = p.slots?.[selectedSlotCode] || [];
-      return { ...p, slots: { ...(p.slots || {}), [selectedSlotCode]: [...existing, newItem] } };
+      return { ...p, slots: { ...(p.slots || {}), [selectedSlotCode]: [...existing, ...newItems] } };
     });
-    const log: WitnessCirculationLog = {
+    const newLogs: WitnessCirculationLog[] = newItems.map(newItem => ({
       id: createId('WLOG'),
       type: 'in',
       timestamp: now,
@@ -279,8 +280,11 @@ export default function WitnessSamplePalletStoragePage() {
       productName: newItem.productName,
       quantity: newItem.quantity,
       reason: newItem.notes || 'Şahit numune yerleştirildi',
-    };
-    await persist({ ...storage, pallets: nextPallets, logs: [log, ...storage.logs] }, `${selectedPallet.name} · ${selectedSlotCode} konumuna yerleştirildi`);
+    }));
+    await persist(
+      { ...storage, pallets: nextPallets, logs: [...newLogs, ...storage.logs] },
+      `${selectedPallet.name} · ${selectedSlotCode} konumuna ${newItems.length} lot yerleştirildi`
+    );
     setPlaceOpen(false);
   };
 
@@ -674,7 +678,7 @@ export default function WitnessSamplePalletStoragePage() {
         settings={selectedPalletSettings}
         shipments={shipments}
         saving={saving}
-        onSave={handlePlaceItem}
+        onSave={handlePlaceItems}
       />
 
       {/* Başka Göze Taşı Modalı */}
@@ -871,6 +875,26 @@ function PalletSettingsDialog({
   );
 }
 
+type PlaceDraft = {
+  lotNumber: string;
+  productName: string;
+  workOrderNumber: string;
+  customerName: string;
+  quantity: number;
+  retentionMonths: number;
+  notes: string;
+  shipmentId?: string;
+};
+
+type ShipmentPalletLotOption = {
+  key: string;
+  palletName: string;
+  lotId: string;
+  lotNumber: string;
+  productName: string;
+  defaultSampleQty: number;
+};
+
 function PlaceSampleDialog({
   open,
   onOpenChange,
@@ -890,9 +914,12 @@ function PlaceSampleDialog({
   settings: WitnessStorageSettings;
   shipments: ReturnType<typeof useStore>['shipments'];
   saving: boolean;
-  onSave: (draft: { lotNumber: string; productName: string; workOrderNumber: string; customerName: string; quantity: number; retentionMonths: number; notes: string; shipmentId?: string }) => Promise<void>;
+  onSave: (drafts: PlaceDraft[]) => Promise<void>;
 }) {
+  const [mode, setMode] = React.useState<'shipment' | 'manual'>('shipment');
   const [shipmentId, setShipmentId] = React.useState('');
+  const [selectedKeys, setSelectedKeys] = React.useState<Set<string>>(() => new Set());
+  const [qtyByKey, setQtyByKey] = React.useState<Record<string, string>>({});
   const [lotNumber, setLotNumber] = React.useState('');
   const [workOrderNumber, setWorkOrderNumber] = React.useState('');
   const [productName, setProductName] = React.useState('');
@@ -903,7 +930,10 @@ function PlaceSampleDialog({
 
   React.useEffect(() => {
     if (!open) return;
+    setMode(shipments.length > 0 ? 'shipment' : 'manual');
     setShipmentId('');
+    setSelectedKeys(new Set());
+    setQtyByKey({});
     setLotNumber('');
     setWorkOrderNumber('');
     setProductName('');
@@ -911,100 +941,263 @@ function PlaceSampleDialog({
     setQuantity('50');
     setRetentionMonths(String(settings.retentionMonths));
     setNotes('');
-  }, [open, settings.retentionMonths]);
+  }, [open, settings.retentionMonths, shipments.length]);
 
   const selectedShipment = shipments.find(s => s.id === shipmentId);
 
+  // Seçilen sevkiyatın lotlarını palet palet sıralı grupla
+  const palletGroups = React.useMemo(() => {
+    if (!selectedShipment) return [] as Array<{ palletName: string; items: ShipmentPalletLotOption[] }>;
+    const groups: Array<{ palletName: string; items: ShipmentPalletLotOption[] }> = [];
+    const seenLotIds = new Set<string>();
+
+    (selectedShipment.pallets || []).forEach((pal, pIndex) => {
+      const grouped = groupPalletAllocations(pal.allocations);
+      if (!grouped.length) return;
+      const witnessRows = getShipmentWitnessLots(selectedShipment, pal);
+      const witnessMap = new Map(witnessRows.map(w => [w.lotId, w.count]));
+      const items: ShipmentPalletLotOption[] = grouped.map(item => {
+        seenLotIds.add(item.lotId);
+        const wCount = witnessMap.get(item.lotId);
+        return {
+          key: `${pal.id}:${item.lotId}`,
+          palletName: pal.name || `Palet ${pIndex + 1}`,
+          lotId: item.lotId,
+          lotNumber: item.lotNumber,
+          productName: item.productName || selectedShipment.productName || selectedShipment.product || '',
+          defaultSampleQty: wCount && wCount > 0 ? wCount : 50,
+        };
+      });
+      groups.push({ palletName: pal.name || `Palet ${pIndex + 1}`, items });
+    });
+
+    const unallocated = (selectedShipment.lots || []).filter(lot => !seenLotIds.has(lot.id));
+    if (unallocated.length > 0) {
+      groups.push({
+        palletName: 'Henüz Palete Yerleştirilmemiş Lotlar',
+        items: unallocated.map(lot => ({
+          key: `pool:${lot.id}`,
+          palletName: 'Lot Havuzu',
+          lotId: lot.id,
+          lotNumber: lot.lotNumber,
+          productName: lot.productName || selectedShipment.productName || selectedShipment.product || '',
+          defaultSampleQty: lot.witnessSampleCount && lot.witnessSampleCount > 0 ? lot.witnessSampleCount : 50,
+        })),
+      });
+    }
+    return groups;
+  }, [selectedShipment]);
+
+  const allOptions = React.useMemo(() => palletGroups.flatMap(g => g.items), [palletGroups]);
+
   const handleSelectShipment = (id: string) => {
     setShipmentId(id);
-    const found = shipments.find(s => s.id === id);
-    if (found) {
-      setWorkOrderNumber(found.workOrderNumber || '');
-      setProductName(found.productName || found.product || '');
-      setCustomerName(found.customerName || '');
+    setSelectedKeys(new Set());
+    setQtyByKey({});
+  };
+
+  const toggleOption = (option: ShipmentPalletLotOption) => {
+    setSelectedKeys(prev => {
+      const next = new Set(prev);
+      if (next.has(option.key)) next.delete(option.key);
+      else next.add(option.key);
+      return next;
+    });
+    setQtyByKey(prev => (prev[option.key] !== undefined ? prev : { ...prev, [option.key]: String(option.defaultSampleQty) }));
+  };
+
+  const toggleGroup = (items: ShipmentPalletLotOption[]) => {
+    const allChecked = items.every(i => selectedKeys.has(i.key));
+    setSelectedKeys(prev => {
+      const next = new Set(prev);
+      items.forEach(i => {
+        if (allChecked) next.delete(i.key);
+        else next.add(i.key);
+      });
+      return next;
+    });
+    if (!allChecked) {
+      setQtyByKey(prev => {
+        const next = { ...prev };
+        items.forEach(i => {
+          if (next[i.key] === undefined) next[i.key] = String(i.defaultSampleQty);
+        });
+        return next;
+      });
     }
   };
 
-  const handleSelectLot = (lotId: string) => {
-    const lot = selectedShipment?.lots?.find(l => l.id === lotId);
-    if (lot) {
-      setLotNumber(lot.lotNumber);
-      if (lot.productName) setProductName(lot.productName);
-      if (lot.witnessSampleCount && lot.witnessSampleCount > 0) setQuantity(String(lot.witnessSampleCount));
-    }
-  };
+  const getOptionQty = (opt: ShipmentPalletLotOption) => Math.max(0, Math.floor(Number(qtyByKey[opt.key] ?? opt.defaultSampleQty) || 0));
 
-  const qtyNum = Math.floor(Number(quantity) || 0);
-  const nextTotal = currentSlotQty + qtyNum;
+  const selectedOptions = allOptions.filter(opt => selectedKeys.has(opt.key));
+  const shipmentAddingQty = selectedOptions.reduce((sum, opt) => sum + getOptionQty(opt), 0);
+  const manualQtyNum = Math.floor(Number(quantity) || 0);
+  const addingQty = mode === 'shipment' ? shipmentAddingQty : manualQtyNum;
+  const nextTotal = currentSlotQty + addingQty;
+
+  const canSubmit = mode === 'shipment'
+    ? Boolean(selectedShipment) && selectedOptions.length > 0 && selectedOptions.every(opt => getOptionQty(opt) > 0)
+    : Boolean(lotNumber.trim() && productName.trim() && manualQtyNum > 0);
+
+  const handleSubmit = async () => {
+    const retMonths = Math.max(0, Math.floor(Number(retentionMonths) || 0));
+    if (mode === 'shipment' && selectedShipment) {
+      const drafts: PlaceDraft[] = selectedOptions.map(opt => ({
+        lotNumber: opt.lotNumber,
+        productName: opt.productName,
+        workOrderNumber: selectedShipment.workOrderNumber || '',
+        customerName: selectedShipment.customerName || '',
+        quantity: getOptionQty(opt),
+        retentionMonths: retMonths,
+        notes: notes.trim() ? `${opt.palletName} · ${notes.trim()}` : opt.palletName,
+        shipmentId: selectedShipment.id,
+      }));
+      await onSave(drafts);
+      return;
+    }
+    await onSave([{
+      lotNumber,
+      productName,
+      workOrderNumber,
+      customerName,
+      quantity: manualQtyNum,
+      retentionMonths: retMonths,
+      notes,
+    }]);
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="flex max-h-[90dvh] w-[calc(100vw-1rem)] max-w-2xl flex-col">
         <DialogHeader>
           <DialogTitle>{palletName} · {slotCode} — Numune Yerleştir</DialogTitle>
-          <DialogDescription>Sevkiyattan seçebilir veya lot bilgilerini doğrudan girebilirsiniz.</DialogDescription>
+          <DialogDescription>Sevkiyattan palet palet sıralı çoklu lot seçin veya elle numune ekleyin.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3 py-1">
-          {shipments.length > 0 && (
-            <div className="grid gap-2 rounded-lg border bg-muted/20 p-2.5 sm:grid-cols-2">
+
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="button" size="sm" variant={mode === 'shipment' ? 'default' : 'outline'} onClick={() => setMode('shipment')}>
+            Sevkiyattan Seç (Çoklu)
+          </Button>
+          <Button type="button" size="sm" variant={mode === 'manual' ? 'default' : 'outline'} onClick={() => setMode('manual')}>
+            Elle Giriş
+          </Button>
+        </div>
+
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+          {mode === 'shipment' ? (
+            <>
               <div className="space-y-1">
-                <Label className="text-xs">Sevkiyattan Getir (İsteğe Bağlı)</Label>
+                <Label className="text-xs">Sevkiyat Seçin *</Label>
                 <Select value={shipmentId} onValueChange={handleSelectShipment}>
-                  <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Sevkiyat seç..." /></SelectTrigger>
+                  <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Aktif sevkiyat planı seçin..." /></SelectTrigger>
                   <SelectContent>
                     {shipments.map(s => (
-                      <SelectItem key={s.id} value={s.id}>İE {s.workOrderNumber} · {s.customerName}</SelectItem>
+                      <SelectItem key={s.id} value={s.id}>İE {s.workOrderNumber} · {s.customerName} · {s.productName || s.product || ''}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
-              {selectedShipment?.lots && selectedShipment.lots.length > 0 && (
-                <div className="space-y-1">
-                  <Label className="text-xs">Lot Seç</Label>
-                  <Select onValueChange={handleSelectLot}>
-                    <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Lot seç..." /></SelectTrigger>
-                    <SelectContent>
-                      {selectedShipment.lots.map(l => (
-                        <SelectItem key={l.id} value={l.id}>{l.lotNumber} (Şahit: {l.witnessSampleCount || 0})</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+
+              {selectedShipment && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-muted-foreground">Palet Sırasına Göre Lotlar ({selectedOptions.length} seçili)</span>
+                    {allOptions.length > 0 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs"
+                        onClick={() => toggleGroup(allOptions)}
+                      >
+                        {selectedOptions.length === allOptions.length ? 'Seçimi Temizle' : 'Tümünü Seç'}
+                      </Button>
+                    )}
+                  </div>
+
+                  {palletGroups.length === 0 ? (
+                    <div className="rounded-lg border p-4 text-center text-xs text-muted-foreground">Bu sevkiyatta lot bulunmuyor.</div>
+                  ) : (
+                    <div className="space-y-2">
+                      {palletGroups.map(group => {
+                        const allInGroup = group.items.every(i => selectedKeys.has(i.key));
+                        return (
+                          <div key={group.palletName} className="overflow-hidden rounded-lg border">
+                            <div className="flex items-center justify-between border-b bg-muted/30 px-3 py-1.5 text-xs">
+                              <span className="font-semibold">{group.palletName}</span>
+                              <button
+                                type="button"
+                                onClick={() => toggleGroup(group.items)}
+                                className="text-[11px] font-medium text-primary hover:underline"
+                              >
+                                {allInGroup ? 'Paleti Bırak' : 'Tüm Paleti Seç'}
+                              </button>
+                            </div>
+                            <div className="divide-y">
+                              {group.items.map(opt => {
+                                const checked = selectedKeys.has(opt.key);
+                                return (
+                                  <div key={opt.key} className={cn('flex items-center justify-between gap-2 px-3 py-1.5 text-xs', checked && 'bg-primary/5')}>
+                                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                                      <input
+                                        type="checkbox"
+                                        className="h-4 w-4 accent-primary"
+                                        checked={checked}
+                                        onChange={() => toggleOption(opt)}
+                                      />
+                                      <span className="font-mono font-semibold">{opt.lotNumber}</span>
+                                      <span className="truncate text-[11px] text-muted-foreground">{opt.productName}</span>
+                                    </label>
+                                    <div className="flex shrink-0 items-center gap-1">
+                                      <Input
+                                        type="number"
+                                        min="1"
+                                        disabled={!checked}
+                                        className="h-7 w-20 text-right text-xs"
+                                        value={qtyByKey[opt.key] ?? String(opt.defaultSampleQty)}
+                                        onChange={e => setQtyByKey(prev => ({ ...prev, [opt.key]: e.target.value }))}
+                                      />
+                                      <span className="text-[11px] text-muted-foreground">adet</span>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
+            </>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1"><Label className="text-xs">Lot Numarası *</Label><Input className="font-mono" value={lotNumber} onChange={e => setLotNumber(e.target.value)} placeholder="Örn. 32160805" /></div>
+              <div className="space-y-1"><Label className="text-xs">İş Emri No</Label><Input className="font-mono" value={workOrderNumber} onChange={e => setWorkOrderNumber(e.target.value)} placeholder="Örn. 260201" /></div>
+              <div className="space-y-1"><Label className="text-xs">Ürün Adı *</Label><Input value={productName} onChange={e => setProductName(e.target.value)} /></div>
+              <div className="space-y-1"><Label className="text-xs">Müşteri</Label><Input value={customerName} onChange={e => setCustomerName(e.target.value)} /></div>
+              <div className="space-y-1"><Label className="text-xs">Adet *</Label><Input type="number" min="1" value={quantity} onChange={e => setQuantity(e.target.value)} /></div>
             </div>
           )}
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1"><Label className="text-xs">Lot Numarası *</Label><Input className="font-mono" value={lotNumber} onChange={e => setLotNumber(e.target.value)} placeholder="Örn. 32160805" /></div>
-            <div className="space-y-1"><Label className="text-xs">İş Emri No</Label><Input className="font-mono" value={workOrderNumber} onChange={e => setWorkOrderNumber(e.target.value)} placeholder="Örn. 260201" /></div>
-            <div className="space-y-1"><Label className="text-xs">Ürün Adı *</Label><Input value={productName} onChange={e => setProductName(e.target.value)} /></div>
-            <div className="space-y-1"><Label className="text-xs">Müşteri</Label><Input value={customerName} onChange={e => setCustomerName(e.target.value)} /></div>
-            <div className="space-y-1"><Label className="text-xs">Adet *</Label><Input type="number" min="1" value={quantity} onChange={e => setQuantity(e.target.value)} /></div>
             <div className="space-y-1"><Label className="text-xs">Saklama Süresi (Ay)</Label><Input type="number" min="0" value={retentionMonths} onChange={e => setRetentionMonths(e.target.value)} /></div>
+            <div className="space-y-1"><Label className="text-xs">Not (İsteğe Bağlı)</Label><Input value={notes} onChange={e => setNotes(e.target.value)} placeholder="Açıklama" /></div>
           </div>
-          <div className="space-y-1"><Label className="text-xs">Not</Label><Textarea rows={2} value={notes} onChange={e => setNotes(e.target.value)} placeholder="İsteğe bağlı açıklama" /></div>
 
           <div className={cn('rounded-lg border px-3 py-2 text-xs', nextTotal > settings.boxCapacity ? 'border-amber-300 bg-amber-50 text-amber-900' : 'bg-muted/30 text-muted-foreground')}>
             Koli doluluk: <strong>{nextTotal.toLocaleString('tr-TR')} / {settings.boxCapacity.toLocaleString('tr-TR')} adet</strong>
-            {nextTotal > settings.boxCapacity && ' (Belirlenen koli kapasitesi aşılıyor)'}
+            {addingQty > 0 && ` (+${addingQty.toLocaleString('tr-TR')} adet)`}
+            {nextTotal > settings.boxCapacity && ' — Belirlenen koli kapasitesi aşılıyor'}
           </div>
         </div>
+
         <DialogFooter>
           <Button variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>İptal</Button>
-          <Button
-            disabled={saving || !lotNumber.trim() || !productName.trim() || qtyNum <= 0}
-            onClick={() => onSave({
-              lotNumber,
-              productName,
-              workOrderNumber,
-              customerName,
-              quantity: qtyNum,
-              retentionMonths: Math.max(0, Math.floor(Number(retentionMonths) || 0)),
-              notes,
-              shipmentId: shipmentId || undefined,
-            })}
-          >
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Yerleştir
+          <Button disabled={saving || !canSubmit} onClick={() => void handleSubmit()}>
+            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {mode === 'shipment' ? `Seçili Lotları Yerleştir (${selectedOptions.length})` : 'Yerleştir'}
           </Button>
         </DialogFooter>
       </DialogContent>
