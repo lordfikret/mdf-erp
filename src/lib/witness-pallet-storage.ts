@@ -194,9 +194,10 @@ export function subscribeWitnessPalletStorage(
 }
 
 export async function saveWitnessPalletStorage(state: WitnessPalletStorageState): Promise<void> {
-  await setDoc(STORAGE_DOC, {
+  const payload = JSON.parse(JSON.stringify({
     ...state,
     logs: (state.logs || []).slice(0, 300),
     updatedAt: new Date().toISOString(),
-  });
+  }));
+  await setDoc(STORAGE_DOC, payload);
 }

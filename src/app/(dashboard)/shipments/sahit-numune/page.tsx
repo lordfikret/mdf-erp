@@ -463,14 +463,14 @@ export default function WitnessSamplePalletStoragePage() {
                     {canDeletePallet && (
                       <Button
                         type="button"
-                        size="icon"
+                        size="sm"
                         variant="ghost"
-                        className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                        className="h-7 px-2 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
                         disabled={saving}
                         onClick={() => setDeleteTarget({ type: 'pallet', palletId: pallet.id, palletName: pallet.name })}
                         title="Boş paleti sil"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="mr-1 h-3.5 w-3.5" />Sil
                       </Button>
                     )}
                   </div>
@@ -741,35 +741,28 @@ export default function WitnessSamplePalletStoragePage() {
       </Dialog>
 
       {/* Boş Palet / Kat Silme Onayı */}
-      <AlertDialog open={!!deleteTarget} onOpenChange={open => !open && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
+      <Dialog open={!!deleteTarget} onOpenChange={open => { if (!open && !saving) setDeleteTarget(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>
               {deleteTarget?.type === 'pallet'
                 ? `${deleteTarget.palletName} silinsin mi?`
                 : `${deleteTarget?.palletName} · ${deleteTarget?.layer} Katı silinsin mi?`}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
+            </DialogTitle>
+            <DialogDescription>
               {deleteTarget?.type === 'pallet'
                 ? 'Bu boş palet depodan kaldırılacaktır.'
                 : 'Bu boş kat paletten kaldırılacaktır.'}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={saving}>Vazgeç</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={saving}
-              onClick={event => {
-                event.preventDefault();
-                void handleConfirmDelete();
-              }}
-            >
-              Sil
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={saving} onClick={() => setDeleteTarget(null)}>Vazgeç</Button>
+            <Button variant="destructive" disabled={saving} onClick={() => void handleConfirmDelete()}>
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Sil
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
