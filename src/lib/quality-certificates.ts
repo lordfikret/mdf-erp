@@ -8,6 +8,14 @@ export type MinMaxRange = {
   max: number;
 };
 
+export type ExtraEpvatColumn = {
+  id: string;
+  label: string;
+  min: number;
+  max: number;
+  decimals: number;
+};
+
 export type CertificateExtraInfoField = {
   enabled: boolean;
   label: string;
@@ -62,6 +70,7 @@ export type QualityCertificateTemplate = {
     velocityLabel?: string;
     actionTime: MinMaxRange;
     actionTimeLabel?: string;
+    extraColumns?: ExtraEpvatColumn[];
   };
   visualDefects?: Array<{ code: string; label: string }>;
   leakTest: {
@@ -243,6 +252,7 @@ function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: Q
       velocityLabel: raw.epvat?.velocityLabel ?? fallback.epvat.velocityLabel ?? 'Velocity (m/s)',
       actionTime: { ...fallback.epvat.actionTime, ...(raw.epvat?.actionTime || {}) },
       actionTimeLabel: raw.epvat?.actionTimeLabel ?? fallback.epvat.actionTimeLabel ?? 'Action Time (ms)',
+      extraColumns: Array.isArray(raw.epvat?.extraColumns) ? raw.epvat.extraColumns : [],
     },
     visualDefects: Array.isArray(raw.visualDefects) && raw.visualDefects.length > 0
       ? raw.visualDefects
@@ -383,9 +393,18 @@ export type EpvatStats = {
   delta: number;
 };
 
+export type GeneratedExtraEpvat = {
+  id: string;
+  label: string;
+  decimals: number;
+  values: number[];
+  stats: EpvatStats;
+};
+
 export type GeneratedCertificateData = {
   dimensions: DimensionMeasurement[];
   epvat: EpvatMeasurement[];
+  extraEpvat: GeneratedExtraEpvat[];
   stats: {
     pressure: EpvatStats;
     velocity: EpvatStats;
@@ -453,9 +472,22 @@ export function generateCertificateMeasurements(
     actionTime: Number(randomInRange(rand, template.epvat.actionTime).toFixed(4)),
   }));
 
+  const extraEpvat: GeneratedExtraEpvat[] = (template.epvat.extraColumns || []).map(col => {
+    const decimals = Number.isFinite(col.decimals) ? Math.max(0, Math.min(4, Math.floor(col.decimals))) : 2;
+    const values = Array.from({ length: count }, () => Number(randomInRange(rand, { min: col.min, max: col.max }).toFixed(decimals)));
+    return {
+      id: col.id,
+      label: col.label || 'Extra',
+      decimals,
+      values,
+      stats: computeStats(values),
+    };
+  });
+
   return {
     dimensions,
     epvat,
+    extraEpvat,
     stats: {
       pressure: computeStats(epvat.map(row => row.pressure)),
       velocity: computeStats(epvat.map(row => row.velocity)),

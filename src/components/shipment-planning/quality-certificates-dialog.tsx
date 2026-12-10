@@ -252,19 +252,25 @@ function QualityCertificateSheetPage({
               <table className="qc-data-table">
                 <thead>
                   <tr>
-                    <th style={{ width: '13%' }}>#</th>
-                    <th style={{ width: '29%' }}>{template.epvat.pressureLabel?.trim() || 'Pressure - P1 (bar)'}</th>
-                    <th style={{ width: '29%' }}>{template.epvat.velocityLabel?.trim() || 'Velocity (m/s)'}</th>
-                    <th style={{ width: '29%' }}>{template.epvat.actionTimeLabel?.trim() || 'Action Time (ms)'}</th>
+                    <th style={{ width: '11%' }}>#</th>
+                    <th>{template.epvat.pressureLabel?.trim() || 'Pressure - P1 (bar)'}</th>
+                    <th>{template.epvat.velocityLabel?.trim() || 'Velocity (m/s)'}</th>
+                    <th>{template.epvat.actionTimeLabel?.trim() || 'Action Time (ms)'}</th>
+                    {data.extraEpvat.map(col => (
+                      <th key={col.id}>{col.label}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {data.epvat.map(item => (
+                  {data.epvat.map((item, idx) => (
                     <tr key={item.item}>
                       <td>{item.item}</td>
                       <td>{fmtFixed(item.pressure, 1)}</td>
                       <td>{fmtFixed(item.velocity, 1)}</td>
                       <td>{fmtFixed(item.actionTime, 4)}</td>
+                      {data.extraEpvat.map(col => (
+                        <td key={col.id}>{fmtFixed(col.values[idx] ?? 0, col.decimals)}</td>
+                      ))}
                     </tr>
                   ))}
                 </tbody>
@@ -274,10 +280,13 @@ function QualityCertificateSheetPage({
             <table className="qc-data-table" style={{ marginTop: '6px' }}>
               <thead>
                 <tr>
-                  <th style={{ width: '13%' }}>#</th>
-                  <th style={{ width: '29%' }}>{template.epvat.pressureLabel?.trim() || 'Pressure - P1 (bar)'}</th>
-                  <th style={{ width: '29%' }}>{template.epvat.velocityLabel?.trim() || 'Velocity (m/s)'}</th>
-                  <th style={{ width: '29%' }}>{template.epvat.actionTimeLabel?.trim() || 'Action Time (ms)'}</th>
+                  <th style={{ width: '11%' }}>#</th>
+                  <th>{template.epvat.pressureLabel?.trim() || 'Pressure - P1 (bar)'}</th>
+                  <th>{template.epvat.velocityLabel?.trim() || 'Velocity (m/s)'}</th>
+                  <th>{template.epvat.actionTimeLabel?.trim() || 'Action Time (ms)'}</th>
+                  {data.extraEpvat.map(col => (
+                    <th key={col.id}>{col.label}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -286,30 +295,45 @@ function QualityCertificateSheetPage({
                   <td>{fmtFixed(data.stats.pressure.avg, 1)}</td>
                   <td>{fmtFixed(data.stats.velocity.avg, 1)}</td>
                   <td>{fmtFixed(data.stats.actionTime.avg, 4)}</td>
+                  {data.extraEpvat.map(col => (
+                    <td key={col.id}>{fmtFixed(col.stats.avg, col.decimals)}</td>
+                  ))}
                 </tr>
                 <tr>
                   <td className="qc-stat-lbl">SD</td>
                   <td>{fmtFixed(data.stats.pressure.sd, 2)}</td>
                   <td>{fmtFixed(data.stats.velocity.sd, 2)}</td>
                   <td>{fmtFixed(data.stats.actionTime.sd, 4)}</td>
+                  {data.extraEpvat.map(col => (
+                    <td key={col.id}>{fmtFixed(col.stats.sd, Math.max(2, col.decimals))}</td>
+                  ))}
                 </tr>
                 <tr>
                   <td className="qc-stat-lbl">Max</td>
                   <td>{fmtFixed(data.stats.pressure.max, 1)}</td>
                   <td>{fmtFixed(data.stats.velocity.max, 1)}</td>
                   <td>{fmtFixed(data.stats.actionTime.max, 4)}</td>
+                  {data.extraEpvat.map(col => (
+                    <td key={col.id}>{fmtFixed(col.stats.max, col.decimals)}</td>
+                  ))}
                 </tr>
                 <tr>
                   <td className="qc-stat-lbl">Min</td>
                   <td>{fmtFixed(data.stats.pressure.min, 1)}</td>
                   <td>{fmtFixed(data.stats.velocity.min, 1)}</td>
                   <td>{fmtFixed(data.stats.actionTime.min, 4)}</td>
+                  {data.extraEpvat.map(col => (
+                    <td key={col.id}>{fmtFixed(col.stats.min, col.decimals)}</td>
+                  ))}
                 </tr>
                 <tr>
                   <td className="qc-stat-lbl">Delta</td>
                   <td>{fmtFixed(data.stats.pressure.delta, 1)}</td>
                   <td>{fmtFixed(data.stats.velocity.delta, 1)}</td>
                   <td>{fmtFixed(data.stats.actionTime.delta, 4)}</td>
+                  {data.extraEpvat.map(col => (
+                    <td key={col.id}>{fmtFixed(col.stats.delta, col.decimals)}</td>
+                  ))}
                 </tr>
               </tbody>
             </table>
@@ -952,10 +976,31 @@ export function QualityCertificatesDialog({
                 </div>
 
                 <div className="space-y-2.5 rounded-xl border p-3.5">
-                  <div className="grid grid-cols-[1fr_84px_84px] items-center gap-2">
+                  <div className="flex items-center justify-between gap-2">
                     <h4 className="text-sm font-semibold">2. EPVAT (Başlık / Min / Max)</h4>
-                    <span className="text-center text-[11px] text-muted-foreground">Min</span>
-                    <span className="text-center text-[11px] text-muted-foreground">Max</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2 text-xs"
+                      onClick={() => updateActiveTemplate(prev => ({
+                        ...prev,
+                        epvat: {
+                          ...prev.epvat,
+                          extraColumns: [
+                            ...(prev.epvat.extraColumns || []),
+                            { id: `epv-${Date.now()}`, label: 'Yeni Değer', min: 0, max: 100, decimals: 2 },
+                          ],
+                        },
+                      }))}
+                    >
+                      <Plus className="mr-1 h-3 w-3" />Değer Ekle
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-[1fr_84px_84px] items-center gap-2 text-[11px] text-muted-foreground">
+                    <span>Başlık</span>
+                    <span className="text-center">Min</span>
+                    <span className="text-center">Max</span>
                   </div>
                   <EditableRangeRow
                     label={activeTemplate.epvat.pressureLabel ?? 'Pressure - P1 (bar)'}
@@ -987,6 +1032,71 @@ export function QualityCertificatesDialog({
                     onMin={v => updateNumberField('actionTime.min', v)}
                     onMax={v => updateNumberField('actionTime.max', v)}
                   />
+                  {(activeTemplate.epvat.extraColumns || []).map(col => (
+                    <div key={col.id} className="grid grid-cols-[1fr_76px_76px_30px] items-center gap-1.5">
+                      <Input
+                        className="h-8 text-xs font-medium"
+                        value={col.label}
+                        placeholder="Sütun başlığı"
+                        onChange={e => updateActiveTemplate(prev => ({
+                          ...prev,
+                          epvat: {
+                            ...prev.epvat,
+                            extraColumns: (prev.epvat.extraColumns || []).map(c => c.id === col.id ? { ...c, label: e.target.value } : c),
+                          },
+                        }))}
+                      />
+                      <Input
+                        type="number"
+                        step="any"
+                        className="h-8 text-xs"
+                        value={col.min}
+                        onChange={e => {
+                          const parsed = Number(e.target.value.replace(',', '.'));
+                          if (!Number.isFinite(parsed)) return;
+                          updateActiveTemplate(prev => ({
+                            ...prev,
+                            epvat: {
+                              ...prev.epvat,
+                              extraColumns: (prev.epvat.extraColumns || []).map(c => c.id === col.id ? { ...c, min: parsed } : c),
+                            },
+                          }));
+                        }}
+                      />
+                      <Input
+                        type="number"
+                        step="any"
+                        className="h-8 text-xs"
+                        value={col.max}
+                        onChange={e => {
+                          const parsed = Number(e.target.value.replace(',', '.'));
+                          if (!Number.isFinite(parsed)) return;
+                          updateActiveTemplate(prev => ({
+                            ...prev,
+                            epvat: {
+                              ...prev.epvat,
+                              extraColumns: (prev.epvat.extraColumns || []).map(c => c.id === col.id ? { ...c, max: parsed } : c),
+                            },
+                          }));
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                        onClick={() => updateActiveTemplate(prev => ({
+                          ...prev,
+                          epvat: {
+                            ...prev.epvat,
+                            extraColumns: (prev.epvat.extraColumns || []).filter(c => c.id !== col.id),
+                          },
+                        }))}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ))}
                   <div className="space-y-2 border-t pt-2.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
