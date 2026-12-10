@@ -221,7 +221,6 @@ export function IsometricWitnessPallet({
                       key={slotCode}
                       onClick={() => onSelectSlot(slotCode)}
                       className="cursor-pointer transition-opacity hover:opacity-100"
-                      opacity={isSelected ? 0.96 : 0.45}
                     >
                       <title>{`${slotCode} · Boş konum (numune yerleştirmek için tıklayın)`}</title>
                       {sidePoly && (
@@ -230,7 +229,8 @@ export function IsometricWitnessPallet({
                           fill={isSelected ? '#93c5fd' : '#cbd5e1'}
                           fillOpacity={isSelected ? 0.45 : 0.14}
                           stroke={isSelected ? '#2563eb' : '#64748b'}
-                          strokeWidth={isSelected ? 1.5 : 0.75}
+                          strokeOpacity={isSelected ? 1 : 0.55}
+                          strokeWidth={isSelected ? 1.5 : 0.8}
                           strokeDasharray="3 2.5"
                         />
                       )}
@@ -239,24 +239,29 @@ export function IsometricWitnessPallet({
                         fill={isSelected ? '#bfdbfe' : '#e2e8f0'}
                         fillOpacity={isSelected ? 0.45 : 0.16}
                         stroke={isSelected ? '#2563eb' : '#64748b'}
-                        strokeWidth={isSelected ? 1.6 : 0.8}
+                        strokeOpacity={isSelected ? 1 : 0.55}
+                        strokeWidth={isSelected ? 1.6 : 0.85}
                         strokeDasharray="3 2.5"
                       />
                       <polygon
                         points={poly(top)}
                         fill={isSelected ? '#dbeafe' : '#ffffff'}
-                        fillOpacity={isSelected ? 0.65 : 0.25}
+                        fillOpacity={isSelected ? 0.72 : 0.32}
                         stroke={isSelected ? '#2563eb' : '#64748b'}
-                        strokeWidth={isSelected ? 1.8 : 0.9}
+                        strokeOpacity={isSelected ? 1 : 0.65}
+                        strokeWidth={isSelected ? 1.8 : 0.95}
                         strokeDasharray="3 2.5"
                       />
                       <text
                         x={center[0]}
-                        y={center[1] + 3}
+                        y={center[1] + 3.5}
                         textAnchor="middle"
-                        fill={isSelected ? '#1d4ed8' : '#334155'}
-                        fontSize="9"
-                        fontWeight="700"
+                        fill={isSelected ? '#1d4ed8' : '#0f172a'}
+                        stroke="#ffffff"
+                        strokeWidth="2.8"
+                        paintOrder="stroke"
+                        fontSize="11"
+                        fontWeight="800"
                         style={{ pointerEvents: 'none' }}
                       >
                         {slotCode}
@@ -339,11 +344,14 @@ export function IsometricWitnessPallet({
                       <>
                         <text
                           x={center[0]}
-                          y={center[1] + 3}
+                          y={center[1] + 3.5}
                           textAnchor="middle"
-                          fill={isSelected ? '#1d4ed8' : theme.text}
-                          fontSize="9.5"
-                          fontWeight="800"
+                          fill={isSelected ? '#1d4ed8' : '#0f172a'}
+                          stroke="#ffffff"
+                          strokeWidth="3.2"
+                          paintOrder="stroke"
+                          fontSize="11.5"
+                          fontWeight="900"
                           style={{ pointerEvents: 'none' }}
                         >
                           {slotCode}
@@ -351,12 +359,14 @@ export function IsometricWitnessPallet({
                         {isVertical && (
                           <text
                             x={center[0]}
-                            y={center[1] + 14}
+                            y={center[1] + 15.5}
                             textAnchor="middle"
-                            fill={theme.text}
-                            fontSize="7.8"
-                            fontWeight="700"
-                            opacity="0.88"
+                            fill="#0f172a"
+                            stroke="#ffffff"
+                            strokeWidth="2.4"
+                            paintOrder="stroke"
+                            fontSize="8.5"
+                            fontWeight="800"
                             style={{ pointerEvents: 'none' }}
                           >
                             {qty.toLocaleString('tr-TR')} ad
