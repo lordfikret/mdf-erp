@@ -1232,7 +1232,6 @@ function PlaceSampleDialog({
       <DialogContent className="flex max-h-[90dvh] w-[calc(100vw-1rem)] max-w-2xl flex-col">
         <DialogHeader>
           <DialogTitle>{palletName} · {slotCode} — Numune Yerleştir</DialogTitle>
-          <DialogDescription>Sevkiyattan palet palet sıralı çoklu lot seçin veya elle birden fazla lot ekleyin.</DialogDescription>
         </DialogHeader>
 
         <div className="grid grid-cols-2 gap-2">
