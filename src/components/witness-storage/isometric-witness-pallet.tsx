@@ -179,37 +179,6 @@ export function IsometricWitnessPallet({
                 </g>
               )}
 
-              {/* Paletin ortasındaki boş alan göstergesi */}
-              {isCurrentLayer && (
-                <g>
-                  <polygon
-                    points={poly([
-                      project(-1.72, -1.9, layerBaseZ + 0.4),
-                      project(1.72, -1.9, layerBaseZ + 0.4),
-                      project(1.72, 1.9, layerBaseZ + 0.4),
-                      project(-1.72, 1.9, layerBaseZ + 0.4),
-                    ])}
-                    fill="#0f172a"
-                    fillOpacity="0.04"
-                    stroke="#94a3b8"
-                    strokeOpacity="0.45"
-                    strokeWidth="0.9"
-                    strokeDasharray="4 3"
-                  />
-                  <text
-                    x={project(0, 0, layerBaseZ + 0.5)[0]}
-                    y={project(0, 0, layerBaseZ + 0.5)[1] + 3}
-                    textAnchor="middle"
-                    fill="#64748b"
-                    fontSize="8.5"
-                    fontWeight="600"
-                    opacity="0.65"
-                  >
-                    ORTA BOŞ
-                  </text>
-                </g>
-              )}
-
               {orderedSlots.map(slot => {
                 const slotCode = `${layerLetter}${slot.slotNumber}`;
                 const items = pallet.slots?.[slotCode] || [];

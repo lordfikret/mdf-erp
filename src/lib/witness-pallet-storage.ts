@@ -119,15 +119,16 @@ export const WITNESS_PALLET_22_SLOTS: IsometricSlotGeometry[] = (() => {
   slots.push({ slotNumber: 10, zone: 'front', x0: -1.78, x1: -0.12, y0: 2.15, y1: 5.1 });
   slots.push({ slotNumber: 11, zone: 'front', x0: 0.12, x1: 1.78, y0: 2.15, y1: 5.1 });
 
-  // 12..20: Sağ yan (içe doğru 9 koli)
+  // 12..20: Sağ yan (önden arkaya doğru: 12 en önde 11'in yanında, 20 en arkada)
   for (let i = 0; i < 9; i += 1) {
-    const y0 = startY + i * rowStep;
+    const rowFromBack = 8 - i;
+    const y0 = startY + rowFromBack * rowStep;
     slots.push({ slotNumber: 12 + i, zone: 'right', x0: 2.0, x1: 4.85, y0, y1: y0 + rowDepth });
   }
 
-  // 21..22: Arka arada dikey 2 koli (paletin tam ortası boş)
-  slots.push({ slotNumber: 21, zone: 'middle', x0: -1.78, x1: -0.12, y0: -5.1, y1: -2.15 });
-  slots.push({ slotNumber: 22, zone: 'middle', x0: 0.12, x1: 1.78, y0: -5.1, y1: -2.15 });
+  // 21..22: Arka arada dikey 2 koli (21 sağda 20'nin yanında, 22 solda 1'in yanında)
+  slots.push({ slotNumber: 21, zone: 'middle', x0: 0.12, x1: 1.78, y0: -5.1, y1: -2.15 });
+  slots.push({ slotNumber: 22, zone: 'middle', x0: -1.78, x1: -0.12, y0: -5.1, y1: -2.15 });
 
   return slots;
 })();
