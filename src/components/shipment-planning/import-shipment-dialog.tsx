@@ -437,9 +437,6 @@ export function ImportShipmentDialog({
             <FileSpreadsheet className="h-5 w-5 text-primary" />
             Excel’den Sevkiyat Yükle
           </DialogTitle>
-          <DialogDescription>
-            <strong>SHIPMENT</strong> formatındaki Excel dosyanızı yükleyerek tüm palet, lot, koli ve adetleri tek seferde sevkiyat planına dönüştürün.
-          </DialogDescription>
         </DialogHeader>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
