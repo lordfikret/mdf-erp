@@ -47,6 +47,16 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 const createId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
 
@@ -69,6 +79,7 @@ export default function WitnessSamplePalletStoragePage() {
   const [placeOpen, setPlaceOpen] = React.useState(false);
   const [moveItem, setMoveItem] = React.useState<WitnessSlotItem | null>(null);
   const [checkoutItem, setCheckoutItem] = React.useState<WitnessSlotItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<{ type: 'pallet' | 'layer'; palletId: string; palletName: string; layer?: string } | null>(null);
 
   const canManage = hasPermission('edit_shipments') || hasPermission('manage_shipments') || currentUser?.role === 'Admin';
 
@@ -179,6 +190,48 @@ export default function WitnessSamplePalletStoragePage() {
     );
     await persist({ ...storage, pallets: nextPallets }, `${target.name} için ${nextLetter} Katı eklendi`);
     setActiveLayerByPallet(prev => ({ ...prev, [palletId]: nextLetter }));
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    if (deleteTarget.type === 'pallet') {
+      const target = storage.pallets.find(p => p.id === deleteTarget.palletId);
+      if (!target || storage.pallets.length <= 1) return;
+      const hasAnyItems = Object.values(target.slots || {}).some(items => items.length > 0);
+      if (hasAnyItems) {
+        toast({ title: 'Dolu palet silinemez', description: 'Önce bu paletteki şahit numuneleri çıkarın veya taşıyın.', variant: 'destructive' });
+        setDeleteTarget(null);
+        return;
+      }
+      const remaining = storage.pallets.filter(p => p.id !== target.id);
+      await persist({ ...storage, pallets: remaining }, `${target.name} silindi`);
+      if (selectedTarget?.palletId === target.id && remaining[0]) {
+        setSelectedTarget({ palletId: remaining[0].id, slotCode: `${remaining[0].layers[0] || 'A'}1` });
+      }
+      setDeleteTarget(null);
+      return;
+    }
+
+    if (deleteTarget.type === 'layer' && deleteTarget.layer) {
+      const target = storage.pallets.find(p => p.id === deleteTarget.palletId);
+      if (!target || target.layers.length <= 1) return;
+      const layerPrefix = deleteTarget.layer;
+      const hasLayerItems = WITNESS_PALLET_22_SLOTS.some(s => (target.slots?.[`${layerPrefix}${s.slotNumber}`]?.length || 0) > 0);
+      if (hasLayerItems) {
+        toast({ title: 'Dolu kat silinemez', description: 'Önce bu kattaki şahit numuneleri çıkarın veya taşıyın.', variant: 'destructive' });
+        setDeleteTarget(null);
+        return;
+      }
+      const nextLayers = target.layers.filter(l => l !== layerPrefix);
+      const nextPallets = storage.pallets.map(p => (p.id === target.id ? { ...p, layers: nextLayers } : p));
+      await persist({ ...storage, pallets: nextPallets }, `${target.name} · ${layerPrefix} Katı silindi`);
+      const fallbackLayer = nextLayers[nextLayers.length - 1] || 'A';
+      setActiveLayerByPallet(prev => ({ ...prev, [target.id]: fallbackLayer }));
+      if (selectedTarget?.palletId === target.id && selectedTarget.slotCode.startsWith(layerPrefix)) {
+        setSelectedTarget({ palletId: target.id, slotCode: `${fallbackLayer}1` });
+      }
+      setDeleteTarget(null);
+    }
   };
 
   const handlePlaceItem = async (draft: {
@@ -381,6 +434,9 @@ export default function WitnessSamplePalletStoragePage() {
         {storage.pallets.map(pallet => {
           const activeLayer = getActiveLayer(pallet);
           const layerOccupied = WITNESS_PALLET_22_SLOTS.filter(s => (pallet.slots?.[`${activeLayer}${s.slotNumber}`]?.length || 0) > 0).length;
+          const isPalletEmpty = !Object.values(pallet.slots || {}).some(items => items.length > 0);
+          const canDeletePallet = canManage && storage.pallets.length > 1 && isPalletEmpty;
+          const canDeleteLayer = canManage && pallet.layers.length > 1 && layerOccupied === 0;
           const matchedSet = new Set(searchMatches.filter(m => m.pallet.id === pallet.id && m.layer === activeLayer).map(m => m.slotCode));
 
           return (
@@ -391,6 +447,19 @@ export default function WitnessSamplePalletStoragePage() {
                     <CardTitle className="text-base font-bold">{pallet.name}</CardTitle>
                     <Badge variant="outline" className="font-mono text-[11px]">{pallet.code}</Badge>
                     <Badge variant="secondary" className="text-[11px] tabular-nums">{layerOccupied}/22 dolu</Badge>
+                    {canDeletePallet && (
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                        disabled={saving}
+                        onClick={() => setDeleteTarget({ type: 'pallet', palletId: pallet.id, palletName: pallet.name })}
+                        title="Boş paleti sil"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-1">
                     {pallet.layers.map(layer => (
@@ -416,6 +485,19 @@ export default function WitnessSamplePalletStoragePage() {
                         title="Yeni kat ekle"
                       >
                         <Plus className="mr-1 h-3 w-3" />Kat
+                      </Button>
+                    )}
+                    {canDeleteLayer && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+                        disabled={saving}
+                        onClick={() => setDeleteTarget({ type: 'layer', palletId: pallet.id, palletName: pallet.name, layer: activeLayer })}
+                        title={`${activeLayer} Katını sil`}
+                      >
+                        <Trash2 className="mr-1 h-3 w-3" />{activeLayer} Sil
                       </Button>
                     )}
                   </div>
@@ -639,6 +721,37 @@ export default function WitnessSamplePalletStoragePage() {
           <DialogFooter><Button variant="outline" onClick={() => setHistoryOpen(false)}>Kapat</Button></DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Boş Palet / Kat Silme Onayı */}
+      <AlertDialog open={!!deleteTarget} onOpenChange={open => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {deleteTarget?.type === 'pallet'
+                ? `${deleteTarget.palletName} silinsin mi?`
+                : `${deleteTarget?.palletName} · ${deleteTarget?.layer} Katı silinsin mi?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteTarget?.type === 'pallet'
+                ? 'Bu boş palet depodan kaldırılacaktır.'
+                : 'Bu boş kat paletten kaldırılacaktır.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={saving}>Vazgeç</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={saving}
+              onClick={event => {
+                event.preventDefault();
+                void handleConfirmDelete();
+              }}
+            >
+              Sil
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
