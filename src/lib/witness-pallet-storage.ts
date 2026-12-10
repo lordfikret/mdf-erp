@@ -84,37 +84,38 @@ export type IsometricSlotGeometry = {
 };
 
 /**
- * 1 katta toplam 22 koli:
- * - 1..9: Sol yan (içe doğru 9 koli)
- * - 10..11: Orta (2 koli)
- * - 12..20: Sağ yan (içe doğru 9 koli)
- * - 21..22: Diğer yan / ön kısım (2 koli)
+ * 1 katta toplam 22 koli (ortası boş çerçeve dizilimi):
+ * - 1..9: Sol yan (içe doğru 9 yatay koli)
+ * - 10..11: Arka ara (2 dikey koli)
+ * - 12..20: Sağ yan (içe doğru 9 yatay koli)
+ * - 21..22: Ön ara (2 dikey koli)
+ * - Paletin tam ortası (y: -2.0..+2.0, x: -1.85..+1.85) boş bırakılır.
  */
 export const WITNESS_PALLET_22_SLOTS: IsometricSlotGeometry[] = (() => {
   const slots: IsometricSlotGeometry[] = [];
-  const rowStep = 0.93;
-  const rowDepth = 0.84;
-  const startY = -5.0;
+  const rowStep = 1.13;
+  const rowDepth = 1.04;
+  const startY = -5.1;
 
   // 1..9: Sol yan (içe doğru 9 koli)
   for (let i = 0; i < 9; i += 1) {
     const y0 = startY + i * rowStep;
-    slots.push({ slotNumber: i + 1, zone: 'left', x0: -4.6, x1: -2.05, y0, y1: y0 + rowDepth });
+    slots.push({ slotNumber: i + 1, zone: 'left', x0: -4.85, x1: -2.0, y0, y1: y0 + rowDepth });
   }
 
-  // 10..11: Orta (2 koli)
-  slots.push({ slotNumber: 10, zone: 'middle', x0: -1.65, x1: 1.65, y0: -4.2, y1: -1.2 });
-  slots.push({ slotNumber: 11, zone: 'middle', x0: -1.65, x1: 1.65, y0: -0.4, y1: 2.6 });
+  // 10..11: Arka arada dikey 2 koli
+  slots.push({ slotNumber: 10, zone: 'middle', x0: -1.78, x1: -0.12, y0: -5.1, y1: -2.15 });
+  slots.push({ slotNumber: 11, zone: 'middle', x0: 0.12, x1: 1.78, y0: -5.1, y1: -2.15 });
 
   // 12..20: Sağ yan (içe doğru 9 koli)
   for (let i = 0; i < 9; i += 1) {
     const y0 = startY + i * rowStep;
-    slots.push({ slotNumber: 12 + i, zone: 'right', x0: 2.05, x1: 4.6, y0, y1: y0 + rowDepth });
+    slots.push({ slotNumber: 12 + i, zone: 'right', x0: 2.0, x1: 4.85, y0, y1: y0 + rowDepth });
   }
 
-  // 21..22: Diğer yan / ön kısım (2 koli)
-  slots.push({ slotNumber: 21, zone: 'front', x0: -4.45, x1: -0.25, y0: 3.65, y1: 5.05 });
-  slots.push({ slotNumber: 22, zone: 'front', x0: 0.25, x1: 4.45, y0: 3.65, y1: 5.05 });
+  // 21..22: Ön arada dikey 2 koli (paletin tam ortası boş)
+  slots.push({ slotNumber: 21, zone: 'front', x0: -1.78, x1: -0.12, y0: 2.15, y1: 5.1 });
+  slots.push({ slotNumber: 22, zone: 'front', x0: 0.12, x1: 1.78, y0: 2.15, y1: 5.1 });
 
   return slots;
 })();
