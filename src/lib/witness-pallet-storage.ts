@@ -20,6 +20,8 @@ export type WitnessSlotItem = {
   expiresAt?: string | null;
   notes?: string;
   shipmentId?: string;
+  /** Sevkiyattan eklenen lotun benzersiz kaynağı (`shipmentId:palletId:lotId`) — mükerrer eklemeyi önler. */
+  sourceKey?: string;
 };
 
 export type WitnessStoragePallet = {
@@ -68,7 +70,7 @@ export type WitnessPalletStorageState = {
 export const DEFAULT_WITNESS_STORAGE_SETTINGS: WitnessStorageSettings = {
   boxCapacity: 1000,
   maxItemsPerBox: 0,
-  retentionMonths: 12,
+  retentionMonths: 24,
   warningDaysBeforeExpiry: 30,
 };
 
@@ -113,9 +115,9 @@ export const WITNESS_PALLET_22_SLOTS: IsometricSlotGeometry[] = (() => {
     slots.push({ slotNumber: i + 1, zone: 'left', x0: -4.85, x1: -2.0, y0, y1: y0 + rowDepth });
   }
 
-  // 10..11: Arka arada dikey 2 koli
-  slots.push({ slotNumber: 10, zone: 'middle', x0: -1.78, x1: -0.12, y0: -5.1, y1: -2.15 });
-  slots.push({ slotNumber: 11, zone: 'middle', x0: 0.12, x1: 1.78, y0: -5.1, y1: -2.15 });
+  // 10..11: Ön arada dikey 2 koli
+  slots.push({ slotNumber: 10, zone: 'front', x0: -1.78, x1: -0.12, y0: 2.15, y1: 5.1 });
+  slots.push({ slotNumber: 11, zone: 'front', x0: 0.12, x1: 1.78, y0: 2.15, y1: 5.1 });
 
   // 12..20: Sağ yan (içe doğru 9 koli)
   for (let i = 0; i < 9; i += 1) {
@@ -123,9 +125,9 @@ export const WITNESS_PALLET_22_SLOTS: IsometricSlotGeometry[] = (() => {
     slots.push({ slotNumber: 12 + i, zone: 'right', x0: 2.0, x1: 4.85, y0, y1: y0 + rowDepth });
   }
 
-  // 21..22: Ön arada dikey 2 koli (paletin tam ortası boş)
-  slots.push({ slotNumber: 21, zone: 'front', x0: -1.78, x1: -0.12, y0: 2.15, y1: 5.1 });
-  slots.push({ slotNumber: 22, zone: 'front', x0: 0.12, x1: 1.78, y0: 2.15, y1: 5.1 });
+  // 21..22: Arka arada dikey 2 koli (paletin tam ortası boş)
+  slots.push({ slotNumber: 21, zone: 'middle', x0: -1.78, x1: -0.12, y0: -5.1, y1: -2.15 });
+  slots.push({ slotNumber: 22, zone: 'middle', x0: 0.12, x1: 1.78, y0: -5.1, y1: -2.15 });
 
   return slots;
 })();
