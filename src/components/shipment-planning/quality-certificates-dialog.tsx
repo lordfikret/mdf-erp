@@ -893,7 +893,7 @@ export function QualityCertificatesDialog({
                               disabled={!field.enabled}
                               value={field.value}
                               onChange={e => updateExtra({ value: e.target.value })}
-                              placeholder="Değer (örn. MD 26)"
+                              placeholder="Değer (örn. VNM 9x19)"
                             />
                           </div>
                         </div>
