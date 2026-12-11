@@ -9,7 +9,6 @@ import {
   type WitnessStoragePallet,
 } from '@/lib/witness-pallet-storage';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 export type WitnessBoxLabelTarget = {
@@ -225,17 +224,28 @@ export function WitnessBoxLabelDialog({
           </DialogTitle>
         </DialogHeader>
 
-        <div className="flex items-center gap-2 rounded-lg border bg-muted/20 p-2.5">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/20 p-2.5">
           <span className="text-xs font-medium text-muted-foreground">Etiket Boyutu:</span>
-          <Select value={format} onValueChange={v => setFormat(v as LabelFormat)}>
-            <SelectTrigger className="h-8 w-[200px] bg-background text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="thermal-100x70">100 × 70 mm (Yatay)</SelectItem>
-              <SelectItem value="thermal-70x100">70 × 100 mm (Dikey)</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={format === 'thermal-100x70' ? 'default' : 'outline'}
+              className="h-8 text-xs"
+              onClick={() => setFormat('thermal-100x70')}
+            >
+              100 × 70 mm (Yatay)
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={format === 'thermal-70x100' ? 'default' : 'outline'}
+              className="h-8 text-xs"
+              onClick={() => setFormat('thermal-70x100')}
+            >
+              70 × 100 mm (Dikey)
+            </Button>
+          </div>
         </div>
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-lg border bg-slate-100/80 p-3 dark:bg-slate-950/60">
