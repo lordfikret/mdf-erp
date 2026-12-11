@@ -14,6 +14,7 @@ import {
   PackagePlus,
   Pencil,
   Plus,
+  Printer,
   Search,
   Settings2,
   ShieldCheck,
@@ -57,6 +58,7 @@ import {
   type WitnessStorageSettings,
 } from '@/lib/witness-pallet-storage';
 import { IsometricWitnessPallet } from '@/components/witness-storage/isometric-witness-pallet';
+import { WitnessBoxLabelDialog, type WitnessBoxLabelTarget } from '@/components/witness-storage/witness-box-label-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -106,6 +108,7 @@ export default function WitnessSamplePalletStoragePage() {
   // Diyaloglar
   const [settingsPallet, setSettingsPallet] = React.useState<WitnessStoragePallet | null>(null);
   const [addPalletOpen, setAddPalletOpen] = React.useState(false);
+  const [labelTargets, setLabelTargets] = React.useState<WitnessBoxLabelTarget[]>([]);
   const [historyOpen, setHistoryOpen] = React.useState(false);
   const [placeOpen, setPlaceOpen] = React.useState(false);
   const [editItem, setEditItem] = React.useState<WitnessSlotItem | null>(null);
@@ -590,6 +593,27 @@ export default function WitnessSamplePalletStoragePage() {
                       Yan {palletLayout.sideBoxCount} · Ön {palletLayout.frontBoxCount}
                     </Badge>
                     <Badge variant="outline" className="text-[10px] tabular-nums text-muted-foreground">{palletSettings.boxCapacity.toLocaleString('tr-TR')} ad/koli</Badge>
+                    {layerOccupied > 0 && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-[11px]"
+                        onClick={() => {
+                          const occupiedTargets: WitnessBoxLabelTarget[] = palletSlots
+                            .map(s => {
+                              const code = `${activeLayer}${s.slotNumber}`;
+                              const items = pallet.slots?.[code] || [];
+                              return { pallet, slotCode: code, items };
+                            })
+                            .filter(t => t.items.length > 0);
+                          if (occupiedTargets.length) setLabelTargets(occupiedTargets);
+                        }}
+                        title={`${activeLayer} katındaki tüm dolu kolilerin etiketlerini yazdır`}
+                      >
+                        <Printer className="mr-1 h-3 w-3" />Etiketler ({layerOccupied})
+                      </Button>
+                    )}
                     {canManage && (
                       <Button
                         type="button"
@@ -724,11 +748,21 @@ export default function WitnessSamplePalletStoragePage() {
                   <Badge variant="destructive" className="text-[11px]">Koli kapasitesi aşıldı</Badge>
                 )}
               </div>
-              {canManage && (
-                <Button size="sm" onClick={() => setPlaceOpen(true)}>
-                  <PackagePlus className="mr-1.5 h-4 w-4" />Bu Koliye Numune Yerleştir
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setLabelTargets([{ pallet: selectedPallet, slotCode: selectedSlotCode, items: selectedSlotItems }])}
+                >
+                  <Printer className="mr-1.5 h-4 w-4" />Koli Etiketi Yazdır
                 </Button>
-              )}
+                {canManage && (
+                  <Button size="sm" onClick={() => setPlaceOpen(true)}>
+                    <PackagePlus className="mr-1.5 h-4 w-4" />Bu Koliye Numune Yerleştir
+                  </Button>
+                )}
+              </div>
             </div>
             <div className="mt-2.5 flex items-center gap-2">
               <Progress
@@ -884,6 +918,13 @@ export default function WitnessSamplePalletStoragePage() {
         onConfirm={async (toPalletId, toSlotCode) => {
           if (moveItem) await handleMoveItem(moveItem, toPalletId, toSlotCode);
         }}
+      />
+
+      {/* Koli Tanıtım Etiketi Önizleme ve Yazdırma Modalı */}
+      <WitnessBoxLabelDialog
+        open={labelTargets.length > 0}
+        onOpenChange={open => !open && setLabelTargets([])}
+        targets={labelTargets}
       />
 
       {/* Sirkülasyon Çıkış Modalı */}
