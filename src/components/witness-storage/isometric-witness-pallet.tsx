@@ -262,28 +262,25 @@ export function IsometricWitnessPallet({
                         points={poly(front)}
                         fill={isSelected ? '#93c5fd' : '#e2e8f0'}
                         fillOpacity={isSelected ? 0.72 : 0.52}
-                        stroke={isSelected ? '#2563eb' : '#64748b'}
-                        strokeOpacity={isSelected ? 1 : 0.65}
+                        stroke={isSelected ? '#2563eb' : '#94a3b8'}
+                        strokeOpacity={isSelected ? 1 : 0.75}
                         strokeWidth={isSelected ? 1.6 : 0.85}
-                        strokeDasharray={isSelected ? undefined : '3 2.5'}
                       />
                       <polygon
                         points={poly(side)}
                         fill={isSelected ? '#60a5fa' : '#cbd5e1'}
                         fillOpacity={isSelected ? 0.72 : 0.52}
-                        stroke={isSelected ? '#2563eb' : '#64748b'}
-                        strokeOpacity={isSelected ? 1 : 0.65}
+                        stroke={isSelected ? '#2563eb' : '#94a3b8'}
+                        strokeOpacity={isSelected ? 1 : 0.75}
                         strokeWidth={isSelected ? 1.6 : 0.85}
-                        strokeDasharray={isSelected ? undefined : '3 2.5'}
                       />
                       <polygon
                         points={poly(top)}
                         fill={isSelected ? '#dbeafe' : '#f8fafc'}
                         fillOpacity={isSelected ? 0.94 : 0.76}
-                        stroke={isSelected ? '#2563eb' : '#64748b'}
-                        strokeOpacity={isSelected ? 1 : 0.75}
+                        stroke={isSelected ? '#2563eb' : '#94a3b8'}
+                        strokeOpacity={isSelected ? 1 : 0.85}
                         strokeWidth={isSelected ? 2 : 0.95}
-                        strokeDasharray={isSelected ? undefined : '3 2.5'}
                       />
                       <g
                         transform={`rotate(${labelAngle.toFixed(2)}, ${center[0].toFixed(1)}, ${center[1].toFixed(1)})`}
