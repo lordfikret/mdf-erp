@@ -630,6 +630,7 @@ export function QualityCertificatesDialog({
 }) {
   const { toast } = useToast();
   const [tab, setTab] = React.useState<'certificates' | 'values' | 'signers'>('certificates');
+  const [editorSection, setEditorSection] = React.useState<'general' | 'dimensions' | 'epvat' | 'visual'>('general');
   const [templates, setTemplates] = React.useState<QualityCertificateTemplate[]>(DEFAULT_QUALITY_CERTIFICATE_TEMPLATES);
   const [signers, setSigners] = React.useState<QualityCertificateSigner[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = React.useState<string>(DEFAULT_QUALITY_CERTIFICATE_TEMPLATES[0].id);
@@ -1032,39 +1033,87 @@ export function QualityCertificatesDialog({
             </TabsContent>
 
             <TabsContent value="values" className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/20 p-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {templates.map(tpl => (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      onClick={() => handleSelectTemplate(tpl.id)}
-                      className={cn(
-                        'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition',
-                        tpl.id === activeTemplate.id
-                          ? 'border-primary bg-primary text-primary-foreground shadow-sm'
-                          : 'bg-background hover:bg-muted'
-                      )}
-                    >
-                      {tpl.name}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={() => handleCreateTemplate(false)}>
-                    <Plus className="mr-1 h-3.5 w-3.5" />Yeni Şablon
-                  </Button>
-                  <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={() => handleCreateTemplate(true)}>
-                    <Copy className="mr-1 h-3.5 w-3.5" />Kopyala
-                  </Button>
-                  {templates.length > 1 && (
-                    <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs text-destructive hover:text-destructive" onClick={() => setDeleteConfirmOpen(true)} title="Seçili şablonu sil">
-                      <Trash2 className="h-3.5 w-3.5" />
+              <div className="sticky top-0 z-10 space-y-2 rounded-xl border bg-background/95 p-2.5 shadow-sm backdrop-blur">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {templates.map(tpl => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => handleSelectTemplate(tpl.id)}
+                        className={cn(
+                          'rounded-lg border px-2.5 py-1.5 text-xs font-medium transition',
+                          tpl.id === activeTemplate.id
+                            ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                            : 'bg-background hover:bg-muted'
+                        )}
+                      >
+                        {tpl.name}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={() => handleCreateTemplate(false)}>
+                      <Plus className="mr-1 h-3.5 w-3.5" />Yeni
                     </Button>
-                  )}
+                    <Button type="button" size="sm" variant="outline" className="h-8 text-xs" onClick={() => handleCreateTemplate(true)}>
+                      <Copy className="mr-1 h-3.5 w-3.5" />Kopyala
+                    </Button>
+                    {templates.length > 1 && (
+                      <Button type="button" size="sm" variant="ghost" className="h-8 px-2 text-xs text-destructive hover:text-destructive" onClick={() => setDeleteConfirmOpen(true)} title="Seçili şablonu sil">
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    <Button type="button" size="sm" className="h-8 text-xs" onClick={() => handleSaveTemplates()} disabled={saving}>
+                      {saving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-1.5 h-3.5 w-3.5" />}
+                      Kaydet
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+                  <div className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto sm:flex-wrap">
+                    {([
+                      { id: 'general', label: '1. Genel & Doküman', active: true },
+                      { id: 'dimensions', label: '2. Ölçüler & Mastarlar', active: activeTemplate.dimensions.enabled !== false || activeTemplate.gauges?.enabled === true },
+                      { id: 'epvat', label: '3. EPVAT & Sertlik', active: activeTemplate.epvat.enabled !== false || activeTemplate.hardness?.enabled === true },
+                      { id: 'visual', label: '4. Görsel & Sızdırmazlık', active: activeTemplate.visualInspectEnabled !== false || activeTemplate.leakTest.enabled !== false },
+                    ] as const).map(sec => (
+                      <Button
+                        key={sec.id}
+                        type="button"
+                        size="sm"
+                        variant={editorSection === sec.id ? 'secondary' : 'ghost'}
+                        className={cn(
+                          'h-7 justify-start gap-1.5 px-2.5 text-xs',
+                          editorSection === sec.id && 'border border-primary/30 bg-primary/10 font-semibold text-primary'
+                        )}
+                        onClick={() => setEditorSection(sec.id)}
+                      >
+                        <span className={cn('h-1.5 w-1.5 rounded-full', sec.active ? 'bg-emerald-500' : 'bg-slate-300')} />
+                        {sec.label}
+                      </Button>
+                    ))}
+                  </div>
+                  <div className="hidden flex-wrap items-center gap-1 text-[10px] text-muted-foreground lg:flex">
+                    <span>Aktif PDF:</span>
+                    {[
+                      activeTemplate.dimensions.enabled !== false && 'Dimensions',
+                      activeTemplate.gauges?.enabled === true && (activeTemplate.gauges.title?.trim() || 'GAUGES'),
+                      activeTemplate.hardness?.enabled === true && (activeTemplate.hardness.title?.trim() || 'HARDNESS'),
+                      activeTemplate.epvat.enabled !== false && 'EPVAT',
+                      activeTemplate.visualInspectEnabled !== false && 'Visual',
+                      activeTemplate.leakTest.enabled !== false && 'Leak',
+                    ].filter(Boolean).map((name, i) => (
+                      <Badge key={`${name}-${i}`} variant="outline" className="h-5 px-1.5 text-[10px] font-medium">
+                        {i + 1}. {name}
+                      </Badge>
+                    ))}
+                  </div>
                 </div>
               </div>
 
+              {editorSection === 'general' && (
               <div className="grid gap-3 rounded-xl border p-3.5 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="space-y-1">
                   <Label className="text-xs font-semibold">Şablon Adı *</Label>
@@ -1160,8 +1209,10 @@ export function QualityCertificatesDialog({
                   </div>
                 </div>
               </div>
+              )}
 
-              <div className="grid gap-3 md:grid-cols-2">
+              {editorSection === 'dimensions' && (
+                <div className="space-y-3">
                 <div className="space-y-2.5 rounded-xl border p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
@@ -1291,7 +1342,11 @@ export function QualityCertificatesDialog({
                     </div>
                   </div>
                 </div>
+                </div>
+              )}
 
+              {editorSection === 'epvat' && (
+                <div className="space-y-3">
                 <div className="space-y-2.5 rounded-xl border p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
@@ -1423,81 +1478,83 @@ export function QualityCertificatesDialog({
                       </Button>
                     </div>
                   ))}
-                  <div className="space-y-2 border-t pt-2.5">
-                    <details className="rounded-lg border">
-                      <summary className="flex cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-xs font-semibold">
-                        <label
-                          className="flex cursor-pointer items-center gap-2"
-                          onClick={e => e.stopPropagation()}
-                        >
-                          <input
-                            type="checkbox"
-                            className="h-4 w-4 accent-primary"
-                            checked={activeTemplate.visualInspectEnabled !== false}
-                            onChange={e => updateActiveTemplate(prev => ({ ...prev, visualInspectEnabled: e.target.checked }))}
+                </div>
+                </div>
+              )}
+
+              {editorSection === 'visual' && (
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="space-y-2.5 rounded-xl border p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-primary"
+                          checked={activeTemplate.visualInspectEnabled !== false}
+                          onChange={e => updateActiveTemplate(prev => ({ ...prev, visualInspectEnabled: e.target.checked }))}
+                        />
+                        <span>Visual Inspect ({(activeTemplate.visualDefects?.length ? activeTemplate.visualDefects : VISUAL_DEFECT_ITEMS).length} madde)</span>
+                      </label>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-xs"
+                        disabled={activeTemplate.visualInspectEnabled === false}
+                        onClick={() => {
+                          const current = activeTemplate.visualDefects?.length ? activeTemplate.visualDefects : VISUAL_DEFECT_ITEMS.map(i => ({ ...i }));
+                          updateActiveTemplate(prev => ({
+                            ...prev,
+                            visualDefects: [...current, { code: `3.${current.length + 1}`, label: '' }],
+                          }));
+                        }}
+                      >
+                        <Plus className="mr-1 h-3 w-3" />Madde Ekle
+                      </Button>
+                    </div>
+                    <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                      {(activeTemplate.visualDefects?.length ? activeTemplate.visualDefects : VISUAL_DEFECT_ITEMS).map((item, idx, arr) => (
+                        <div key={idx} className="grid grid-cols-[64px_1fr_28px] items-center gap-1.5">
+                          <Input
+                            className="h-8 font-mono text-xs"
+                            disabled={activeTemplate.visualInspectEnabled === false}
+                            value={item.code}
+                            onChange={e => {
+                              const next = arr.map((row, i) => (i === idx ? { ...row, code: e.target.value } : { ...row }));
+                              updateActiveTemplate(prev => ({ ...prev, visualDefects: next }));
+                            }}
                           />
-                          <span>Visual Inspect ({(activeTemplate.visualDefects?.length ? activeTemplate.visualDefects : VISUAL_DEFECT_ITEMS).length} madde)</span>
-                        </label>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-6 px-2 text-[11px]"
-                          disabled={activeTemplate.visualInspectEnabled === false}
-                          onClick={event => {
-                            event.preventDefault();
-                            const current = activeTemplate.visualDefects?.length ? activeTemplate.visualDefects : VISUAL_DEFECT_ITEMS.map(i => ({ ...i }));
-                            updateActiveTemplate(prev => ({
-                              ...prev,
-                              visualDefects: [...current, { code: `3.${current.length + 1}`, label: '' }],
-                            }));
-                          }}
-                        >
-                          <Plus className="mr-1 h-3 w-3" />Madde Ekle
-                        </Button>
-                      </summary>
-                      <div className="max-h-52 space-y-1.5 overflow-y-auto border-t p-2.5">
-                        {(activeTemplate.visualDefects?.length ? activeTemplate.visualDefects : VISUAL_DEFECT_ITEMS).map((item, idx, arr) => (
-                          <div key={idx} className="grid grid-cols-[64px_1fr_28px] items-center gap-1.5">
-                            <Input
-                              className="h-7 font-mono text-xs"
-                              value={item.code}
-                              onChange={e => {
-                                const next = arr.map((row, i) => (i === idx ? { ...row, code: e.target.value } : { ...row }));
-                                updateActiveTemplate(prev => ({ ...prev, visualDefects: next }));
-                              }}
-                            />
-                            <Input
-                              className="h-7 text-xs"
-                              value={item.label}
-                              placeholder="Hata açıklaması..."
-                              onChange={e => {
-                                const next = arr.map((row, i) => (i === idx ? { ...row, label: e.target.value } : { ...row }));
-                                updateActiveTemplate(prev => ({ ...prev, visualDefects: next }));
-                              }}
-                            />
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="ghost"
-                              className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                              disabled={arr.length <= 1}
-                              onClick={() => {
-                                const next = arr.filter((_, i) => i !== idx).map(row => ({ ...row }));
-                                updateActiveTemplate(prev => ({ ...prev, visualDefects: next }));
-                              }}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
-                        ))}
-                      </div>
-                    </details>
+                          <Input
+                            className="h-8 text-xs"
+                            disabled={activeTemplate.visualInspectEnabled === false}
+                            value={item.label}
+                            placeholder="Hata açıklaması..."
+                            onChange={e => {
+                              const next = arr.map((row, i) => (i === idx ? { ...row, label: e.target.value } : { ...row }));
+                              updateActiveTemplate(prev => ({ ...prev, visualDefects: next }));
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-7 text-muted-foreground hover:text-destructive"
+                            disabled={arr.length <= 1 || activeTemplate.visualInspectEnabled === false}
+                            onClick={() => {
+                              const next = arr.filter((_, i) => i !== idx).map(row => ({ ...row }));
+                              updateActiveTemplate(prev => ({ ...prev, visualDefects: next }));
+                            }}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
 
-                  <div className="space-y-2 border-t pt-2.5">
+                  <div className="space-y-3 rounded-xl border p-3.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                      <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
                         <input
                           type="checkbox"
                           className="h-4 w-4 accent-primary"
@@ -1507,19 +1564,19 @@ export function QualityCertificatesDialog({
                             leakTest: { ...prev.leakTest, enabled: e.target.checked },
                           }))}
                         />
-                        Raporda Göster:
+                        Sızdırmazlık Testi:
                       </label>
                       <Input
-                        className="h-7 flex-1 text-xs font-semibold"
+                        className="h-8 flex-1 text-xs font-semibold"
                         disabled={activeTemplate.leakTest.enabled === false}
                         value={activeTemplate.labels?.leakTestTitle ?? '4. LEAK TEST'}
                         onChange={e => updateActiveTemplate(prev => ({ ...prev, labels: { ...prev.labels, leakTestTitle: e.target.value } }))}
                         placeholder="4. LEAK TEST"
                       />
                     </div>
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                       <div className="space-y-1">
-                        <Label className="block h-7 pt-1.5 text-[11px] text-muted-foreground">Numune</Label>
+                        <Label className="block h-7 pt-1.5 text-[11px] text-muted-foreground">Numune (Satır)</Label>
                         <Input type="number" className="h-8 text-xs" value={activeTemplate.sampleQuantity} onChange={e => updateNumberField('sampleQuantity', e.target.value)} />
                       </div>
                       <div className="space-y-1">
@@ -1537,8 +1594,9 @@ export function QualityCertificatesDialog({
                     </div>
                   </div>
                 </div>
-              </div>
+              )}
 
+              {editorSection === 'dimensions' && (
               <div className="space-y-2.5 rounded-xl border p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -1642,7 +1700,9 @@ export function QualityCertificatesDialog({
                   </div>
                 )}
               </div>
+              )}
 
+              {editorSection === 'epvat' && (
               <div className="space-y-2.5 rounded-xl border p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
@@ -1811,7 +1871,9 @@ export function QualityCertificatesDialog({
                   </div>
                 )}
               </div>
+              )}
 
+              {editorSection === 'general' && (
               <div className="grid gap-3 md:grid-cols-2">
                 {(() => {
                   const resolved = resolveTemplateSigners(activeTemplate, signers);
@@ -1953,6 +2015,7 @@ export function QualityCertificatesDialog({
                   </div>
                 </div>
               </div>
+              )}
 
               <div className="flex justify-end">
                 <Button type="button" onClick={() => handleSaveTemplates()} disabled={saving}>
