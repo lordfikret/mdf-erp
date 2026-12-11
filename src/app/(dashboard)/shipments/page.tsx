@@ -5,6 +5,8 @@ import Link from 'next/link';
 import QRCode from 'qrcode';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as XLSX from 'xlsx';
+import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
+import { db } from '@/lib/firebase/config';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -202,6 +204,36 @@ export default function ShipmentsPage() {
   const [historyTo, setHistoryTo] = React.useState(initialHistoryTo);
   const [appliedHistoryRange, setAppliedHistoryRange] = React.useState({ from: initialHistoryFrom, to: initialHistoryTo });
   const [planSearch, setPlanSearch] = React.useState('');
+  const [globalSearchShipments, setGlobalSearchShipments] = React.useState<Shipment[]>([]);
+  const [globalSearchLoaded, setGlobalSearchLoaded] = React.useState(false);
+  const [globalSearchLoading, setGlobalSearchLoading] = React.useState(false);
+
+  // Kullanıcı arama yazdığında (aktif + tamamlanan tüm sevkiyatlarda aramak için) tek seferlik önbellek yükle
+  React.useEffect(() => {
+    const trimmed = planSearch.trim();
+    if (trimmed.length < 2 || globalSearchLoaded || globalSearchLoading) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      if (!active) return;
+      setGlobalSearchLoading(true);
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'shipments'), orderBy('submissionTimestamp', 'desc'), limit(250))
+        );
+        if (!active) return;
+        setGlobalSearchShipments(snap.docs.map(d => ({ id: d.id, ...d.data() } as Shipment)));
+        setGlobalSearchLoaded(true);
+      } catch {
+        // sessizce mevcut liste ile devam et
+      } finally {
+        if (active) setGlobalSearchLoading(false);
+      }
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [planSearch, globalSearchLoaded, globalSearchLoading]);
 
   React.useEffect(() => {
     fetchWorkOrders(undefined, 300);
@@ -219,17 +251,68 @@ export default function ShipmentsPage() {
   const orderedShipments = React.useMemo(() => shipments
     .filter(item => shipmentListMode === 'completed' ? completedShipmentStatuses.includes(item.status) : !completedShipmentStatuses.includes(item.status))
     .sort((a, b) => b.submissionTimestamp.localeCompare(a.submissionTimestamp)), [shipmentListMode, shipments]);
-  React.useEffect(() => {
-    if (!selectedId && orderedShipments.length) setSelectedId(orderedShipments[0].id);
-    if (selectedId && !orderedShipments.some(item => item.id === selectedId)) setSelectedId(orderedShipments[0]?.id || null);
-  }, [orderedShipments, selectedId]);
 
-  const selected = orderedShipments.find(item => item.id === selectedId) || null;
+  const allSearchPool = React.useMemo(() => {
+    const map = new Map<string, Shipment>();
+    for (const s of globalSearchShipments) map.set(s.id, s);
+    for (const s of shipments) map.set(s.id, s);
+    return Array.from(map.values()).sort((a, b) => b.submissionTimestamp.localeCompare(a.submissionTimestamp));
+  }, [globalSearchShipments, shipments]);
+
   const normalizedPlanSearch = planSearch.trim().toLocaleLowerCase('tr-TR');
-  const visibleShipments = normalizedPlanSearch
-    ? orderedShipments.filter(item => [item.workOrderNumber, item.shipmentName, item.productName, item.product, item.customerName, item.sku, ...(item.lots || []).map(lot => lot.lotNumber)]
-      .some(value => (value || '').toLocaleLowerCase('tr-TR').includes(normalizedPlanSearch)))
-    : orderedShipments;
+
+  const getMatchedLotsForShipment = React.useCallback((item: Shipment, q: string) => {
+    if (!q) return [] as string[];
+    const matches = new Set<string>();
+    for (const lot of item.lots || []) {
+      if ((lot.lotNumber || '').toLocaleLowerCase('tr-TR').includes(q)) matches.add(lot.lotNumber);
+    }
+    for (const pal of item.pallets || []) {
+      for (const alloc of pal.allocations || []) {
+        if ((alloc.lotNumber || '').toLocaleLowerCase('tr-TR').includes(q)) matches.add(alloc.lotNumber);
+      }
+    }
+    return Array.from(matches);
+  }, []);
+
+  const visibleShipments = React.useMemo(() => {
+    if (!normalizedPlanSearch) return orderedShipments;
+    return allSearchPool.filter(item => {
+      const fields: Array<string | undefined> = [
+        item.workOrderNumber,
+        item.shipmentName,
+        item.workOrderMarking,
+        item.productName,
+        item.product,
+        item.customerName,
+        item.sku,
+        item.notes,
+        item.description,
+      ];
+      if (fields.some(v => (v || '').toLocaleLowerCase('tr-TR').includes(normalizedPlanSearch))) return true;
+      if ((item.lots || []).some(lot =>
+        (lot.lotNumber || '').toLocaleLowerCase('tr-TR').includes(normalizedPlanSearch) ||
+        (lot.productName || '').toLocaleLowerCase('tr-TR').includes(normalizedPlanSearch)
+      )) return true;
+      if ((item.pallets || []).some(pal =>
+        (pal.code || '').toLocaleLowerCase('tr-TR').includes(normalizedPlanSearch) ||
+        (pal.name || '').toLocaleLowerCase('tr-TR').includes(normalizedPlanSearch) ||
+        (pal.allocations || []).some(a =>
+          (a.lotNumber || '').toLocaleLowerCase('tr-TR').includes(normalizedPlanSearch) ||
+          (a.productName || '').toLocaleLowerCase('tr-TR').includes(normalizedPlanSearch)
+        )
+      )) return true;
+      return false;
+    });
+  }, [normalizedPlanSearch, orderedShipments, allSearchPool]);
+
+  React.useEffect(() => {
+    const sourceList = normalizedPlanSearch ? visibleShipments : orderedShipments;
+    if (!selectedId && sourceList.length) setSelectedId(sourceList[0].id);
+    if (selectedId && !sourceList.some(item => item.id === selectedId)) setSelectedId(sourceList[0]?.id || null);
+  }, [normalizedPlanSearch, visibleShipments, orderedShipments, selectedId]);
+
+  const selected = (normalizedPlanSearch ? allSearchPool : orderedShipments).find(item => item.id === selectedId) || null;
   const canManage = hasPermission('edit_shipments') || hasPermission('manage_shipments');
   const canCreate = hasPermission('create_shipments') || hasPermission('manage_shipments');
   const canDelete = hasPermission('delete_shipments') || hasPermission('manage_shipments');
@@ -509,9 +592,11 @@ export default function ShipmentsPage() {
                 {isFetchingShipments && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <div className="relative w-full sm:w-[240px]">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <Input value={planSearch} onChange={event => setPlanSearch(event.target.value)} placeholder="İE, ürün, müşteri, lot ara..." className="h-8 pl-8 pr-7 text-xs" />
+                <div className="relative w-full sm:w-[260px]">
+                  {globalSearchLoading
+                    ? <Loader2 className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-primary" />
+                    : <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />}
+                  <Input value={planSearch} onChange={event => setPlanSearch(event.target.value)} placeholder="Tümünde ara (lot, İE, ürün, müşteri)..." className="h-8 pl-8 pr-7 text-xs" />
                   {planSearch && <Button type="button" variant="ghost" size="icon" className="absolute right-0.5 top-1/2 h-7 w-7 -translate-y-1/2" aria-label="Plan aramasını temizle" onClick={() => setPlanSearch('')}><X className="h-3.5 w-3.5" /></Button>}
                 </div>
                 <div className="flex rounded-lg border bg-background p-0.5">
@@ -525,10 +610,11 @@ export default function ShipmentsPage() {
           </CardHeader>
           <CardContent className="p-2.5">
             <div className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1">
-              {!isFetchingShipments && orderedShipments.length > 0 && visibleShipments.length === 0 && <p className="w-full py-4 text-center text-xs text-muted-foreground">“{planSearch.trim()}” ile eşleşen sevkiyat planı bulunamadı.</p>}
-              {!isFetchingShipments && orderedShipments.length === 0 && <div className="min-w-full"><EmptyState icon={<Truck />} title={shipmentListMode === 'active' ? 'Aktif sevkiyat planı bulunmuyor' : 'Seçilen tarihlerde tamamlanan sevkiyat bulunmuyor'} text={shipmentListMode === 'active' ? 'Yeni bir plan oluşturarak başlayın.' : 'Tarih aralığını değiştirerek geçmiş kayıtlara ulaşabilirsiniz.'} compact /></div>}
+              {!isFetchingShipments && !globalSearchLoading && normalizedPlanSearch && visibleShipments.length === 0 && <p className="w-full py-4 text-center text-xs text-muted-foreground">Aktif ve tamamlanan tüm sevkiyatlarda “{planSearch.trim()}” ile eşleşen kayıt bulunamadı.</p>}
+              {!isFetchingShipments && !normalizedPlanSearch && orderedShipments.length === 0 && <div className="min-w-full"><EmptyState icon={<Truck />} title={shipmentListMode === 'active' ? 'Aktif sevkiyat planı bulunmuyor' : 'Seçilen tarihlerde tamamlanan sevkiyat bulunmuyor'} text={shipmentListMode === 'active' ? 'Yeni bir plan oluşturarak başlayın.' : 'Tarih aralığını değiştirerek geçmiş kayıtlara ulaşabilirsiniz.'} compact /></div>}
               {visibleShipments.map(shipment => {
                 const totals = getShipmentPlanningTotals(shipment);
+                const matchedLots = normalizedPlanSearch ? getMatchedLotsForShipment(shipment, normalizedPlanSearch) : [];
                 return (
                   <button key={shipment.id} type="button" onClick={() => setSelectedId(shipment.id)} className={cn('w-[80vw] max-w-[260px] shrink-0 snap-start rounded-lg border px-3 py-2 text-left transition touch-manipulation hover:border-primary/50 hover:bg-muted/30 sm:w-[250px]', selectedId === shipment.id && 'border-primary bg-primary/5 ring-1 ring-primary/20')}>
                     <div className="flex items-center justify-between gap-2">
@@ -537,6 +623,20 @@ export default function ShipmentsPage() {
                     </div>
                     <div className="mt-1 line-clamp-1 text-sm font-semibold">{shipment.shipmentName || shipment.productName || shipment.product || 'Sevkiyat belirtilmedi'}</div>
                     <div className="line-clamp-1 text-[11px] text-muted-foreground">{shipment.customerName}</div>
+                    {matchedLots.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {matchedLots.slice(0, 2).map(lotNo => (
+                          <span key={lotNo} className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            Lot: {lotNo}
+                          </span>
+                        ))}
+                        {matchedLots.length > 2 && (
+                          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            +{matchedLots.length - 2}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
                       <span className="tabular-nums">{shipment.pallets?.length || shipment.palletCount || 0} palet · {totals.boxCount.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} koli</span>
                       <span className="tabular-nums">{new Date(shipment.submissionTimestamp).toLocaleDateString('tr-TR')}</span>
