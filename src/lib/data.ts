@@ -292,6 +292,7 @@ export type Shipment = {
   workOrderNumber: string;
   workOrderMarking?: string;
   sku?: string;
+  shipmentName?: string;
   product?: string;
   productName?: string;
   customerName: string;
