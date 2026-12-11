@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Award, Copy, Download, FileText, Loader2, PenTool, Plus, Printer, RefreshCw, Save, Settings2, Trash2, Upload } from 'lucide-react';
+import { Award, Copy, Download, FileText, Loader2, PenTool, Plus, Printer, RefreshCw, Save, Settings2, Trash2, Upload, Users } from 'lucide-react';
 import type { Shipment } from '@/lib/data';
 import {
   DEFAULT_QUALITY_CERTIFICATE_TEMPLATES,
@@ -10,10 +10,12 @@ import {
   buildShipmentCertificateRows,
   generateCertificateMeasurements,
   incrementCertificateNumber,
-  loadQualityCertificateTemplates,
+  loadQualityCertificateSettings,
   matchTemplateForShipment,
-  saveQualityCertificateTemplates,
+  resolveTemplateSigners,
+  saveQualityCertificateSettings,
   type CertificateLotRow,
+  type QualityCertificateSigner,
   type QualityCertificateTemplate,
 } from '@/lib/quality-certificates';
 import { useToast } from '@/hooks/use-toast';
@@ -496,13 +498,14 @@ export function QualityCertificatesDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { toast } = useToast();
-  const [tab, setTab] = React.useState<'certificates' | 'values'>('certificates');
+  const [tab, setTab] = React.useState<'certificates' | 'values' | 'signers'>('certificates');
   const [templates, setTemplates] = React.useState<QualityCertificateTemplate[]>(DEFAULT_QUALITY_CERTIFICATE_TEMPLATES);
+  const [signers, setSigners] = React.useState<QualityCertificateSigner[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = React.useState<string>(DEFAULT_QUALITY_CERTIFICATE_TEMPLATES[0].id);
   const [loading, setLoading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false);
-  const [signaturePadTarget, setSignaturePadTarget] = React.useState<'controlled' | 'approved' | null>(null);
+  const [signaturePadSignerId, setSignaturePadSignerId] = React.useState<string | null>(null);
 
   // Basım sekmesindeki anlık override alanları
   const [startCertNumber, setStartCertNumber] = React.useState('QC-FFKK-9CRT-260001');
@@ -550,10 +553,11 @@ export function QualityCertificatesDialog({
         || window.localStorage.getItem('qc-start-cert:last')
         || '';
     } catch { /* yoksay */ }
-    loadQualityCertificateTemplates().then(loaded => {
+    loadQualityCertificateSettings().then(({ templates: loadedTemplates, signers: loadedSigners }) => {
       if (!active) return;
-      setTemplates(loaded);
-      const matched = matchTemplateForShipment(currentShipment, loaded);
+      setTemplates(loadedTemplates);
+      setSigners(loadedSigners);
+      const matched = matchTemplateForShipment(currentShipment, loadedTemplates);
       setSelectedTemplateId(matched.id);
       if (savedCert.trim()) {
         setStartCertNumber(savedCert);
@@ -608,8 +612,14 @@ export function QualityCertificatesDialog({
       ...base,
       id: newId,
       name: duplicateCurrent ? `${base.name} (Kopya)` : `Yeni Şablon ${templates.length + 1}`,
+      controlledBySignerId: duplicateCurrent ? base.controlledBySignerId : undefined,
       controlledByName: duplicateCurrent ? base.controlledByName : '',
+      controlledByTitle: duplicateCurrent ? base.controlledByTitle : '',
+      controlledBySignature: duplicateCurrent ? base.controlledBySignature : undefined,
+      approvedBySignerId: duplicateCurrent ? base.approvedBySignerId : undefined,
       approvedByName: duplicateCurrent ? base.approvedByName : '',
+      approvedByTitle: duplicateCurrent ? base.approvedByTitle : '',
+      approvedBySignature: duplicateCurrent ? base.approvedBySignature : undefined,
       dimensions: {
         ...base.dimensions,
         fullLength: { ...base.dimensions.fullLength },
@@ -635,7 +645,7 @@ export function QualityCertificatesDialog({
     setSelectedTemplateId(remaining[0].id);
     applyTemplateToPrintFields(remaining[0]);
     try {
-      await saveQualityCertificateTemplates(remaining);
+      await saveQualityCertificateSettings(remaining, signers);
       setDeleteConfirmOpen(false);
       toast({ title: 'Şablon silindi' });
     } catch (error) {
@@ -643,18 +653,62 @@ export function QualityCertificatesDialog({
     }
   };
 
-  const handleSaveTemplates = async () => {
+  const handleAddSigner = () => {
+    const newSigner: QualityCertificateSigner = {
+      id: `signer-${Date.now()}`,
+      name: '',
+      title: '',
+    };
+    setSigners(prev => [...prev, newSigner]);
+  };
+
+  const handleUpdateSigner = (id: string, patch: Partial<QualityCertificateSigner>) => {
+    setSigners(prev => prev.map(s => (s.id === id ? { ...s, ...patch } : s)));
+  };
+
+  const handleRemoveSigner = (id: string) => {
+    setSigners(prev => prev.filter(s => s.id !== id));
+    setTemplates(prev => prev.map(tpl => ({
+      ...tpl,
+      ...(tpl.controlledBySignerId === id ? { controlledBySignerId: undefined } : {}),
+      ...(tpl.approvedBySignerId === id ? { approvedBySignerId: undefined } : {}),
+    })));
+  };
+
+  const handleSelectTemplateSigner = (role: 'controlled' | 'approved', signerId: string) => {
+    const found = signerId === '__none__' ? undefined : signers.find(s => s.id === signerId);
+    updateActiveTemplate(prev => {
+      if (role === 'controlled') {
+        return {
+          ...prev,
+          controlledBySignerId: found?.id,
+          controlledByName: found?.name || '',
+          controlledByTitle: found?.title || '',
+          controlledBySignature: found?.signature,
+        };
+      }
+      return {
+        ...prev,
+        approvedBySignerId: found?.id,
+        approvedByName: found?.name || '',
+        approvedByTitle: found?.title || '',
+        approvedBySignature: found?.signature,
+      };
+    });
+  };
+
+  const handleSaveTemplates = async (successTitle = 'Şablonlar kaydedildi') => {
     if (!activeTemplate.name.trim()) {
       toast({ title: 'Şablon adı boş olamaz', variant: 'destructive' });
       return;
     }
     setSaving(true);
     try {
-      await saveQualityCertificateTemplates(templates);
+      await saveQualityCertificateSettings(templates, signers);
       applyTemplateToPrintFields(activeTemplate);
-      toast({ title: 'Şablonlar kaydedildi', description: `"${activeTemplate.name}" şablonu kaydedildi ve basım ekranında seçilebilir.` });
+      toast({ title: successTitle, description: 'Şablonlar ve Kontrol/Onay Havuzu kaydedildi.' });
     } catch (error) {
-      toast({ title: 'Kaydedilemedi', description: error instanceof Error ? error.message : 'Şablonlar kaydedilemedi.', variant: 'destructive' });
+      toast({ title: 'Kaydedilemedi', description: error instanceof Error ? error.message : 'Ayarlar kaydedilemedi.', variant: 'destructive' });
     } finally {
       setSaving(false);
     }
@@ -670,16 +724,19 @@ export function QualityCertificatesDialog({
     printWindow.document.close();
   };
 
-  const makeCtx = (): CertificatePrintContext => ({
-    shipment: shipment!,
-    template: activeTemplate,
-    productName: productName.trim() || activeTemplate.productName,
-    grain: grain.trim() || activeTemplate.grain,
-    techDraw: techDraw.trim(),
-    startCertificateNumber: startCertNumber.trim(),
-    seedNonce,
-    logoUrl: `${window.location.origin}/MEDEF_LOGO.png`,
-  });
+  const makeCtx = (): CertificatePrintContext => {
+    const resolved = resolveTemplateSigners(activeTemplate, signers);
+    return {
+      shipment: shipment!,
+      template: { ...activeTemplate, ...resolved },
+      productName: productName.trim() || activeTemplate.productName,
+      grain: grain.trim() || activeTemplate.grain,
+      techDraw: techDraw.trim(),
+      startCertificateNumber: startCertNumber.trim(),
+      seedNonce,
+      logoUrl: `${window.location.origin}/MEDEF_LOGO.png`,
+    };
+  };
 
   const printAllWithList = () => {
     if (!shipment || !rows.length) return;
@@ -734,10 +791,11 @@ export function QualityCertificatesDialog({
         {loading ? (
           <div className="flex min-h-[260px] items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-primary" /></div>
         ) : (
-          <Tabs value={tab} onValueChange={v => setTab(v as 'certificates' | 'values')} className="flex min-h-0 flex-1 flex-col gap-3">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="certificates" className="gap-1.5"><FileText className="h-4 w-4" />Sertifikalar & A4 PDF ({rows.length} Lot)</TabsTrigger>
-              <TabsTrigger value="values" className="gap-1.5"><Settings2 className="h-4 w-4" />Şablonlar & Kalite Değerleri ({templates.length})</TabsTrigger>
+          <Tabs value={tab} onValueChange={v => setTab(v as 'certificates' | 'values' | 'signers')} className="flex min-h-0 flex-1 flex-col gap-3">
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="certificates" className="gap-1.5 text-xs sm:text-sm"><FileText className="h-4 w-4 shrink-0" /><span className="truncate">Sertifikalar ({rows.length} Lot)</span></TabsTrigger>
+              <TabsTrigger value="values" className="gap-1.5 text-xs sm:text-sm"><Settings2 className="h-4 w-4 shrink-0" /><span className="truncate">Şablonlar &amp; Kalite Değerleri ({templates.length})</span></TabsTrigger>
+              <TabsTrigger value="signers" className="gap-1.5 text-xs sm:text-sm"><Users className="h-4 w-4 shrink-0" /><span className="truncate">Kontrol &amp; Onay Havuzu ({signers.length})</span></TabsTrigger>
             </TabsList>
 
             <TabsContent value="certificates" className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
@@ -1157,31 +1215,86 @@ export function QualityCertificatesDialog({
               </div>
 
               <div className="grid gap-3 md:grid-cols-2">
-                <div className="space-y-3 rounded-xl border p-3.5">
-                  <h4 className="text-sm font-semibold">Kontrol ve Onay (Controlled / Approval By)</h4>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="space-y-1"><Label className="text-xs">Controlled By (Ad Soyad)</Label><Input className="h-8 text-xs" value={activeTemplate.controlledByName} onChange={e => updateActiveTemplate(prev => ({ ...prev, controlledByName: e.target.value }))} placeholder="Ad Soyad giriniz" /></div>
-                    <div className="space-y-1"><Label className="text-xs">Ünvan</Label><Input className="h-8 text-xs" value={activeTemplate.controlledByTitle} onChange={e => updateActiveTemplate(prev => ({ ...prev, controlledByTitle: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label className="text-xs">Approval By (Ad Soyad)</Label><Input className="h-8 text-xs" value={activeTemplate.approvedByName} onChange={e => updateActiveTemplate(prev => ({ ...prev, approvedByName: e.target.value }))} placeholder="Ad Soyad giriniz" /></div>
-                    <div className="space-y-1"><Label className="text-xs">Ünvan</Label><Input className="h-8 text-xs" value={activeTemplate.approvedByTitle} onChange={e => updateActiveTemplate(prev => ({ ...prev, approvedByTitle: e.target.value }))} /></div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 border-t pt-2.5">
-                    <SignatureFieldBox
-                      label="Controlled By İmzası"
-                      value={activeTemplate.controlledBySignature}
-                      onDraw={() => setSignaturePadTarget('controlled')}
-                      onUpload={dataUrl => updateActiveTemplate(prev => ({ ...prev, controlledBySignature: dataUrl }))}
-                      onClear={() => updateActiveTemplate(prev => ({ ...prev, controlledBySignature: '' }))}
-                    />
-                    <SignatureFieldBox
-                      label="Approval By İmzası"
-                      value={activeTemplate.approvedBySignature}
-                      onDraw={() => setSignaturePadTarget('approved')}
-                      onUpload={dataUrl => updateActiveTemplate(prev => ({ ...prev, approvedBySignature: dataUrl }))}
-                      onClear={() => updateActiveTemplate(prev => ({ ...prev, approvedBySignature: '' }))}
-                    />
-                  </div>
-                </div>
+                {(() => {
+                  const resolved = resolveTemplateSigners(activeTemplate, signers);
+                  const controlledValue = activeTemplate.controlledBySignerId && signers.some(s => s.id === activeTemplate.controlledBySignerId)
+                    ? activeTemplate.controlledBySignerId
+                    : '__none__';
+                  const approvedValue = activeTemplate.approvedBySignerId && signers.some(s => s.id === activeTemplate.approvedBySignerId)
+                    ? activeTemplate.approvedBySignerId
+                    : '__none__';
+                  return (
+                    <div className="space-y-3 rounded-xl border p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-sm font-semibold">Kontrol ve Onay (Controlled / Approval By)</h4>
+                        <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setTab('signers')}>
+                          <Users className="mr-1 h-3.5 w-3.5" />Havuzu Yönet
+                        </Button>
+                      </div>
+                      <div className="space-y-2.5">
+                        <div className="space-y-1.5 rounded-lg border bg-muted/15 p-2.5">
+                          <Label className="text-xs font-semibold">Controlled By</Label>
+                          <Select value={controlledValue} onValueChange={v => handleSelectTemplateSigner('controlled', v)}>
+                            <SelectTrigger className="h-8 bg-background text-xs">
+                              <SelectValue placeholder="Havuzdan personel seçin..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none__">— Seçilmedi (Boş) —</SelectItem>
+                              {signers.map(person => (
+                                <SelectItem key={person.id} value={person.id}>
+                                  {person.name || 'İsimsiz Personel'}{person.title ? ` — ${person.title}` : ''}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          {(resolved.controlledByName || resolved.controlledByTitle || resolved.controlledBySignature) && (
+                            <div className="flex items-center justify-between gap-2 rounded border bg-background px-2.5 py-1.5">
+                              <div className="min-w-0">
+                                <div className="truncate text-xs font-semibold">{resolved.controlledByName || '—'}</div>
+                                <div className="truncate text-[11px] text-muted-foreground">{resolved.controlledByTitle || 'Ünvan yok'}</div>
+                              </div>
+                              {resolved.controlledBySignature ? (
+                                <img src={resolved.controlledBySignature} alt="Controlled By İmzası" className="h-8 max-w-[110px] shrink-0 object-contain" />
+                              ) : (
+                                <span className="shrink-0 text-[10px] text-muted-foreground">İmza yok</span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="space-y-1.5 rounded-lg border bg-muted/15 p-2.5">
+                          <Label className="text-xs font-semibold">Approval By</Label>
+                          <Select value={approvedValue} onValueChange={v => handleSelectTemplateSigner('approved', v)}>
+                            <SelectTrigger className="h-8 bg-background text-xs">
+                              <SelectValue placeholder="Havuzdan personel seçin..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="__none__">— Seçilmedi (Boş) —</SelectItem>
+                              {signers.map(person => (
+                                <SelectItem key={person.id} value={person.id}>
+                                  {person.name || 'İsimsiz Personel'}{person.title ? ` — ${person.title}` : ''}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          {(resolved.approvedByName || resolved.approvedByTitle || resolved.approvedBySignature) && (
+                            <div className="flex items-center justify-between gap-2 rounded border bg-background px-2.5 py-1.5">
+                              <div className="min-w-0">
+                                <div className="truncate text-xs font-semibold">{resolved.approvedByName || '—'}</div>
+                                <div className="truncate text-[11px] text-muted-foreground">{resolved.approvedByTitle || 'Ünvan yok'}</div>
+                              </div>
+                              {resolved.approvedBySignature ? (
+                                <img src={resolved.approvedBySignature} alt="Approval By İmzası" className="h-8 max-w-[110px] shrink-0 object-contain" />
+                              ) : (
+                                <span className="shrink-0 text-[10px] text-muted-foreground">İmza yok</span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="space-y-2.5 rounded-xl border p-3.5">
                   <div className="flex items-center justify-between gap-2">
@@ -1302,11 +1415,100 @@ export function QualityCertificatesDialog({
               </details>
 
               <div className="flex justify-end">
-                <Button type="button" onClick={handleSaveTemplates} disabled={saving}>
+                <Button type="button" onClick={() => handleSaveTemplates()} disabled={saving}>
                   {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                   Şablonları Kaydet
                 </Button>
               </div>
+            </TabsContent>
+
+            <TabsContent value="signers" className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/20 p-3">
+                <div className="space-y-0.5">
+                  <h4 className="text-sm font-semibold">Ortak Kontrol &amp; Onay Personel Havuzu</h4>
+                  <p className="text-xs text-muted-foreground">
+                    Burada tanımlanan personeller, ünvanları ve imzaları tüm kalite sertifikası şablonlarında ortak olarak seçilebilir.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button type="button" size="sm" variant="outline" onClick={handleAddSigner}>
+                    <Plus className="mr-1.5 h-4 w-4" />Personel Ekle
+                  </Button>
+                  <Button type="button" size="sm" onClick={() => handleSaveTemplates('Kontrol & Onay Havuzu kaydedildi')} disabled={saving}>
+                    {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Save className="mr-1.5 h-4 w-4" />}
+                    Havuzu Kaydet
+                  </Button>
+                </div>
+              </div>
+
+              {signers.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed py-12 text-center">
+                  <Users className="h-9 w-9 text-muted-foreground/60" />
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium">Henüz personel eklenmedi</p>
+                    <p className="text-xs text-muted-foreground">Kontrol ve Onay alanlarında seçmek için personel ve imzalarını ekleyin.</p>
+                  </div>
+                  <Button type="button" size="sm" onClick={handleAddSigner}>
+                    <Plus className="mr-1.5 h-4 w-4" />İlk Personeli Ekle
+                  </Button>
+                </div>
+              ) : (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {signers.map((person, index) => (
+                    <div key={person.id} className="space-y-2.5 rounded-xl border p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge variant="secondary" className="text-[11px]">Personel #{index + 1}</Badge>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                          onClick={() => handleRemoveSigner(person.id)}
+                          title="Personeli Sil"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <Label className="text-xs">Ad Soyad</Label>
+                          <Input
+                            className="h-8 text-xs"
+                            value={person.name}
+                            onChange={e => handleUpdateSigner(person.id, { name: e.target.value })}
+                            placeholder="Örn: Fikret İMURGE"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-xs">Ünvan</Label>
+                          <Input
+                            className="h-8 text-xs"
+                            value={person.title}
+                            onChange={e => handleUpdateSigner(person.id, { title: e.target.value })}
+                            placeholder="Örn: Quality Control Officer"
+                          />
+                        </div>
+                      </div>
+                      <SignatureFieldBox
+                        label={`${person.name.trim() || `Personel #${index + 1}`} İmzası`}
+                        value={person.signature}
+                        onDraw={() => setSignaturePadSignerId(person.id)}
+                        onUpload={dataUrl => handleUpdateSigner(person.id, { signature: dataUrl })}
+                        onClear={() => handleUpdateSigner(person.id, { signature: undefined })}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {signers.length > 0 && (
+                <div className="flex justify-end">
+                  <Button type="button" onClick={() => handleSaveTemplates('Kontrol & Onay Havuzu kaydedildi')} disabled={saving}>
+                    {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                    Havuzu Kaydet
+                  </Button>
+                </div>
+              )}
             </TabsContent>
           </Tabs>
         )}
@@ -1318,16 +1520,14 @@ export function QualityCertificatesDialog({
     </Dialog>
 
     <SignaturePadDialog
-      open={signaturePadTarget !== null}
-      title={signaturePadTarget === 'controlled' ? 'Controlled By — İmza Çiz' : 'Approval By — İmza Çiz'}
-      onOpenChange={open => !open && setSignaturePadTarget(null)}
+      open={signaturePadSignerId !== null}
+      title={`${signers.find(s => s.id === signaturePadSignerId)?.name.trim() || 'Personel'} — İmza Çiz`}
+      onOpenChange={open => !open && setSignaturePadSignerId(null)}
       onSave={dataUrl => {
-        if (signaturePadTarget === 'controlled') {
-          updateActiveTemplate(prev => ({ ...prev, controlledBySignature: dataUrl }));
-        } else if (signaturePadTarget === 'approved') {
-          updateActiveTemplate(prev => ({ ...prev, approvedBySignature: dataUrl }));
+        if (signaturePadSignerId) {
+          handleUpdateSigner(signaturePadSignerId, { signature: dataUrl });
         }
-        setSignaturePadTarget(null);
+        setSignaturePadSignerId(null);
       }}
     />
 

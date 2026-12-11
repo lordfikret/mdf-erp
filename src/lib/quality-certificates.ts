@@ -35,6 +35,13 @@ export type CertificateCustomLabels = {
   leakResult?: string;
 };
 
+export type QualityCertificateSigner = {
+  id: string;
+  name: string;
+  title: string;
+  signature?: string;
+};
+
 export type QualityCertificateTemplate = {
   id: string;
   name: string;
@@ -80,9 +87,11 @@ export type QualityCertificateTemplate = {
     nok: number;
   };
   labels?: CertificateCustomLabels;
+  controlledBySignerId?: string;
   controlledByName: string;
   controlledByTitle: string;
   controlledBySignature?: string;
+  approvedBySignerId?: string;
   approvedByName: string;
   approvedByTitle: string;
   approvedBySignature?: string;
@@ -270,25 +279,127 @@ function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: Q
   };
 }
 
-export async function loadQualityCertificateTemplates(): Promise<QualityCertificateTemplate[]> {
+function seedSignersFromTemplates(templates: QualityCertificateTemplate[]): {
+  templates: QualityCertificateTemplate[];
+  signers: QualityCertificateSigner[];
+} {
+  const signerMap = new Map<string, QualityCertificateSigner>();
+  const ensureSigner = (name?: string, title?: string, signature?: string): string | undefined => {
+    const cleanName = (name || '').trim();
+    const cleanTitle = (title || '').trim();
+    if (!cleanName) return undefined;
+    const key = cleanName.toLocaleLowerCase('tr-TR');
+    const existing = signerMap.get(key);
+    if (existing) {
+      if (!existing.title && cleanTitle) existing.title = cleanTitle;
+      if (!existing.signature && signature) existing.signature = signature;
+      return existing.id;
+    }
+    const id = `signer-${signerMap.size + 1}`;
+    signerMap.set(key, {
+      id,
+      name: cleanName,
+      title: cleanTitle,
+      ...(signature ? { signature } : {}),
+    });
+    return id;
+  };
+
+  const linkedTemplates = templates.map(tpl => {
+    const controlledId = tpl.controlledBySignerId || ensureSigner(tpl.controlledByName, tpl.controlledByTitle, tpl.controlledBySignature);
+    const approvedId = tpl.approvedBySignerId || ensureSigner(tpl.approvedByName, tpl.approvedByTitle, tpl.approvedBySignature);
+    return {
+      ...tpl,
+      ...(controlledId ? { controlledBySignerId: controlledId } : {}),
+      ...(approvedId ? { approvedBySignerId: approvedId } : {}),
+    };
+  });
+
+  return {
+    templates: linkedTemplates,
+    signers: Array.from(signerMap.values()),
+  };
+}
+
+export function resolveTemplateSigners(
+  template: QualityCertificateTemplate,
+  signers: QualityCertificateSigner[]
+) {
+  const controlled = template.controlledBySignerId
+    ? signers.find(s => s.id === template.controlledBySignerId)
+    : undefined;
+  const approved = template.approvedBySignerId
+    ? signers.find(s => s.id === template.approvedBySignerId)
+    : undefined;
+
+  return {
+    controlledByName: controlled ? controlled.name : template.controlledByName,
+    controlledByTitle: controlled ? controlled.title : template.controlledByTitle,
+    controlledBySignature: controlled ? controlled.signature : template.controlledBySignature,
+    approvedByName: approved ? approved.name : template.approvedByName,
+    approvedByTitle: approved ? approved.title : template.approvedByTitle,
+    approvedBySignature: approved ? approved.signature : template.approvedBySignature,
+  };
+}
+
+export async function loadQualityCertificateSettings(): Promise<{
+  templates: QualityCertificateTemplate[];
+  signers: QualityCertificateSigner[];
+}> {
   try {
     const snap = await getDoc(TEMPLATES_DOC);
-    if (!snap.exists()) return DEFAULT_QUALITY_CERTIFICATE_TEMPLATES;
-    const data = snap.data() as { templates?: Partial<QualityCertificateTemplate>[] };
-    if (!Array.isArray(data.templates) || data.templates.length === 0) {
-      return DEFAULT_QUALITY_CERTIFICATE_TEMPLATES;
+    if (!snap.exists()) {
+      return seedSignersFromTemplates(DEFAULT_QUALITY_CERTIFICATE_TEMPLATES);
     }
+    const data = snap.data() as {
+      templates?: Partial<QualityCertificateTemplate>[];
+      signers?: QualityCertificateSigner[];
+    };
     const base = DEFAULT_QUALITY_CERTIFICATE_TEMPLATES[0];
-    return data.templates.map((item, idx) =>
-      normalizeTemplate(item, { ...base, id: item.id || `tpl-${idx + 1}`, name: item.name || `Şablon ${idx + 1}` })
-    );
+    const normalizedTemplates = Array.isArray(data.templates) && data.templates.length > 0
+      ? data.templates.map((item, idx) =>
+          normalizeTemplate(item, { ...base, id: item.id || `tpl-${idx + 1}`, name: item.name || `Şablon ${idx + 1}` })
+        )
+      : DEFAULT_QUALITY_CERTIFICATE_TEMPLATES;
+
+    if (Array.isArray(data.signers)) {
+      const normalizedSigners: QualityCertificateSigner[] = data.signers.map((s, idx) => ({
+        id: s.id || `signer-${idx + 1}`,
+        name: s.name || '',
+        title: s.title || '',
+        ...(s.signature ? { signature: s.signature } : {}),
+      }));
+      return { templates: normalizedTemplates, signers: normalizedSigners };
+    }
+
+    return seedSignersFromTemplates(normalizedTemplates);
   } catch {
-    return DEFAULT_QUALITY_CERTIFICATE_TEMPLATES;
+    return seedSignersFromTemplates(DEFAULT_QUALITY_CERTIFICATE_TEMPLATES);
   }
 }
 
+export async function loadQualityCertificateTemplates(): Promise<QualityCertificateTemplate[]> {
+  const { templates } = await loadQualityCertificateSettings();
+  return templates;
+}
+
+export async function saveQualityCertificateSettings(
+  templates: QualityCertificateTemplate[],
+  signers: QualityCertificateSigner[]
+): Promise<void> {
+  const cleanPayload = JSON.parse(
+    JSON.stringify({
+      templates,
+      signers,
+      updatedAt: new Date().toISOString(),
+    })
+  );
+  await setDoc(TEMPLATES_DOC, cleanPayload, { merge: true });
+}
+
 export async function saveQualityCertificateTemplates(templates: QualityCertificateTemplate[]): Promise<void> {
-  await setDoc(TEMPLATES_DOC, { templates, updatedAt: new Date().toISOString() }, { merge: true });
+  const cleanPayload = JSON.parse(JSON.stringify({ templates, updatedAt: new Date().toISOString() }));
+  await setDoc(TEMPLATES_DOC, cleanPayload, { merge: true });
 }
 
 export function matchTemplateForShipment(
