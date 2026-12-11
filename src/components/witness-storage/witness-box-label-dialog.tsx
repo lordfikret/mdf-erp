@@ -38,7 +38,6 @@ function WitnessBoxLabelCard({
   compact: boolean;
 }) {
   const totalQty = getSlotQuantity(target.items);
-  const printDate = new Date().toLocaleDateString('tr-TR');
   const earliestExpiry = target.items
     .map(i => i.expiresAt)
     .filter((v): v is string => Boolean(v))
@@ -105,11 +104,6 @@ function WitnessBoxLabelCard({
           )}
         </tbody>
       </table>
-
-      <div className="wbl-footer">
-        <span>YETKİSİZ AÇILAMAZ · ŞAHİT NUMUNE</span>
-        <span>Basım: {printDate}</span>
-      </div>
     </div>
   );
 }
@@ -194,7 +188,7 @@ export function WitnessBoxLabelDialog({
     Promise.all(
       targets.map(async t => {
         const key = `${t.pallet.id}:${t.slotCode}`;
-        const payload = `SHN|${t.pallet.code?.trim() || t.pallet.name}|${t.slotCode}`;
+        const payload = `${t.pallet.code?.trim() || t.pallet.name}|${t.slotCode}`;
         const url = await QRCode.toDataURL(payload, { width: 140, margin: 1 });
         return [key, url] as const;
       })
@@ -349,11 +343,6 @@ export function WitnessBoxLabelDialog({
                     )}
                   </tbody>
                 </table>
-
-                <div className="mt-2 flex items-center justify-between border-t border-slate-900 pt-1 text-[9px] font-bold text-slate-700">
-                  <span>YETKİSİZ AÇILAMAZ · ŞAHİT NUMUNE</span>
-                  <span>Basım: {new Date().toLocaleDateString('tr-TR')}</span>
-                </div>
               </div>
             );
           })}
