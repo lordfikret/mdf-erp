@@ -80,7 +80,7 @@ const dateInputToIso = (val: string) => {
 };
 
 export default function WitnessSamplePalletStoragePage() {
-  const { currentUser, shipments, fetchAndSetShipments, hasPermission } = useStore();
+  const { currentUser, shipments, fetchAndSetShipments, gkkItems, fetchGkkItems, hasPermission } = useStore();
   const { toast } = useToast();
 
   const [storage, setStorage] = React.useState<WitnessPalletStorageState>(() => createDefaultWitnessStorageState());
@@ -108,6 +108,7 @@ export default function WitnessSamplePalletStoragePage() {
   React.useEffect(() => {
     let unsubShipments: (() => void) | undefined;
     fetchAndSetShipments(undefined, 100, 'active').then(fn => { if (typeof fn === 'function') unsubShipments = fn; });
+    void fetchGkkItems();
     const unsubStorage = subscribeWitnessPalletStorage(
       next => {
         setStorage(next);
@@ -755,7 +756,14 @@ export default function WitnessSamplePalletStoragePage() {
                         .some(v => (v || '').toLocaleLowerCase('tr-TR').includes(normalizedQuery));
                       return (
                         <tr key={item.id} className={cn('hover:bg-muted/20', isRowMatched && 'bg-emerald-50/80 dark:bg-emerald-950/30')}>
-                          <td className="px-3 py-2 font-mono font-semibold text-primary">{item.lotNumber}</td>
+                          <td className="px-3 py-2 font-mono font-semibold text-primary">
+                            <div className="flex items-center gap-1.5">
+                              <span>{item.lotNumber}</span>
+                              {item.sourceKey?.startsWith('gkk:') && (
+                                <Badge variant="outline" className="h-4 border-purple-300 bg-purple-50 px-1 text-[9px] font-semibold text-purple-800">GKK</Badge>
+                              )}
+                            </div>
+                          </td>
                           <td className="px-3 py-2 font-mono">{item.workOrderNumber || '—'}</td>
                           <td className="px-3 py-2">
                             <div className="font-medium">{item.productName}</div>
@@ -837,6 +845,7 @@ export default function WitnessSamplePalletStoragePage() {
         currentSlotQty={selectedSlotQty}
         settings={selectedPalletSettings}
         shipments={shipments}
+        gkkItems={gkkItems}
         placedShipmentLotLocation={placedShipmentLotLocation}
         saving={saving}
         onSave={handlePlaceItems}
@@ -1170,6 +1179,7 @@ function PlaceSampleDialog({
   currentSlotQty,
   settings,
   shipments,
+  gkkItems,
   placedShipmentLotLocation,
   saving,
   onSave,
@@ -1181,14 +1191,19 @@ function PlaceSampleDialog({
   currentSlotQty: number;
   settings: WitnessStorageSettings;
   shipments: ReturnType<typeof useStore>['shipments'];
+  gkkItems: ReturnType<typeof useStore>['gkkItems'];
   placedShipmentLotLocation: Map<string, string>;
   saving: boolean;
   onSave: (drafts: PlaceDraft[]) => Promise<void>;
 }) {
-  const [mode, setMode] = React.useState<'shipment' | 'manual'>('shipment');
+  const [mode, setMode] = React.useState<'shipment' | 'gkk' | 'manual'>('shipment');
   const [shipmentId, setShipmentId] = React.useState('');
   const [selectedKeys, setSelectedKeys] = React.useState<Set<string>>(() => new Set());
   const [qtyByKey, setQtyByKey] = React.useState<Record<string, string>>({});
+  const [gkkSearch, setGkkSearch] = React.useState('');
+  const [onlyWithWitnessQty, setOnlyWithWitnessQty] = React.useState(true);
+  const [selectedGkkIds, setSelectedGkkIds] = React.useState<Set<string>>(() => new Set());
+  const [gkkQtyById, setGkkQtyById] = React.useState<Record<string, string>>({});
   const [manualRows, setManualRows] = React.useState<ManualLotRow[]>([{ key: 'm-1', lotNumber: '', quantity: '50' }]);
   const [workOrderNumber, setWorkOrderNumber] = React.useState('');
   const [productName, setProductName] = React.useState('');
@@ -1199,10 +1214,14 @@ function PlaceSampleDialog({
 
   React.useEffect(() => {
     if (!open) return;
-    setMode(shipments.length > 0 ? 'shipment' : 'manual');
+    setMode(shipments.length > 0 ? 'shipment' : gkkItems.length > 0 ? 'gkk' : 'manual');
     setShipmentId('');
     setSelectedKeys(new Set());
     setQtyByKey({});
+    setGkkSearch('');
+    setOnlyWithWitnessQty(gkkItems.some(g => Number(g.witnessSampleQuantity || 0) > 0));
+    setSelectedGkkIds(new Set());
+    setGkkQtyById({});
     setManualRows([{ key: `m-${Date.now()}`, lotNumber: '', quantity: '50' }]);
     setWorkOrderNumber('');
     setProductName('');
@@ -1210,7 +1229,7 @@ function PlaceSampleDialog({
     setPlacedDate(toDateInput(new Date().toISOString()));
     setRetentionMonths(String(settings.retentionMonths || 24));
     setNotes('');
-  }, [open, settings.retentionMonths, shipments.length]);
+  }, [open, settings.retentionMonths, shipments.length, gkkItems]);
 
   const selectedShipment = shipments.find(s => s.id === shipmentId);
 
@@ -1321,12 +1340,43 @@ function PlaceSampleDialog({
   const validManualRows = manualRows.filter(r => r.lotNumber.trim() && Math.floor(Number(r.quantity) || 0) > 0);
   const manualAddingQty = validManualRows.reduce((sum, r) => sum + Math.floor(Number(r.quantity) || 0), 0);
 
-  const addingQty = mode === 'shipment' ? shipmentAddingQty : manualAddingQty;
+  const normalizedGkkSearch = gkkSearch.trim().toLocaleLowerCase('tr-TR');
+  const filteredGkkItems = React.useMemo(() => {
+    return gkkItems.filter(g => {
+      if (onlyWithWitnessQty && !(Number(g.witnessSampleQuantity || 0) > 0)) return false;
+      if (!normalizedGkkSearch) return true;
+      return [g.rawMaterialLot, g.product, g.productType, g.supplier, g.invoiceNumber, g.description]
+        .some(v => (v || '').toLocaleLowerCase('tr-TR').includes(normalizedGkkSearch));
+    });
+  }, [gkkItems, onlyWithWitnessQty, normalizedGkkSearch]);
+
+  const getGkkQty = (g: (typeof gkkItems)[number]) =>
+    Math.max(0, Math.floor(Number(gkkQtyById[g.id] ?? (g.witnessSampleQuantity || 1)) || 0));
+
+  const selectedGkkList = gkkItems.filter(
+    g => selectedGkkIds.has(g.id) && !placedShipmentLotLocation.has(`gkk:${g.id}`)
+  );
+  const gkkAddingQty = selectedGkkList.reduce((sum, g) => sum + getGkkQty(g), 0);
+
+  const toggleGkkItem = (g: (typeof gkkItems)[number]) => {
+    if (placedShipmentLotLocation.has(`gkk:${g.id}`)) return;
+    setSelectedGkkIds(prev => {
+      const next = new Set(prev);
+      if (next.has(g.id)) next.delete(g.id);
+      else next.add(g.id);
+      return next;
+    });
+    setGkkQtyById(prev => (prev[g.id] !== undefined ? prev : { ...prev, [g.id]: String(g.witnessSampleQuantity || 1) }));
+  };
+
+  const addingQty = mode === 'shipment' ? shipmentAddingQty : mode === 'gkk' ? gkkAddingQty : manualAddingQty;
   const nextTotal = currentSlotQty + addingQty;
 
   const canSubmit = mode === 'shipment'
     ? Boolean(selectedShipment) && selectedOptions.length > 0 && selectedOptions.every(opt => getOptionQty(opt) > 0)
-    : Boolean(productName.trim() && validManualRows.length > 0);
+    : mode === 'gkk'
+      ? selectedGkkList.length > 0 && selectedGkkList.every(g => getGkkQty(g) > 0)
+      : Boolean(productName.trim() && validManualRows.length > 0);
 
   const handleSubmit = async () => {
     const retMonths = Math.max(0, Math.floor(Number(retentionMonths) || 0));
@@ -1343,6 +1393,21 @@ function PlaceSampleDialog({
         notes: notes.trim() ? `${opt.palletName} · ${notes.trim()}` : opt.palletName,
         shipmentId: selectedShipment.id,
         sourceKey: opt.sourceKey,
+      }));
+      await onSave(drafts);
+      return;
+    }
+    if (mode === 'gkk') {
+      const drafts: PlaceDraft[] = selectedGkkList.map(g => ({
+        lotNumber: (g.rawMaterialLot || g.invoiceNumber || g.id).trim(),
+        productName: [g.product, g.productType].filter(Boolean).join(' · ') || 'GKK Hammadde',
+        workOrderNumber: g.invoiceNumber ? `GKK · ${g.invoiceNumber}` : 'GKK',
+        customerName: g.supplier || '',
+        quantity: getGkkQty(g),
+        placedAt: placedIso,
+        retentionMonths: retMonths,
+        notes: [notes.trim(), g.description?.trim()].filter(Boolean).join(' · '),
+        sourceKey: `gkk:${g.id}`,
       }));
       await onSave(drafts);
       return;
@@ -1368,17 +1433,112 @@ function PlaceSampleDialog({
           <DialogTitle>{palletName} · {slotCode} — Numune Yerleştir</DialogTitle>
         </DialogHeader>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           <Button type="button" size="sm" variant={mode === 'shipment' ? 'default' : 'outline'} onClick={() => setMode('shipment')}>
-            Sevkiyattan Seç (Çoklu)
+            Sevkiyattan Seç
+          </Button>
+          <Button type="button" size="sm" variant={mode === 'gkk' ? 'default' : 'outline'} onClick={() => setMode('gkk')}>
+            GKK&apos;dan Seç
           </Button>
           <Button type="button" size="sm" variant={mode === 'manual' ? 'default' : 'outline'} onClick={() => setMode('manual')}>
-            Elle Giriş (Çoklu)
+            Elle Giriş
           </Button>
         </div>
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-          {mode === 'shipment' ? (
+          {mode === 'gkk' ? (
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative min-w-[200px] flex-1">
+                  <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                  <Input
+                    value={gkkSearch}
+                    onChange={e => setGkkSearch(e.target.value)}
+                    placeholder="Hammadde lot, ürün, firma veya fatura ara..."
+                    className="h-8 pl-8 text-xs"
+                  />
+                </div>
+                <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    className="h-3.5 w-3.5 accent-primary"
+                    checked={onlyWithWitnessQty}
+                    onChange={e => setOnlyWithWitnessQty(e.target.checked)}
+                  />
+                  Sadece şahit adedi girilenler
+                </label>
+              </div>
+
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span className="font-semibold">GKK Kayıtları ({selectedGkkList.length} seçili)</span>
+                <span>{filteredGkkItems.length} kayıt listeleniyor</span>
+              </div>
+
+              {filteredGkkItems.length === 0 ? (
+                <div className="rounded-lg border border-dashed p-5 text-center text-xs text-muted-foreground">
+                  {onlyWithWitnessQty
+                    ? 'Şahit numune adedi girilmiş GKK kaydı bulunamadı. Tüm GKK kayıtlarını görmek için yukarıdaki filtreyi kaldırabilirsiniz.'
+                    : 'Eşleşen GKK kaydı bulunamadı.'}
+                </div>
+              ) : (
+                <div className="max-h-[260px] divide-y overflow-y-auto rounded-lg border">
+                  {filteredGkkItems.map(g => {
+                    const placedAtLoc = placedShipmentLotLocation.get(`gkk:${g.id}`);
+                    const checked = !placedAtLoc && selectedGkkIds.has(g.id);
+                    return (
+                      <div
+                        key={g.id}
+                        className={cn(
+                          'flex items-center justify-between gap-2 px-3 py-2 text-xs',
+                          placedAtLoc ? 'bg-muted/30 opacity-65' : checked && 'bg-primary/5'
+                        )}
+                      >
+                        <label className={cn('flex min-w-0 flex-1 items-start gap-2.5', placedAtLoc ? 'cursor-not-allowed' : 'cursor-pointer')}>
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                            checked={checked}
+                            disabled={Boolean(placedAtLoc)}
+                            onChange={() => toggleGkkItem(g)}
+                          />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-mono font-semibold text-foreground">{g.rawMaterialLot || 'Lot Yok'}</span>
+                              <Badge variant="outline" className="h-4 border-purple-300 bg-purple-50 px-1 text-[9px] text-purple-800">GKK</Badge>
+                              {placedAtLoc && (
+                                <Badge variant="outline" className="h-4 border-amber-300 bg-amber-50 px-1 text-[9px] text-amber-800">
+                                  Depoda ({placedAtLoc})
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="truncate text-[11px] font-medium">
+                              {[g.product, g.productType].filter(Boolean).join(' · ') || '—'}
+                            </div>
+                            <div className="truncate text-[10px] text-muted-foreground">
+                              {g.supplier || '—'}
+                              {g.invoiceNumber ? ` · Fatura: ${g.invoiceNumber}` : ''}
+                              {g.acceptanceDate ? ` · ${new Date(g.acceptanceDate).toLocaleDateString('tr-TR')}` : ''}
+                            </div>
+                          </div>
+                        </label>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Input
+                            type="number"
+                            min="1"
+                            disabled={!checked}
+                            className="h-7 w-20 text-right text-xs tabular-nums"
+                            value={gkkQtyById[g.id] ?? String(g.witnessSampleQuantity || 1)}
+                            onChange={e => setGkkQtyById(prev => ({ ...prev, [g.id]: e.target.value }))}
+                          />
+                          <span className="text-[10px] text-muted-foreground">ad</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : mode === 'shipment' ? (
             <>
               <div className="space-y-1">
                 <Label className="text-xs">Sevkiyat Seçin *</Label>
@@ -1549,7 +1709,9 @@ function PlaceSampleDialog({
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {mode === 'shipment'
               ? `Seçili Lotları Yerleştir (${selectedOptions.length})`
-              : `Lotları Yerleştir (${validManualRows.length})`}
+              : mode === 'gkk'
+                ? `Seçili GKK Numunelerini Yerleştir (${selectedGkkList.length})`
+                : `Lotları Yerleştir (${validManualRows.length})`}
           </Button>
         </DialogFooter>
       </DialogContent>

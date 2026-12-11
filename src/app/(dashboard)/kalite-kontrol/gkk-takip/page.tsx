@@ -89,6 +89,7 @@ const GkkDialog = ({
   const [productType, setProductType] = React.useState("");
   const [quantityKg, setQuantityKg] = React.useState("");
   const [quantityUnits, setQuantityUnits] = React.useState("");
+  const [witnessSampleQuantity, setWitnessSampleQuantity] = React.useState("");
   const [packagingCount, setPackagingCount] = React.useState("");
   const [invoiceNumber, setInvoiceNumber] = React.useState("");
   const [rawMaterialLot, setRawMaterialLot] = React.useState("");
@@ -106,6 +107,7 @@ const GkkDialog = ({
         setProductType(item.productType || "");
         setQuantityKg(item.quantityKg ? normalizeQCDecimalText(item.quantityKg) : "");
         setQuantityUnits(item.quantityUnits ? String(item.quantityUnits) : "");
+        setWitnessSampleQuantity(item.witnessSampleQuantity ? String(item.witnessSampleQuantity) : "");
         setPackagingCount(item.packagingCount || "");
         setInvoiceNumber(item.invoiceNumber || "");
         setRawMaterialLot(item.rawMaterialLot || "");
@@ -119,6 +121,7 @@ const GkkDialog = ({
         setProductType("");
         setQuantityKg("");
         setQuantityUnits("");
+        setWitnessSampleQuantity("");
         setPackagingCount("");
         setInvoiceNumber("");
         setRawMaterialLot("");
@@ -165,6 +168,7 @@ const GkkDialog = ({
       productType,
       quantityKg: quantityKg ? parseFloat(quantityKg.replace(',', '.')) : null,
       quantityUnits: quantityUnits ? parseInt(quantityUnits, 10) : null,
+      witnessSampleQuantity: witnessSampleQuantity ? Math.max(0, parseInt(witnessSampleQuantity, 10) || 0) : null,
       packagingCount,
       invoiceNumber,
       rawMaterialLot,
@@ -251,7 +255,11 @@ const GkkDialog = ({
                     <Label>Hammadde Lot Numarası</Label>
                     <Input value={rawMaterialLot} onChange={e => setRawMaterialLot(e.target.value)} />
                 </div>
-                <div className="space-y-2 col-span-1 sm:col-span-2">
+                <div className="space-y-2">
+                    <Label>Şahit Numune Adedi</Label>
+                    <Input type="number" min="0" value={witnessSampleQuantity} onChange={e => setWitnessSampleQuantity(e.target.value)} placeholder="Opsiyonel" />
+                </div>
+                <div className="space-y-2 col-span-1 sm:col-span-2 lg:col-span-3">
                     <Label>Onay Durumu</Label>
                     <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-3">
                         <Button 

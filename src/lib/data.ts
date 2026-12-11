@@ -618,6 +618,7 @@ export type GkkItem = {
     productType: string;
     quantityKg?: number | null;
     quantityUnits?: number | null;
+    witnessSampleQuantity?: number | null;
     packagingCount: string;
     invoiceNumber: string;
     rawMaterialLot: string;
