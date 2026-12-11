@@ -325,7 +325,7 @@ function QualityCertificateSheetPage({
                   <img
                     src={template.hardness.imageDataUrl}
                     alt="Hardness Diagram"
-                    style={{ maxHeight: '62px', maxWidth: '100%', objectFit: 'contain', display: 'block', margin: '0 auto 2px' }}
+                    style={{ maxHeight: '92px', maxWidth: '100%', objectFit: 'contain', display: 'block', margin: '0 auto 2px' }}
                   />
                 )}
                 {template.hardness?.subtitle?.trim() && (
@@ -1758,7 +1758,7 @@ export function QualityCertificatesDialog({
                             e.target.value = '';
                             if (!file) return;
                             try {
-                              const dataUrl = await resizeImageToSignatureDataUrl(file);
+                              const dataUrl = await resizeImageToSignatureDataUrl(file, 720, 320);
                               updateActiveTemplate(prev => ({
                                 ...prev,
                                 hardness: {
@@ -2164,7 +2164,7 @@ export function QualityCertificatesDialog({
   );
 }
 
-function resizeImageToSignatureDataUrl(file: File): Promise<string> {
+function resizeImageToSignatureDataUrl(file: File, maxW = 360, maxH = 120): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('İmza dosyası okunamadı.'));
@@ -2172,8 +2172,6 @@ function resizeImageToSignatureDataUrl(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => reject(new Error('Geçersiz görsel dosyası.'));
       img.onload = () => {
-        const maxW = 360;
-        const maxH = 120;
         const ratio = Math.min(maxW / img.width, maxH / img.height, 1);
         const w = Math.max(1, Math.round(img.width * ratio));
         const h = Math.max(1, Math.round(img.height * ratio));
