@@ -72,7 +72,7 @@ function QualityCertificateListPage({
       <table className="qc-list-table">
         <thead>
           <tr>
-            <th colSpan={5} className="qc-yellow qc-group-th">CARTRIDGE</th>
+            <th colSpan={5} className="qc-yellow qc-group-th">{(ctx.productName || ctx.template.productName || 'CARTRIDGE').toUpperCase()}</th>
           </tr>
           <tr>
             <th className="qc-yellow">CERTIFICATE NUMBER</th>
