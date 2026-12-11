@@ -21,14 +21,34 @@ export type WitnessBoxLabelTarget = {
 
 type LabelFormat = 'thermal-100x70' | 'thermal-70x100';
 
-function getDensityClass(count: number, format: LabelFormat) {
+type ProductGroup = {
+  productName: string;
+  items: WitnessSlotItem[];
+};
+
+function groupItemsByProduct(items: WitnessSlotItem[]): ProductGroup[] {
+  const map = new Map<string, WitnessSlotItem[]>();
+  for (const item of items) {
+    const key = (item.productName || 'Ürün Belirtilmedi').trim();
+    const list = map.get(key) || [];
+    list.push(item);
+    map.set(key, list);
+  }
+  return Array.from(map.entries()).map(([productName, groupItems]) => ({
+    productName,
+    items: groupItems,
+  }));
+}
+
+function getDensityClass(totalItems: number, groupCount: number, format: LabelFormat) {
+  const effectiveRows = Math.ceil(totalItems / 2) + groupCount * 1.4;
   if (format === 'thermal-100x70') {
-    if (count > 16) return 'wbl-dense-xs';
-    if (count > 10) return 'wbl-dense-sm';
+    if (effectiveRows > 14) return 'wbl-dense-xs';
+    if (effectiveRows > 10) return 'wbl-dense-sm';
     return 'wbl-dense-md';
   }
-  if (count > 24) return 'wbl-dense-xs';
-  if (count > 15) return 'wbl-dense-sm';
+  if (effectiveRows > 20) return 'wbl-dense-xs';
+  if (effectiveRows > 14) return 'wbl-dense-sm';
   return 'wbl-dense-md';
 }
 
@@ -41,7 +61,8 @@ function WitnessBoxLabelCard({
   qrDataUrl?: string;
   format: LabelFormat;
 }) {
-  const density = getDensityClass(target.items.length, format);
+  const groups = groupItemsByProduct(target.items);
+  const density = getDensityClass(target.items.length, groups.length, format);
 
   return (
     <div className={`wbl-card ${format === 'thermal-70x100' ? 'wbl-portrait' : 'wbl-landscape'} ${density}`}>
@@ -59,30 +80,28 @@ function WitnessBoxLabelCard({
         </div>
       </div>
 
-      <table className="wbl-table">
-        <thead>
-          <tr>
-            <th className="wbl-col-lot">Lot</th>
-            <th className="wbl-col-prod">Ürün Adı</th>
-            <th className="wbl-col-qty wbl-r">Adet</th>
-          </tr>
-        </thead>
-        <tbody>
-          {target.items.length === 0 ? (
-            <tr>
-              <td colSpan={3} className="wbl-empty">Boş Koli Konumu</td>
-            </tr>
-          ) : (
-            target.items.map(item => (
-              <tr key={item.id}>
-                <td className="wbl-mono">{item.lotNumber}</td>
-                <td className="wbl-prod">{item.productName || '—'}</td>
-                <td className="wbl-r wbl-bold">{item.quantity.toLocaleString('tr-TR')}</td>
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
+      {groups.length === 0 ? (
+        <div className="wbl-empty">Boş Koli Konumu</div>
+      ) : (
+        <div className="wbl-groups">
+          {groups.map(group => {
+            const useTwoCols = group.items.length > 4;
+            return (
+              <div key={group.productName} className="wbl-group">
+                <div className="wbl-group-title">{group.productName}</div>
+                <div className={useTwoCols ? 'wbl-lot-grid-2' : 'wbl-lot-grid-1'}>
+                  {group.items.map(item => (
+                    <div key={item.id} className="wbl-lot-row">
+                      <span className="wbl-mono">{item.lotNumber}</span>
+                      <span className="wbl-qty">{item.quantity.toLocaleString('tr-TR')}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -106,54 +125,40 @@ const buildPrintCss = (format: LabelFormat) => {
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
-      gap: 1.2mm;
+      gap: 1.3mm;
       background: #fff;
       overflow: hidden;
     }
     .wbl-header { display: flex; align-items: center; justify-content: space-between; gap: 1.6mm; border-bottom: 1.2px solid #000; padding-bottom: 1mm; flex-shrink: 0; }
     .wbl-brand { min-width: 0; }
-    .wbl-title { font-size: ${isPortrait ? '8.2pt' : '9.2pt'}; font-weight: 900; line-height: 1.05; }
-    .wbl-pallet { font-size: ${isPortrait ? '6.6pt' : '7.2pt'}; font-weight: 700; margin-top: 0.4mm; color: #111; }
+    .wbl-title { font-size: ${isPortrait ? '8.4pt' : '9.4pt'}; font-weight: 900; line-height: 1.05; }
+    .wbl-pallet { font-size: ${isPortrait ? '6.8pt' : '7.4pt'}; font-weight: 700; margin-top: 0.4mm; color: #111; }
     .wbl-right-head { display: flex; align-items: center; gap: 1.4mm; flex-shrink: 0; }
     .wbl-slot-badge { background: #000; color: #fff; font-family: monospace; font-size: ${isPortrait ? '11pt' : '12.5pt'}; font-weight: 900; padding: 0.9mm 2mm; border-radius: 2px; line-height: 1; }
     .wbl-qr { width: ${isPortrait ? '9.5mm' : '10mm'}; height: ${isPortrait ? '9.5mm' : '10mm'}; display: block; }
-    .wbl-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-    .wbl-col-lot { width: ${isPortrait ? '25%' : '20%'}; }
-    .wbl-col-prod { width: ${isPortrait ? '59%' : '68%'}; }
-    .wbl-col-qty { width: ${isPortrait ? '16%' : '12%'}; }
-    .wbl-table th {
-      border: 0;
-      border-bottom: 0.9px solid #000;
-      padding: 0.4mm 0.8mm 0.6mm;
-      text-align: left;
+    .wbl-groups { display: flex; flex-direction: column; gap: 1.4mm; }
+    .wbl-group { display: flex; flex-direction: column; gap: 0.7mm; }
+    .wbl-group-title {
+      font-size: ${isPortrait ? '7pt' : '7.6pt'};
       font-weight: 800;
-      font-size: 6.4pt;
-      line-height: 1.1;
-      white-space: nowrap;
+      line-height: 1.15;
+      border-bottom: 0.8px solid #000;
+      padding-bottom: 0.45mm;
+      word-break: break-word;
     }
-    .wbl-table td {
-      border: 0;
-      padding: 0.55mm 0.8mm;
-      text-align: left;
-      vertical-align: middle;
-      font-size: 6.6pt;
-      line-height: 1.12;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .wbl-dense-sm .wbl-table td { padding: 0.35mm 0.8mm; font-size: 5.9pt; line-height: 1.08; }
-    .wbl-dense-sm .wbl-mono { font-size: 5.5pt !important; }
-    .wbl-dense-xs .wbl-header { padding-bottom: 0.7mm; }
+    .wbl-lot-grid-1 { display: grid; grid-template-columns: 1fr; gap: 0.5mm; }
+    .wbl-lot-grid-2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 3.5mm; row-gap: 0.55mm; }
+    .wbl-lot-row { display: flex; align-items: baseline; justify-content: space-between; gap: 1.5mm; font-size: ${isPortrait ? '7pt' : '7.4pt'}; line-height: 1.15; }
+    .wbl-mono { font-family: monospace; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .wbl-qty { font-weight: 800; white-space: nowrap; flex-shrink: 0; }
+    .wbl-dense-sm .wbl-group-title { font-size: 6.8pt; }
+    .wbl-dense-sm .wbl-lot-row { font-size: 6.6pt; line-height: 1.1; }
+    .wbl-dense-sm .wbl-lot-grid-2 { row-gap: 0.35mm; }
     .wbl-dense-xs .wbl-qr { width: 8.5mm; height: 8.5mm; }
-    .wbl-dense-xs .wbl-table th { padding: 0.25mm 0.6mm 0.45mm; font-size: 5.5pt; }
-    .wbl-dense-xs .wbl-table td { padding: 0.2mm 0.6mm; font-size: 5.2pt; line-height: 1.04; }
-    .wbl-dense-xs .wbl-mono { font-size: 4.9pt !important; }
-    .wbl-mono { font-family: monospace; font-weight: 700; font-size: 6pt; }
-    .wbl-prod { font-weight: 600; }
-    .wbl-r { text-align: right !important; }
-    .wbl-bold { font-weight: 800; }
-    .wbl-empty { text-align: center !important; padding: 4mm !important; font-style: italic; color: #555; }
+    .wbl-dense-xs .wbl-group-title { font-size: 6.2pt; }
+    .wbl-dense-xs .wbl-lot-row { font-size: 5.8pt; line-height: 1.05; }
+    .wbl-dense-xs .wbl-lot-grid-2 { row-gap: 0.25mm; }
+    .wbl-empty { text-align: center; padding: 6mm 0; font-size: 8pt; font-style: italic; color: #555; }
   `;
 };
 
@@ -234,14 +239,13 @@ export function WitnessBoxLabelDialog({
               </SelectContent>
             </Select>
           </div>
-          <Badge variant="secondary" className="text-xs">Termal Baskı İçin Optimize</Badge>
+          <Badge variant="secondary" className="text-xs">Ürüne Göre Gruplu · Tam İsim</Badge>
         </div>
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-lg border bg-slate-100/80 p-3 dark:bg-slate-950/60">
           {targets.map(t => {
             const key = `${t.pallet.id}:${t.slotCode}`;
-            const denseXs = (isPortrait && t.items.length > 24) || (!isPortrait && t.items.length > 16);
-            const denseSm = !denseXs && ((isPortrait && t.items.length > 15) || (!isPortrait && t.items.length > 10));
+            const groups = groupItemsByProduct(t.items);
             return (
               <div
                 key={key}
@@ -260,36 +264,30 @@ export function WitnessBoxLabelDialog({
                   </div>
                 </div>
 
-                <table className={`mt-1.5 w-full table-fixed border-collapse ${denseXs ? 'text-[8.5px]' : denseSm ? 'text-[9.5px]' : 'text-[10.5px]'}`}>
-                  <thead>
-                    <tr className="border-b border-slate-900">
-                      <th className={`px-1 py-0.5 text-left font-bold ${isPortrait ? 'w-[25%]' : 'w-[20%]'}`}>Lot</th>
-                      <th className={`px-1 py-0.5 text-left font-bold ${isPortrait ? 'w-[59%]' : 'w-[68%]'}`}>Ürün Adı</th>
-                      <th className={`px-1 py-0.5 text-right font-bold ${isPortrait ? 'w-[16%]' : 'w-[12%]'}`}>Adet</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {t.items.length === 0 ? (
-                      <tr>
-                        <td colSpan={3} className="px-2 py-3 text-center italic text-slate-500">Boş Koli Konumu</td>
-                      </tr>
-                    ) : (
-                      t.items.map(item => (
-                        <tr key={item.id}>
-                          <td className={`truncate px-1 font-mono font-bold ${denseXs ? 'py-0 text-[8px]' : denseSm ? 'py-[1px] text-[9px]' : 'py-0.5 text-[9.5px]'}`}>
-                            {item.lotNumber}
-                          </td>
-                          <td className={`truncate px-1 font-medium ${denseXs ? 'py-0' : denseSm ? 'py-[1px]' : 'py-0.5'}`}>
-                            {item.productName || '—'}
-                          </td>
-                          <td className={`whitespace-nowrap px-1 text-right font-bold tabular-nums ${denseXs ? 'py-0' : denseSm ? 'py-[1px]' : 'py-0.5'}`}>
-                            {item.quantity.toLocaleString('tr-TR')}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+                {groups.length === 0 ? (
+                  <div className="py-4 text-center text-xs italic text-slate-500">Boş Koli Konumu</div>
+                ) : (
+                  <div className="mt-2 space-y-2">
+                    {groups.map(group => {
+                      const useTwoCols = group.items.length > 4;
+                      return (
+                        <div key={group.productName} className="space-y-1">
+                          <div className="border-b border-slate-900 pb-0.5 text-[11px] font-extrabold leading-tight">
+                            {group.productName}
+                          </div>
+                          <div className={useTwoCols ? 'grid grid-cols-2 gap-x-4 gap-y-0.5' : 'space-y-0.5'}>
+                            {group.items.map(item => (
+                              <div key={item.id} className="flex items-baseline justify-between gap-2 text-[11px] leading-tight">
+                                <span className="truncate font-mono font-bold">{item.lotNumber}</span>
+                                <span className="shrink-0 font-extrabold tabular-nums">{item.quantity.toLocaleString('tr-TR')}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             );
           })}
