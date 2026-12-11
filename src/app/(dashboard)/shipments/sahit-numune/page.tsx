@@ -512,9 +512,6 @@ export default function WitnessSamplePalletStoragePage() {
           </Button>
           <h1 className="text-lg font-bold tracking-tight sm:text-xl">Şahit Numune Deposu</h1>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1.5 rounded-lg border bg-slate-50 px-2 py-1 text-xs text-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
-              <Layers3 className="h-3.5 w-3.5" />Göz: <strong className="tabular-nums">{stats.occupiedSlots}/{stats.totalSlots}</strong>
-            </span>
             <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200/80 bg-emerald-50 px-2 py-1 text-xs text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
               <ShieldCheck className="h-3.5 w-3.5" />Numune: <strong className="tabular-nums">{stats.totalQuantity.toLocaleString('tr-TR')}</strong>
             </span>
