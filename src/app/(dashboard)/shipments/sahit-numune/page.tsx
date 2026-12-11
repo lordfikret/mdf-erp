@@ -113,7 +113,7 @@ export default function WitnessSamplePalletStoragePage() {
   const [placeOpen, setPlaceOpen] = React.useState(false);
   const [editItem, setEditItem] = React.useState<WitnessSlotItem | null>(null);
   const [moveItem, setMoveItem] = React.useState<WitnessSlotItem | null>(null);
-  const [checkoutItem, setCheckoutItem] = React.useState<WitnessSlotItem | null>(null);
+  const [checkoutItems, setCheckoutItems] = React.useState<WitnessSlotItem[]>([]);
   const [deleteTarget, setDeleteTarget] = React.useState<{ type: 'pallet' | 'layer'; palletId: string; palletName: string; layer?: string } | null>(null);
 
   const canView = hasPermission('view_witness_pallet_storage') || hasPermission('manage_witness_pallet_storage') || currentUser?.role === 'Admin';
@@ -329,9 +329,14 @@ export default function WitnessSamplePalletStoragePage() {
     for (const pal of storage.pallets) {
       for (const [sCode, items] of Object.entries(pal.slots || {})) {
         for (const item of items) {
-          if (item.sourceKey) map.set(item.sourceKey, `${pal.name} · ${sCode}`);
-          if (item.shipmentId && item.lotNumber) {
-            map.set(`${item.shipmentId}::${item.lotNumber.trim().toLocaleLowerCase('tr-TR')}`, `${pal.name} · ${sCode}`);
+          const loc = `${pal.name} · ${sCode}`;
+          if (item.sourceKey) map.set(item.sourceKey, loc);
+          const normLot = (item.lotNumber || '').trim().toLocaleLowerCase('tr-TR');
+          if (item.shipmentId && normLot) {
+            map.set(`${item.shipmentId}::${normLot}`, loc);
+          }
+          if (item.workOrderNumber && normLot && !item.sourceKey?.startsWith('gkk:')) {
+            map.set(`wo::${item.workOrderNumber.trim().toLocaleLowerCase('tr-TR')}::${normLot}`, loc);
           }
         }
       }
@@ -410,18 +415,19 @@ export default function WitnessSamplePalletStoragePage() {
     setEditItem(null);
   };
 
-  const handleCheckoutItem = async (item: WitnessSlotItem, reason: string) => {
-    if (!selectedPallet || !selectedSlotCode) return;
+  const handleCheckoutItems = async (itemsToRemove: WitnessSlotItem[], reason: string) => {
+    if (!selectedPallet || !selectedSlotCode || !itemsToRemove.length) return;
+    const removeIds = new Set(itemsToRemove.map(i => i.id));
     const now = new Date().toISOString();
     const nextPallets = storage.pallets.map(p => {
       if (p.id !== selectedPallet.id) return p;
-      const remaining = (p.slots?.[selectedSlotCode] || []).filter(i => i.id !== item.id);
+      const remaining = (p.slots?.[selectedSlotCode] || []).filter(i => !removeIds.has(i.id));
       const nextSlots = { ...(p.slots || {}) };
       if (remaining.length > 0) nextSlots[selectedSlotCode] = remaining;
       else delete nextSlots[selectedSlotCode];
       return { ...p, slots: nextSlots };
     });
-    const log: WitnessCirculationLog = {
+    const newLogs: WitnessCirculationLog[] = itemsToRemove.map(item => ({
       id: createId('WLOG'),
       type: 'out',
       timestamp: now,
@@ -433,9 +439,12 @@ export default function WitnessSamplePalletStoragePage() {
       productName: item.productName,
       quantity: item.quantity,
       reason: reason.trim() || 'Sirkülasyon çıkışı',
-    };
-    await persist({ ...storage, pallets: nextPallets, logs: [log, ...storage.logs] }, `${item.lotNumber} çıkışı kaydedildi`);
-    setCheckoutItem(null);
+    }));
+    const title = itemsToRemove.length === 1
+      ? `${itemsToRemove[0].lotNumber} çıkışı kaydedildi`
+      : `${itemsToRemove.length} numunenin toplu çıkışı kaydedildi`;
+    await persist({ ...storage, pallets: nextPallets, logs: [...newLogs, ...storage.logs] }, title);
+    setCheckoutItems([]);
   };
 
   const handleMoveItem = async (item: WitnessSlotItem, toPalletId: string, toSlotCode: string) => {
@@ -757,6 +766,16 @@ export default function WitnessSamplePalletStoragePage() {
                 >
                   <Printer className="mr-1.5 h-4 w-4" />Koli Etiketi Yazdır
                 </Button>
+                {canManage && selectedSlotItems.length > 0 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => setCheckoutItems(selectedSlotItems)}
+                  >
+                    <LogOut className="mr-1.5 h-4 w-4" />Toplu Çıkış ({selectedSlotItems.length})
+                  </Button>
+                )}
                 {canManage && (
                   <Button size="sm" onClick={() => setPlaceOpen(true)}>
                     <PackagePlus className="mr-1.5 h-4 w-4" />Bu Koliye Numune Yerleştir
@@ -831,7 +850,7 @@ export default function WitnessSamplePalletStoragePage() {
                                 <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => setMoveItem(item)}>
                                   <ArrowLeftRight className="mr-1 h-3 w-3" />Taşı
                                 </Button>
-                                <Button size="sm" variant="destructive" className="h-7 px-2 text-[11px]" onClick={() => setCheckoutItem(item)}>
+                                <Button size="sm" variant="destructive" className="h-7 px-2 text-[11px]" onClick={() => setCheckoutItems([item])}>
                                   <LogOut className="mr-1 h-3 w-3" />Çıkış
                                 </Button>
                               </div>
@@ -927,14 +946,14 @@ export default function WitnessSamplePalletStoragePage() {
         targets={labelTargets}
       />
 
-      {/* Sirkülasyon Çıkış Modalı */}
+      {/* Sirkülasyon Çıkış Modalı (Tekli veya Toplu) */}
       <CheckoutSampleDialog
-        open={!!checkoutItem}
-        onOpenChange={open => !open && setCheckoutItem(null)}
-        item={checkoutItem}
+        open={checkoutItems.length > 0}
+        onOpenChange={open => !open && setCheckoutItems([])}
+        items={checkoutItems}
         saving={saving}
         onConfirm={async reason => {
-          if (checkoutItem) await handleCheckoutItem(checkoutItem, reason);
+          if (checkoutItems.length > 0) await handleCheckoutItems(checkoutItems, reason);
         }}
       />
 
@@ -1324,9 +1343,12 @@ function PlaceSampleDialog({
         seenLotIds.add(item.lotId);
         const wCount = witnessMap.get(item.lotId);
         const sourceKey = `${selectedShipment.id}:${pal.id}:${item.lotId}`;
+        const normLot = item.lotNumber.trim().toLocaleLowerCase('tr-TR');
+        const normWo = (selectedShipment.workOrderNumber || '').trim().toLocaleLowerCase('tr-TR');
         const alreadyPlacedAt =
           placedShipmentLotLocation.get(sourceKey) ||
-          placedShipmentLotLocation.get(`${selectedShipment.id}::${item.lotNumber.trim().toLocaleLowerCase('tr-TR')}`);
+          placedShipmentLotLocation.get(`${selectedShipment.id}::${normLot}`) ||
+          (normWo ? placedShipmentLotLocation.get(`wo::${normWo}::${normLot}`) : undefined);
         return {
           key: `${pal.id}:${item.lotId}`,
           sourceKey,
@@ -1647,9 +1669,35 @@ function PlaceSampleDialog({
                 <Select value={shipmentId} onValueChange={handleSelectShipment}>
                   <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Aktif sevkiyat planı seçin..." /></SelectTrigger>
                   <SelectContent>
-                    {shipments.map(s => (
-                      <SelectItem key={s.id} value={s.id}>İE {s.workOrderNumber} · {s.customerName} · {s.productName || s.product || ''}</SelectItem>
-                    ))}
+                    {shipments.map(s => {
+                      const normWo = (s.workOrderNumber || '').trim().toLocaleLowerCase('tr-TR');
+                      const uniqueLots = new Set<string>();
+                      let placedCount = 0;
+                      (s.pallets || []).forEach(pal => {
+                        groupPalletAllocations(pal.allocations).forEach(it => {
+                          const normLot = it.lotNumber.trim().toLocaleLowerCase('tr-TR');
+                          if (uniqueLots.has(normLot)) return;
+                          uniqueLots.add(normLot);
+                          const isPlaced = Boolean(
+                            placedShipmentLotLocation.get(`${s.id}:${pal.id}:${it.lotId}`) ||
+                            placedShipmentLotLocation.get(`${s.id}::${normLot}`) ||
+                            (normWo ? placedShipmentLotLocation.get(`wo::${normWo}::${normLot}`) : undefined)
+                          );
+                          if (isPlaced) placedCount += 1;
+                        });
+                      });
+                      const totalCount = uniqueLots.size;
+                      const statusTag = totalCount > 0 && placedCount === totalCount
+                        ? ' · ✓ Tümü eklendi'
+                        : placedCount > 0
+                          ? ` · (${placedCount}/${totalCount} eklendi)`
+                          : '';
+                      return (
+                        <SelectItem key={s.id} value={s.id}>
+                          İE {s.workOrderNumber} · {s.customerName} · {s.shipmentName || s.productName || s.product || ''}{statusTag}
+                        </SelectItem>
+                      );
+                    })}
                   </SelectContent>
                 </Select>
               </div>
@@ -1681,7 +1729,14 @@ function PlaceSampleDialog({
                         return (
                           <div key={group.palletName} className="overflow-hidden rounded-lg border">
                             <div className="flex items-center justify-between border-b bg-muted/30 px-3 py-1.5 text-xs">
-                              <span className="font-semibold">{group.palletName}</span>
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-semibold">{group.palletName}</span>
+                                {eligible.length === 0 && group.items.length > 0 && (
+                                  <Badge variant="outline" className="h-4 border-emerald-300 bg-emerald-50 px-1.5 text-[9px] font-semibold text-emerald-800">
+                                    ✓ Tümü Eklendi
+                                  </Badge>
+                                )}
+                              </div>
                               {eligible.length > 0 && (
                                 <button
                                   type="button"
@@ -1697,7 +1752,7 @@ function PlaceSampleDialog({
                                 const disabled = Boolean(opt.alreadyPlacedAt);
                                 const checked = !disabled && selectedKeys.has(opt.key);
                                 return (
-                                  <div key={opt.key} className={cn('flex items-center justify-between gap-2 px-3 py-1.5 text-xs', checked && 'bg-primary/5', disabled && 'bg-muted/30 opacity-65')}>
+                                  <div key={opt.key} className={cn('flex items-center justify-between gap-2 px-3 py-1.5 text-xs', checked && 'bg-primary/5', disabled && 'bg-emerald-50/50 dark:bg-emerald-950/20')}>
                                     <label className={cn('flex min-w-0 flex-1 items-center gap-2', disabled ? 'cursor-not-allowed' : 'cursor-pointer')}>
                                       <input
                                         type="checkbox"
@@ -1706,11 +1761,11 @@ function PlaceSampleDialog({
                                         checked={checked}
                                         onChange={() => toggleOption(opt)}
                                       />
-                                      <span className="font-mono font-semibold">{opt.lotNumber}</span>
+                                      <span className={cn('font-mono font-semibold', disabled && 'text-muted-foreground line-through')}>{opt.lotNumber}</span>
                                       <span className="truncate text-[11px] text-muted-foreground">{opt.productName}</span>
                                       {disabled && (
-                                        <Badge variant="secondary" className="shrink-0 text-[10px]">
-                                          Depoda ({opt.alreadyPlacedAt})
+                                        <Badge variant="outline" className="shrink-0 border-emerald-300 bg-emerald-50 text-[10px] font-semibold text-emerald-800">
+                                          ✓ Eklendi ({opt.alreadyPlacedAt})
                                         </Badge>
                                       )}
                                     </label>
@@ -2000,13 +2055,13 @@ function MoveSampleDialog({
 function CheckoutSampleDialog({
   open,
   onOpenChange,
-  item,
+  items,
   saving,
   onConfirm,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  item: WitnessSlotItem | null;
+  items: WitnessSlotItem[];
   saving: boolean;
   onConfirm: (reason: string) => Promise<void>;
 }) {
@@ -2020,13 +2075,19 @@ function CheckoutSampleDialog({
   }, [open]);
 
   const finalReason = extraNote.trim() ? `${selectedPreset} — ${extraNote.trim()}` : selectedPreset;
+  const totalQty = items.reduce((sum, i) => sum + (i.quantity || 0), 0);
+  const isBulk = items.length > 1;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Sirkülasyon Çıkışı</DialogTitle>
-          <DialogDescription>{item?.lotNumber} ({item?.quantity.toLocaleString('tr-TR')} adet) bu koliden çıkarılacak.</DialogDescription>
+          <DialogTitle>{isBulk ? `Toplu Sirkülasyon Çıkışı (${items.length} Lot)` : 'Sirkülasyon Çıkışı'}</DialogTitle>
+          <DialogDescription>
+            {isBulk
+              ? `Bu kolideki tüm ${items.length} numune kaydı (toplam ${totalQty.toLocaleString('tr-TR')} adet) çıkarılacak.`
+              : `${items[0]?.lotNumber || ''} (${(items[0]?.quantity || 0).toLocaleString('tr-TR')} adet) bu koliden çıkarılacak.`}
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-2.5 py-2">
           <Label className="text-xs">Çıkış Nedeni *</Label>
@@ -2044,8 +2105,9 @@ function CheckoutSampleDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>İptal</Button>
-          <Button variant="destructive" disabled={saving || !selectedPreset} onClick={() => onConfirm(finalReason)}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Çıkışı Kaydet
+          <Button variant="destructive" disabled={saving || !selectedPreset || items.length === 0} onClick={() => onConfirm(finalReason)}>
+            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {isBulk ? `Tümünü Çıkar (${items.length})` : 'Çıkışı Kaydet'}
           </Button>
         </DialogFooter>
       </DialogContent>
