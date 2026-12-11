@@ -124,9 +124,9 @@ function QualityCertificateSheetPage({
     : rawLeakTitle;
   const sampleCount = data.dimensions.length;
   const rightRowCount = visualItems.length + (template.leakTest.enabled !== false ? 4 : 0);
-  const densityClass = (sampleCount > 14 || rightRowCount > 19 || (gaugesEnabled && sampleCount > 11))
+  const densityClass = (sampleCount > 14 || rightRowCount > 19 || gaugesEnabled)
     ? 'qc-density-tight'
-    : (sampleCount > 10 || rightRowCount > 16 || gaugesEnabled)
+    : (sampleCount > 10 || rightRowCount > 16)
       ? 'qc-density-compact'
       : 'qc-density-normal';
 
@@ -275,6 +275,7 @@ function QualityCertificateSheetPage({
             <table className="qc-data-table">
               <thead>
                 <tr>
+                  <th rowSpan={2} style={{ width: '6%' }}>Item</th>
                   {gaugeItems.map(g => (
                     <th key={g.id}>{g.label || '—'}</th>
                   ))}
@@ -286,11 +287,14 @@ function QualityCertificateSheetPage({
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  {gaugeItems.map(g => (
-                    <td key={g.id} style={{ fontWeight: 700 }}>{g.result || '√'}</td>
-                  ))}
-                </tr>
+                {data.dimensions.map(rowItem => (
+                  <tr key={rowItem.item}>
+                    <td>{rowItem.item}</td>
+                    {gaugeItems.map(g => (
+                      <td key={g.id}>{g.result || '√'}</td>
+                    ))}
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
