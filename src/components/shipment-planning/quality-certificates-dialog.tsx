@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Award, Copy, FileText, Loader2, Plus, Printer, RefreshCw, Save, Settings2, Trash2 } from 'lucide-react';
+import { Award, Copy, FileText, Loader2, PenTool, Plus, Printer, RefreshCw, Save, Settings2, Trash2, Upload } from 'lucide-react';
 import type { Shipment } from '@/lib/data';
 import {
   DEFAULT_QUALITY_CERTIFICATE_TEMPLATES,
@@ -397,13 +397,21 @@ function QualityCertificateSheetPage({
           <tr>
             <td>
               <div className="qc-sign-role">Controlled By</div>
-              <div className="qc-sign-space" />
+              <div className="qc-sign-space">
+                {template.controlledBySignature && (
+                  <img src={template.controlledBySignature} alt="Controlled By Signature" className="qc-sign-img" />
+                )}
+              </div>
               <div className="qc-sign-name">{template.controlledByName || '—'}</div>
               <div className="qc-sign-title">{template.controlledByTitle || ''}</div>
             </td>
             <td>
               <div className="qc-sign-role">Approval By</div>
-              <div className="qc-sign-space" />
+              <div className="qc-sign-space">
+                {template.approvedBySignature && (
+                  <img src={template.approvedBySignature} alt="Approval By Signature" className="qc-sign-img" />
+                )}
+              </div>
               <div className="qc-sign-name">{template.approvedByName || '—'}</div>
               <div className="qc-sign-title">{template.approvedByTitle || ''}</div>
             </td>
@@ -446,7 +454,8 @@ const CERTIFICATE_PRINT_CSS = `
   .qc-sign-table { margin-top: 8px; flex-shrink: 0; page-break-inside: avoid; break-inside: avoid; }
   .qc-sign-table td { width: 50%; border: 1px solid #000; padding: 5px 10px; text-align: center; vertical-align: top; }
   .qc-sign-role { font-size: 9pt; font-weight: 700; }
-  .qc-sign-space { height: 28px; }
+  .qc-sign-space { height: 30px; display: flex; align-items: center; justify-content: center; margin: 2px 0; }
+  .qc-sign-img { max-height: 28px; max-width: 155px; object-fit: contain; }
   .qc-sign-name { font-size: 9.5pt; font-weight: 700; }
   .qc-sign-title { font-size: 8.5pt; color: #222; }
   /* Satır yoğunluğu: tablolar arası sıkı, tek A4 sayfasına garanti sığar */
@@ -493,6 +502,7 @@ export function QualityCertificatesDialog({
   const [loading, setLoading] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = React.useState(false);
+  const [signaturePadTarget, setSignaturePadTarget] = React.useState<'controlled' | 'approved' | null>(null);
 
   // Basım sekmesindeki anlık override alanları
   const [startCertNumber, setStartCertNumber] = React.useState('QC-FFKK-9CRT-260001');
@@ -1150,6 +1160,22 @@ export function QualityCertificatesDialog({
                     <div className="space-y-1"><Label className="text-xs">Approval By (Ad Soyad)</Label><Input className="h-8 text-xs" value={activeTemplate.approvedByName} onChange={e => updateActiveTemplate(prev => ({ ...prev, approvedByName: e.target.value }))} placeholder="Ad Soyad giriniz" /></div>
                     <div className="space-y-1"><Label className="text-xs">Ünvan</Label><Input className="h-8 text-xs" value={activeTemplate.approvedByTitle} onChange={e => updateActiveTemplate(prev => ({ ...prev, approvedByTitle: e.target.value }))} /></div>
                   </div>
+                  <div className="grid grid-cols-2 gap-2 border-t pt-2.5">
+                    <SignatureFieldBox
+                      label="Controlled By İmzası"
+                      value={activeTemplate.controlledBySignature}
+                      onDraw={() => setSignaturePadTarget('controlled')}
+                      onUpload={dataUrl => updateActiveTemplate(prev => ({ ...prev, controlledBySignature: dataUrl }))}
+                      onClear={() => updateActiveTemplate(prev => ({ ...prev, controlledBySignature: '' }))}
+                    />
+                    <SignatureFieldBox
+                      label="Approval By İmzası"
+                      value={activeTemplate.approvedBySignature}
+                      onDraw={() => setSignaturePadTarget('approved')}
+                      onUpload={dataUrl => updateActiveTemplate(prev => ({ ...prev, approvedBySignature: dataUrl }))}
+                      onClear={() => updateActiveTemplate(prev => ({ ...prev, approvedBySignature: '' }))}
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-2.5 rounded-xl border p-3.5">
@@ -1286,6 +1312,20 @@ export function QualityCertificatesDialog({
       </DialogContent>
     </Dialog>
 
+    <SignaturePadDialog
+      open={signaturePadTarget !== null}
+      title={signaturePadTarget === 'controlled' ? 'Controlled By — İmza Çiz' : 'Approval By — İmza Çiz'}
+      onOpenChange={open => !open && setSignaturePadTarget(null)}
+      onSave={dataUrl => {
+        if (signaturePadTarget === 'controlled') {
+          updateActiveTemplate(prev => ({ ...prev, controlledBySignature: dataUrl }));
+        } else if (signaturePadTarget === 'approved') {
+          updateActiveTemplate(prev => ({ ...prev, approvedBySignature: dataUrl }));
+        }
+        setSignaturePadTarget(null);
+      }}
+    />
+
     <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
       <AlertDialogContent>
         <AlertDialogHeader>
@@ -1309,6 +1349,198 @@ export function QualityCertificatesDialog({
       </AlertDialogContent>
     </AlertDialog>
     </>
+  );
+}
+
+function resizeImageToSignatureDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('İmza dosyası okunamadı.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Geçersiz görsel dosyası.'));
+      img.onload = () => {
+        const maxW = 360;
+        const maxH = 120;
+        const ratio = Math.min(maxW / img.width, maxH / img.height, 1);
+        const w = Math.max(1, Math.round(img.width * ratio));
+        const h = Math.max(1, Math.round(img.height * ratio));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('Canvas başlatılamadı.'));
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      img.src = String(reader.result || '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function SignatureFieldBox({
+  label,
+  value,
+  onDraw,
+  onUpload,
+  onClear,
+}: {
+  label: string;
+  value?: string;
+  onDraw: () => void;
+  onUpload: (dataUrl: string) => void;
+  onClear: () => void;
+}) {
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  return (
+    <div className="space-y-1.5 rounded-lg border bg-muted/15 p-2">
+      <div className="flex items-center justify-between gap-1">
+        <span className="text-[11px] font-medium text-muted-foreground">{label}</span>
+        {value && (
+          <button type="button" onClick={onClear} className="text-[10px] font-medium text-destructive hover:underline">
+            Kaldır
+          </button>
+        )}
+      </div>
+      <div className="flex h-12 items-center justify-center rounded border border-dashed bg-white px-2">
+        {value ? (
+          <img src={value} alt={label} className="max-h-10 max-w-full object-contain" />
+        ) : (
+          <span className="text-[10px] text-muted-foreground">İmza yok (isteğe bağlı)</span>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-1">
+        <Button type="button" size="sm" variant="outline" className="h-7 px-1.5 text-[11px]" onClick={onDraw}>
+          <PenTool className="mr-1 h-3 w-3" />Çiz
+        </Button>
+        <Button type="button" size="sm" variant="outline" className="h-7 px-1.5 text-[11px]" onClick={() => inputRef.current?.click()}>
+          <Upload className="mr-1 h-3 w-3" />Yükle
+        </Button>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="hidden"
+          onChange={async e => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            try {
+              const dataUrl = await resizeImageToSignatureDataUrl(file);
+              onUpload(dataUrl);
+            } catch { /* geçersiz dosya yoksayılır */ }
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function SignaturePadDialog({
+  open,
+  title,
+  onOpenChange,
+  onSave,
+}: {
+  open: boolean;
+  title: string;
+  onOpenChange: (open: boolean) => void;
+  onSave: (dataUrl: string) => void;
+}) {
+  const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const drawing = React.useRef(false);
+  const [hasStroke, setHasStroke] = React.useState(false);
+
+  const clearCanvas = React.useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    setHasStroke(false);
+  }, []);
+
+  React.useEffect(() => {
+    if (open) setTimeout(clearCanvas, 0);
+  }, [open, clearCanvas]);
+
+  const getPoint = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current!;
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * canvas.width,
+      y: ((event.clientY - rect.top) / rect.height) * canvas.height,
+    };
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    canvas.setPointerCapture(event.pointerId);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const { x, y } = getPoint(event);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    drawing.current = true;
+    setHasStroke(true);
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!drawing.current) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const { x, y } = getPoint(event);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  };
+
+  const handlePointerUp = () => {
+    drawing.current = false;
+  };
+
+  const handleConfirm = () => {
+    const canvas = canvasRef.current;
+    if (!canvas || !hasStroke) return;
+    onSave(canvas.toDataURL('image/png'));
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-base">
+            <PenTool className="h-4 w-4 text-primary" />{title}
+          </DialogTitle>
+          <DialogDescription>Aşağıdaki alana fare veya parmağınızla imzanızı çizin.</DialogDescription>
+        </DialogHeader>
+        <div className="overflow-hidden rounded-xl border-2 border-dashed bg-white">
+          <canvas
+            ref={canvasRef}
+            width={420}
+            height={160}
+            className="block h-[160px] w-full cursor-crosshair touch-none"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+          />
+        </div>
+        <DialogFooter className="gap-2 sm:justify-between">
+          <Button type="button" variant="outline" size="sm" onClick={clearCanvas}>Temizle</Button>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>İptal</Button>
+            <Button type="button" disabled={!hasStroke} onClick={handleConfirm}>İmzayı Kullan</Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

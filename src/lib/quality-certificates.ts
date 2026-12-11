@@ -82,8 +82,10 @@ export type QualityCertificateTemplate = {
   labels?: CertificateCustomLabels;
   controlledByName: string;
   controlledByTitle: string;
+  controlledBySignature?: string;
   approvedByName: string;
   approvedByTitle: string;
+  approvedBySignature?: string;
 };
 
 export const DEFAULT_QUALITY_CERTIFICATE_TEMPLATES: QualityCertificateTemplate[] = [
