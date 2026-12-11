@@ -5,7 +5,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import QRCode from 'qrcode';
 import { Printer } from 'lucide-react';
 import {
-  getSlotQuantity,
   type WitnessSlotItem,
   type WitnessStoragePallet,
 } from '@/lib/witness-pallet-storage';
@@ -22,11 +21,16 @@ export type WitnessBoxLabelTarget = {
 
 type LabelFormat = 'thermal-100x70' | 'thermal-70x100';
 
-const formatTrDate = (iso?: string | null) => {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('tr-TR');
-};
+function getDensityClass(count: number, format: LabelFormat) {
+  if (format === 'thermal-100x70') {
+    if (count > 16) return 'wbl-dense-xs';
+    if (count > 10) return 'wbl-dense-sm';
+    return 'wbl-dense-md';
+  }
+  if (count > 24) return 'wbl-dense-xs';
+  if (count > 15) return 'wbl-dense-sm';
+  return 'wbl-dense-md';
+}
 
 function WitnessBoxLabelCard({
   target,
@@ -37,17 +41,12 @@ function WitnessBoxLabelCard({
   qrDataUrl?: string;
   format: LabelFormat;
 }) {
-  const totalQty = getSlotQuantity(target.items);
-  const earliestExpiry = target.items
-    .map(i => i.expiresAt)
-    .filter((v): v is string => Boolean(v))
-    .sort()[0];
+  const density = getDensityClass(target.items.length, format);
 
   return (
-    <div className={`wbl-card ${format === 'thermal-70x100' ? 'wbl-portrait' : 'wbl-landscape'}`}>
+    <div className={`wbl-card ${format === 'thermal-70x100' ? 'wbl-portrait' : 'wbl-landscape'} ${density}`}>
       <div className="wbl-header">
         <div className="wbl-brand">
-          <div className="wbl-company">MEDEF DEFENCE</div>
           <div className="wbl-title">ŞAHİT NUMUNE KOLİSİ</div>
           <div className="wbl-pallet">
             {target.pallet.name}
@@ -58,12 +57,6 @@ function WitnessBoxLabelCard({
           <div className="wbl-slot-badge">{target.slotCode}</div>
           {qrDataUrl && <img src={qrDataUrl} alt={`${target.slotCode} QR`} className="wbl-qr" />}
         </div>
-      </div>
-
-      <div className="wbl-meta-bar">
-        <span><strong>{target.items.length}</strong> Lot</span>
-        <span>Toplam: <strong>{totalQty.toLocaleString('tr-TR')}</strong> ad</span>
-        <span>Saklama: <strong>{formatTrDate(earliestExpiry)}</strong></span>
       </div>
 
       <table className="wbl-table">
@@ -97,8 +90,8 @@ function WitnessBoxLabelCard({
 const buildPrintCss = (format: LabelFormat) => {
   const isPortrait = format === 'thermal-70x100';
   const pageRule = isPortrait
-    ? '@page { size: 70mm 100mm; margin: 2mm; }'
-    : '@page { size: 100mm 70mm; margin: 2mm; }';
+    ? '@page { size: 70mm 100mm; margin: 1.5mm; }'
+    : '@page { size: 100mm 70mm; margin: 1.5mm; }';
 
   return `
     ${pageRule}
@@ -108,41 +101,55 @@ const buildPrintCss = (format: LabelFormat) => {
     .wbl-page:last-child { page-break-after: auto; break-after: auto; }
     .wbl-card {
       width: 100%;
-      min-height: ${isPortrait ? '94mm' : '64mm'};
-      border: 1.5px solid #000;
-      border-radius: 2.5px;
-      padding: ${isPortrait ? '2.2mm' : '2.4mm'};
+      height: ${isPortrait ? '96.5mm' : '66.5mm'};
+      padding: 1.4mm 1.8mm;
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
-      gap: 1.6mm;
+      gap: 1.2mm;
       background: #fff;
+      overflow: hidden;
     }
-    .wbl-header { display: flex; align-items: center; justify-content: space-between; gap: 1.8mm; border-bottom: 1.3px solid #000; padding-bottom: 1.4mm; }
-    .wbl-company { font-size: ${isPortrait ? '6pt' : '6.6pt'}; font-weight: 800; letter-spacing: 0.12em; color: #222; }
-    .wbl-title { font-size: ${isPortrait ? '8.5pt' : '9.5pt'}; font-weight: 900; line-height: 1.1; margin-top: 0.4mm; }
-    .wbl-pallet { font-size: ${isPortrait ? '6.8pt' : '7.4pt'}; font-weight: 700; margin-top: 0.4mm; color: #111; }
-    .wbl-right-head { display: flex; align-items: center; gap: 1.5mm; shrink: 0; }
-    .wbl-slot-badge { background: #000; color: #fff; font-family: monospace; font-size: ${isPortrait ? '11.5pt' : '13pt'}; font-weight: 900; padding: 1mm 2.2mm; border-radius: 2px; line-height: 1; }
-    .wbl-qr { width: ${isPortrait ? '10.5mm' : '11.5mm'}; height: ${isPortrait ? '10.5mm' : '11.5mm'}; display: block; }
-    .wbl-meta-bar { display: flex; justify-content: space-between; gap: 1.5mm; background: #f1f5f9; border: 1px solid #000; padding: 0.8mm 1.6mm; font-size: ${isPortrait ? '6.2pt' : '6.8pt'}; white-space: nowrap; }
+    .wbl-header { display: flex; align-items: center; justify-content: space-between; gap: 1.6mm; border-bottom: 1.2px solid #000; padding-bottom: 1mm; flex-shrink: 0; }
+    .wbl-brand { min-width: 0; }
+    .wbl-title { font-size: ${isPortrait ? '8.2pt' : '9.2pt'}; font-weight: 900; line-height: 1.05; }
+    .wbl-pallet { font-size: ${isPortrait ? '6.6pt' : '7.2pt'}; font-weight: 700; margin-top: 0.4mm; color: #111; }
+    .wbl-right-head { display: flex; align-items: center; gap: 1.4mm; flex-shrink: 0; }
+    .wbl-slot-badge { background: #000; color: #fff; font-family: monospace; font-size: ${isPortrait ? '11pt' : '12.5pt'}; font-weight: 900; padding: 0.9mm 2mm; border-radius: 2px; line-height: 1; }
+    .wbl-qr { width: ${isPortrait ? '9.5mm' : '10mm'}; height: ${isPortrait ? '9.5mm' : '10mm'}; display: block; }
     .wbl-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-    .wbl-col-lot { width: ${isPortrait ? '25%' : '21%'}; }
-    .wbl-col-prod { width: ${isPortrait ? '59%' : '66%'}; }
-    .wbl-col-qty { width: ${isPortrait ? '16%' : '13%'}; }
-    .wbl-table th, .wbl-table td {
-      border: 1px solid #000;
-      padding: 0.65mm 1.1mm;
+    .wbl-col-lot { width: ${isPortrait ? '25%' : '20%'}; }
+    .wbl-col-prod { width: ${isPortrait ? '59%' : '68%'}; }
+    .wbl-col-qty { width: ${isPortrait ? '16%' : '12%'}; }
+    .wbl-table th {
+      border: 0;
+      border-bottom: 0.9px solid #000;
+      padding: 0.4mm 0.8mm 0.6mm;
+      text-align: left;
+      font-weight: 800;
+      font-size: 6.4pt;
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+    .wbl-table td {
+      border: 0;
+      padding: 0.55mm 0.8mm;
       text-align: left;
       vertical-align: middle;
-      font-size: ${isPortrait ? '6.2pt' : '6.7pt'};
-      line-height: 1.15;
+      font-size: 6.6pt;
+      line-height: 1.12;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .wbl-table th { background: #e2e8f0; font-weight: 800; }
-    .wbl-mono { font-family: monospace; font-weight: 700; font-size: ${isPortrait ? '5.8pt' : '6.2pt'} !important; }
+    .wbl-dense-sm .wbl-table td { padding: 0.35mm 0.8mm; font-size: 5.9pt; line-height: 1.08; }
+    .wbl-dense-sm .wbl-mono { font-size: 5.5pt !important; }
+    .wbl-dense-xs .wbl-header { padding-bottom: 0.7mm; }
+    .wbl-dense-xs .wbl-qr { width: 8.5mm; height: 8.5mm; }
+    .wbl-dense-xs .wbl-table th { padding: 0.25mm 0.6mm 0.45mm; font-size: 5.5pt; }
+    .wbl-dense-xs .wbl-table td { padding: 0.2mm 0.6mm; font-size: 5.2pt; line-height: 1.04; }
+    .wbl-dense-xs .wbl-mono { font-size: 4.9pt !important; }
+    .wbl-mono { font-family: monospace; font-weight: 700; font-size: 6pt; }
     .wbl-prod { font-weight: 600; }
     .wbl-r { text-align: right !important; }
     .wbl-bold { font-weight: 800; }
@@ -227,25 +234,21 @@ export function WitnessBoxLabelDialog({
               </SelectContent>
             </Select>
           </div>
-          <Badge variant="secondary" className="text-xs">QR Kodlu · Tek Satır Liste</Badge>
+          <Badge variant="secondary" className="text-xs">Termal Baskı İçin Optimize</Badge>
         </div>
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-lg border bg-slate-100/80 p-3 dark:bg-slate-950/60">
           {targets.map(t => {
             const key = `${t.pallet.id}:${t.slotCode}`;
-            const totalQty = getSlotQuantity(t.items);
-            const earliestExpiry = t.items
-              .map(i => i.expiresAt)
-              .filter((v): v is string => Boolean(v))
-              .sort()[0];
+            const denseXs = (isPortrait && t.items.length > 24) || (!isPortrait && t.items.length > 16);
+            const denseSm = !denseXs && ((isPortrait && t.items.length > 15) || (!isPortrait && t.items.length > 10));
             return (
               <div
                 key={key}
-                className={`mx-auto rounded-md border-2 border-slate-900 bg-white p-3 text-slate-950 shadow-sm ${isPortrait ? 'max-w-[330px]' : 'max-w-[460px]'}`}
+                className={`mx-auto rounded-md border border-slate-300 bg-white p-2.5 text-slate-950 shadow-sm ${isPortrait ? 'max-w-[310px]' : 'max-w-[440px]'}`}
               >
-                <div className="flex items-center justify-between gap-2 border-b-2 border-slate-900 pb-2">
+                <div className="flex items-center justify-between gap-2 border-b-2 border-slate-900 pb-1.5">
                   <div className="min-w-0">
-                    <div className="text-[9px] font-extrabold tracking-widest text-slate-600">MEDEF DEFENCE</div>
                     <div className="text-xs font-black sm:text-sm">ŞAHİT NUMUNE KOLİSİ</div>
                     <div className="truncate text-[11px] font-semibold text-slate-700">
                       {t.pallet.name}{t.pallet.code?.trim() ? ` · ${t.pallet.code}` : ''}
@@ -253,39 +256,33 @@ export function WitnessBoxLabelDialog({
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <div className="rounded bg-slate-950 px-2 py-0.5 font-mono text-base font-black text-white">{t.slotCode}</div>
-                    {qrMap[key] && <img src={qrMap[key]} alt={`${t.slotCode} QR`} className="h-11 w-11" />}
+                    {qrMap[key] && <img src={qrMap[key]} alt={`${t.slotCode} QR`} className="h-10 w-10" />}
                   </div>
                 </div>
 
-                <div className="mt-2 flex items-center justify-between gap-2 rounded border border-slate-900 bg-slate-100 px-2 py-1 text-[10px]">
-                  <span><strong>{t.items.length}</strong> Lot</span>
-                  <span>Toplam: <strong>{totalQty.toLocaleString('tr-TR')}</strong> ad</span>
-                  <span>Saklama: <strong>{formatTrDate(earliestExpiry)}</strong></span>
-                </div>
-
-                <table className="mt-2 w-full table-fixed border-collapse text-[10px]">
+                <table className={`mt-1.5 w-full table-fixed border-collapse ${denseXs ? 'text-[8.5px]' : denseSm ? 'text-[9.5px]' : 'text-[10.5px]'}`}>
                   <thead>
-                    <tr className="bg-slate-200">
-                      <th className={`border border-slate-900 px-1.5 py-1 text-left ${isPortrait ? 'w-[26%]' : 'w-[21%]'}`}>Lot</th>
-                      <th className={`border border-slate-900 px-1.5 py-1 text-left ${isPortrait ? 'w-[57%]' : 'w-[66%]'}`}>Ürün Adı</th>
-                      <th className={`border border-slate-900 px-1.5 py-1 text-right ${isPortrait ? 'w-[17%]' : 'w-[13%]'}`}>Adet</th>
+                    <tr className="border-b border-slate-900">
+                      <th className={`px-1 py-0.5 text-left font-bold ${isPortrait ? 'w-[25%]' : 'w-[20%]'}`}>Lot</th>
+                      <th className={`px-1 py-0.5 text-left font-bold ${isPortrait ? 'w-[59%]' : 'w-[68%]'}`}>Ürün Adı</th>
+                      <th className={`px-1 py-0.5 text-right font-bold ${isPortrait ? 'w-[16%]' : 'w-[12%]'}`}>Adet</th>
                     </tr>
                   </thead>
                   <tbody>
                     {t.items.length === 0 ? (
                       <tr>
-                        <td colSpan={3} className="border border-slate-900 px-2 py-3 text-center italic text-slate-500">Boş Koli Konumu</td>
+                        <td colSpan={3} className="px-2 py-3 text-center italic text-slate-500">Boş Koli Konumu</td>
                       </tr>
                     ) : (
                       t.items.map(item => (
                         <tr key={item.id}>
-                          <td className="truncate border border-slate-900 px-1.5 py-1 font-mono text-[9.5px] font-bold">
+                          <td className={`truncate px-1 font-mono font-bold ${denseXs ? 'py-0 text-[8px]' : denseSm ? 'py-[1px] text-[9px]' : 'py-0.5 text-[9.5px]'}`}>
                             {item.lotNumber}
                           </td>
-                          <td className="truncate border border-slate-900 px-1.5 py-1 font-medium">
+                          <td className={`truncate px-1 font-medium ${denseXs ? 'py-0' : denseSm ? 'py-[1px]' : 'py-0.5'}`}>
                             {item.productName || '—'}
                           </td>
-                          <td className="whitespace-nowrap border border-slate-900 px-1.5 py-1 text-right font-bold tabular-nums">
+                          <td className={`whitespace-nowrap px-1 text-right font-bold tabular-nums ${denseXs ? 'py-0' : denseSm ? 'py-[1px]' : 'py-0.5'}`}>
                             {item.quantity.toLocaleString('tr-TR')}
                           </td>
                         </tr>
