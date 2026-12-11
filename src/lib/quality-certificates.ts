@@ -33,6 +33,8 @@ export type CertificateCustomLabels = {
   leakOk?: string;
   leakNok?: string;
   leakResult?: string;
+  grain?: string;
+  sampleQuantity?: string;
 };
 
 export type QualityCertificateSigner = {
@@ -57,6 +59,7 @@ export type QualityCertificateTemplate = {
   extraInfoFields?: [CertificateExtraInfoField, CertificateExtraInfoField];
   certificatePrefix: string;
   sampleQuantity: number;
+  sampleQuantityText?: string;
   dimensions: {
     fullLength: MinMaxRange;
     fullLengthLabel?: string;

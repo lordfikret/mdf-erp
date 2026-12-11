@@ -75,7 +75,7 @@ function QualityCertificateListPage({
           <tr>
             <th className="qc-yellow">CERTIFICATE NUMBER</th>
             <th className="qc-yellow">LOT NUMBER</th>
-            <th className="qc-yellow">GRAIN</th>
+            <th className="qc-yellow">{(ctx.template.labels?.grain?.trim() || 'GRAIN').toUpperCase()}</th>
             <th className="qc-yellow">QTY. PCS</th>
             <th className="qc-yellow">PALLET</th>
           </tr>
@@ -177,14 +177,14 @@ function QualityCertificateSheetPage({
           <tr>
             <td className="qc-lbl">Lot #</td>
             <td className="qc-val">{row.lotNumber}</td>
-            <td className="qc-lbl">Grain</td>
+            <td className="qc-lbl">{template.labels?.grain?.trim() || 'Grain'}</td>
             <td className="qc-val">{ctx.grain}</td>
           </tr>
           <tr>
             <td className="qc-lbl">Lot Quantity</td>
             <td className="qc-val">{row.quantity.toLocaleString('tr-TR')} pcs</td>
-            <td className="qc-lbl">Sample Quantity</td>
-            <td className="qc-val">{template.sampleQuantity} pcs</td>
+            <td className="qc-lbl">{template.labels?.sampleQuantity?.trim() || 'Sample Quantity'}</td>
+            <td className="qc-val">{template.sampleQuantityText?.trim() || `${template.sampleQuantity} pcs`}</td>
           </tr>
           {(template.extraInfoFields?.[0]?.enabled || template.extraInfoFields?.[1]?.enabled) && (
             <tr>
@@ -944,12 +944,42 @@ export function QualityCertificatesDialog({
                   <Input className="h-9 text-xs" value={activeTemplate.productName} onChange={e => updateActiveTemplate(prev => ({ ...prev, productName: e.target.value }))} />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs">Grain</Label>
-                  <Input className="h-9 font-mono text-xs" value={activeTemplate.grain} onChange={e => updateActiveTemplate(prev => ({ ...prev, grain: e.target.value }))} />
-                </div>
-                <div className="space-y-1">
                   <Label className="text-xs">Tech. Draw. #</Label>
                   <Input className="h-9 font-mono text-xs" value={activeTemplate.techDrawNumber} onChange={e => updateActiveTemplate(prev => ({ ...prev, techDrawNumber: e.target.value }))} />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Grain (Başlık / Değer)</Label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <Input
+                      className="h-9 text-xs font-medium text-muted-foreground"
+                      value={activeTemplate.labels?.grain ?? 'Grain'}
+                      onChange={e => updateActiveTemplate(prev => ({ ...prev, labels: { ...prev.labels, grain: e.target.value } }))}
+                      placeholder="Grain"
+                    />
+                    <Input
+                      className="h-9 font-mono text-xs"
+                      value={activeTemplate.grain}
+                      onChange={e => updateActiveTemplate(prev => ({ ...prev, grain: e.target.value }))}
+                      placeholder="115"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1 sm:col-span-2 lg:col-span-2">
+                  <Label className="text-xs">Sample Quantity (Başlık / Raporda Yazacak Değer)</Label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <Input
+                      className="h-9 text-xs font-medium text-muted-foreground"
+                      value={activeTemplate.labels?.sampleQuantity ?? 'Sample Quantity'}
+                      onChange={e => updateActiveTemplate(prev => ({ ...prev, labels: { ...prev.labels, sampleQuantity: e.target.value } }))}
+                      placeholder="Sample Quantity"
+                    />
+                    <Input
+                      className="h-9 text-xs"
+                      value={activeTemplate.sampleQuantityText ?? ''}
+                      onChange={e => updateActiveTemplate(prev => ({ ...prev, sampleQuantityText: e.target.value }))}
+                      placeholder={`${activeTemplate.sampleQuantity} pcs`}
+                    />
+                  </div>
                 </div>
                 <div className="space-y-2 border-t pt-2.5 sm:col-span-2 lg:col-span-4">
                   <span className="text-xs font-semibold text-muted-foreground">Üst Bilgi Tablosu Ek Alanları (İsteğe Bağlı — En Fazla 2 Alan)</span>
