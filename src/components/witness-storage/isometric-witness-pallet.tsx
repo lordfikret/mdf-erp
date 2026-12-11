@@ -61,6 +61,7 @@ export function IsometricWitnessPallet({
   const baseY = 186 + extraTopSpace;
   const scaleX = 25.5 * fitFactor;
   const scaleY = 13.4 * fitFactor;
+  const isoAngleDeg = (Math.atan2(scaleY, scaleX) * 180) / Math.PI;
 
   // Gerçekçi 3D İzometrik Projeksiyon
   const project = (x: number, y: number, z = 0): [number, number] => [
@@ -224,6 +225,8 @@ export function IsometricWitnessPallet({
 
                 const cx = (slot.x0 + slot.x1) / 2;
                 const cy = (slot.y0 + slot.y1) / 2;
+                const isVertical = slot.zone === 'middle' || slot.zone === 'front';
+                const labelAngle = isVertical ? -isoAngleDeg : isoAngleDeg;
 
                 // BOŞ KONUM: Hayalet (yarı saydam ince 3D izometrik çerçeve) + net etiket
                 if (!isOccupied) {
@@ -277,8 +280,10 @@ export function IsometricWitnessPallet({
                       />
                       <text
                         x={center[0]}
-                        y={center[1] + 3.2}
+                        y={center[1]}
                         textAnchor="middle"
+                        dominantBaseline="central"
+                        transform={`rotate(${labelAngle.toFixed(2)}, ${center[0].toFixed(1)}, ${center[1].toFixed(1)})`}
                         fill={isSelected ? '#1d4ed8' : '#0f172a'}
                         stroke="#ffffff"
                         strokeWidth="2.8"
@@ -319,7 +324,6 @@ export function IsometricWitnessPallet({
                 const side = [top[1], top[2], project(slot.x1, slot.y1, bZ), project(slot.x1, slot.y0, bZ)];
                 const center = project(cx, cy, tZ);
 
-                const isVertical = slot.zone === 'middle' || slot.zone === 'front';
                 const tape = isVertical
                   ? [
                       project(slot.x0 + 0.06, cy - 0.15, tZ + 0.15),
@@ -367,11 +371,12 @@ export function IsometricWitnessPallet({
                     <path d={`M ${sideSeamTop[0]} ${sideSeamTop[1]} L ${sideSeamBot[0]} ${sideSeamBot[1]}`} stroke="#442510" strokeOpacity="0.28" strokeWidth="0.65" />
                     <polygon points={poly(frontLabel)} fill="#fffdf8" stroke="#7c5a35" strokeWidth="0.4" opacity="0.92" />
                     {isCurrentLayer && (
-                      <>
+                      <g transform={`rotate(${labelAngle.toFixed(2)}, ${center[0].toFixed(1)}, ${center[1].toFixed(1)})`}>
                         <text
                           x={center[0]}
-                          y={center[1] + 3.2}
+                          y={center[1]}
                           textAnchor="middle"
+                          dominantBaseline="central"
                           fill={isSelected ? '#1d4ed8' : '#0f172a'}
                           stroke="#ffffff"
                           strokeWidth="3"
@@ -385,20 +390,21 @@ export function IsometricWitnessPallet({
                         {isVertical && (
                           <text
                             x={center[0]}
-                            y={center[1] + 14}
+                            y={center[1] + 10.5}
                             textAnchor="middle"
+                            dominantBaseline="central"
                             fill="#0f172a"
                             stroke="#ffffff"
                             strokeWidth="2.4"
                             paintOrder="stroke"
-                            fontSize="8"
+                            fontSize="7.8"
                             fontWeight="800"
                             style={{ pointerEvents: 'none' }}
                           >
                             {qty.toLocaleString('tr-TR')} ad
                           </text>
                         )}
-                      </>
+                      </g>
                     )}
                   </g>
                 );
