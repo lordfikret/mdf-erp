@@ -173,38 +173,12 @@ export function buildWitnessPalletGeometry(
 
   const frontDepth = Math.max(0.85, Math.min(boxLong, halfY - 0.3));
 
-  // 1..S: Sol yan (arkadan öne)
-  for (let i = 0; i < sideCount; i += 1) {
-    const y0 = startY + i * rowStep;
-    slots.push({
-      slotNumber: i + 1,
-      zone: 'left',
-      x0: -sideOuterX,
-      x1: -sideInnerX,
-      y0,
-      y1: y0 + rowDepth,
-    });
-  }
-
-  // S+1..S+F: Ön ara (soldan sağa)
-  for (let i = 0; i < frontCount; i += 1) {
-    const x0 = -middleHalfX + i * frontStep;
-    slots.push({
-      slotNumber: sideCount + 1 + i,
-      zone: 'front',
-      x0,
-      x1: x0 + frontBoxWidth,
-      y0: halfY - frontDepth,
-      y1: halfY,
-    });
-  }
-
-  // S+F+1..2S+F: Sağ yan (önden arkaya)
+  // 1..S: Sağ yan (en alt ön köşeden sağ arkaya doğru)
   for (let i = 0; i < sideCount; i += 1) {
     const rowFromBack = sideCount - 1 - i;
     const y0 = startY + rowFromBack * rowStep;
     slots.push({
-      slotNumber: sideCount + frontCount + 1 + i,
+      slotNumber: i + 1,
       zone: 'right',
       x0: sideInnerX,
       x1: sideOuterX,
@@ -213,17 +187,43 @@ export function buildWitnessPalletGeometry(
     });
   }
 
-  // 2S+F+1..2S+2F: Arka ara (sağdan sola)
+  // S+1..S+F: Arka ara (sağdan sola)
   for (let i = 0; i < frontCount; i += 1) {
     const colFromLeft = frontCount - 1 - i;
     const x0 = -middleHalfX + colFromLeft * frontStep;
     slots.push({
-      slotNumber: sideCount * 2 + frontCount + 1 + i,
+      slotNumber: sideCount + 1 + i,
       zone: 'middle',
       x0,
       x1: x0 + frontBoxWidth,
       y0: -halfY,
       y1: -halfY + frontDepth,
+    });
+  }
+
+  // S+F+1..2S+F: Sol yan (üst köşeden sol öne doğru)
+  for (let i = 0; i < sideCount; i += 1) {
+    const y0 = startY + i * rowStep;
+    slots.push({
+      slotNumber: sideCount + frontCount + 1 + i,
+      zone: 'left',
+      x0: -sideOuterX,
+      x1: -sideInnerX,
+      y0,
+      y1: y0 + rowDepth,
+    });
+  }
+
+  // 2S+F+1..2S+2F: Ön ara (soldan sağa, 1 numaraya dönerek halkayı tamamlar)
+  for (let i = 0; i < frontCount; i += 1) {
+    const x0 = -middleHalfX + i * frontStep;
+    slots.push({
+      slotNumber: sideCount * 2 + frontCount + 1 + i,
+      zone: 'front',
+      x0,
+      x1: x0 + frontBoxWidth,
+      y0: halfY - frontDepth,
+      y1: halfY,
     });
   }
 
