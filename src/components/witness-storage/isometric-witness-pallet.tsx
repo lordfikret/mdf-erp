@@ -289,24 +289,13 @@ export function IsometricWitnessPallet({
                         transform={`rotate(${labelAngle.toFixed(2)}, ${center[0].toFixed(1)}, ${center[1].toFixed(1)})`}
                         style={{ pointerEvents: 'none' }}
                       >
-                        <rect
-                          x={center[0] - (slotCode.length >= 3 ? 15 : 12)}
-                          y={center[1] - 7}
-                          width={slotCode.length >= 3 ? 30 : 24}
-                          height={14}
-                          rx="3.5"
-                          fill={isSelected ? '#2563eb' : '#ffffff'}
-                          fillOpacity={isSelected ? 0.95 : 0.9}
-                          stroke={isSelected ? '#1d4ed8' : '#cbd5e1'}
-                          strokeWidth="0.7"
-                        />
                         <text
                           x={center[0]}
                           y={center[1] + 0.5}
                           textAnchor="middle"
                           dominantBaseline="central"
-                          fill={isSelected ? '#ffffff' : '#0f172a'}
-                          fontSize="10.5"
+                          fill={isSelected ? '#1d4ed8' : '#1e293b'}
+                          fontSize="11.5"
                           fontWeight="800"
                           fontFamily="ui-sans-serif, system-ui, -apple-system, sans-serif"
                           letterSpacing="0.02em"
@@ -395,25 +384,14 @@ export function IsometricWitnessPallet({
                         transform={`rotate(${labelAngle.toFixed(2)}, ${center[0].toFixed(1)}, ${center[1].toFixed(1)})`}
                         style={{ pointerEvents: 'none' }}
                       >
-                        <rect
-                          x={center[0] - (slotCode.length >= 3 ? 16 : 13)}
-                          y={center[1] - 7.5}
-                          width={slotCode.length >= 3 ? 32 : 26}
-                          height={15}
-                          rx="3.5"
-                          fill={isSelected ? '#1d4ed8' : '#ffffff'}
-                          fillOpacity="0.95"
-                          stroke={isSelected ? '#1e3a8a' : theme.stroke}
-                          strokeWidth="0.8"
-                        />
                         <text
                           x={center[0]}
                           y={center[1] + 0.5}
                           textAnchor="middle"
                           dominantBaseline="central"
-                          fill={isSelected ? '#ffffff' : '#0f172a'}
-                          fontSize="11"
-                          fontWeight="800"
+                          fill={isSelected ? '#1d4ed8' : '#0f172a'}
+                          fontSize="12"
+                          fontWeight="900"
                           fontFamily="ui-sans-serif, system-ui, -apple-system, sans-serif"
                           letterSpacing="0.02em"
                         >
