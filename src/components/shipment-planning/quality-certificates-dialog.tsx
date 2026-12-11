@@ -1751,14 +1751,14 @@ export function QualityCertificatesDialog({
                         {activeTemplate.hardness.imageDataUrl ? 'Görseli Değiştir' : 'Teknik Görsel Ekle'}
                         <input
                           type="file"
-                          accept="image/png,image/jpeg,image/webp"
+                          accept="image/png,image/jpeg,image/webp,image/svg+xml"
                           className="hidden"
                           onChange={async e => {
                             const file = e.target.files?.[0];
                             e.target.value = '';
                             if (!file) return;
                             try {
-                              const dataUrl = await resizeImageToSignatureDataUrl(file, 720, 320);
+                              const dataUrl = await resizeImageToSignatureDataUrl(file, 1400, 700);
                               updateActiveTemplate(prev => ({
                                 ...prev,
                                 hardness: {
@@ -2167,8 +2167,13 @@ export function QualityCertificatesDialog({
 function resizeImageToSignatureDataUrl(file: File, maxW = 360, maxH = 120): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('İmza dosyası okunamadı.'));
+    reader.onerror = () => reject(new Error('Görsel dosyası okunamadı.'));
     reader.onload = () => {
+      const result = String(reader.result || '');
+      if (file.type === 'image/svg+xml') {
+        resolve(result);
+        return;
+      }
       const img = new Image();
       img.onerror = () => reject(new Error('Geçersiz görsel dosyası.'));
       img.onload = () => {
@@ -2180,11 +2185,13 @@ function resizeImageToSignatureDataUrl(file: File, maxW = 360, maxH = 120): Prom
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         if (!ctx) return reject(new Error('Canvas başlatılamadı.'));
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.clearRect(0, 0, w, h);
         ctx.drawImage(img, 0, 0, w, h);
         resolve(canvas.toDataURL('image/png'));
       };
-      img.src = String(reader.result || '');
+      img.src = result;
     };
     reader.readAsDataURL(file);
   });
