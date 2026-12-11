@@ -51,17 +51,24 @@ export function IsometricWitnessPallet({
   const { pxMin, pxMax, pyMin, pyMax } = geometry;
   const activeLayerIndex = Math.max(0, pallet.layers.indexOf(layer));
   const span = Math.max(5.5, pxMax + pyMax);
-  const fitFactor = Math.min(1.16, 10.65 / span);
-  const layerStepZ = Math.round(22 * Math.max(0.75, Math.min(1, fitFactor)));
-  const boxHeight = Math.round(20 * Math.max(0.75, Math.min(1, fitFactor)));
+  const fitFactor = Math.min(1.22, 11.4 / span);
+  const layerStepZ = Math.round(23 * Math.max(0.78, Math.min(1, fitFactor)));
+  const boxHeight = Math.round(21 * Math.max(0.78, Math.min(1, fitFactor)));
   const extraTopSpace = activeLayerIndex * layerStepZ;
-  const width = 580;
-  const height = 365 + extraTopSpace;
-  const originX = 290;
-  const baseY = 186 + extraTopSpace;
-  const scaleX = 25.5 * fitFactor;
-  const scaleY = 13.4 * fitFactor;
+  const scaleX = 27.5 * fitFactor;
+  const scaleY = 14.4 * fitFactor;
   const isoAngleDeg = (Math.atan2(scaleY, scaleX) * 180) / Math.PI;
+
+  // Palet sınırlarına göre sıkı ve dengeli SVG viewBox (boş kenarları minimize eder)
+  const halfProjW = (pxMax + pyMax) * scaleX;
+  const halfProjH = (pxMax + pyMax) * scaleY;
+  const padX = 22;
+  const padTop = 30;
+  const padBottom = 34;
+  const width = Math.ceil(halfProjW * 2 + padX * 2);
+  const height = Math.ceil(halfProjH * 2 + padTop + padBottom + extraTopSpace);
+  const originX = width / 2;
+  const baseY = padTop + halfProjH + extraTopSpace;
 
   // Gerçekçi 3D İzometrik Projeksiyon
   const project = (x: number, y: number, z = 0): [number, number] => [
@@ -105,10 +112,10 @@ export function IsometricWitnessPallet({
   const capacity = Math.max(1, settings.boxCapacity || 1000);
 
   return (
-    <div className="relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-50 via-white to-slate-100/80 p-2.5 dark:from-slate-900 dark:via-slate-900/95 dark:to-slate-950">
+    <div className="relative overflow-hidden rounded-xl border bg-gradient-to-b from-slate-50 via-white to-slate-100/80 p-2 dark:from-slate-900 dark:via-slate-900/95 dark:to-slate-950">
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="mx-auto block w-full max-w-[490px] select-none"
+        className="mx-auto block w-full max-w-[680px] select-none"
         role="img"
         aria-label={`${pallet.name} ${layer} katı 3D izometrik şahit numune paleti`}
       >
@@ -130,7 +137,7 @@ export function IsometricWitnessPallet({
         </defs>
 
         <rect width={width} height={height} rx="14" fill={`url(#iso-bg-${pallet.id})`} />
-        <ellipse cx={originX} cy={height - 18} rx="225" ry="11" fill="#0f172a" opacity="0.12" />
+        <ellipse cx={originX} cy={height - 14} rx={Math.round(halfProjW * 0.88)} ry="12" fill="#0f172a" opacity="0.11" />
 
         {/* Gerçekçi Ahşap Euro Palet Tabanı */}
         <g filter={`url(#iso-shadow-${pallet.id})`}>
@@ -254,46 +261,59 @@ export function IsometricWitnessPallet({
                       <polygon
                         points={poly(front)}
                         fill={isSelected ? '#93c5fd' : '#e2e8f0'}
-                        fillOpacity={isSelected ? 0.5 : 0.16}
+                        fillOpacity={isSelected ? 0.72 : 0.52}
                         stroke={isSelected ? '#2563eb' : '#64748b'}
-                        strokeOpacity={isSelected ? 1 : 0.45}
-                        strokeWidth={isSelected ? 1.5 : 0.75}
-                        strokeDasharray="3 2.5"
+                        strokeOpacity={isSelected ? 1 : 0.65}
+                        strokeWidth={isSelected ? 1.6 : 0.85}
+                        strokeDasharray={isSelected ? undefined : '3 2.5'}
                       />
                       <polygon
                         points={poly(side)}
                         fill={isSelected ? '#60a5fa' : '#cbd5e1'}
-                        fillOpacity={isSelected ? 0.5 : 0.16}
+                        fillOpacity={isSelected ? 0.72 : 0.52}
                         stroke={isSelected ? '#2563eb' : '#64748b'}
-                        strokeOpacity={isSelected ? 1 : 0.45}
-                        strokeWidth={isSelected ? 1.5 : 0.75}
-                        strokeDasharray="3 2.5"
+                        strokeOpacity={isSelected ? 1 : 0.65}
+                        strokeWidth={isSelected ? 1.6 : 0.85}
+                        strokeDasharray={isSelected ? undefined : '3 2.5'}
                       />
                       <polygon
                         points={poly(top)}
-                        fill={isSelected ? '#dbeafe' : '#ffffff'}
-                        fillOpacity={isSelected ? 0.8 : 0.34}
+                        fill={isSelected ? '#dbeafe' : '#f8fafc'}
+                        fillOpacity={isSelected ? 0.94 : 0.76}
                         stroke={isSelected ? '#2563eb' : '#64748b'}
-                        strokeOpacity={isSelected ? 1 : 0.58}
-                        strokeWidth={isSelected ? 1.8 : 0.85}
-                        strokeDasharray="3 2.5"
+                        strokeOpacity={isSelected ? 1 : 0.75}
+                        strokeWidth={isSelected ? 2 : 0.95}
+                        strokeDasharray={isSelected ? undefined : '3 2.5'}
                       />
-                      <text
-                        x={center[0]}
-                        y={center[1]}
-                        textAnchor="middle"
-                        dominantBaseline="central"
+                      <g
                         transform={`rotate(${labelAngle.toFixed(2)}, ${center[0].toFixed(1)}, ${center[1].toFixed(1)})`}
-                        fill={isSelected ? '#1d4ed8' : '#0f172a'}
-                        stroke="#ffffff"
-                        strokeWidth="2.8"
-                        paintOrder="stroke"
-                        fontSize="10"
-                        fontWeight="800"
                         style={{ pointerEvents: 'none' }}
                       >
-                        {slotCode}
-                      </text>
+                        <rect
+                          x={center[0] - (slotCode.length >= 3 ? 15 : 12)}
+                          y={center[1] - 7}
+                          width={slotCode.length >= 3 ? 30 : 24}
+                          height={14}
+                          rx="3.5"
+                          fill={isSelected ? '#2563eb' : '#ffffff'}
+                          fillOpacity={isSelected ? 0.95 : 0.9}
+                          stroke={isSelected ? '#1d4ed8' : '#cbd5e1'}
+                          strokeWidth="0.7"
+                        />
+                        <text
+                          x={center[0]}
+                          y={center[1] + 0.5}
+                          textAnchor="middle"
+                          dominantBaseline="central"
+                          fill={isSelected ? '#ffffff' : '#0f172a'}
+                          fontSize="10.5"
+                          fontWeight="800"
+                          fontFamily="ui-sans-serif, system-ui, -apple-system, sans-serif"
+                          letterSpacing="0.02em"
+                        >
+                          {slotCode}
+                        </text>
+                      </g>
                     </g>
                   );
                 }
@@ -371,39 +391,34 @@ export function IsometricWitnessPallet({
                     <path d={`M ${sideSeamTop[0]} ${sideSeamTop[1]} L ${sideSeamBot[0]} ${sideSeamBot[1]}`} stroke="#442510" strokeOpacity="0.28" strokeWidth="0.65" />
                     <polygon points={poly(frontLabel)} fill="#fffdf8" stroke="#7c5a35" strokeWidth="0.4" opacity="0.92" />
                     {isCurrentLayer && (
-                      <g transform={`rotate(${labelAngle.toFixed(2)}, ${center[0].toFixed(1)}, ${center[1].toFixed(1)})`}>
+                      <g
+                        transform={`rotate(${labelAngle.toFixed(2)}, ${center[0].toFixed(1)}, ${center[1].toFixed(1)})`}
+                        style={{ pointerEvents: 'none' }}
+                      >
+                        <rect
+                          x={center[0] - (slotCode.length >= 3 ? 16 : 13)}
+                          y={center[1] - 7.5}
+                          width={slotCode.length >= 3 ? 32 : 26}
+                          height={15}
+                          rx="3.5"
+                          fill={isSelected ? '#1d4ed8' : '#ffffff'}
+                          fillOpacity="0.95"
+                          stroke={isSelected ? '#1e3a8a' : theme.stroke}
+                          strokeWidth="0.8"
+                        />
                         <text
                           x={center[0]}
-                          y={center[1]}
+                          y={center[1] + 0.5}
                           textAnchor="middle"
                           dominantBaseline="central"
-                          fill={isSelected ? '#1d4ed8' : '#0f172a'}
-                          stroke="#ffffff"
-                          strokeWidth="3"
-                          paintOrder="stroke"
-                          fontSize="10.5"
-                          fontWeight="900"
-                          style={{ pointerEvents: 'none' }}
+                          fill={isSelected ? '#ffffff' : '#0f172a'}
+                          fontSize="11"
+                          fontWeight="800"
+                          fontFamily="ui-sans-serif, system-ui, -apple-system, sans-serif"
+                          letterSpacing="0.02em"
                         >
                           {slotCode}
                         </text>
-                        {isVertical && (
-                          <text
-                            x={center[0]}
-                            y={center[1] + 10.5}
-                            textAnchor="middle"
-                            dominantBaseline="central"
-                            fill="#0f172a"
-                            stroke="#ffffff"
-                            strokeWidth="2.4"
-                            paintOrder="stroke"
-                            fontSize="7.8"
-                            fontWeight="800"
-                            style={{ pointerEvents: 'none' }}
-                          >
-                            {qty.toLocaleString('tr-TR')} ad
-                          </text>
-                        )}
                       </g>
                     )}
                   </g>
