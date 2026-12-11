@@ -2,7 +2,8 @@
 
 import * as React from 'react';
 import {
-  WITNESS_PALLET_22_SLOTS,
+  buildWitnessPalletGeometry,
+  getEffectivePalletLayout,
   getSlotExpiryStatus,
   getSlotQuantity,
   type WitnessStoragePallet,
@@ -43,16 +44,23 @@ export function IsometricWitnessPallet({
   matchedSlotCodes?: Set<string>;
   onSelectSlot: (slotCode: string) => void;
 }) {
+  const geometry = React.useMemo(
+    () => buildWitnessPalletGeometry(getEffectivePalletLayout(pallet)),
+    [pallet]
+  );
+  const { pxMin, pxMax, pyMin, pyMax } = geometry;
   const activeLayerIndex = Math.max(0, pallet.layers.indexOf(layer));
-  const layerStepZ = 22;
-  const boxHeight = 20;
+  const span = Math.max(5.5, pxMax + pyMax);
+  const fitFactor = Math.min(1.16, 10.65 / span);
+  const layerStepZ = Math.round(22 * Math.max(0.75, Math.min(1, fitFactor)));
+  const boxHeight = Math.round(20 * Math.max(0.75, Math.min(1, fitFactor)));
   const extraTopSpace = activeLayerIndex * layerStepZ;
   const width = 580;
   const height = 365 + extraTopSpace;
   const originX = 290;
   const baseY = 186 + extraTopSpace;
-  const scaleX = 25.5;
-  const scaleY = 13.4;
+  const scaleX = 25.5 * fitFactor;
+  const scaleY = 13.4 * fitFactor;
 
   // Gerçekçi 3D İzometrik Projeksiyon
   const project = (x: number, y: number, z = 0): [number, number] => [
@@ -60,10 +68,6 @@ export function IsometricWitnessPallet({
     baseY + (x + y) * scaleY - z,
   ];
 
-  const pxMin = -5.2;
-  const pxMax = 5.2;
-  const pyMin = -5.45;
-  const pyMax = 5.45;
   const pThick = 12;
 
   const palletTop = [
@@ -88,12 +92,12 @@ export function IsometricWitnessPallet({
   // İzometrik arkadan öne (painter's algorithm) çizim sırası
   const orderedSlots = React.useMemo(
     () =>
-      [...WITNESS_PALLET_22_SLOTS].sort((a, b) => {
+      [...geometry.slots].sort((a, b) => {
         const depthA = (a.x0 + a.x1) / 2 + (a.y0 + a.y1) / 2;
         const depthB = (b.x0 + b.x1) / 2 + (b.y0 + b.y1) / 2;
         return depthA - depthB;
       }),
-    []
+    [geometry.slots]
   );
 
   const visibleLayers = pallet.layers.slice(0, activeLayerIndex + 1);
@@ -140,7 +144,7 @@ export function IsometricWitnessPallet({
             return <path key={`slat-${idx}`} d={`M ${start[0]} ${start[1]} L ${end[0]} ${end[1]}`} stroke="#754522" strokeWidth="1" strokeOpacity="0.45" />;
           })}
           {/* Ön ve yan forklift açıklıkları */}
-          {[[-3.55, -1.05], [1.05, 3.55]].map(([x0, x1], idx) => (
+          {[[-pxMax * 0.68, -pxMax * 0.2], [pxMax * 0.2, pxMax * 0.68]].map(([x0, x1], idx) => (
             <polygon
               key={`f-open-${idx}`}
               points={poly([project(x0, pyMax, -2), project(x1, pyMax, -2), project(x1, pyMax, -10.5), project(x0, pyMax, -10.5)])}
@@ -148,7 +152,7 @@ export function IsometricWitnessPallet({
               opacity="0.92"
             />
           ))}
-          {[[-3.7, -1.15], [1.15, 3.7]].map(([y0, y1], idx) => (
+          {[[-pyMax * 0.68, -pyMax * 0.21], [pyMax * 0.21, pyMax * 0.68]].map(([y0, y1], idx) => (
             <polygon
               key={`s-open-${idx}`}
               points={poly([project(pxMax, y0, -2), project(pxMax, y1, -2), project(pxMax, y1, -10.5), project(pxMax, y0, -10.5)])}

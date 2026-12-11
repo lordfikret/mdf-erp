@@ -25,17 +25,21 @@ import { getShipmentWitnessLots, groupPalletAllocations } from '@/lib/shipment-p
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import {
+  DEFAULT_WITNESS_PALLET_LAYOUT,
   DEFAULT_WITNESS_STORAGE_SETTINGS,
-  WITNESS_PALLET_22_SLOTS,
   addMonthsIso,
+  buildWitnessPalletGeometry,
   createDefaultWitnessStorageState,
+  getEffectivePalletLayout,
   getEffectivePalletSettings,
   getNextLayerLetter,
+  getPalletSlotsPerLayer,
   getSlotExpiryStatus,
   getSlotQuantity,
   saveWitnessPalletStorage,
   subscribeWitnessPalletStorage,
   type WitnessCirculationLog,
+  type WitnessPalletLayout,
   type WitnessPalletStorageState,
   type WitnessSlotItem,
   type WitnessStoragePallet,
@@ -90,6 +94,7 @@ export default function WitnessSamplePalletStoragePage() {
 
   // Diyaloglar
   const [settingsPallet, setSettingsPallet] = React.useState<WitnessStoragePallet | null>(null);
+  const [addPalletOpen, setAddPalletOpen] = React.useState(false);
   const [historyOpen, setHistoryOpen] = React.useState(false);
   const [placeOpen, setPlaceOpen] = React.useState(false);
   const [editItem, setEditItem] = React.useState<WitnessSlotItem | null>(null);
@@ -170,7 +175,8 @@ export default function WitnessSamplePalletStoragePage() {
         const layer = upperCode.replace(/\d+$/, '');
         const num = Number(upperCode.replace(/^[A-Z]+/, ''));
         const key = `${pallet.id}:${upperCode}`;
-        if (!seen.has(key) && pallet.layers.includes(layer) && num >= 1 && num <= 22) {
+        const maxSlot = getPalletSlotsPerLayer(pallet);
+        if (!seen.has(key) && pallet.layers.includes(layer) && num >= 1 && num <= maxSlot) {
           seen.add(key);
           results.push({ pallet, layer, slotCode: upperCode, items: pallet.slots?.[upperCode] || [] });
         }
@@ -209,7 +215,7 @@ export default function WitnessSamplePalletStoragePage() {
     let expiringSlots = 0;
     for (const pallet of storage.pallets) {
       const pSettings = getEffectivePalletSettings(pallet, storage.settings);
-      totalSlots += pallet.layers.length * 22;
+      totalSlots += pallet.layers.length * getPalletSlotsPerLayer(pallet);
       for (const items of Object.values(pallet.slots || {})) {
         if (!items.length) continue;
         occupiedSlots += 1;
@@ -227,17 +233,25 @@ export default function WitnessSamplePalletStoragePage() {
   const selectedSlotItems = (selectedPallet && selectedSlotCode ? selectedPallet.slots?.[selectedSlotCode] : []) || [];
   const selectedSlotQty = getSlotQuantity(selectedSlotItems);
 
-  const handleAddPallet = async () => {
+  const handleCreatePallet = async (
+    name: string,
+    code: string,
+    layout: WitnessPalletLayout,
+    settings: WitnessStorageSettings
+  ) => {
     const nextNum = storage.pallets.length + 1;
     const newPallet: WitnessStoragePallet = {
       id: createId('WP'),
-      name: `Palet ${nextNum}`,
-      code: `SHN-P${String(nextNum).padStart(2, '0')}`,
+      name: name.trim() || `Palet ${nextNum}`,
+      code: code.trim(),
       layers: ['A', 'B'],
       slots: {},
+      layout,
+      settings,
       createdAt: new Date().toISOString(),
     };
     await persist({ ...storage, pallets: [...storage.pallets, newPallet] }, `${newPallet.name} eklendi`);
+    setAddPalletOpen(false);
   };
 
   const handleAddLayer = async (palletId: string) => {
@@ -275,7 +289,9 @@ export default function WitnessSamplePalletStoragePage() {
       const target = storage.pallets.find(p => p.id === deleteTarget.palletId);
       if (!target || target.layers.length <= 1) return;
       const layerPrefix = deleteTarget.layer;
-      const hasLayerItems = WITNESS_PALLET_22_SLOTS.some(s => (target.slots?.[`${layerPrefix}${s.slotNumber}`]?.length || 0) > 0);
+      const hasLayerItems = Object.entries(target.slots || {}).some(
+        ([code, items]) => code.replace(/\d+$/, '') === layerPrefix && items.length > 0
+      );
       if (hasLayerItems) {
         toast({ title: 'Dolu kat silinemez', description: 'Önce bu kattaki şahit numuneleri çıkarın veya taşıyın.', variant: 'destructive' });
         setDeleteTarget(null);
@@ -505,7 +521,7 @@ export default function WitnessSamplePalletStoragePage() {
             <History className="mr-1.5 h-3.5 w-3.5" />Sirkülasyon ({storage.logs.length})
           </Button>
           {canManage && (
-            <Button size="sm" className="h-8 text-xs" disabled={saving} onClick={handleAddPallet}>
+            <Button size="sm" className="h-8 text-xs" disabled={saving} onClick={() => setAddPalletOpen(true)}>
               <Plus className="mr-1.5 h-3.5 w-3.5" />Palet Ekle
             </Button>
           )}
@@ -541,7 +557,9 @@ export default function WitnessSamplePalletStoragePage() {
         {storage.pallets.map(pallet => {
           const activeLayer = getActiveLayer(pallet);
           const palletSettings = getEffectivePalletSettings(pallet, storage.settings);
-          const layerOccupied = WITNESS_PALLET_22_SLOTS.filter(s => (pallet.slots?.[`${activeLayer}${s.slotNumber}`]?.length || 0) > 0).length;
+          const palletLayout = getEffectivePalletLayout(pallet);
+          const palletSlots = buildWitnessPalletGeometry(palletLayout).slots;
+          const layerOccupied = palletSlots.filter(s => (pallet.slots?.[`${activeLayer}${s.slotNumber}`]?.length || 0) > 0).length;
           const isPalletEmpty = !Object.values(pallet.slots || {}).some(items => items.length > 0);
           const canDeletePallet = canManage && storage.pallets.length > 1 && isPalletEmpty;
           const canDeleteLayer = canManage && pallet.layers.length > 1 && layerOccupied === 0;
@@ -553,8 +571,13 @@ export default function WitnessSamplePalletStoragePage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <CardTitle className="text-base font-bold">{pallet.name}</CardTitle>
-                    <Badge variant="outline" className="font-mono text-[11px]">{pallet.code}</Badge>
-                    <Badge variant="secondary" className="text-[11px] tabular-nums">{layerOccupied}/22 dolu</Badge>
+                    {pallet.code?.trim() && (
+                      <Badge variant="outline" className="font-mono text-[11px]">{pallet.code}</Badge>
+                    )}
+                    <Badge variant="secondary" className="text-[11px] tabular-nums">{layerOccupied}/{palletSlots.length} dolu</Badge>
+                    <Badge variant="outline" className="text-[10px] tabular-nums text-muted-foreground" title={`Sol/Sağ: ${palletLayout.sideBoxCount}, Ön/Arka: ${palletLayout.frontBoxCount}`}>
+                      Yan {palletLayout.sideBoxCount} · Ön {palletLayout.frontBoxCount}
+                    </Badge>
                     <Badge variant="outline" className="text-[10px] tabular-nums text-muted-foreground">{palletSettings.boxCapacity.toLocaleString('tr-TR')} ad/koli</Badge>
                     {canManage && (
                       <Button
@@ -564,7 +587,7 @@ export default function WitnessSamplePalletStoragePage() {
                         className="h-7 w-7 text-muted-foreground hover:text-foreground"
                         disabled={saving}
                         onClick={() => setSettingsPallet(pallet)}
-                        title="Palet depo ayarları"
+                        title="Palet tasarımı ve depo ayarları"
                       >
                         <Settings2 className="h-3.5 w-3.5" />
                       </Button>
@@ -635,9 +658,9 @@ export default function WitnessSamplePalletStoragePage() {
                   onSelectSlot={slotCode => setSelectedTarget({ palletId: pallet.id, slotCode })}
                 />
 
-                {/* Hızlı 22 Konum Seçici (1..22) */}
-                <div className="grid grid-cols-11 gap-1">
-                  {WITNESS_PALLET_22_SLOTS.map(slot => {
+                {/* Hızlı Konum Seçici */}
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(36px,1fr))] gap-1">
+                  {palletSlots.map(slot => {
                     const code = `${activeLayer}${slot.slotNumber}`;
                     const items = pallet.slots?.[code] || [];
                     const isOccupied = items.length > 0;
@@ -773,21 +796,36 @@ export default function WitnessSamplePalletStoragePage() {
         </Card>
       )}
 
-      {/* Palet Depo Ayarları Modalı */}
+      {/* Palet Tasarımı ve Ayarları Modalı (Düzenle) */}
       <PalletSettingsDialog
+        mode="edit"
         pallet={settingsPallet}
         fallbackSettings={storage.settings}
         open={!!settingsPallet}
         onOpenChange={open => !open && setSettingsPallet(null)}
         saving={saving}
-        onSave={async (name, code, nextSettings) => {
+        onSave={async (name, code, nextLayout, nextSettings) => {
           if (!settingsPallet) return;
           const nextPallets = storage.pallets.map(p =>
-            p.id === settingsPallet.id ? { ...p, name: name.trim() || p.name, code: code.trim() || p.code, settings: nextSettings } : p
+            p.id === settingsPallet.id
+              ? { ...p, name: name.trim() || p.name, code: code.trim(), layout: nextLayout, settings: nextSettings }
+              : p
           );
-          await persist({ ...storage, pallets: nextPallets }, `${name.trim() || settingsPallet.name} ayarları kaydedildi`);
+          await persist({ ...storage, pallets: nextPallets }, `${name.trim() || settingsPallet.name} tasarımı ve ayarları kaydedildi`);
           setSettingsPallet(null);
         }}
+      />
+
+      {/* Yeni Palet Tasarla Modalı */}
+      <PalletSettingsDialog
+        mode="create"
+        pallet={null}
+        nextPalletNumber={storage.pallets.length + 1}
+        fallbackSettings={storage.settings}
+        open={addPalletOpen}
+        onOpenChange={setAddPalletOpen}
+        saving={saving}
+        onSave={handleCreatePallet}
       />
 
       {/* Numune Yerleştir Modalı */}
@@ -927,66 +965,144 @@ function KpiBox({ icon, label, value, tone }: { icon: React.ReactNode; label: st
 }
 
 function PalletSettingsDialog({
+  mode = 'edit',
   pallet,
+  nextPalletNumber = 1,
   fallbackSettings,
   open,
   onOpenChange,
   saving,
   onSave,
 }: {
+  mode?: 'create' | 'edit';
   pallet: WitnessStoragePallet | null;
+  nextPalletNumber?: number;
   fallbackSettings: WitnessStorageSettings;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   saving: boolean;
-  onSave: (name: string, code: string, next: WitnessStorageSettings) => Promise<void>;
+  onSave: (name: string, code: string, layout: WitnessPalletLayout, next: WitnessStorageSettings) => Promise<void>;
 }) {
   const effective = getEffectivePalletSettings(pallet, fallbackSettings);
   const [name, setName] = React.useState('');
   const [code, setCode] = React.useState('');
+  const [sideBoxCount, setSideBoxCount] = React.useState(String(DEFAULT_WITNESS_PALLET_LAYOUT.sideBoxCount));
+  const [frontBoxCount, setFrontBoxCount] = React.useState(String(DEFAULT_WITNESS_PALLET_LAYOUT.frontBoxCount));
   const [boxCapacity, setBoxCapacity] = React.useState(String(effective.boxCapacity));
   const [retentionMonths, setRetentionMonths] = React.useState(String(effective.retentionMonths));
   const [warningDays, setWarningDays] = React.useState(String(effective.warningDaysBeforeExpiry));
 
   React.useEffect(() => {
-    if (!open || !pallet) return;
+    if (!open) return;
+    if (mode === 'create') {
+      setName(`Palet ${nextPalletNumber}`);
+      setCode('');
+      setSideBoxCount(String(DEFAULT_WITNESS_PALLET_LAYOUT.sideBoxCount));
+      setFrontBoxCount(String(DEFAULT_WITNESS_PALLET_LAYOUT.frontBoxCount));
+      setBoxCapacity(String(fallbackSettings.boxCapacity || DEFAULT_WITNESS_STORAGE_SETTINGS.boxCapacity));
+      setRetentionMonths(String(fallbackSettings.retentionMonths || DEFAULT_WITNESS_STORAGE_SETTINGS.retentionMonths));
+      setWarningDays(String(fallbackSettings.warningDaysBeforeExpiry || DEFAULT_WITNESS_STORAGE_SETTINGS.warningDaysBeforeExpiry));
+      return;
+    }
+    if (!pallet) return;
     const eff = getEffectivePalletSettings(pallet, fallbackSettings);
+    const lay = getEffectivePalletLayout(pallet);
     setName(pallet.name);
-    setCode(pallet.code);
+    setCode(pallet.code || '');
+    setSideBoxCount(String(lay.sideBoxCount));
+    setFrontBoxCount(String(lay.frontBoxCount));
     setBoxCapacity(String(eff.boxCapacity || DEFAULT_WITNESS_STORAGE_SETTINGS.boxCapacity));
     setRetentionMonths(String(eff.retentionMonths || DEFAULT_WITNESS_STORAGE_SETTINGS.retentionMonths));
     setWarningDays(String(eff.warningDaysBeforeExpiry || DEFAULT_WITNESS_STORAGE_SETTINGS.warningDaysBeforeExpiry));
-  }, [open, pallet, fallbackSettings]);
+  }, [open, mode, pallet, nextPalletNumber, fallbackSettings]);
+
+  const parsedSide = Math.max(2, Math.min(20, Math.floor(Number(sideBoxCount) || 2)));
+  const parsedFront = Math.max(0, Math.min(10, Math.floor(Number(frontBoxCount) || 0)));
+  const totalPerLayer = parsedSide * 2 + parsedFront * 2;
+
+  const hiddenOccupiedCount = React.useMemo(() => {
+    if (mode !== 'edit' || !pallet) return 0;
+    let count = 0;
+    for (const [slotCode, items] of Object.entries(pallet.slots || {})) {
+      if (!items.length) continue;
+      const num = Number(slotCode.replace(/^[A-Z]+/i, ''));
+      if (Number.isFinite(num) && num > totalPerLayer) count += 1;
+    }
+    return count;
+  }, [mode, pallet, totalPerLayer]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{pallet?.name} — Depo Ayarları</DialogTitle>
-          <DialogDescription>Bu palet için koli kapasitesi, saklama süresi ve bilgileri özelleştirin.</DialogDescription>
+          <DialogTitle>{mode === 'create' ? 'Yeni Palet Tasarla' : `${pallet?.name} — Palet Tasarımı & Ayarları`}</DialogTitle>
+          <DialogDescription>Palet adını, kodunu, ön/yan koli dizilimini ve saklama ayarlarını belirleyin.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3 py-2">
+        <div className="space-y-3 py-1">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <Label>Palet Adı *</Label>
-              <Input value={name} onChange={e => setName(e.target.value)} placeholder="Örn. Palet 1" />
+              <Label className="text-xs">Palet Adı *</Label>
+              <Input value={name} onChange={e => setName(e.target.value)} placeholder="Örn. 9x19 Palet 1" />
             </div>
             <div className="space-y-1">
-              <Label>Palet Kodu</Label>
-              <Input className="font-mono" value={code} onChange={e => setCode(e.target.value)} placeholder="Örn. SHN-P01" />
+              <Label className="text-xs">Palet Kodu / Etiketi</Label>
+              <Input className="font-mono" value={code} onChange={e => setCode(e.target.value)} placeholder="İsteğe bağlı (örn. P-01)" />
             </div>
           </div>
+
+          <div className="space-y-2.5 rounded-xl border bg-muted/20 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold">Palet Koli Dizilimi (1 Kat)</span>
+              <Badge variant="secondary" className="font-mono text-[11px]">{totalPerLayer} koli / kat</Badge>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Yan Taraflar (Sol &amp; Sağ)</Label>
+                <Input
+                  type="number"
+                  min="2"
+                  max="20"
+                  value={sideBoxCount}
+                  onChange={e => setSideBoxCount(e.target.value)}
+                />
+                <p className="text-[10px] text-muted-foreground">Her iki yanda {parsedSide}&apos;er koli</p>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Ön &amp; Arka Taraflar</Label>
+                <Input
+                  type="number"
+                  min="0"
+                  max="10"
+                  value={frontBoxCount}
+                  onChange={e => setFrontBoxCount(e.target.value)}
+                />
+                <p className="text-[10px] text-muted-foreground">Önde {parsedFront}, arkada {parsedFront} koli</p>
+              </div>
+            </div>
+            <div className="flex items-center justify-between rounded-lg border bg-background px-3 py-1.5 text-[11px] text-muted-foreground">
+              <span>Sol: <strong className="text-foreground">{parsedSide}</strong></span>
+              <span>Ön: <strong className="text-foreground">{parsedFront}</strong></span>
+              <span>Sağ: <strong className="text-foreground">{parsedSide}</strong></span>
+              <span>Arka: <strong className="text-foreground">{parsedFront}</strong></span>
+            </div>
+            {hiddenOccupiedCount > 0 && (
+              <p className="text-[11px] font-medium text-amber-600">
+                Uyarı: Yeni toplam ({totalPerLayer}) mevcut dolu {hiddenOccupiedCount} konumun numarasından küçük. Veriler silinmez ancak bu konumlar görünmez.
+              </p>
+            )}
+          </div>
+
           <div className="space-y-1">
-            <Label>1 Koliye Girecek Ürün Adedi *</Label>
+            <Label className="text-xs">1 Koliye Girecek Ürün Adedi *</Label>
             <Input type="number" min="1" value={boxCapacity} onChange={e => setBoxCapacity(e.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <Label>Varsayılan Saklama Süresi (Ay)</Label>
+              <Label className="text-xs">Varsayılan Saklama Süresi (Ay)</Label>
               <Input type="number" min="1" value={retentionMonths} onChange={e => setRetentionMonths(e.target.value)} />
             </div>
             <div className="space-y-1">
-              <Label>Süre Uyarı Eşiği (Gün)</Label>
+              <Label className="text-xs">Süre Uyarı Eşiği (Gün)</Label>
               <Input type="number" min="1" value={warningDays} onChange={e => setWarningDays(e.target.value)} />
             </div>
           </div>
@@ -995,14 +1111,20 @@ function PalletSettingsDialog({
           <Button variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>İptal</Button>
           <Button
             disabled={saving || !name.trim() || Number(boxCapacity) < 1}
-            onClick={() => onSave(name, code, {
-              ...effective,
-              boxCapacity: Math.max(1, Math.floor(Number(boxCapacity) || 1000)),
-              retentionMonths: Math.max(1, Math.floor(Number(retentionMonths) || 12)),
-              warningDaysBeforeExpiry: Math.max(1, Math.floor(Number(warningDays) || 30)),
-            })}
+            onClick={() => onSave(
+              name,
+              code,
+              { sideBoxCount: parsedSide, frontBoxCount: parsedFront },
+              {
+                ...effective,
+                boxCapacity: Math.max(1, Math.floor(Number(boxCapacity) || 1000)),
+                retentionMonths: Math.max(1, Math.floor(Number(retentionMonths) || 24)),
+                warningDaysBeforeExpiry: Math.max(1, Math.floor(Number(warningDays) || 30)),
+              }
+            )}
           >
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Kaydet
+            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {mode === 'create' ? 'Paleti Oluştur' : 'Kaydet'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1550,6 +1672,10 @@ function MoveSampleDialog({
   }, [open, currentPalletId, pallets]);
 
   const targetPallet = pallets.find(p => p.id === palletId);
+  const targetSlots = React.useMemo(
+    () => buildWitnessPalletGeometry(getEffectivePalletLayout(targetPallet)).slots,
+    [targetPallet]
+  );
   const targetCode = `${layer}${slotNum}`;
   const isSame = palletId === currentPalletId && targetCode === currentSlotCode;
 
@@ -1563,9 +1689,20 @@ function MoveSampleDialog({
         <div className="space-y-3 py-2">
           <div className="space-y-1">
             <Label className="text-xs">Hedef Palet</Label>
-            <Select value={palletId} onValueChange={id => { setPalletId(id); const p = pallets.find(x => x.id === id); if (p) setLayer(p.layers[0] || 'A'); }}>
+            <Select
+              value={palletId}
+              onValueChange={id => {
+                setPalletId(id);
+                const p = pallets.find(x => x.id === id);
+                if (p) {
+                  setLayer(p.layers[0] || 'A');
+                  const maxSlot = getPalletSlotsPerLayer(p);
+                  if (Number(slotNum) > maxSlot) setSlotNum('1');
+                }
+              }}
+            >
               <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{pallets.map(p => <SelectItem key={p.id} value={p.id}>{p.name} ({p.code})</SelectItem>)}</SelectContent>
+              <SelectContent>{pallets.map(p => <SelectItem key={p.id} value={p.id}>{p.name}{p.code?.trim() ? ` (${p.code})` : ''}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -1577,10 +1714,10 @@ function MoveSampleDialog({
               </Select>
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Koli No (1–22)</Label>
+              <Label className="text-xs">Koli No (1–{targetSlots.length})</Label>
               <Select value={slotNum} onValueChange={setSlotNum}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{WITNESS_PALLET_22_SLOTS.map(s => <SelectItem key={s.slotNumber} value={String(s.slotNumber)}>{layer}{s.slotNumber}</SelectItem>)}</SelectContent>
+                <SelectContent>{targetSlots.map(s => <SelectItem key={s.slotNumber} value={String(s.slotNumber)}>{layer}{s.slotNumber}</SelectItem>)}</SelectContent>
               </Select>
             </div>
           </div>

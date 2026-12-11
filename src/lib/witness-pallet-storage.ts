@@ -24,6 +24,18 @@ export type WitnessSlotItem = {
   sourceKey?: string;
 };
 
+export type WitnessPalletLayout = {
+  /** Sol ve sağ yan kenarların her birindeki koli sayısı (varsayılan 9) */
+  sideBoxCount: number;
+  /** Ön ve arka ara kenarların her birindeki koli sayısı (varsayılan 2) */
+  frontBoxCount: number;
+};
+
+export const DEFAULT_WITNESS_PALLET_LAYOUT: WitnessPalletLayout = {
+  sideBoxCount: 9,
+  frontBoxCount: 2,
+};
+
 export type WitnessStoragePallet = {
   id: string;
   name: string;
@@ -31,8 +43,25 @@ export type WitnessStoragePallet = {
   layers: string[]; // ['A', 'B', 'C']
   /** key: `${layer}${slotNumber}` (örn. "A3", "B14") */
   slots: Record<string, WitnessSlotItem[]>;
+  layout?: WitnessPalletLayout;
   settings?: WitnessStorageSettings;
   createdAt: string;
+};
+
+export const getEffectivePalletLayout = (
+  pallet: WitnessStoragePallet | null | undefined
+): WitnessPalletLayout => {
+  const rawSide = Number(pallet?.layout?.sideBoxCount);
+  const rawFront = Number(pallet?.layout?.frontBoxCount);
+  return {
+    sideBoxCount: Number.isFinite(rawSide) ? Math.max(2, Math.min(20, Math.floor(rawSide))) : DEFAULT_WITNESS_PALLET_LAYOUT.sideBoxCount,
+    frontBoxCount: Number.isFinite(rawFront) ? Math.max(0, Math.min(10, Math.floor(rawFront))) : DEFAULT_WITNESS_PALLET_LAYOUT.frontBoxCount,
+  };
+};
+
+export const getPalletSlotsPerLayer = (pallet: WitnessStoragePallet | null | undefined): number => {
+  const { sideBoxCount, frontBoxCount } = getEffectivePalletLayout(pallet);
+  return sideBoxCount * 2 + frontBoxCount * 2;
 };
 
 export const getEffectivePalletSettings = (
@@ -95,43 +124,120 @@ export type IsometricSlotGeometry = {
   y1: number;
 };
 
+export type WitnessPalletGeometry = {
+  slots: IsometricSlotGeometry[];
+  pxMin: number;
+  pxMax: number;
+  pyMin: number;
+  pyMax: number;
+  sideBoxCount: number;
+  frontBoxCount: number;
+  totalSlots: number;
+};
+
 /**
- * 1 katta toplam 22 koli (ortası boş çerçeve dizilimi):
- * - 1..9: Sol yan (içe doğru 9 yatay koli)
- * - 10..11: Arka ara (2 dikey koli)
- * - 12..20: Sağ yan (içe doğru 9 yatay koli)
- * - 21..22: Ön ara (2 dikey koli)
- * - Paletin tam ortası (y: -2.0..+2.0, x: -1.85..+1.85) boş bırakılır.
+ * Dinamik çerçeve (ortası boş) palet geometrisi:
+ * - 1..S: Sol yan (arkadan öne S yatay koli)
+ * - S+1..S+F: Ön ara (soldan sağa F dikey koli)
+ * - S+F+1..2S+F: Sağ yan (önden arkaya S yatay koli)
+ * - 2S+F+1..2S+2F: Arka ara (sağdan sola F dikey koli)
  */
-export const WITNESS_PALLET_22_SLOTS: IsometricSlotGeometry[] = (() => {
+export function buildWitnessPalletGeometry(
+  layout: WitnessPalletLayout = DEFAULT_WITNESS_PALLET_LAYOUT
+): WitnessPalletGeometry {
+  const sideCount = Math.max(2, Math.min(20, Math.floor(layout.sideBoxCount || 9)));
+  const frontCount = Math.max(0, Math.min(10, Math.floor(layout.frontBoxCount ?? 2)));
   const slots: IsometricSlotGeometry[] = [];
+
   const rowStep = 1.13;
   const rowDepth = 1.04;
-  const startY = -5.1;
+  const totalY = sideCount * rowStep - (rowStep - rowDepth);
+  const halfY = totalY / 2;
+  const startY = -halfY;
 
-  // 1..9: Sol yan (içe doğru 9 koli)
-  for (let i = 0; i < 9; i += 1) {
+  const sideBoxWidth = 2.85;
+  const frontBoxWidth = 1.66;
+  const frontGap = 0.24;
+  const frontStep = frontBoxWidth + frontGap;
+
+  const middleHalfX = frontCount > 0
+    ? (frontCount * frontBoxWidth + (frontCount - 1) * frontGap) / 2
+    : 0.22;
+  const sideInnerX = frontCount > 0 ? middleHalfX + 0.22 : 0.35;
+  const sideOuterX = sideInnerX + sideBoxWidth;
+
+  const frontDepth = Math.max(0.85, Math.min(2.95, halfY - 0.35));
+
+  // 1..S: Sol yan (arkadan öne)
+  for (let i = 0; i < sideCount; i += 1) {
     const y0 = startY + i * rowStep;
-    slots.push({ slotNumber: i + 1, zone: 'left', x0: -4.85, x1: -2.0, y0, y1: y0 + rowDepth });
+    slots.push({
+      slotNumber: i + 1,
+      zone: 'left',
+      x0: -sideOuterX,
+      x1: -sideInnerX,
+      y0,
+      y1: y0 + rowDepth,
+    });
   }
 
-  // 10..11: Ön arada dikey 2 koli
-  slots.push({ slotNumber: 10, zone: 'front', x0: -1.78, x1: -0.12, y0: 2.15, y1: 5.1 });
-  slots.push({ slotNumber: 11, zone: 'front', x0: 0.12, x1: 1.78, y0: 2.15, y1: 5.1 });
+  // S+1..S+F: Ön ara (soldan sağa)
+  for (let i = 0; i < frontCount; i += 1) {
+    const x0 = -middleHalfX + i * frontStep;
+    slots.push({
+      slotNumber: sideCount + 1 + i,
+      zone: 'front',
+      x0,
+      x1: x0 + frontBoxWidth,
+      y0: halfY - frontDepth,
+      y1: halfY,
+    });
+  }
 
-  // 12..20: Sağ yan (önden arkaya doğru: 12 en önde 11'in yanında, 20 en arkada)
-  for (let i = 0; i < 9; i += 1) {
-    const rowFromBack = 8 - i;
+  // S+F+1..2S+F: Sağ yan (önden arkaya)
+  for (let i = 0; i < sideCount; i += 1) {
+    const rowFromBack = sideCount - 1 - i;
     const y0 = startY + rowFromBack * rowStep;
-    slots.push({ slotNumber: 12 + i, zone: 'right', x0: 2.0, x1: 4.85, y0, y1: y0 + rowDepth });
+    slots.push({
+      slotNumber: sideCount + frontCount + 1 + i,
+      zone: 'right',
+      x0: sideInnerX,
+      x1: sideOuterX,
+      y0,
+      y1: y0 + rowDepth,
+    });
   }
 
-  // 21..22: Arka arada dikey 2 koli (21 sağda 20'nin yanında, 22 solda 1'in yanında)
-  slots.push({ slotNumber: 21, zone: 'middle', x0: 0.12, x1: 1.78, y0: -5.1, y1: -2.15 });
-  slots.push({ slotNumber: 22, zone: 'middle', x0: -1.78, x1: -0.12, y0: -5.1, y1: -2.15 });
+  // 2S+F+1..2S+2F: Arka ara (sağdan sola)
+  for (let i = 0; i < frontCount; i += 1) {
+    const colFromLeft = frontCount - 1 - i;
+    const x0 = -middleHalfX + colFromLeft * frontStep;
+    slots.push({
+      slotNumber: sideCount * 2 + frontCount + 1 + i,
+      zone: 'middle',
+      x0,
+      x1: x0 + frontBoxWidth,
+      y0: -halfY,
+      y1: -halfY + frontDepth,
+    });
+  }
 
-  return slots;
-})();
+  const pxMax = sideOuterX + 0.35;
+  const pyMax = halfY + 0.35;
+
+  return {
+    slots,
+    pxMin: -pxMax,
+    pxMax,
+    pyMin: -pyMax,
+    pyMax,
+    sideBoxCount: sideCount,
+    frontBoxCount: frontCount,
+    totalSlots: slots.length,
+  };
+}
+
+export const WITNESS_PALLET_22_SLOTS: IsometricSlotGeometry[] = buildWitnessPalletGeometry(DEFAULT_WITNESS_PALLET_LAYOUT).slots;
 
 export const getNextLayerLetter = (layers: string[]): string => {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
