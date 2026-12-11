@@ -178,9 +178,6 @@ export function GkkPlaceWitnessDialog({
             <Archive className="h-4 w-4 text-primary" />
             Şahit Numune Deposuna Yerleştir
           </DialogTitle>
-          <DialogDescription>
-            Bu GKK kaydını doğrudan Şahit Numune Deposu paletlerine yerleştirin.
-          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3 py-1">
