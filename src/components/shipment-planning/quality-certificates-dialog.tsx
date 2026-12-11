@@ -1481,7 +1481,7 @@ function SignaturePadDialog({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const { x, y } = getPoint(event);
-    ctx.strokeStyle = '#0f172a';
+    ctx.strokeStyle = '#1d4ed8';
     ctx.lineWidth = 2.6;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
