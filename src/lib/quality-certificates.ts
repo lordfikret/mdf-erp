@@ -16,6 +16,15 @@ export type ExtraEpvatColumn = {
   decimals: number;
 };
 
+export type ExtraDimensionColumn = {
+  id: string;
+  label: string;
+  spec: string;
+  min: number;
+  max: number;
+  decimals: number;
+};
+
 export type CertificateExtraInfoField = {
   enabled: boolean;
   label: string;
@@ -71,7 +80,10 @@ export type QualityCertificateTemplate = {
     bulletExtForceLabel?: string;
     bulletExtForceSpec: string;
     fullFormGaugeLabel?: string;
+    fullFormGaugeEnabled?: boolean;
     fullLengthGaugeLabel?: string;
+    fullLengthGaugeEnabled?: boolean;
+    extraColumns?: ExtraDimensionColumn[];
   };
   epvat: {
     pressure: MinMaxRange;
@@ -257,7 +269,10 @@ function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: Q
       bulletExtForceLabel: raw.dimensions?.bulletExtForceLabel ?? fallback.dimensions.bulletExtForceLabel ?? 'Bullet Ext. Force',
       bulletExtForceSpec: raw.dimensions?.bulletExtForceSpec ?? fallback.dimensions.bulletExtForceSpec,
       fullFormGaugeLabel: raw.dimensions?.fullFormGaugeLabel ?? fallback.dimensions.fullFormGaugeLabel ?? 'FULL FORM GAUGE',
+      fullFormGaugeEnabled: raw.dimensions?.fullFormGaugeEnabled ?? true,
       fullLengthGaugeLabel: raw.dimensions?.fullLengthGaugeLabel ?? fallback.dimensions.fullLengthGaugeLabel ?? 'FULL LENGHT GAUGE',
+      fullLengthGaugeEnabled: raw.dimensions?.fullLengthGaugeEnabled ?? true,
+      extraColumns: Array.isArray(raw.dimensions?.extraColumns) ? raw.dimensions.extraColumns : [],
     },
     epvat: {
       pressure: { ...fallback.epvat.pressure, ...(raw.epvat?.pressure || {}) },
@@ -509,6 +524,14 @@ export type EpvatStats = {
   delta: number;
 };
 
+export type GeneratedExtraDimension = {
+  id: string;
+  label: string;
+  spec: string;
+  decimals: number;
+  values: number[];
+};
+
 export type GeneratedExtraEpvat = {
   id: string;
   label: string;
@@ -519,6 +542,7 @@ export type GeneratedExtraEpvat = {
 
 export type GeneratedCertificateData = {
   dimensions: DimensionMeasurement[];
+  extraDimensions: GeneratedExtraDimension[];
   epvat: EpvatMeasurement[];
   extraEpvat: GeneratedExtraEpvat[];
   stats: {
@@ -581,6 +605,18 @@ export function generateCertificateMeasurements(
     bulletExtForce: Number(randomInRange(rand, template.dimensions.bulletExtForce).toFixed(2)),
   }));
 
+  const extraDimensions: GeneratedExtraDimension[] = (template.dimensions.extraColumns || []).map(col => {
+    const decimals = Number.isFinite(col.decimals) ? Math.max(0, Math.min(4, Math.floor(col.decimals))) : 2;
+    const values = Array.from({ length: count }, () => Number(randomInRange(rand, { min: col.min, max: col.max }).toFixed(decimals)));
+    return {
+      id: col.id,
+      label: col.label || 'Extra',
+      spec: col.spec?.trim() || `${Math.min(col.min, col.max).toFixed(decimals)} - ${Math.max(col.min, col.max).toFixed(decimals)}`,
+      decimals,
+      values,
+    };
+  });
+
   const epvat: EpvatMeasurement[] = Array.from({ length: count }, (_, idx) => ({
     item: idx + 1,
     pressure: Number(randomInRange(rand, template.epvat.pressure).toFixed(1)),
@@ -602,6 +638,7 @@ export function generateCertificateMeasurements(
 
   return {
     dimensions,
+    extraDimensions,
     epvat,
     extraEpvat,
     stats: {

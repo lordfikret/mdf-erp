@@ -217,30 +217,43 @@ function QualityCertificateSheetPage({
           <table className="qc-data-table">
             <thead>
               <tr>
-                <th rowSpan={2} style={{ width: '8%' }}>Item</th>
-                <th style={{ width: '19%' }}>{template.dimensions.fullLengthLabel?.trim() || 'Full Lenght'}</th>
-                <th style={{ width: '19%' }}>{template.dimensions.cartridgeWeightLabel?.trim() || 'Cartridge Weight'}</th>
-                <th style={{ width: '20%' }}>{template.dimensions.bulletExtForceLabel?.trim() || 'Bullet Ext. Force'}</th>
-                <th style={{ width: '17%' }}>{template.dimensions.fullFormGaugeLabel?.trim() || 'FULL FORM GAUGE'}</th>
-                <th style={{ width: '17%' }}>{template.dimensions.fullLengthGaugeLabel?.trim() || 'FULL LENGHT GAUGE'}</th>
+                <th rowSpan={2} style={{ width: '6%' }}>Item</th>
+                <th>{template.dimensions.fullLengthLabel?.trim() || 'Full Lenght'}</th>
+                <th>{template.dimensions.cartridgeWeightLabel?.trim() || 'Cartridge Weight'}</th>
+                <th>{template.dimensions.bulletExtForceLabel?.trim() || 'Bullet Ext. Force'}</th>
+                {data.extraDimensions.map(col => (
+                  <th key={col.id}>{col.label}</th>
+                ))}
+                {template.dimensions.fullFormGaugeEnabled !== false && (
+                  <th>{template.dimensions.fullFormGaugeLabel?.trim() || 'FULL FORM GAUGE'}</th>
+                )}
+                {template.dimensions.fullLengthGaugeEnabled !== false && (
+                  <th>{template.dimensions.fullLengthGaugeLabel?.trim() || 'FULL LENGHT GAUGE'}</th>
+                )}
               </tr>
               <tr className="qc-spec-row">
                 <td>{fullLenSpec}</td>
                 <td>{template.dimensions.cartridgeWeightSpec || '≈ 12.5'}</td>
                 <td>{template.dimensions.bulletExtForceSpec || 'Min. 200 N / 20.4 kgf'}</td>
-                <td>√ / X</td>
-                <td>√ / X</td>
+                {data.extraDimensions.map(col => (
+                  <td key={col.id}>{col.spec}</td>
+                ))}
+                {template.dimensions.fullFormGaugeEnabled !== false && <td>√ / X</td>}
+                {template.dimensions.fullLengthGaugeEnabled !== false && <td>√ / X</td>}
               </tr>
             </thead>
             <tbody>
-              {data.dimensions.map(item => (
+              {data.dimensions.map((item, idx) => (
                 <tr key={item.item}>
                   <td>{item.item}</td>
                   <td>{fmtFixed(item.fullLength, 2)}</td>
                   <td>{fmtFixed(item.cartridgeWeight, 3)}</td>
                   <td>{fmtFixed(item.bulletExtForce, 2)}</td>
-                  <td>√</td>
-                  <td>√</td>
+                  {data.extraDimensions.map(col => (
+                    <td key={col.id}>{fmtFixed(col.values[idx] ?? 0, col.decimals)}</td>
+                  ))}
+                  {template.dimensions.fullFormGaugeEnabled !== false && <td>√</td>}
+                  {template.dimensions.fullLengthGaugeEnabled !== false && <td>√</td>}
                 </tr>
               ))}
             </tbody>
@@ -1032,49 +1045,123 @@ export function QualityCertificatesDialog({
 
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="space-y-2.5 rounded-xl border p-3.5">
-                  <div className="grid grid-cols-[1fr_84px_84px] items-center gap-2">
-                    <h4 className="text-sm font-semibold">1. Dimensions (Başlık / Min / Max)</h4>
-                    <span className="text-center text-[11px] text-muted-foreground">Min</span>
-                    <span className="text-center text-[11px] text-muted-foreground">Max</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-semibold">1. Dimensions</h4>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2 text-xs"
+                      onClick={() => updateActiveTemplate(prev => ({
+                        ...prev,
+                        dimensions: {
+                          ...prev.dimensions,
+                          extraColumns: [
+                            ...(prev.dimensions.extraColumns || []),
+                            { id: `dim-${Date.now()}`, label: 'Yeni Ölçü (mm)', spec: '', min: 0, max: 10, decimals: 2 },
+                          ],
+                        },
+                      }))}
+                    >
+                      <Plus className="mr-1 h-3 w-3" />Değer Ekle
+                    </Button>
                   </div>
-                  <EditableRangeRow
-                    label={activeTemplate.dimensions.fullLengthLabel ?? 'Full Lenght'}
-                    placeholder="Full Lenght"
-                    onLabel={value => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullLengthLabel: value } }))}
-                    min={activeTemplate.dimensions.fullLength.min}
-                    max={activeTemplate.dimensions.fullLength.max}
-                    step="0.01"
-                    onMin={v => updateNumberField('fullLength.min', v)}
-                    onMax={v => updateNumberField('fullLength.max', v)}
-                  />
-                  <EditableRangeRow
-                    label={activeTemplate.dimensions.cartridgeWeightLabel ?? 'Cartridge Weight'}
-                    placeholder="Cartridge Weight"
-                    onLabel={value => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, cartridgeWeightLabel: value } }))}
-                    min={activeTemplate.dimensions.cartridgeWeight.min}
-                    max={activeTemplate.dimensions.cartridgeWeight.max}
-                    step="0.01"
-                    onMin={v => updateNumberField('cartridgeWeight.min', v)}
-                    onMax={v => updateNumberField('cartridgeWeight.max', v)}
-                  />
-                  <EditableRangeRow
-                    label={activeTemplate.dimensions.bulletExtForceLabel ?? 'Bullet Ext. Force'}
-                    placeholder="Bullet Ext. Force"
-                    onLabel={value => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, bulletExtForceLabel: value } }))}
-                    min={activeTemplate.dimensions.bulletExtForce.min}
-                    max={activeTemplate.dimensions.bulletExtForce.max}
-                    step="0.01"
-                    onMin={v => updateNumberField('bulletExtForce.min', v)}
-                    onMax={v => updateNumberField('bulletExtForce.max', v)}
-                  />
-                  <div className="grid grid-cols-3 gap-2 border-t pt-2">
-                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Boy Spec Yazısı</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.fullLengthSpec || ''} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullLengthSpec: e.target.value } }))} placeholder="28.89 - 29.69" /></div>
-                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Ağırlık Spec Yazısı</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.cartridgeWeightSpec} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, cartridgeWeightSpec: e.target.value } }))} /></div>
-                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">Çekme Kuvveti Spec</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.bulletExtForceSpec} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, bulletExtForceSpec: e.target.value } }))} /></div>
+                  <div className="grid grid-cols-[1fr_104px_64px_64px] items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <span>Başlık</span>
+                    <span>Spec Yazısı</span>
+                    <span className="text-center">Min</span>
+                    <span className="text-center">Max</span>
                   </div>
+                  <div className="grid grid-cols-[1fr_104px_64px_64px] items-center gap-1.5">
+                    <Input className="h-8 text-xs font-medium" value={activeTemplate.dimensions.fullLengthLabel ?? 'Full Lenght'} placeholder="Full Lenght" onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullLengthLabel: e.target.value } }))} />
+                    <Input className="h-8 text-xs" value={activeTemplate.dimensions.fullLengthSpec || ''} placeholder="28.89 - 29.69" onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullLengthSpec: e.target.value } }))} />
+                    <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={activeTemplate.dimensions.fullLength.min} onChange={e => updateNumberField('fullLength.min', e.target.value)} />
+                    <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={activeTemplate.dimensions.fullLength.max} onChange={e => updateNumberField('fullLength.max', e.target.value)} />
+                  </div>
+                  <div className="grid grid-cols-[1fr_104px_64px_64px] items-center gap-1.5">
+                    <Input className="h-8 text-xs font-medium" value={activeTemplate.dimensions.cartridgeWeightLabel ?? 'Cartridge Weight'} placeholder="Cartridge Weight" onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, cartridgeWeightLabel: e.target.value } }))} />
+                    <Input className="h-8 text-xs" value={activeTemplate.dimensions.cartridgeWeightSpec} placeholder="≈ 12.5" onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, cartridgeWeightSpec: e.target.value } }))} />
+                    <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={activeTemplate.dimensions.cartridgeWeight.min} onChange={e => updateNumberField('cartridgeWeight.min', e.target.value)} />
+                    <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={activeTemplate.dimensions.cartridgeWeight.max} onChange={e => updateNumberField('cartridgeWeight.max', e.target.value)} />
+                  </div>
+                  <div className="grid grid-cols-[1fr_104px_64px_64px] items-center gap-1.5">
+                    <Input className="h-8 text-xs font-medium" value={activeTemplate.dimensions.bulletExtForceLabel ?? 'Bullet Ext. Force'} placeholder="Bullet Ext. Force" onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, bulletExtForceLabel: e.target.value } }))} />
+                    <Input className="h-8 text-xs" value={activeTemplate.dimensions.bulletExtForceSpec} placeholder="Min. 200 N" onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, bulletExtForceSpec: e.target.value } }))} />
+                    <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={activeTemplate.dimensions.bulletExtForce.min} onChange={e => updateNumberField('bulletExtForce.min', e.target.value)} />
+                    <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={activeTemplate.dimensions.bulletExtForce.max} onChange={e => updateNumberField('bulletExtForce.max', e.target.value)} />
+                  </div>
+                  {(activeTemplate.dimensions.extraColumns || []).map(col => {
+                    const updateExtraDim = (patch: Partial<typeof col>) => {
+                      updateActiveTemplate(prev => ({
+                        ...prev,
+                        dimensions: {
+                          ...prev.dimensions,
+                          extraColumns: (prev.dimensions.extraColumns || []).map(c => (c.id === col.id ? { ...c, ...patch } : c)),
+                        },
+                      }));
+                    };
+                    return (
+                      <div key={col.id} className="grid grid-cols-[1fr_92px_58px_58px_28px] items-center gap-1">
+                        <Input className="h-8 text-xs font-medium" value={col.label} placeholder="Ölçü Başlığı" onChange={e => updateExtraDim({ label: e.target.value })} />
+                        <Input className="h-8 text-xs" value={col.spec} placeholder="Spec" onChange={e => updateExtraDim({ spec: e.target.value })} />
+                        <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={col.min} onChange={e => { const n = Number(e.target.value.replace(',', '.')); if (Number.isFinite(n)) updateExtraDim({ min: n }); }} />
+                        <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={col.max} onChange={e => { const n = Number(e.target.value.replace(',', '.')); if (Number.isFinite(n)) updateExtraDim({ max: n }); }} />
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-7 text-muted-foreground hover:text-destructive"
+                          title="Ölçüyü sil"
+                          onClick={() => updateActiveTemplate(prev => ({
+                            ...prev,
+                            dimensions: {
+                              ...prev.dimensions,
+                              extraColumns: (prev.dimensions.extraColumns || []).filter(c => c.id !== col.id),
+                            },
+                          }))}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    );
+                  })}
                   <div className="grid grid-cols-2 gap-2 border-t pt-2">
-                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">1. Mastar Başlığı</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.fullFormGaugeLabel ?? 'FULL FORM GAUGE'} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullFormGaugeLabel: e.target.value } }))} placeholder="FULL FORM GAUGE" /></div>
-                    <div className="space-y-1"><Label className="text-[11px] text-muted-foreground">2. Mastar Başlığı</Label><Input className="h-8 text-xs" value={activeTemplate.dimensions.fullLengthGaugeLabel ?? 'FULL LENGHT GAUGE'} onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullLengthGaugeLabel: e.target.value } }))} placeholder="FULL LENGHT GAUGE" /></div>
+                    <div className="space-y-1">
+                      <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          className="h-3.5 w-3.5 accent-primary"
+                          checked={activeTemplate.dimensions.fullFormGaugeEnabled !== false}
+                          onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullFormGaugeEnabled: e.target.checked } }))}
+                        />
+                        1. Mastar (Raporda Göster)
+                      </label>
+                      <Input
+                        className="h-8 text-xs"
+                        disabled={activeTemplate.dimensions.fullFormGaugeEnabled === false}
+                        value={activeTemplate.dimensions.fullFormGaugeLabel ?? 'FULL FORM GAUGE'}
+                        onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullFormGaugeLabel: e.target.value } }))}
+                        placeholder="FULL FORM GAUGE"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          className="h-3.5 w-3.5 accent-primary"
+                          checked={activeTemplate.dimensions.fullLengthGaugeEnabled !== false}
+                          onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullLengthGaugeEnabled: e.target.checked } }))}
+                        />
+                        2. Mastar (Raporda Göster)
+                      </label>
+                      <Input
+                        className="h-8 text-xs"
+                        disabled={activeTemplate.dimensions.fullLengthGaugeEnabled === false}
+                        value={activeTemplate.dimensions.fullLengthGaugeLabel ?? 'FULL LENGHT GAUGE'}
+                        onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullLengthGaugeLabel: e.target.value } }))}
+                        placeholder="FULL LENGHT GAUGE"
+                      />
+                    </div>
                   </div>
                 </div>
 
