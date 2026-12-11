@@ -64,7 +64,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Badge } from "@/components/ui/badge";
-import { FileDown, FileSpreadsheet } from "lucide-react";
+import { Archive, FileDown, FileSpreadsheet } from "lucide-react";
+import {
+  createDefaultWitnessStorageState,
+  subscribeWitnessPalletStorage,
+  type WitnessPalletStorageState,
+} from "@/lib/witness-pallet-storage";
+import { GkkPlaceWitnessDialog } from "@/components/witness-storage/gkk-place-witness-dialog";
 
 const GkkReportFormDialog = dynamic(() => import("./gkk-report-form-dialog").then(module => module.GkkReportFormDialog), { ssr: false });
 
@@ -73,11 +79,15 @@ const GkkDialog = ({
   setOpen,
   onSave,
   item,
+  placedAtLabel,
+  onOpenWitnessPlace,
 }: {
   isOpen: boolean;
   setOpen: (open: boolean) => void;
   onSave: (data: any) => void;
   item: GkkItem | null;
+  placedAtLabel?: string;
+  onOpenWitnessPlace?: (item: GkkItem) => void;
 }) => {
   const { gkkSuppliers, gkkProducts, gkkTypes, getNextGkkLotSequence } = useStore();
   const isEditing = !!item;
@@ -294,9 +304,28 @@ const GkkDialog = ({
                 </div>
             </div>
         </div>
-        <DialogFooter className="sticky -bottom-3 gap-2 border-t bg-background py-3 sm:static sm:gap-0 sm:border-0 sm:py-0">
-          <Button variant="outline" onClick={() => setOpen(false)}>İptal</Button>
-          <Button onClick={handleSubmit}>{isEditing ? 'Kaydet' : 'Oluştur'}</Button>
+        <DialogFooter className="sticky -bottom-3 flex-wrap gap-2 border-t bg-background py-3 sm:static sm:justify-between sm:border-0 sm:py-0">
+          <div>
+            {isEditing && item && onOpenWitnessPlace && (
+              placedAtLabel ? (
+                <Badge variant="outline" className="h-9 border-emerald-300 bg-emerald-50 px-3 text-xs font-medium text-emerald-800">
+                  <Archive className="mr-1.5 h-3.5 w-3.5" />Şahit Depoda: {placedAtLabel}
+                </Badge>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => onOpenWitnessPlace({ ...item, witnessSampleQuantity: witnessSampleQuantity ? Math.max(0, parseInt(witnessSampleQuantity, 10) || 0) : item.witnessSampleQuantity })}
+                >
+                  <Archive className="mr-2 h-4 w-4 text-primary" />Şahit Deposuna Yerleştir
+                </Button>
+              )
+            )}
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setOpen(false)}>İptal</Button>
+            <Button onClick={handleSubmit}>{isEditing ? 'Kaydet' : 'Oluştur'}</Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -555,6 +584,8 @@ export default function GkkTakipPage() {
   const [isReportOpen, setReportOpen] = React.useState(false);
   const [reportItem, setReportItem] = React.useState<GkkItem | null>(null);
   const [downloadItem, setDownloadItem] = React.useState<GkkItem | null>(null);
+  const [witnessStorage, setWitnessStorage] = React.useState<WitnessPalletStorageState>(() => createDefaultWitnessStorageState());
+  const [witnessPlaceItem, setWitnessPlaceItem] = React.useState<GkkItem | null>(null);
   
   // Filtreleme State'leri
   const [searchTerm, setSearchTerm] = React.useState("");
@@ -579,6 +610,7 @@ export default function GkkTakipPage() {
   const canDelete = hasPermission('delete_gkk_item');
   const canReport = hasPermission('edit_gkk_reports');
   const canManage = hasPermission('view_gkk_tracking');
+  const canPlaceWitness = hasPermission('manage_witness_pallet_storage') || currentUser?.role === 'Admin';
   const { items: gkkItems, loading, failed, retry } = useGkkTrackingRecords(canManage ? currentUser?.id : undefined, date);
 
   React.useEffect(() => {
@@ -586,7 +618,23 @@ export default function GkkTakipPage() {
     fetchGkkSuppliers();
     fetchGkkProducts();
     fetchGkkTypes();
+    const unsubWitness = subscribeWitnessPalletStorage(next => setWitnessStorage(next));
+    return () => unsubWitness();
   }, [canManage, fetchGkkSuppliers, fetchGkkProducts, fetchGkkTypes]);
+
+  const placedGkkLocation = React.useMemo(() => {
+    const map = new Map<string, string>();
+    for (const pallet of witnessStorage.pallets) {
+      for (const [slotCode, items] of Object.entries(pallet.slots || {})) {
+        for (const entry of items) {
+          if (entry.sourceKey?.startsWith('gkk:')) {
+            map.set(entry.sourceKey.slice(4), `${pallet.name} · ${slotCode}`);
+          }
+        }
+      }
+    }
+    return map;
+  }, [witnessStorage.pallets]);
 
   const handleOpenDialog = (item: GkkItem | null = null) => {
     setEditingItem(item);
@@ -649,8 +697,25 @@ export default function GkkTakipPage() {
     return gkkItems;
   }, [gkkItems, searchTerm]);
 
-  const renderItemActions = (item: GkkItem) => canManage ? (
+  const renderItemActions = (item: GkkItem) => {
+    if (!canManage) return null;
+    const witnessLoc = placedGkkLocation.get(item.id);
+    return (
     <div className="inline-flex shrink-0 items-center gap-1">
+      {canPlaceWitness && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className={cn("h-11 w-11 shrink-0", witnessLoc && "text-emerald-600")}
+          title={witnessLoc ? `Şahit Depoda: ${witnessLoc}` : "Şahit Numune Deposuna Yerleştir"}
+          aria-label={`${item.rawMaterialLot} şahit numune deposuna yerleştir`}
+          disabled={Boolean(witnessLoc)}
+          onClick={() => setWitnessPlaceItem(item)}
+        >
+          <Archive className="h-4 w-4" />
+        </Button>
+      )}
       {canReport && <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0"
         title={item.report ? "Raporu PDF indir" : "Henüz kaydedilmiş rapor yok"}
         aria-label={`${item.rawMaterialLot} raporunu PDF indir`}
@@ -665,13 +730,24 @@ export default function GkkTakipPage() {
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>İşlemler</DropdownMenuLabel>
         <DropdownMenuItem className="min-h-11" disabled={!canEdit} onSelect={() => handleOpenDialog(item)}><Edit className="mr-2 h-4 w-4" />Düzenle</DropdownMenuItem>
+        {canPlaceWitness && (
+          <DropdownMenuItem
+            className="min-h-11"
+            disabled={Boolean(witnessLoc)}
+            onSelect={() => setWitnessPlaceItem(item)}
+          >
+            <Archive className="mr-2 h-4 w-4" />
+            {witnessLoc ? `Depoda (${witnessLoc})` : 'Şahit Deposuna Yerleştir'}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem className="min-h-11" disabled={!canReport} onSelect={() => handleOpenReportDialog(item)}><FileSpreadsheet className="mr-2 h-4 w-4" />Rapor Düzenle</DropdownMenuItem>
         <DropdownMenuItem className="min-h-11" onSelect={() => handleOpenPrintDialog(item)}><Printer className="mr-2 h-4 w-4" />Etiket Yazdır</DropdownMenuItem>
         <DropdownMenuItem disabled={!canDelete} className="min-h-11 text-destructive focus:text-destructive-foreground" onSelect={() => handleDeleteClick(item.id)}><Trash2 className="mr-2 h-4 w-4" />Sil</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
     </div>
-  ) : null;
+    );
+  };
 
   if (canManage && (!dataLoaded.gkkSuppliers || !dataLoaded.gkkProducts || !dataLoaded.gkkTypes)) {
     return (
@@ -808,6 +884,20 @@ export default function GkkTakipPage() {
         setOpen={setDialogOpen}
         onSave={handleSave}
         item={editingItem}
+        placedAtLabel={editingItem ? placedGkkLocation.get(editingItem.id) : undefined}
+        onOpenWitnessPlace={canPlaceWitness ? (target => setWitnessPlaceItem(target)) : undefined}
+      />
+      <GkkPlaceWitnessDialog
+        open={!!witnessPlaceItem}
+        onOpenChange={open => !open && setWitnessPlaceItem(null)}
+        item={witnessPlaceItem}
+        storage={witnessStorage}
+        userName={currentUser?.name || currentUser?.email || 'Kullanıcı'}
+        onPlaced={async qty => {
+          if (witnessPlaceItem && !(witnessPlaceItem.witnessSampleQuantity && witnessPlaceItem.witnessSampleQuantity > 0)) {
+            await updateGkkItem(witnessPlaceItem.id, { witnessSampleQuantity: qty });
+          }
+        }}
       />
        <AlertDialog open={isAlertOpen} onOpenChange={setAlertOpen}>
         <AlertDialogContent>
