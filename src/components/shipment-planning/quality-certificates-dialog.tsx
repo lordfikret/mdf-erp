@@ -535,20 +535,25 @@ export function QualityCertificatesDialog({
     } catch { /* yoksay */ }
   };
 
+  const shipmentId = shipment?.id ?? null;
+  const shipmentRef = React.useRef(shipment);
+  shipmentRef.current = shipment;
+
   React.useEffect(() => {
-    if (!open || !shipment) return;
+    const currentShipment = shipmentRef.current;
+    if (!open || !shipmentId || !currentShipment) return;
     let active = true;
     setLoading(true);
     let savedCert = '';
     try {
-      savedCert = window.localStorage.getItem(`qc-start-cert:${shipment.id}`)
+      savedCert = window.localStorage.getItem(`qc-start-cert:${shipmentId}`)
         || window.localStorage.getItem('qc-start-cert:last')
         || '';
     } catch { /* yoksay */ }
     loadQualityCertificateTemplates().then(loaded => {
       if (!active) return;
       setTemplates(loaded);
-      const matched = matchTemplateForShipment(shipment, loaded);
+      const matched = matchTemplateForShipment(currentShipment, loaded);
       setSelectedTemplateId(matched.id);
       if (savedCert.trim()) {
         setStartCertNumber(savedCert);
@@ -560,7 +565,7 @@ export function QualityCertificatesDialog({
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [open, shipment, applyTemplateToPrintFields]);
+  }, [open, shipmentId, applyTemplateToPrintFields]);
 
   const handleSelectTemplate = (templateId: string) => {
     setSelectedTemplateId(templateId);
