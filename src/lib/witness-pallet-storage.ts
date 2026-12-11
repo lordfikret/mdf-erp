@@ -149,15 +149,15 @@ export function buildWitnessPalletGeometry(
   const frontCount = Math.max(0, Math.min(10, Math.floor(layout.frontBoxCount ?? 2)));
   const slots: IsometricSlotGeometry[] = [];
 
-  const rowStep = 1.13;
-  const rowDepth = 1.04;
+  const rowStep = 0.86;
+  const rowDepth = 0.78;
   const totalY = sideCount * rowStep - (rowStep - rowDepth);
   const halfY = totalY / 2;
   const startY = -halfY;
 
-  const sideBoxWidth = 2.85;
-  const frontBoxWidth = 1.66;
-  const frontGap = 0.24;
+  const sideBoxWidth = 2.45;
+  const frontBoxWidth = 1.45;
+  const frontGap = 0.2;
   const frontStep = frontBoxWidth + frontGap;
 
   const middleHalfX = frontCount > 0
@@ -166,7 +166,7 @@ export function buildWitnessPalletGeometry(
   const sideInnerX = frontCount > 0 ? middleHalfX + 0.22 : 0.35;
   const sideOuterX = sideInnerX + sideBoxWidth;
 
-  const frontDepth = Math.max(0.85, Math.min(2.95, halfY - 0.35));
+  const frontDepth = Math.max(0.85, Math.min(2.45, halfY - 0.3));
 
   // 1..S: Sol yan (arkadan öne)
   for (let i = 0; i < sideCount; i += 1) {
