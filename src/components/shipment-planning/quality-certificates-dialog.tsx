@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Award, Copy, FileText, Loader2, PenTool, Plus, Printer, RefreshCw, Save, Settings2, Trash2, Upload } from 'lucide-react';
+import { Award, Copy, Download, FileText, Loader2, PenTool, Plus, Printer, RefreshCw, Save, Settings2, Trash2, Upload } from 'lucide-react';
 import type { Shipment } from '@/lib/data';
 import {
   DEFAULT_QUALITY_CERTIFICATE_TEMPLATES,
@@ -1399,6 +1399,19 @@ function SignatureFieldBox({
   onClear: () => void;
 }) {
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const handleDownload = () => {
+    if (!value) return;
+    const safeName = label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gi, '-')
+      .replace(/^-+|-+$/g, '') || 'imza';
+    const link = document.createElement('a');
+    link.href = value;
+    link.download = `${safeName}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
   return (
     <div className="space-y-1.5 rounded-lg border bg-muted/15 p-2">
       <div className="flex items-center justify-between gap-1">
@@ -1439,6 +1452,16 @@ function SignatureFieldBox({
           }}
         />
       </div>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="h-7 w-full px-1.5 text-[11px]"
+        disabled={!value}
+        onClick={handleDownload}
+      >
+        <Download className="mr-1 h-3 w-3" />İndir
+      </Button>
     </div>
   );
 }
