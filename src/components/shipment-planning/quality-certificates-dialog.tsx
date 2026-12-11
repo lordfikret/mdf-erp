@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Award, Copy, Download, FileText, Loader2, PenTool, Plus, Printer, RefreshCw, Save, Settings2, Trash2, Upload, Users } from 'lucide-react';
 import type { Shipment } from '@/lib/data';
 import {
+  DEFAULT_GAUGE_ITEMS,
   DEFAULT_QUALITY_CERTIFICATE_TEMPLATES,
   VISUAL_DEFECT_ITEMS,
   buildShipmentCertificateRows,
@@ -113,11 +114,19 @@ function QualityCertificateSheetPage({
   const showCertDate = template.showCertificateDate === true;
   const certDateValue = template.certificateDate?.trim() || new Date().toLocaleDateString('tr-TR');
   const headerRowSpan = showCertDate ? 5 : 4;
+  const gaugesEnabled = template.gauges?.enabled === true;
+  const gaugeItems = template.gauges?.items?.length ? template.gauges.items : DEFAULT_GAUGE_ITEMS;
+  const epvatSectionNum = gaugesEnabled ? 3 : 2;
+  const visualSectionNum = gaugesEnabled ? 4 : 3;
+  const rawLeakTitle = template.labels?.leakTestTitle?.trim();
+  const leakSectionTitle = !rawLeakTitle || rawLeakTitle === '4. LEAK TEST'
+    ? (gaugesEnabled ? '5. LEAK TEST' : '4. LEAK TEST')
+    : rawLeakTitle;
   const sampleCount = data.dimensions.length;
   const rightRowCount = visualItems.length + (template.leakTest.enabled !== false ? 4 : 0);
-  const densityClass = (sampleCount > 14 || rightRowCount > 19)
+  const densityClass = (sampleCount > 14 || rightRowCount > 19 || (gaugesEnabled && sampleCount > 11))
     ? 'qc-density-tight'
-    : (sampleCount > 10 || rightRowCount > 16)
+    : (sampleCount > 10 || rightRowCount > 16 || gaugesEnabled)
       ? 'qc-density-compact'
       : 'qc-density-normal';
 
@@ -260,10 +269,37 @@ function QualityCertificateSheetPage({
           </table>
         </div>
 
+        {gaugesEnabled && (
+          <div>
+            <div className="qc-section-bar">2. {template.gauges?.title?.trim() || 'GAUGES'}</div>
+            <table className="qc-data-table">
+              <thead>
+                <tr>
+                  {gaugeItems.map(g => (
+                    <th key={g.id}>{g.label || '—'}</th>
+                  ))}
+                </tr>
+                <tr>
+                  {gaugeItems.map(g => (
+                    <td key={g.id} className="qc-yellow">√ / X</td>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  {gaugeItems.map(g => (
+                    <td key={g.id} style={{ fontWeight: 700 }}>{g.result || '√'}</td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+
         <div className="qc-bottom-grid">
           <div className="qc-col-stack">
             <div>
-              <div className="qc-section-bar qc-section-light">2. EPVAT</div>
+              <div className="qc-section-bar qc-section-light">{epvatSectionNum}. EPVAT</div>
               <table className="qc-data-table">
                 <thead>
                   <tr>
@@ -356,7 +392,7 @@ function QualityCertificateSheetPage({
 
           <div className="qc-col-stack">
             <div>
-              <div className="qc-section-bar qc-section-light">3. VISUAL INSPECT</div>
+              <div className="qc-section-bar qc-section-light">{visualSectionNum}. VISUAL INSPECT</div>
               <table className="qc-data-table">
                 <thead>
                   <tr>
@@ -382,7 +418,7 @@ function QualityCertificateSheetPage({
 
             {template.leakTest.enabled !== false && (
               <div style={{ marginTop: '6px' }}>
-                <div className="qc-section-bar qc-section-light">{template.labels?.leakTestTitle?.trim() || '4. LEAK TEST'}</div>
+                <div className="qc-section-bar qc-section-light">{leakSectionTitle}</div>
                 <table className="qc-data-table">
                   <thead>
                     <tr>
@@ -1167,7 +1203,7 @@ export function QualityCertificatesDialog({
 
                 <div className="space-y-2.5 rounded-xl border p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <h4 className="text-sm font-semibold">2. EPVAT (Başlık / Min / Max)</h4>
+                    <h4 className="text-sm font-semibold">{activeTemplate.gauges?.enabled ? '3. EPVAT' : '2. EPVAT'} (Başlık / Min / Max)</h4>
                     <Button
                       type="button"
                       size="sm"
@@ -1329,6 +1365,110 @@ export function QualityCertificatesDialog({
                     </div>
                   </div>
                 </div>
+              </div>
+
+              <div className="space-y-2.5 rounded-xl border p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-primary"
+                        checked={activeTemplate.gauges?.enabled === true}
+                        onChange={e => updateActiveTemplate(prev => ({
+                          ...prev,
+                          gauges: {
+                            enabled: e.target.checked,
+                            title: prev.gauges?.title || 'GAUGES',
+                            items: prev.gauges?.items?.length ? prev.gauges.items : DEFAULT_GAUGE_ITEMS.map(i => ({ ...i })),
+                          },
+                        }))}
+                      />
+                      2.
+                    </label>
+                    <Input
+                      className="h-7 w-40 text-xs font-semibold"
+                      disabled={activeTemplate.gauges?.enabled !== true}
+                      value={activeTemplate.gauges?.title ?? 'GAUGES'}
+                      onChange={e => updateActiveTemplate(prev => ({
+                        ...prev,
+                        gauges: {
+                          enabled: prev.gauges?.enabled === true,
+                          title: e.target.value,
+                          items: prev.gauges?.items?.length ? prev.gauges.items : DEFAULT_GAUGE_ITEMS.map(i => ({ ...i })),
+                        },
+                      }))}
+                      placeholder="GAUGES"
+                    />
+                    <span className="text-[11px] text-muted-foreground">
+                      (Aktif edildiğinde 1. Dimensions altına eklenir ve EPVAT 3. bölüm olur)
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2 text-xs"
+                    disabled={activeTemplate.gauges?.enabled !== true}
+                    onClick={() => updateActiveTemplate(prev => {
+                      const current = prev.gauges?.items?.length ? prev.gauges.items : DEFAULT_GAUGE_ITEMS.map(i => ({ ...i }));
+                      return {
+                        ...prev,
+                        gauges: {
+                          enabled: true,
+                          title: prev.gauges?.title || 'GAUGES',
+                          items: [...current, { id: `g-${Date.now()}`, label: 'Yeni Mastar', result: '√' }],
+                        },
+                      };
+                    })}
+                  >
+                    <Plus className="mr-1 h-3 w-3" />Mastar Ekle
+                  </Button>
+                </div>
+                {activeTemplate.gauges?.enabled === true && (
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {(activeTemplate.gauges.items?.length ? activeTemplate.gauges.items : DEFAULT_GAUGE_ITEMS).map((g, idx, arr) => (
+                      <div key={g.id} className="flex items-center gap-1">
+                        <Input
+                          className="h-8 flex-1 text-xs"
+                          value={g.label}
+                          placeholder="Mastar başlığı..."
+                          onChange={e => {
+                            const next = arr.map((row, i) => (i === idx ? { ...row, label: e.target.value } : { ...row }));
+                            updateActiveTemplate(prev => ({
+                              ...prev,
+                              gauges: {
+                                enabled: true,
+                                title: prev.gauges?.title || 'GAUGES',
+                                items: next,
+                              },
+                            }));
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-7 shrink-0 text-muted-foreground hover:text-destructive"
+                          disabled={arr.length <= 1}
+                          onClick={() => {
+                            const next = arr.filter((_, i) => i !== idx).map(row => ({ ...row }));
+                            updateActiveTemplate(prev => ({
+                              ...prev,
+                              gauges: {
+                                enabled: true,
+                                title: prev.gauges?.title || 'GAUGES',
+                                items: next,
+                              },
+                            }));
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="grid gap-3 md:grid-cols-2">

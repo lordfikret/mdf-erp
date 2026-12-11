@@ -16,6 +16,20 @@ export type ExtraEpvatColumn = {
   decimals: number;
 };
 
+export type GaugeSectionItem = {
+  id: string;
+  label: string;
+  result?: string;
+};
+
+export const DEFAULT_GAUGE_ITEMS: GaugeSectionItem[] = [
+  { id: 'g-1', label: 'Mouth Inner Dia. Gauge', result: '√' },
+  { id: 'g-2', label: 'Full Lenght Gauge', result: '√' },
+  { id: 'g-3', label: 'Form Gauge', result: '√' },
+  { id: 'g-4', label: 'Rim Thickness Gauge', result: '√' },
+  { id: 'g-5', label: 'Groove Dia. Gauge', result: '√' },
+  { id: 'g-6', label: 'Visual Control', result: '√' },
+];
 export type ExtraDimensionColumn = {
   id: string;
   label: string;
@@ -85,7 +99,13 @@ export type QualityCertificateTemplate = {
     fullLengthGaugeEnabled?: boolean;
     extraColumns?: ExtraDimensionColumn[];
   };
+  gauges?: {
+    enabled: boolean;
+    title?: string;
+    items: GaugeSectionItem[];
+  };
   epvat: {
+    enabled?: boolean;
     pressure: MinMaxRange;
     pressureLabel?: string;
     velocity: MinMaxRange;
@@ -274,7 +294,19 @@ function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: Q
       fullLengthGaugeEnabled: raw.dimensions?.fullLengthGaugeEnabled ?? true,
       extraColumns: Array.isArray(raw.dimensions?.extraColumns) ? raw.dimensions.extraColumns : [],
     },
+    gauges: {
+      enabled: raw.gauges?.enabled ?? false,
+      title: raw.gauges?.title ?? 'GAUGES',
+      items: Array.isArray(raw.gauges?.items) && raw.gauges.items.length > 0
+        ? raw.gauges.items.map((g, i) => ({
+            id: g.id || `g-${i + 1}`,
+            label: g.label || '',
+            result: g.result || '√',
+          }))
+        : DEFAULT_GAUGE_ITEMS.map(item => ({ ...item })),
+    },
     epvat: {
+      enabled: raw.epvat?.enabled ?? true,
       pressure: { ...fallback.epvat.pressure, ...(raw.epvat?.pressure || {}) },
       pressureLabel: raw.epvat?.pressureLabel ?? fallback.epvat.pressureLabel ?? 'Pressure - P1 (bar)',
       velocity: { ...fallback.epvat.velocity, ...(raw.epvat?.velocity || {}) },
