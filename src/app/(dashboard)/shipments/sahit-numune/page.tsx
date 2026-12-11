@@ -1236,9 +1236,6 @@ function PlaceSampleDialog({
       gkkLastDocRef.current = snap.docs[snap.docs.length - 1] || gkkLastDocRef.current;
       setGkkHasMore(snap.docs.length === pageSize);
       setGkkItems(prev => (append ? [...prev, ...batch] : batch));
-      if (!append) {
-        setOnlyWithWitnessQty(batch.some(g => Number(g.witnessSampleQuantity || 0) > 0));
-      }
       setGkkLoaded(true);
     } finally {
       setGkkLoading(false);
@@ -1548,6 +1545,11 @@ function PlaceSampleDialog({
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-mono font-semibold text-foreground">{g.rawMaterialLot || 'Lot Yok'}</span>
                               <Badge variant="outline" className="h-4 border-purple-300 bg-purple-50 px-1 text-[9px] text-purple-800">GKK</Badge>
+                              {Number(g.witnessSampleQuantity || 0) > 0 && (
+                                <Badge variant="outline" className="h-4 border-emerald-300 bg-emerald-50 px-1 text-[9px] text-emerald-800">
+                                  Şahit: {g.witnessSampleQuantity} ad
+                                </Badge>
+                              )}
                               {placedAtLoc && (
                                 <Badge variant="outline" className="h-4 border-amber-300 bg-amber-50 px-1 text-[9px] text-amber-800">
                                   Depoda ({placedAtLoc})
