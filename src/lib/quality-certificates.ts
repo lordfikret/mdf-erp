@@ -16,6 +16,21 @@ export type ExtraEpvatColumn = {
   decimals: number;
 };
 
+export type HardnessGroupConfig = {
+  id: string;
+  prefix: string;
+  spec: string;
+  min: number;
+  max: number;
+};
+
+export const DEFAULT_HARDNESS_GROUPS: HardnessGroupConfig[] = [
+  { id: 'h-a', prefix: 'A', spec: '160-200', min: 170, max: 176 },
+  { id: 'h-b', prefix: 'B', spec: '160-200', min: 175, max: 181 },
+  { id: 'h-c', prefix: 'C', spec: '160-200', min: 180, max: 189 },
+  { id: 'h-d', prefix: 'D', spec: '160-200', min: 185, max: 195 },
+];
+
 export type GaugeSectionItem = {
   id: string;
   label: string;
@@ -84,6 +99,7 @@ export type QualityCertificateTemplate = {
   sampleQuantity: number;
   sampleQuantityText?: string;
   dimensions: {
+    enabled?: boolean;
     fullLength: MinMaxRange;
     fullLengthLabel?: string;
     fullLengthSpec: string;
@@ -104,6 +120,15 @@ export type QualityCertificateTemplate = {
     title?: string;
     items: GaugeSectionItem[];
   };
+  hardness?: {
+    enabled: boolean;
+    title?: string;
+    subtitle?: string;
+    valueHeader?: string;
+    imageDataUrl?: string;
+    sampleCount: number;
+    groups: HardnessGroupConfig[];
+  };
   epvat: {
     enabled?: boolean;
     pressure: MinMaxRange;
@@ -114,6 +139,7 @@ export type QualityCertificateTemplate = {
     actionTimeLabel?: string;
     extraColumns?: ExtraEpvatColumn[];
   };
+  visualInspectEnabled?: boolean;
   visualDefects?: Array<{ code: string; label: string }>;
   leakTest: {
     enabled?: boolean;
@@ -279,6 +305,7 @@ function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: Q
       },
     ],
     dimensions: {
+      enabled: raw.dimensions?.enabled ?? true,
       fullLength: { ...fallback.dimensions.fullLength, ...(raw.dimensions?.fullLength || {}) },
       fullLengthLabel: raw.dimensions?.fullLengthLabel ?? fallback.dimensions.fullLengthLabel ?? 'Full Lenght',
       fullLengthSpec: raw.dimensions?.fullLengthSpec ?? fallback.dimensions.fullLengthSpec,
@@ -305,6 +332,25 @@ function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: Q
           }))
         : DEFAULT_GAUGE_ITEMS.map(item => ({ ...item })),
     },
+    hardness: {
+      enabled: raw.hardness?.enabled ?? false,
+      title: raw.hardness?.title ?? 'HARDNESS',
+      subtitle: raw.hardness?.subtitle ?? 'A-B-C-D Points hardness : 160-200 Hv3',
+      valueHeader: raw.hardness?.valueHeader ?? 'Sertlik (HV)',
+      ...(raw.hardness?.imageDataUrl ? { imageDataUrl: raw.hardness.imageDataUrl } : {}),
+      sampleCount: Number.isFinite(Number(raw.hardness?.sampleCount))
+        ? Math.max(1, Math.min(10, Math.floor(Number(raw.hardness?.sampleCount))))
+        : 5,
+      groups: Array.isArray(raw.hardness?.groups) && raw.hardness.groups.length > 0
+        ? raw.hardness.groups.map((g, i) => ({
+            id: g.id || `h-${i + 1}`,
+            prefix: g.prefix || String.fromCharCode(65 + i),
+            spec: g.spec ?? '160-200',
+            min: Number.isFinite(Number(g.min)) ? Number(g.min) : 160,
+            max: Number.isFinite(Number(g.max)) ? Number(g.max) : 200,
+          }))
+        : DEFAULT_HARDNESS_GROUPS.map(g => ({ ...g })),
+    },
     epvat: {
       enabled: raw.epvat?.enabled ?? true,
       pressure: { ...fallback.epvat.pressure, ...(raw.epvat?.pressure || {}) },
@@ -315,6 +361,7 @@ function normalizeTemplate(raw: Partial<QualityCertificateTemplate>, fallback: Q
       actionTimeLabel: raw.epvat?.actionTimeLabel ?? fallback.epvat.actionTimeLabel ?? 'Action Time (ms)',
       extraColumns: Array.isArray(raw.epvat?.extraColumns) ? raw.epvat.extraColumns : [],
     },
+    visualInspectEnabled: raw.visualInspectEnabled ?? true,
     visualDefects: Array.isArray(raw.visualDefects) && raw.visualDefects.length > 0
       ? raw.visualDefects
       : VISUAL_DEFECT_ITEMS.map(item => ({ ...item })),
@@ -572,9 +619,17 @@ export type GeneratedExtraEpvat = {
   stats: EpvatStats;
 };
 
+export type GeneratedHardnessGroup = {
+  id: string;
+  prefix: string;
+  spec: string;
+  values: number[];
+};
+
 export type GeneratedCertificateData = {
   dimensions: DimensionMeasurement[];
   extraDimensions: GeneratedExtraDimension[];
+  hardnessGroups: GeneratedHardnessGroup[];
   epvat: EpvatMeasurement[];
   extraEpvat: GeneratedExtraEpvat[];
   stats: {
@@ -668,9 +723,18 @@ export function generateCertificateMeasurements(
     };
   });
 
+  const hardnessCount = Math.max(1, Math.min(10, Math.floor(template.hardness?.sampleCount || 5)));
+  const hardnessGroups: GeneratedHardnessGroup[] = (template.hardness?.groups?.length ? template.hardness.groups : DEFAULT_HARDNESS_GROUPS).map(g => ({
+    id: g.id,
+    prefix: g.prefix,
+    spec: g.spec || `${g.min}-${g.max}`,
+    values: Array.from({ length: hardnessCount }, () => Number(randomInRange(rand, { min: g.min, max: g.max }).toFixed(2))),
+  }));
+
   return {
     dimensions,
     extraDimensions,
+    hardnessGroups,
     epvat,
     extraEpvat,
     stats: {

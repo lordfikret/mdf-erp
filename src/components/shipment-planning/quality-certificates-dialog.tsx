@@ -6,6 +6,7 @@ import { Award, Copy, Download, FileText, Loader2, PenTool, Plus, Printer, Refre
 import type { Shipment } from '@/lib/data';
 import {
   DEFAULT_GAUGE_ITEMS,
+  DEFAULT_HARDNESS_GROUPS,
   DEFAULT_QUALITY_CERTIFICATE_TEMPLATES,
   VISUAL_DEFECT_ITEMS,
   buildShipmentCertificateRows,
@@ -114,19 +115,32 @@ function QualityCertificateSheetPage({
   const showCertDate = template.showCertificateDate === true;
   const certDateValue = template.certificateDate?.trim() || new Date().toLocaleDateString('tr-TR');
   const headerRowSpan = showCertDate ? 5 : 4;
+  const dimensionsEnabled = template.dimensions.enabled !== false;
   const gaugesEnabled = template.gauges?.enabled === true;
+  const hardnessEnabled = template.hardness?.enabled === true;
+  const epvatEnabled = template.epvat.enabled !== false;
+  const visualEnabled = template.visualInspectEnabled !== false;
+  const leakEnabled = template.leakTest.enabled !== false;
+
+  let secCounter = 0;
+  const dimSectionNum = dimensionsEnabled ? ++secCounter : 0;
+  const gaugeSectionNum = gaugesEnabled ? ++secCounter : 0;
+  const hardnessSectionNum = hardnessEnabled ? ++secCounter : 0;
+  const epvatSectionNum = epvatEnabled ? ++secCounter : 0;
+  const visualSectionNum = visualEnabled ? ++secCounter : 0;
+  const leakSectionNum = leakEnabled ? ++secCounter : 0;
+
   const gaugeItems = template.gauges?.items?.length ? template.gauges.items : DEFAULT_GAUGE_ITEMS;
-  const epvatSectionNum = gaugesEnabled ? 3 : 2;
-  const visualSectionNum = gaugesEnabled ? 4 : 3;
   const rawLeakTitle = template.labels?.leakTestTitle?.trim();
-  const leakSectionTitle = !rawLeakTitle || rawLeakTitle === '4. LEAK TEST'
-    ? (gaugesEnabled ? '5. LEAK TEST' : '4. LEAK TEST')
+  const leakSectionTitle = !rawLeakTitle || /^\d+\.\s*LEAK TEST$/i.test(rawLeakTitle)
+    ? `${leakSectionNum}. LEAK TEST`
     : rawLeakTitle;
   const sampleCount = data.dimensions.length;
-  const rightRowCount = visualItems.length + (template.leakTest.enabled !== false ? 4 : 0);
-  const densityClass = (sampleCount > 14 || rightRowCount > 19 || gaugesEnabled)
+  const rightRowCount = (visualEnabled ? visualItems.length : 0) + (leakEnabled ? 4 : 0);
+  const activeMajorSections = [dimensionsEnabled, gaugesEnabled, hardnessEnabled, epvatEnabled || visualEnabled || leakEnabled].filter(Boolean).length;
+  const densityClass = (sampleCount > 14 || rightRowCount > 19 || activeMajorSections >= 3)
     ? 'qc-density-tight'
-    : (sampleCount > 10 || rightRowCount > 16)
+    : (sampleCount > 10 || rightRowCount > 16 || gaugesEnabled || hardnessEnabled)
       ? 'qc-density-compact'
       : 'qc-density-normal';
 
@@ -221,8 +235,9 @@ function QualityCertificateSheetPage({
       </table>
 
       <div className="qc-cert-body">
+        {dimensionsEnabled && (
         <div>
-          <div className="qc-section-bar">1.DIMENSIONS</div>
+          <div className="qc-section-bar">{dimSectionNum}.DIMENSIONS</div>
           <table className="qc-data-table">
             <thead>
               <tr>
@@ -268,10 +283,11 @@ function QualityCertificateSheetPage({
             </tbody>
           </table>
         </div>
+        )}
 
         {gaugesEnabled && (
           <div>
-            <div className="qc-section-bar">2. {template.gauges?.title?.trim() || 'GAUGES'}</div>
+            <div className="qc-section-bar">{gaugeSectionNum}. {template.gauges?.title?.trim() || 'GAUGES'}</div>
             <table className="qc-data-table">
               <thead>
                 <tr>
@@ -300,7 +316,63 @@ function QualityCertificateSheetPage({
           </div>
         )}
 
-        <div className="qc-bottom-grid">
+        {hardnessEnabled && (
+          <div>
+            <div className="qc-section-bar">{hardnessSectionNum}. {template.hardness?.title?.trim() || 'HARDNESS'}</div>
+            {(template.hardness?.imageDataUrl || template.hardness?.subtitle?.trim()) && (
+              <div style={{ border: '1px solid #000', borderBottom: 0, textAlign: 'center', padding: '3px 6px', background: '#fff' }}>
+                {template.hardness?.imageDataUrl && (
+                  <img
+                    src={template.hardness.imageDataUrl}
+                    alt="Hardness Diagram"
+                    style={{ maxHeight: '62px', maxWidth: '100%', objectFit: 'contain', display: 'block', margin: '0 auto 2px' }}
+                  />
+                )}
+                {template.hardness?.subtitle?.trim() && (
+                  <div style={{ fontSize: '7.5pt', fontWeight: 600 }}>{template.hardness.subtitle}</div>
+                )}
+              </div>
+            )}
+            <table className="qc-data-table">
+              <thead>
+                <tr>
+                  {data.hardnessGroups.map(g => (
+                    <React.Fragment key={g.id}>
+                      <th rowSpan={2} style={{ width: '6%' }}>S.N.</th>
+                      <th>{template.hardness?.valueHeader?.trim() || 'Sertlik (HV)'}</th>
+                      <th style={{ width: '6%' }}>Result</th>
+                    </React.Fragment>
+                  ))}
+                </tr>
+                <tr>
+                  {data.hardnessGroups.map(g => (
+                    <React.Fragment key={g.id}>
+                      <td className="qc-yellow">{g.spec}</td>
+                      <td className="qc-yellow">√ / X</td>
+                    </React.Fragment>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {Array.from({ length: Math.max(1, template.hardness?.sampleCount || 5) }, (_, rowIdx) => (
+                  <tr key={rowIdx}>
+                    {data.hardnessGroups.map(g => (
+                      <React.Fragment key={g.id}>
+                        <td style={{ fontWeight: 700 }}>{g.prefix}.{rowIdx + 1}</td>
+                        <td>{fmtFixed(g.values[rowIdx] ?? 0, 2)}</td>
+                        <td>√</td>
+                      </React.Fragment>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {(epvatEnabled || visualEnabled || leakEnabled) && (
+        <div className={epvatEnabled && (visualEnabled || leakEnabled) ? 'qc-bottom-grid' : ''}>
+          {epvatEnabled && (
           <div className="qc-col-stack">
             <div>
               <div className="qc-section-bar qc-section-light">{epvatSectionNum}. EPVAT</div>
@@ -393,8 +465,11 @@ function QualityCertificateSheetPage({
               </tbody>
             </table>
           </div>
+          )}
 
+          {(visualEnabled || leakEnabled) && (
           <div className="qc-col-stack">
+            {visualEnabled && (
             <div>
               <div className="qc-section-bar qc-section-light">{visualSectionNum}. VISUAL INSPECT</div>
               <table className="qc-data-table">
@@ -419,9 +494,10 @@ function QualityCertificateSheetPage({
                 </tbody>
               </table>
             </div>
+            )}
 
-            {template.leakTest.enabled !== false && (
-              <div style={{ marginTop: '6px' }}>
+            {leakEnabled && (
+              <div style={{ marginTop: visualEnabled ? '6px' : '0' }}>
                 <div className="qc-section-bar qc-section-light">{leakSectionTitle}</div>
                 <table className="qc-data-table">
                   <thead>
@@ -444,7 +520,9 @@ function QualityCertificateSheetPage({
               </div>
             )}
           </div>
+          )}
         </div>
+        )}
       </div>
 
       <table className="qc-sign-table">
@@ -1086,12 +1164,21 @@ export function QualityCertificatesDialog({
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="space-y-2.5 rounded-xl border p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <h4 className="text-sm font-semibold">1. Dimensions</h4>
+                    <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-primary"
+                        checked={activeTemplate.dimensions.enabled !== false}
+                        onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, enabled: e.target.checked } }))}
+                      />
+                      1. Dimensions
+                    </label>
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       className="h-7 px-2 text-xs"
+                      disabled={activeTemplate.dimensions.enabled === false}
                       onClick={() => updateActiveTemplate(prev => ({
                         ...prev,
                         dimensions: {
@@ -1207,12 +1294,21 @@ export function QualityCertificatesDialog({
 
                 <div className="space-y-2.5 rounded-xl border p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <h4 className="text-sm font-semibold">{activeTemplate.gauges?.enabled ? '3. EPVAT' : '2. EPVAT'} (Başlık / Min / Max)</h4>
+                    <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-primary"
+                        checked={activeTemplate.epvat.enabled !== false}
+                        onChange={e => updateActiveTemplate(prev => ({ ...prev, epvat: { ...prev.epvat, enabled: e.target.checked } }))}
+                      />
+                      EPVAT (Başlık / Min / Max)
+                    </label>
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       className="h-7 px-2 text-xs"
+                      disabled={activeTemplate.epvat.enabled === false}
                       onClick={() => updateActiveTemplate(prev => ({
                         ...prev,
                         epvat: {
@@ -1327,6 +1423,78 @@ export function QualityCertificatesDialog({
                       </Button>
                     </div>
                   ))}
+                  <div className="space-y-2 border-t pt-2.5">
+                    <details className="rounded-lg border">
+                      <summary className="flex cursor-pointer items-center justify-between gap-2 px-2.5 py-1.5 text-xs font-semibold">
+                        <label
+                          className="flex cursor-pointer items-center gap-2"
+                          onClick={e => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-primary"
+                            checked={activeTemplate.visualInspectEnabled !== false}
+                            onChange={e => updateActiveTemplate(prev => ({ ...prev, visualInspectEnabled: e.target.checked }))}
+                          />
+                          <span>Visual Inspect ({(activeTemplate.visualDefects?.length ? activeTemplate.visualDefects : VISUAL_DEFECT_ITEMS).length} madde)</span>
+                        </label>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-6 px-2 text-[11px]"
+                          disabled={activeTemplate.visualInspectEnabled === false}
+                          onClick={event => {
+                            event.preventDefault();
+                            const current = activeTemplate.visualDefects?.length ? activeTemplate.visualDefects : VISUAL_DEFECT_ITEMS.map(i => ({ ...i }));
+                            updateActiveTemplate(prev => ({
+                              ...prev,
+                              visualDefects: [...current, { code: `3.${current.length + 1}`, label: '' }],
+                            }));
+                          }}
+                        >
+                          <Plus className="mr-1 h-3 w-3" />Madde Ekle
+                        </Button>
+                      </summary>
+                      <div className="max-h-52 space-y-1.5 overflow-y-auto border-t p-2.5">
+                        {(activeTemplate.visualDefects?.length ? activeTemplate.visualDefects : VISUAL_DEFECT_ITEMS).map((item, idx, arr) => (
+                          <div key={idx} className="grid grid-cols-[64px_1fr_28px] items-center gap-1.5">
+                            <Input
+                              className="h-7 font-mono text-xs"
+                              value={item.code}
+                              onChange={e => {
+                                const next = arr.map((row, i) => (i === idx ? { ...row, code: e.target.value } : { ...row }));
+                                updateActiveTemplate(prev => ({ ...prev, visualDefects: next }));
+                              }}
+                            />
+                            <Input
+                              className="h-7 text-xs"
+                              value={item.label}
+                              placeholder="Hata açıklaması..."
+                              onChange={e => {
+                                const next = arr.map((row, i) => (i === idx ? { ...row, label: e.target.value } : { ...row }));
+                                updateActiveTemplate(prev => ({ ...prev, visualDefects: next }));
+                              }}
+                            />
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                              disabled={arr.length <= 1}
+                              onClick={() => {
+                                const next = arr.filter((_, i) => i !== idx).map(row => ({ ...row }));
+                                updateActiveTemplate(prev => ({ ...prev, visualDefects: next }));
+                              }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  </div>
+
                   <div className="space-y-2 border-t pt-2.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
@@ -1475,6 +1643,175 @@ export function QualityCertificatesDialog({
                 )}
               </div>
 
+              <div className="space-y-2.5 rounded-xl border p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-primary"
+                        checked={activeTemplate.hardness?.enabled === true}
+                        onChange={e => updateActiveTemplate(prev => ({
+                          ...prev,
+                          hardness: {
+                            enabled: e.target.checked,
+                            title: prev.hardness?.title || 'HARDNESS',
+                            subtitle: prev.hardness?.subtitle ?? 'A-B-C-D Points hardness : 160-200 Hv3',
+                            valueHeader: prev.hardness?.valueHeader || 'Sertlik (HV)',
+                            ...(prev.hardness?.imageDataUrl ? { imageDataUrl: prev.hardness.imageDataUrl } : {}),
+                            sampleCount: prev.hardness?.sampleCount || 5,
+                            groups: prev.hardness?.groups?.length ? prev.hardness.groups : DEFAULT_HARDNESS_GROUPS.map(g => ({ ...g })),
+                          },
+                        }))}
+                      />
+                      HARDNESS (4 Grup Yan Yana)
+                    </label>
+                    <Input
+                      className="h-7 w-36 text-xs font-semibold"
+                      disabled={activeTemplate.hardness?.enabled !== true}
+                      value={activeTemplate.hardness?.title ?? 'HARDNESS'}
+                      onChange={e => updateActiveTemplate(prev => ({
+                        ...prev,
+                        hardness: {
+                          ...(prev.hardness || { enabled: true, sampleCount: 5, groups: DEFAULT_HARDNESS_GROUPS.map(g => ({ ...g })) }),
+                          title: e.target.value,
+                        },
+                      }))}
+                      placeholder="HARDNESS"
+                    />
+                  </div>
+                  {activeTemplate.hardness?.enabled === true && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <label className="inline-flex h-7 cursor-pointer items-center rounded-md border px-2 text-xs font-medium hover:bg-muted">
+                        <Upload className="mr-1 h-3 w-3" />
+                        {activeTemplate.hardness.imageDataUrl ? 'Görseli Değiştir' : 'Teknik Görsel Ekle'}
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          className="hidden"
+                          onChange={async e => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            try {
+                              const dataUrl = await resizeImageToSignatureDataUrl(file);
+                              updateActiveTemplate(prev => ({
+                                ...prev,
+                                hardness: {
+                                  ...(prev.hardness || { enabled: true, sampleCount: 5, groups: DEFAULT_HARDNESS_GROUPS.map(g => ({ ...g })) }),
+                                  imageDataUrl: dataUrl,
+                                },
+                              }));
+                            } catch { /* geçersiz dosya */ }
+                          }}
+                        />
+                      </label>
+                      {activeTemplate.hardness.imageDataUrl && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-xs text-destructive"
+                          onClick={() => updateActiveTemplate(prev => ({
+                            ...prev,
+                            hardness: {
+                              ...(prev.hardness || { enabled: true, sampleCount: 5, groups: DEFAULT_HARDNESS_GROUPS.map(g => ({ ...g })) }),
+                              imageDataUrl: undefined,
+                            },
+                          }))}
+                        >
+                          Görseli Kaldır
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {activeTemplate.hardness?.enabled === true && (
+                  <div className="space-y-2.5">
+                    <div className="grid gap-2 sm:grid-cols-[1fr_150px_90px]">
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Alt Açıklama</Label>
+                        <Input
+                          className="h-8 text-xs"
+                          value={activeTemplate.hardness.subtitle ?? ''}
+                          onChange={e => updateActiveTemplate(prev => ({
+                            ...prev,
+                            hardness: {
+                              ...(prev.hardness || { enabled: true, sampleCount: 5, groups: DEFAULT_HARDNESS_GROUPS.map(g => ({ ...g })) }),
+                              subtitle: e.target.value,
+                            },
+                          }))}
+                          placeholder="A-B-C-D Points hardness : 160-200 Hv3"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Değer Sütun Başlığı</Label>
+                        <Input
+                          className="h-8 text-xs"
+                          value={activeTemplate.hardness.valueHeader ?? 'Sertlik (HV)'}
+                          onChange={e => updateActiveTemplate(prev => ({
+                            ...prev,
+                            hardness: {
+                              ...(prev.hardness || { enabled: true, sampleCount: 5, groups: DEFAULT_HARDNESS_GROUPS.map(g => ({ ...g })) }),
+                              valueHeader: e.target.value,
+                            },
+                          }))}
+                          placeholder="Sertlik (HV)"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Satır (1-10)</Label>
+                        <Input
+                          type="number"
+                          min="1"
+                          max="10"
+                          className="h-8 text-xs"
+                          value={activeTemplate.hardness.sampleCount || 5}
+                          onChange={e => {
+                            const n = Math.max(1, Math.min(10, Math.floor(Number(e.target.value) || 5)));
+                            updateActiveTemplate(prev => ({
+                              ...prev,
+                              hardness: {
+                                ...(prev.hardness || { enabled: true, sampleCount: 5, groups: DEFAULT_HARDNESS_GROUPS.map(g => ({ ...g })) }),
+                                sampleCount: n,
+                              },
+                            }));
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                      {(activeTemplate.hardness.groups?.length ? activeTemplate.hardness.groups : DEFAULT_HARDNESS_GROUPS).map((grp, idx, arr) => {
+                        const updateGrp = (patch: Partial<typeof grp>) => {
+                          const next = arr.map((row, i) => (i === idx ? { ...row, ...patch } : { ...row }));
+                          updateActiveTemplate(prev => ({
+                            ...prev,
+                            hardness: {
+                              ...(prev.hardness || { enabled: true, sampleCount: 5, groups: DEFAULT_HARDNESS_GROUPS.map(g => ({ ...g })) }),
+                              groups: next,
+                            },
+                          }));
+                        };
+                        return (
+                          <div key={grp.id} className="space-y-1.5 rounded-lg border bg-muted/15 p-2">
+                            <div className="grid grid-cols-[44px_1fr] gap-1.5">
+                              <Input className="h-7 px-1.5 text-center font-mono text-xs font-bold" value={grp.prefix} onChange={e => updateGrp({ prefix: e.target.value })} placeholder="A" />
+                              <Input className="h-7 px-2 text-xs" value={grp.spec} onChange={e => updateGrp({ spec: e.target.value })} placeholder="160-200" />
+                            </div>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <Input type="number" step="0.1" className="h-7 px-1.5 text-xs" value={grp.min} onChange={e => { const n = Number(e.target.value.replace(',', '.')); if (Number.isFinite(n)) updateGrp({ min: n }); }} placeholder="Min" />
+                              <Input type="number" step="0.1" className="h-7 px-1.5 text-xs" value={grp.max} onChange={e => { const n = Number(e.target.value.replace(',', '.')); if (Number.isFinite(n)) updateGrp({ max: n }); }} placeholder="Max" />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div className="grid gap-3 md:grid-cols-2">
                 {(() => {
                   const resolved = resolveTemplateSigners(activeTemplate, signers);
@@ -1616,64 +1953,6 @@ export function QualityCertificatesDialog({
                   </div>
                 </div>
               </div>
-
-              <details className="rounded-xl border">
-                <summary className="flex cursor-pointer items-center justify-between px-3.5 py-2.5 text-sm font-semibold">
-                  <span>3. Visual Inspect Maddeleri ({(activeTemplate.visualDefects?.length ? activeTemplate.visualDefects : VISUAL_DEFECT_ITEMS).length} madde — Düzenlemek için açın)</span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-7 px-2 text-xs"
-                    onClick={event => {
-                      event.preventDefault();
-                      const current = activeTemplate.visualDefects?.length ? activeTemplate.visualDefects : VISUAL_DEFECT_ITEMS.map(i => ({ ...i }));
-                      updateActiveTemplate(prev => ({
-                        ...prev,
-                        visualDefects: [...current, { code: `3.${current.length + 1}`, label: '' }],
-                      }));
-                    }}
-                  >
-                    <Plus className="mr-1 h-3 w-3" />Madde Ekle
-                  </Button>
-                </summary>
-                <div className="space-y-1.5 border-t p-3">
-                  {(activeTemplate.visualDefects?.length ? activeTemplate.visualDefects : VISUAL_DEFECT_ITEMS).map((item, idx, arr) => (
-                    <div key={idx} className="grid grid-cols-[72px_1fr_32px] items-center gap-2">
-                      <Input
-                        className="h-8 font-mono text-xs"
-                        value={item.code}
-                        onChange={e => {
-                          const next = arr.map((row, i) => (i === idx ? { ...row, code: e.target.value } : { ...row }));
-                          updateActiveTemplate(prev => ({ ...prev, visualDefects: next }));
-                        }}
-                      />
-                      <Input
-                        className="h-8 text-xs"
-                        value={item.label}
-                        placeholder="Hata açıklaması..."
-                        onChange={e => {
-                          const next = arr.map((row, i) => (i === idx ? { ...row, label: e.target.value } : { ...row }));
-                          updateActiveTemplate(prev => ({ ...prev, visualDefects: next }));
-                        }}
-                      />
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        disabled={arr.length <= 1}
-                        onClick={() => {
-                          const next = arr.filter((_, i) => i !== idx).map(row => ({ ...row }));
-                          updateActiveTemplate(prev => ({ ...prev, visualDefects: next }));
-                        }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              </details>
 
               <div className="flex justify-end">
                 <Button type="button" onClick={() => handleSaveTemplates()} disabled={saving}>
