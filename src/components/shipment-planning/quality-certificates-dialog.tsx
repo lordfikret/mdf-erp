@@ -1244,29 +1244,33 @@ export function QualityCertificatesDialog({
                       <Plus className="mr-1 h-3 w-3" />Değer Ekle
                     </Button>
                   </div>
-                  <div className="grid grid-cols-[1fr_104px_64px_64px] items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <div className="grid grid-cols-[1fr_160px_84px_84px_32px] items-center gap-2 text-[11px] font-medium text-muted-foreground">
                     <span>Başlık</span>
                     <span>Spec Yazısı</span>
                     <span className="text-center">Min</span>
                     <span className="text-center">Max</span>
+                    <span />
                   </div>
-                  <div className="grid grid-cols-[1fr_104px_64px_64px] items-center gap-1.5">
+                  <div className="grid grid-cols-[1fr_160px_84px_84px_32px] items-center gap-2">
                     <Input className="h-8 text-xs font-medium" value={activeTemplate.dimensions.fullLengthLabel ?? 'Full Lenght'} placeholder="Full Lenght" onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullLengthLabel: e.target.value } }))} />
                     <Input className="h-8 text-xs" value={activeTemplate.dimensions.fullLengthSpec || ''} placeholder="28.89 - 29.69" onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, fullLengthSpec: e.target.value } }))} />
-                    <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={activeTemplate.dimensions.fullLength.min} onChange={e => updateNumberField('fullLength.min', e.target.value)} />
-                    <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={activeTemplate.dimensions.fullLength.max} onChange={e => updateNumberField('fullLength.max', e.target.value)} />
+                    <Input type="number" step="0.01" className="h-8 px-2 text-xs" value={activeTemplate.dimensions.fullLength.min} onChange={e => updateNumberField('fullLength.min', e.target.value)} />
+                    <Input type="number" step="0.01" className="h-8 px-2 text-xs" value={activeTemplate.dimensions.fullLength.max} onChange={e => updateNumberField('fullLength.max', e.target.value)} />
+                    <span />
                   </div>
-                  <div className="grid grid-cols-[1fr_104px_64px_64px] items-center gap-1.5">
+                  <div className="grid grid-cols-[1fr_160px_84px_84px_32px] items-center gap-2">
                     <Input className="h-8 text-xs font-medium" value={activeTemplate.dimensions.cartridgeWeightLabel ?? 'Cartridge Weight'} placeholder="Cartridge Weight" onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, cartridgeWeightLabel: e.target.value } }))} />
                     <Input className="h-8 text-xs" value={activeTemplate.dimensions.cartridgeWeightSpec} placeholder="≈ 12.5" onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, cartridgeWeightSpec: e.target.value } }))} />
-                    <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={activeTemplate.dimensions.cartridgeWeight.min} onChange={e => updateNumberField('cartridgeWeight.min', e.target.value)} />
-                    <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={activeTemplate.dimensions.cartridgeWeight.max} onChange={e => updateNumberField('cartridgeWeight.max', e.target.value)} />
+                    <Input type="number" step="0.01" className="h-8 px-2 text-xs" value={activeTemplate.dimensions.cartridgeWeight.min} onChange={e => updateNumberField('cartridgeWeight.min', e.target.value)} />
+                    <Input type="number" step="0.01" className="h-8 px-2 text-xs" value={activeTemplate.dimensions.cartridgeWeight.max} onChange={e => updateNumberField('cartridgeWeight.max', e.target.value)} />
+                    <span />
                   </div>
-                  <div className="grid grid-cols-[1fr_104px_64px_64px] items-center gap-1.5">
+                  <div className="grid grid-cols-[1fr_160px_84px_84px_32px] items-center gap-2">
                     <Input className="h-8 text-xs font-medium" value={activeTemplate.dimensions.bulletExtForceLabel ?? 'Bullet Ext. Force'} placeholder="Bullet Ext. Force" onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, bulletExtForceLabel: e.target.value } }))} />
                     <Input className="h-8 text-xs" value={activeTemplate.dimensions.bulletExtForceSpec} placeholder="Min. 200 N" onChange={e => updateActiveTemplate(prev => ({ ...prev, dimensions: { ...prev.dimensions, bulletExtForceSpec: e.target.value } }))} />
-                    <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={activeTemplate.dimensions.bulletExtForce.min} onChange={e => updateNumberField('bulletExtForce.min', e.target.value)} />
-                    <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={activeTemplate.dimensions.bulletExtForce.max} onChange={e => updateNumberField('bulletExtForce.max', e.target.value)} />
+                    <Input type="number" step="0.01" className="h-8 px-2 text-xs" value={activeTemplate.dimensions.bulletExtForce.min} onChange={e => updateNumberField('bulletExtForce.min', e.target.value)} />
+                    <Input type="number" step="0.01" className="h-8 px-2 text-xs" value={activeTemplate.dimensions.bulletExtForce.max} onChange={e => updateNumberField('bulletExtForce.max', e.target.value)} />
+                    <span />
                   </div>
                   {(activeTemplate.dimensions.extraColumns || []).map(col => {
                     const updateExtraDim = (patch: Partial<typeof col>) => {
@@ -1279,16 +1283,16 @@ export function QualityCertificatesDialog({
                       }));
                     };
                     return (
-                      <div key={col.id} className="grid grid-cols-[1fr_92px_58px_58px_28px] items-center gap-1">
+                      <div key={col.id} className="grid grid-cols-[1fr_160px_84px_84px_32px] items-center gap-2">
                         <Input className="h-8 text-xs font-medium" value={col.label} placeholder="Ölçü Başlığı" onChange={e => updateExtraDim({ label: e.target.value })} />
                         <Input className="h-8 text-xs" value={col.spec} placeholder="Spec" onChange={e => updateExtraDim({ spec: e.target.value })} />
-                        <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={col.min} onChange={e => { const n = Number(e.target.value.replace(',', '.')); if (Number.isFinite(n)) updateExtraDim({ min: n }); }} />
-                        <Input type="number" step="0.01" className="h-8 px-1.5 text-xs" value={col.max} onChange={e => { const n = Number(e.target.value.replace(',', '.')); if (Number.isFinite(n)) updateExtraDim({ max: n }); }} />
+                        <Input type="number" step="0.01" className="h-8 px-2 text-xs" value={col.min} onChange={e => { const n = Number(e.target.value.replace(',', '.')); if (Number.isFinite(n)) updateExtraDim({ min: n }); }} />
+                        <Input type="number" step="0.01" className="h-8 px-2 text-xs" value={col.max} onChange={e => { const n = Number(e.target.value.replace(',', '.')); if (Number.isFinite(n)) updateExtraDim({ max: n }); }} />
                         <Button
                           type="button"
                           size="icon"
                           variant="ghost"
-                          className="h-8 w-7 text-muted-foreground hover:text-destructive"
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
                           title="Ölçüyü sil"
                           onClick={() => updateActiveTemplate(prev => ({
                             ...prev,
