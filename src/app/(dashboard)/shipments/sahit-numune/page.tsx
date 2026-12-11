@@ -20,6 +20,17 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  collection,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  startAfter,
+  type QueryDocumentSnapshot,
+} from 'firebase/firestore';
+import { db } from '@/lib/firebase/config';
+import type { GkkItem } from '@/lib/data';
 import { useStore } from '@/lib/store';
 import { getShipmentWitnessLots, groupPalletAllocations } from '@/lib/shipment-planning';
 import { useToast } from '@/hooks/use-toast';
@@ -80,7 +91,7 @@ const dateInputToIso = (val: string) => {
 };
 
 export default function WitnessSamplePalletStoragePage() {
-  const { currentUser, shipments, fetchAndSetShipments, gkkItems, fetchGkkItems, hasPermission } = useStore();
+  const { currentUser, shipments, fetchAndSetShipments, hasPermission } = useStore();
   const { toast } = useToast();
 
   const [storage, setStorage] = React.useState<WitnessPalletStorageState>(() => createDefaultWitnessStorageState());
@@ -108,7 +119,6 @@ export default function WitnessSamplePalletStoragePage() {
   React.useEffect(() => {
     let unsubShipments: (() => void) | undefined;
     fetchAndSetShipments(undefined, 100, 'active').then(fn => { if (typeof fn === 'function') unsubShipments = fn; });
-    void fetchGkkItems();
     const unsubStorage = subscribeWitnessPalletStorage(
       next => {
         setStorage(next);
@@ -845,7 +855,6 @@ export default function WitnessSamplePalletStoragePage() {
         currentSlotQty={selectedSlotQty}
         settings={selectedPalletSettings}
         shipments={shipments}
-        gkkItems={gkkItems}
         placedShipmentLotLocation={placedShipmentLotLocation}
         saving={saving}
         onSave={handlePlaceItems}
@@ -1179,7 +1188,6 @@ function PlaceSampleDialog({
   currentSlotQty,
   settings,
   shipments,
-  gkkItems,
   placedShipmentLotLocation,
   saving,
   onSave,
@@ -1191,7 +1199,6 @@ function PlaceSampleDialog({
   currentSlotQty: number;
   settings: WitnessStorageSettings;
   shipments: ReturnType<typeof useStore>['shipments'];
-  gkkItems: ReturnType<typeof useStore>['gkkItems'];
   placedShipmentLotLocation: Map<string, string>;
   saving: boolean;
   onSave: (drafts: PlaceDraft[]) => Promise<void>;
@@ -1200,8 +1207,13 @@ function PlaceSampleDialog({
   const [shipmentId, setShipmentId] = React.useState('');
   const [selectedKeys, setSelectedKeys] = React.useState<Set<string>>(() => new Set());
   const [qtyByKey, setQtyByKey] = React.useState<Record<string, string>>({});
+  const [gkkItems, setGkkItems] = React.useState<GkkItem[]>([]);
+  const [gkkLoaded, setGkkLoaded] = React.useState(false);
+  const [gkkLoading, setGkkLoading] = React.useState(false);
+  const [gkkHasMore, setGkkHasMore] = React.useState(false);
+  const gkkLastDocRef = React.useRef<QueryDocumentSnapshot | null>(null);
   const [gkkSearch, setGkkSearch] = React.useState('');
-  const [onlyWithWitnessQty, setOnlyWithWitnessQty] = React.useState(true);
+  const [onlyWithWitnessQty, setOnlyWithWitnessQty] = React.useState(false);
   const [selectedGkkIds, setSelectedGkkIds] = React.useState<Set<string>>(() => new Set());
   const [gkkQtyById, setGkkQtyById] = React.useState<Record<string, string>>({});
   const [manualRows, setManualRows] = React.useState<ManualLotRow[]>([{ key: 'm-1', lotNumber: '', quantity: '50' }]);
@@ -1212,14 +1224,41 @@ function PlaceSampleDialog({
   const [retentionMonths, setRetentionMonths] = React.useState(String(settings.retentionMonths || 24));
   const [notes, setNotes] = React.useState('');
 
+  const loadGkkPage = React.useCallback(async (append: boolean) => {
+    setGkkLoading(true);
+    try {
+      const pageSize = 25;
+      const q = append && gkkLastDocRef.current
+        ? query(collection(db, 'gkkItems'), orderBy('acceptanceDate', 'desc'), startAfter(gkkLastDocRef.current), limit(pageSize))
+        : query(collection(db, 'gkkItems'), orderBy('acceptanceDate', 'desc'), limit(pageSize));
+      const snap = await getDocs(q);
+      const batch = snap.docs.map(d => ({ id: d.id, ...d.data() } as GkkItem));
+      gkkLastDocRef.current = snap.docs[snap.docs.length - 1] || gkkLastDocRef.current;
+      setGkkHasMore(snap.docs.length === pageSize);
+      setGkkItems(prev => (append ? [...prev, ...batch] : batch));
+      if (!append) {
+        setOnlyWithWitnessQty(batch.some(g => Number(g.witnessSampleQuantity || 0) > 0));
+      }
+      setGkkLoaded(true);
+    } finally {
+      setGkkLoading(false);
+    }
+  }, []);
+
+  // Yalnızca kullanıcı "GKK'dan Seç" sekmesine tıkladığında ilk 25 kaydı tek seferlik (getDocs) çeker
+  React.useEffect(() => {
+    if (open && mode === 'gkk' && !gkkLoaded && !gkkLoading) {
+      void loadGkkPage(false);
+    }
+  }, [open, mode, gkkLoaded, gkkLoading, loadGkkPage]);
+
   React.useEffect(() => {
     if (!open) return;
-    setMode(shipments.length > 0 ? 'shipment' : gkkItems.length > 0 ? 'gkk' : 'manual');
+    setMode(shipments.length > 0 ? 'shipment' : 'manual');
     setShipmentId('');
     setSelectedKeys(new Set());
     setQtyByKey({});
     setGkkSearch('');
-    setOnlyWithWitnessQty(gkkItems.some(g => Number(g.witnessSampleQuantity || 0) > 0));
     setSelectedGkkIds(new Set());
     setGkkQtyById({});
     setManualRows([{ key: `m-${Date.now()}`, lotNumber: '', quantity: '50' }]);
@@ -1229,7 +1268,7 @@ function PlaceSampleDialog({
     setPlacedDate(toDateInput(new Date().toISOString()));
     setRetentionMonths(String(settings.retentionMonths || 24));
     setNotes('');
-  }, [open, settings.retentionMonths, shipments.length, gkkItems]);
+  }, [open, settings.retentionMonths, shipments.length]);
 
   const selectedShipment = shipments.find(s => s.id === shipmentId);
 
@@ -1471,10 +1510,14 @@ function PlaceSampleDialog({
 
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span className="font-semibold">GKK Kayıtları ({selectedGkkList.length} seçili)</span>
-                <span>{filteredGkkItems.length} kayıt listeleniyor</span>
+                <span>{filteredGkkItems.length} / {gkkItems.length} kayıt</span>
               </div>
 
-              {filteredGkkItems.length === 0 ? (
+              {gkkLoading && gkkItems.length === 0 ? (
+                <div className="flex items-center justify-center gap-2 rounded-lg border py-8 text-xs text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />Son GKK kayıtları yükleniyor...
+                </div>
+              ) : filteredGkkItems.length === 0 ? (
                 <div className="rounded-lg border border-dashed p-5 text-center text-xs text-muted-foreground">
                   {onlyWithWitnessQty
                     ? 'Şahit numune adedi girilmiş GKK kaydı bulunamadı. Tüm GKK kayıtlarını görmek için yukarıdaki filtreyi kaldırabilirsiniz.'
@@ -1535,6 +1578,22 @@ function PlaceSampleDialog({
                       </div>
                     );
                   })}
+                </div>
+              )}
+
+              {gkkHasMore && (
+                <div className="flex justify-center">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs"
+                    disabled={gkkLoading}
+                    onClick={() => void loadGkkPage(true)}
+                  >
+                    {gkkLoading && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+                    Daha Eski 25 Kayıt Yükle
+                  </Button>
                 </div>
               )}
             </div>
