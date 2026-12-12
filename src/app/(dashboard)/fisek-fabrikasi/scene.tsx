@@ -12,6 +12,7 @@ type Props = {
   zones: Record<string,{x:number;y:number;w:number;h:number}>
   width:number; height:number; scale:number; iso:boolean
   focus:{id:string}|null
+  onSelect:(id:string|null)=>void
   fallback:()=>void
 }
 
@@ -45,7 +46,9 @@ function buildHall(scene:T.Scene,p:Props){
   const lamp=new T.MeshBasicMaterial()
   const glass=new T.MeshStandardMaterial({metalness:.28,roughness:.19})
   const geometry=new T.BoxGeometry()
-  const groups=new Map<T.Object3D,Map<T.Material,Array<[T.Matrix4,string]>>>()
+  const groups=new Map<T.Object3D,Map<T.Material,Array<[T.Matrix4,string,string|null]>>>()
+  let owner:string|null=null
+  const rollers:T.Matrix4[]=[]
   const part=new T.Object3D(),parent=new T.Object3D()
   let layer:T.Object3D=scene
   function box(x:number,y:number,z:number,a:number,b:number,c:number,color:string,material:T.Material=metal,tilt=0) {
@@ -53,7 +56,7 @@ function buildHall(scene:T.Scene,p:Props){
     if(!groups.has(layer)) groups.set(layer,new Map())
     const batch=groups.get(layer)!
     if(!batch.has(material)) batch.set(material,[])
-    batch.get(material)!.push([new T.Matrix4().multiplyMatrices(parent.matrix,part.matrix),color])
+    batch.get(material)!.push([new T.Matrix4().multiplyMatrices(parent.matrix,part.matrix),color,owner])
   }
   const dark='#354654',steel='#82939b',ivory='#e1e6e5',yellow='#f3bd38'
   layer=roof
@@ -93,6 +96,29 @@ function buildHall(scene:T.Scene,p:Props){
     const a=e.width/unit,b=e.height/unit
     parent.position.set((e.x+e.width/2)/unit,0,(e.y+e.height/2)/unit)
     parent.rotation.y=-(e.rotation||0)*Math.PI/180;parent.updateMatrix()
+    if(e.type==='conveyor'){
+      const count=Math.max(2,Math.min(120,Math.round(a/.19)))
+      for(let i=0;i<count;i++){
+        const axis=new T.Matrix4().makeRotationX(Math.PI/2)
+        axis.scale(new T.Vector3(Math.min(.079,a/count*.45),b*.91,Math.min(.079,a/count*.45)))
+        axis.setPosition((i+.5)*a/count-a/2,.95,0)
+        rollers.push(axis.premultiply(parent.matrix))
+      }
+      for(const side of [-1,1]){
+        const z=side*b*.46
+        box(0,.88,z,a,.23,.09,dark)
+        box(0,.99,z,a,.045,.095,e.color||yellow)
+        box(0,.31,z,a*.91,.065,.065,steel)
+        const spans=Math.max(1,Math.ceil(a/2.5))
+        for(let i=0;i<=spans;i++){
+          const x=a*.9*(i/spans-.5)
+          box(x,.42,z,.09,.84,.09,steel)
+          box(x,.04,z,.2,.08,.2,dark)
+          box(x,.89,z+side*.05,.045,.045,.02,ivory)
+        }
+      }
+      continue
+    }
     if(e.type==='empty_room'){ box(0,.01,0,a,.01,b,'#95aaa9',matte);continue }
     if(e.type==='industrial_shelf'||e.type==='warehouse_stock'){
       for(const i of [-1,1]) for(const j of [-1,1]) box(i*a*.48,1.65,j*b*.44,.1,3.3,.1,dark)
@@ -107,6 +133,7 @@ function buildHall(scene:T.Scene,p:Props){
   }
   const placed=Object.values(p.layouts).filter(m=>m.visible!==false)
   for(const [index,m] of placed.entries()){
+    owner=m.id
     parent.position.set((m.x+70*p.scale)/unit,0,(m.y+70*p.scale)/unit)
     parent.scale.setScalar(p.scale)
     parent.rotation.y=-(m.rotation||0)*Math.PI/180;parent.updateMatrix()
@@ -156,14 +183,21 @@ function buildHall(scene:T.Scene,p:Props){
     box(1.11,1.67,1.13,.37,.31,.02,'#7ebed3',lamp)
     for(let i=0;i<3;i++)box(.99+i*.12,1.31,1.15,.055,.055,.04,[yellow,steel,'#b33832'][i])
   }
+  const cylinder=new T.CylinderGeometry(1,1,1,16)
+  if(rollers.length){
+    const belt=new T.InstancedMesh(cylinder,metal,rollers.length)
+    rollers.forEach((matrix,i)=>belt.setMatrixAt(i,matrix))
+    belt.castShadow=true;belt.receiveShadow=true;scene.add(belt)
+  }
   for(const [target,batches] of groups)for(const [mat,items] of batches){
     const mesh=new T.InstancedMesh(geometry,mat,items.length)
+    mesh.userData.owners=items.map(item=>item[2])
     items.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color))})
     mesh.castShadow=target!==roof;mesh.receiveShadow=true;target.add(mesh)
   }
   return {roof,placed,dispose(){
     scene.traverse(obj=>{if(obj instanceof T.InstancedMesh)obj.dispose()})
-    geometry.dispose();floor.geometry.dispose();floor.material.dispose();texture.dispose()
+    cylinder.dispose();geometry.dispose();floor.geometry.dispose();floor.material.dispose();texture.dispose()
     for(const mat of [metal,matte,glass,lamp])mat.dispose()
   }}
 }
@@ -253,6 +287,26 @@ export default function Scene(props:Props){
       camera.updateProjectionMatrix();invalidate()
     })
     resize.observe(el)
+    const ray=new T.Raycaster()
+    let tap: {id:number;x:number;y:number}|null=null
+    canvas.addEventListener('pointerdown',e=>{
+      tap=e.isPrimary&&e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:null
+    })
+    canvas.addEventListener('pointercancel',()=>{tap=null})
+    canvas.addEventListener('pointermove',e=>{
+      if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>6)tap=null
+    })
+    canvas.addEventListener('pointerup',e=>{
+      if(!tap||tap.id!==e.pointerId)return
+      tap=null
+      const rect=canvas.getBoundingClientRect()
+      camera.updateMatrixWorld()
+      scene.updateMatrixWorld()
+      ray.setFromCamera(new T.Vector2((e.clientX-rect.left)*2/rect.width-1,1-(e.clientY-rect.top)*2/rect.height),camera)
+      const hit=ray.intersectObjects(scene.children.filter(child=>child.visible),true)[0]
+      latest.current.onSelect(hit?.object.userData.owners?.[hit.instanceId??-1]??null)
+      canvas.focus()
+    })
     if(!orbit){
       canvas.onpointerdown=e=>{drag=e.pointerId;x=e.clientX;y=e.clientY;canvas.setPointerCapture(drag);canvas.focus()}
       canvas.onlostpointercapture=()=>{drag=undefined}

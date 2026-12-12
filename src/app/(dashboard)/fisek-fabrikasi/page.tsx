@@ -3,6 +3,7 @@
 import * as React from "react"
 import dynamic from "next/dynamic"
 import { HallSurface, MachineShell } from "./hall"
+import { calculateProductionEntryTotals } from '@/lib/production-calculations'
 import { db } from "@/lib/firebase/config"
 import { doc, setDoc } from "firebase/firestore"
 import { useStore, type Machine, type User, type Malfunction, type Downtime, type MachineLayout, type FloorElement, type Hat } from "@/lib/store"
@@ -73,7 +74,9 @@ const MachineDetailCard = ({
   onClose: () => void; fetchEntries: (n: string, d: number) => Promise<any[]>;
   sizeScale?: number; onColorSelect?: (color?: string) => void; canEditLayout?: boolean;
 }) => {
-  const [chartData, setChartData] = React.useState<any[]>([]);
+  const [chartData, setChartData] = React.useState<{date:string;üretim:number}[]>([]);
+  const [extra,setExtra]=React.useState({scrap:0,bQuality:0,secondary:0,count:0});
+  const [failed,setFailed]=React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [totalWeek, setTotalWeek] = React.useState(0);
   const users = (machine.responsibleUserIds || []).map(id => userMap.get(id)).filter(Boolean) as User[];
@@ -83,42 +86,45 @@ const MachineDetailCard = ({
   const hasIssue = mMalf.length > 0 || mDown.length > 0;
 
   React.useEffect(() => {
+    let active=true;
     setLoading(true);
+    setFailed(false);
     fetchEntries(machine.name, 7).then(entries => {
+      if(!active)return;
+      const sums={scrap:0,bQuality:0,secondary:0,count:0};
       const days = new Map<string, number>();
       for (let i = 6; i >= 0; i--) days.set(format(subDays(new Date(), i), 'd MMM', { locale: tr }), 0);
       const cutoff = startOfDay(subDays(new Date(), 6));
       entries.filter(p => p.machine === machine.name && new Date(p.queryTimestamp) >= cutoff).forEach(e => {
         const d = format(new Date(e.queryTimestamp), 'd MMM', { locale: tr });
         if (days.has(d)) {
-          const net = machine.metricDefinitions.filter(def => ['primary', 'secondary'].includes(def.role))
-            .reduce((s, def) => s + (Number(e.metrics[def.name]) || 0), 0);
-          days.set(d, (days.get(d) || 0) + net);
+          const totals=calculateProductionEntryTotals(machine,e);
+          sums.count++;
+          sums.scrap+=totals.scrap;
+          sums.bQuality+=totals.bQuality;
+          sums.secondary+=totals.secondaryProduction;
+          days.set(d, (days.get(d) || 0) + totals.production);
         }
       });
       const data = Array.from(days.entries()).map(([date, v]) => ({ date, üretim: v }));
       setChartData(data);
+      setExtra(sums);
       setTotalWeek(data.reduce((s, d) => s + d.üretim, 0));
       setLoading(false);
-    });
+    }).catch(()=>{if(active){setFailed(true);setLoading(false)}});
+    return ()=>{active=false};
   }, [machine, fetchEntries]);
 
   if (!layout) return null;
 
-  const cardWidth = 350;
-  const machineWidth = 120 * sizeScale;
-  const leftPos = layout.x - (cardWidth - machineWidth) / 2;
-  const topPos = layout.y + 130 * sizeScale; // Render below the machine
+  const value=(n:number)=>loading?'…':failed||!extra.count?'—':n.toLocaleString('tr-TR');
 
   const layoutColor = layout?.color;
 
   return (
     <div 
-      className="absolute bg-slate-900/98 backdrop-blur-2xl border border-white/15 rounded-2xl shadow-[0_20px_50px_rgba(0,0,0,0.6)] flex flex-col z-[100] w-[350px] animate-in zoom-in-95 duration-200 overflow-hidden"
-      style={{
-        left: `${leftPos}px`,
-        top: `${topPos}px`,
-      }}
+      role="region" aria-label="Makine bilgileri"
+      className="absolute right-2 bottom-2 sm:bottom-auto sm:top-3 sm:right-3 bg-slate-900 border border-white/15 rounded-2xl shadow-2xl flex flex-col z-[100] w-[min(380px,calc(100%-1rem))] max-h-[85%] animate-in slide-in-from-right-3 overflow-hidden"
       onClick={(e) => e.stopPropagation()}
     >
       {/* Header */}
@@ -131,7 +137,7 @@ const MachineDetailCard = ({
             <Badge className="bg-sky-500/20 text-sky-400 border-sky-500/30 text-[9px] font-black uppercase tracking-wider">{machine.department}</Badge>
             <h2 className="text-md font-black text-white uppercase tracking-tight">{machine.name}</h2>
           </div>
-          <Button variant="ghost" size="icon" onClick={onClose} className="size-6 text-slate-400 hover:text-white hover:bg-white/10 rounded-full shrink-0">
+          <Button variant="ghost" size="icon" aria-label="Makine bilgilerini kapat" onClick={onClose} className="size-9 text-slate-200 hover:text-white hover:bg-white/10 rounded-full shrink-0">
             <X className="size-3.5" />
           </Button>
         </div>
@@ -171,13 +177,17 @@ const MachineDetailCard = ({
       </div>
 
       {/* Body - scrollable */}
-      <div className="p-4 space-y-4 max-h-[260px] overflow-y-auto">
+      <div className="p-4 space-y-4 min-h-0 overflow-y-auto">
+        <div className="rounded-xl bg-sky-400/10 border border-sky-300/20 p-3 text-white">
+          <div className="text-xs font-semibold text-sky-200">Bugünkü üretim</div>
+          <div className="text-3xl font-semibold tabular-nums">{value(chartData[6]?.üretim??0)} <span className="text-sm font-normal text-slate-300">adet</span></div>
+        </div>
         {/* Stats */}
         <div className="grid grid-cols-2 gap-2">
           <div className="bg-slate-800/60 rounded-xl border border-white/5 p-2.5 space-y-0.5">
             <div className="flex items-center gap-1 text-slate-400">
               <Gauge className="size-3" />
-              <span className="text-[8px] font-black uppercase tracking-wider">Saatlik Kap.</span>
+              <span className="text-xs font-semibold">Saatlik kapasite</span>
             </div>
             <p className="text-md font-black text-white">{machine.hourlyCapacity?.toLocaleString('tr-TR') || '-'}</p>
             <p className="text-[8px] text-slate-500">adet/saat</p>
@@ -185,13 +195,19 @@ const MachineDetailCard = ({
           <div className="bg-slate-800/60 rounded-xl border border-white/5 p-2.5 space-y-0.5">
             <div className="flex items-center gap-1 text-slate-400">
               <TrendingUp className="size-3" />
-              <span className="text-[8px] font-black uppercase tracking-wider">Haftalık Ürt.</span>
+              <span className="text-xs font-semibold">Son 7 gün</span>
             </div>
-            <p className="text-md font-black text-white">{loading ? '...' : totalWeek.toLocaleString('tr-TR')}</p>
-            <p className="text-[8px] text-slate-500">son 7 gün toplam</p>
+            <p className="text-lg font-bold text-white">{value(totalWeek)}</p>
+            <p className="text-xs text-slate-400">adet</p>
           </div>
         </div>
 
+        <div className="flex flex-wrap gap-3 text-xs text-slate-300">
+          <span>Hurda (7 gün): <strong className="text-white">{value(extra.scrap)}</strong></span>
+          {/paketleme/i.test(machine.name+' '+machine.department)
+            ? <span>B kalite: <strong className="text-white">{value(extra.bQuality)}</strong></span>
+            : <span>İkincil üretim: <strong className="text-white">{value(extra.secondary)}</strong></span>}
+        </div>
         {/* Staff */}
         {users.length > 0 && (
           <div className="space-y-1.5">
@@ -240,8 +256,8 @@ const MachineDetailCard = ({
           <div className="bg-slate-800/40 rounded-xl border border-white/5 p-2">
             {loading ? (
               <div className="flex h-[100px] items-center justify-center"><Loader2 className="size-4 animate-spin text-sky-500" /></div>
-            ) : chartData.every(d => d.üretim === 0) ? (
-              <div className="h-[100px] flex items-center justify-center text-[9px] text-slate-500">Üretim kaydı yok.</div>
+            ) : failed||!extra.count ? (
+              <div className="h-16 flex items-center justify-center text-xs text-slate-300">{failed?'Üretim bilgisi alınamadı.':'Son 7 gün için veri bulunamadı.'}</div>
             ) : (
               <ChartContainer config={{}} className="h-[100px] w-full">
                 <BarChart data={chartData} margin={{ top: 5, right: 0, left: -25, bottom: 0 }}>
@@ -257,8 +273,6 @@ const MachineDetailCard = ({
         </div>
       </div>
 
-      {/* Arrow pointing up to machine */}
-      <div className="absolute top-[-6px] left-1/2 -translate-x-1/2 w-3 h-3 bg-slate-900 border-l border-t border-white/15 rotate-45" />
     </div>
   );
 };
@@ -736,12 +750,13 @@ export default function FisekFabrikasiPage() {
   const handleAddFactoryObject = (item: typeof FACTORY_OBJECT_CATALOG[number]) => {
     if (!canEditLayout || !editMode) return;
     const id = `bullet_factory_${item.type}_${Date.now()}`;
-    const index = Object.keys(localFactoryElements).length;
+    const view=viewport.current;
+    const center=(start:number,length:number,size:number,limit:number)=>Math.max(0,Math.min(limit-size,Math.round((start+(length-size)/2)/GRID_SIZE)*GRID_SIZE));
     const element: FloorElement = {
       id,
       type: item.type,
-      x: 220 + (index % 5) * 150,
-      y: 180 + Math.floor(index / 5) * 120,
+      x: center(view?.scrollLeft??0,view?.clientWidth??600,item.width,canvasWidth),
+      y: center(view?.scrollTop??0,view?.clientHeight??480,item.height,canvasHeight),
       width: item.width,
       height: item.height,
       rotation: 0,
@@ -752,6 +767,7 @@ export default function FisekFabrikasiPage() {
     };
     setLocalFactoryElements(previous => ({ ...previous, [id]: element }));
     setSelectedFloorElementId(id);
+    if(window.innerWidth<768)setIsMachineListCollapsed(true);
     setShowInfoPanel(true);
     toast({ title: `${item.label} eklendi`, description: "Öğeyi sürükleyip boyutlandırabilirsiniz. Kalıcı olması için düzeni kaydedin." });
   };
@@ -1237,7 +1253,7 @@ export default function FisekFabrikasiPage() {
               <label className="flex items-center gap-2 text-xs text-slate-200"><input type="checkbox" checked={onlyPlaced} onChange={e=>setOnlyPlaced(e.target.checked)}/>Yalnızca plandakiler ({placedMachineCount})</label>
               {editMode && (
                 <details open className="rounded-xl border border-white/10 bg-slate-950/30 p-2.5">
-                  <summary className="cursor-pointer text-xs font-semibold text-slate-200">Yerleşim araçları</summary>
+                  <summary className="cursor-pointer text-sm font-semibold text-slate-100 mb-3">Yerleşim araçları</summary>
                   <div className="mb-2 flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-white"><Layers className="size-3.5 text-sky-400" /> Fabrika Öğeleri</span>
                     <span className="text-[8px] font-bold text-slate-500">Tıklayarak ekle</span>
@@ -1246,7 +1262,7 @@ export default function FisekFabrikasiPage() {
                     {FACTORY_OBJECT_CATALOG.map(item => {
                       const Icon = item.icon;
                       return (
-                        <button key={item.type} type="button" onClick={() => handleAddFactoryObject(item)} title={item.description} className="flex items-center gap-2 rounded-lg border border-white/5 bg-white/5 px-2 py-1.5 text-left text-[9px] font-bold text-slate-300 transition hover:border-sky-500/40 hover:bg-sky-500/10 hover:text-white">
+                        <button key={item.type} type="button" onClick={() => handleAddFactoryObject(item)} title={item.description} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-2 py-2.5 text-left text-xs font-semibold text-slate-100 transition hover:border-sky-500/40 hover:bg-sky-500/10 hover:text-white">
                           <Icon className="size-3.5 shrink-0 text-sky-400" />
                           <span className="truncate">{item.label}</span>
                         </button>
@@ -1276,7 +1292,7 @@ export default function FisekFabrikasiPage() {
                             if(showPlan){
                               const view=viewport.current, point=localLayouts[m.id],factor=editMode?1:zoom;
                               if(view)view.scrollTo({left:point.x*factor-view.clientWidth/2+60,top:point.y*factor-view.clientHeight/2+70,behavior:'smooth'});
-                            }else setFocus({id:m.id})
+                            }else {setFocus({id:m.id});setSelectedMachine(m);setShowInfoPanel(false)}
                             if(window.innerWidth<768)setIsMachineListCollapsed(true)
                           }}>
                             <span className="text-sm font-bold block">{m.name}</span>
@@ -1345,7 +1361,7 @@ export default function FisekFabrikasiPage() {
         </div>
 
         {showInfoPanel && (
-          <aside className="absolute right-4 top-4 z-40 w-72 overflow-hidden rounded-2xl border border-white/15 bg-slate-900/95 text-white shadow-2xl backdrop-blur-xl" onClick={event => event.stopPropagation()}>
+          <aside className="absolute right-3 top-3 z-40 max-h-[85%] w-72 max-w-[95%] overflow-y-auto rounded-2xl border border-white/15 bg-slate-900/95 text-white shadow-2xl backdrop-blur-xl" onClick={event => event.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-white/10 bg-gradient-to-r from-sky-950/80 to-slate-900 px-4 py-3">
               <div>
                 <p className="text-[9px] font-black uppercase tracking-[0.16em] text-sky-400">Yerleşim Merkezi</p>
@@ -1366,10 +1382,23 @@ export default function FisekFabrikasiPage() {
                     <Label htmlFor="factory-object-name" className="text-[9px] uppercase text-slate-400">Görünen ad</Label>
                     <Input id="factory-object-name" value={selectedFactoryElement.text || ''} onChange={event => setLocalFactoryElements(previous => ({ ...previous, [selectedFactoryElement.id]: { ...previous[selectedFactoryElement.id], text: event.target.value } }))} className="h-8 border-white/10 bg-slate-950/60 text-xs text-white" />
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-[9px] text-slate-400">
-                    <span className="rounded-lg bg-white/5 p-2">Konum <strong className="block text-white">{Math.round(selectedFactoryElement.x)}, {Math.round(selectedFactoryElement.y)}</strong></span>
-                    <span className="rounded-lg bg-white/5 p-2">Boyut <strong className="block text-white">{Math.round(selectedFactoryElement.width)} × {Math.round(selectedFactoryElement.height)}</strong></span>
+                  <div className="grid grid-cols-2 gap-2 text-xs text-slate-300">
+                    {(['x','y','width','height'] as const).map((field,index)=>{
+                      const item=selectedFactoryElement;
+                      const limit=[canvasWidth-item.width,canvasHeight-item.height,canvasWidth-item.x,canvasHeight-item.y][index];
+                      return <label key={field}>{['Sol','Üst','Genişlik','Yükseklik'][index]}
+                        <Input type="number" key={item.id+':'+item[field]} className="mt-1 h-9 bg-slate-800 border-white/20 text-white" defaultValue={Math.round(item[field])}
+                          onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur()}}
+                          onBlur={e=>{
+                            const n=e.currentTarget.valueAsNumber;
+                            const value=Number.isFinite(n)?Math.max(index<2?0:30,Math.min(limit,Math.round(n))):item[field];
+                            e.currentTarget.value=String(value);
+                            if(value!==item[field])setLocalFactoryElements(prev=>({...prev,[item.id]:{...prev[item.id],[field]:value}}));
+                          }}/>
+                      </label>
+                    })}
                   </div>
+                  <Button size="sm" className="w-full bg-sky-700 hover:bg-sky-600" onClick={()=>handleRotateFactoryElement(selectedFactoryElement.id)}><RotateCw className="mr-2 size-4"/>90° döndür</Button>
                   <div className="flex gap-1.5">
                     {['#f59e0b', '#0284c7', '#059669', '#7c3aed', '#475569', '#dc2626'].map(color => (
                       <button key={color} type="button" aria-label={`Renk ${color}`} className={cn("size-6 rounded-full border-2", selectedFactoryElement.color === color ? "border-white ring-2 ring-sky-500" : "border-white/20")} style={{ backgroundColor: color }} onClick={() => setLocalFactoryElements(previous => ({ ...previous, [selectedFactoryElement.id]: { ...previous[selectedFactoryElement.id], color } }))} />
@@ -1387,7 +1416,7 @@ export default function FisekFabrikasiPage() {
           </aside>
         )}
 
-        {!showPlan ? <FactoryScene layouts={localLayouts} elements={localFactoryElements} zones={localHats} width={canvasWidth} height={canvasHeight} scale={machineSizeScale} iso={mode==='iso'} focus={focus} fallback={()=>{setMode('plan');toast({title:'3D açılamadı',description:'WebGL desteklenmediği için kat planı açıldı.'})}}/> : <>
+        {!showPlan ? <FactoryScene onSelect={id=>{setSelectedMachine(filteredMachines.find(m=>m.id===id)??null);setShowInfoPanel(false)}} layouts={localLayouts} elements={localFactoryElements} zones={localHats} width={canvasWidth} height={canvasHeight} scale={machineSizeScale} iso={mode==='iso'} focus={focus} fallback={()=>{setMode('plan');toast({title:'3D açılamadı',description:'WebGL desteklenmediği için kat planı açıldı.'})}}/> : <>
         {!editMode && <div className="absolute bottom-4 right-3 z-20 flex items-center rounded-xl border border-slate-200 bg-white p-1 text-slate-800 shadow-lg">
           <Button variant="ghost" size="icon" aria-label="Uzaklaştır" onClick={()=>changeZoom(zoom-.1)}>−</Button>
           <button type="button" className="w-14 text-xs font-bold tabular-nums" title="Gerçek boyut" onClick={()=>changeZoom(1)}>%{Math.round(zoom*100)}</button>
@@ -1451,7 +1480,7 @@ export default function FisekFabrikasiPage() {
                 element={element}
                 editMode={editMode}
                 isSelected={selectedFloorElementId === element.id}
-                onSelect={() => setSelectedFloorElementId(element.id)}
+                onSelect={() => {setSelectedFloorElementId(element.id);if(editMode)setShowInfoPanel(true)}}
                 onDragStart={handleFactoryElementDragStart}
                 onResizeStart={handleFactoryElementResizeStart}
                 onRotate={handleRotateFactoryElement}
@@ -1481,9 +1510,13 @@ export default function FisekFabrikasiPage() {
                 />
               );
             })}
+
+          </div>
+        </main>
+        </>}
             {/* Render Floating Detail Card if selected */}
-            {selectedMachine && (
-              <MachineDetailCard
+            {selectedMachine && !editMode && (
+              <MachineDetailCard key={selectedMachine.id}
                 machine={selectedMachine}
                 layout={localLayouts[selectedMachine.id]}
                 userMap={userMap}
@@ -1492,7 +1525,7 @@ export default function FisekFabrikasiPage() {
                 onClose={() => setSelectedMachine(null)}
                 fetchEntries={fetchProductionEntriesForMachine}
                 sizeScale={machineSizeScale}
-                canEditLayout={canEditLayout}
+                canEditLayout={canEditLayout && showPlan}
                 onColorSelect={(color) => {
                   setLocalLayouts(prev => {
                     const current = prev[selectedMachine.id];
@@ -1505,10 +1538,6 @@ export default function FisekFabrikasiPage() {
                 }}
               />
             )}
-
-          </div>
-        </main>
-        </>}
       </div>
 
       {/* ── SETTINGS DIALOG (Canvas Limits, Machine & Avatar Scaling) ── */}
