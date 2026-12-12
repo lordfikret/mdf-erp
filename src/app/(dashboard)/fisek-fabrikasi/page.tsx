@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import dynamic from "next/dynamic"
 import { HallSurface, MachineShell } from "./hall"
 import { db } from "@/lib/firebase/config"
 import { doc, setDoc } from "firebase/firestore"
@@ -35,6 +36,7 @@ import { tr } from 'date-fns/locale'
 
 const BULLET_FACTORY_SCOPE = 'bullet_factory';
 const GRID_SIZE = 20;
+const FactoryScene = dynamic(()=>import('./scene'),{ssr:false,loading:()=> <div className="m-auto text-sm text-white">3D salon hazırlanıyor…</div>})
 
 type FactoryObjectType = 'forklift' | 'box' | 'pallet' | 'warehouse_stock' | 'industrial_shelf' | 'conveyor' | 'security_gate' | 'empty_room';
 
@@ -545,6 +547,10 @@ export default function FisekFabrikasiPage() {
   const [selectedFloorElementId, setSelectedFloorElementId] = React.useState<string | null>(null);
   const [showInfoPanel, setShowInfoPanel] = React.useState(false);
   const [zoom,setZoom] = React.useState(0.8);
+  const [mode,setMode]=React.useState<'walk'|'iso'|'plan'>('walk');
+  const [focus,setFocus]=React.useState<{id:string}|null>(null);
+  const [onlyPlaced,setOnlyPlaced]=React.useState(false);
+  const showPlan=editMode||mode==='plan';
   const viewport = React.useRef<HTMLElement>(null);
   const [snapToGrid, setSnapToGrid] = React.useState(true);
 
@@ -1162,13 +1168,18 @@ export default function FisekFabrikasiPage() {
                 </Button>
               </>
             ) : (
-              <Button size="sm" variant="outline" onClick={()=>{changeZoom(1);startEditing();setIsMachineListCollapsed(false);setShowInfoPanel(true)}} className="h-8 border-white/10 bg-white/5 hover:bg-white/10 hover:text-white text-xs font-bold gap-1.5 px-3 text-slate-300">
+              <Button size="sm" variant="outline" onClick={()=>{setZoom(1);startEditing();setIsMachineListCollapsed(false);setShowInfoPanel(false)}} className="h-8 border-white/10 bg-white/5 hover:bg-white/10 hover:text-white text-xs font-bold gap-1.5 px-3 text-slate-300">
                 <Edit3 className="size-3.5" /> Fabrikayı Düzenle
               </Button>
             )
           )}
         </div>
       </header>
+      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b bg-white px-2 py-2 text-slate-800">
+        <Button size="sm" variant="outline" className="shrink-0 bg-white" onClick={()=>setIsMachineListCollapsed(v=>!v)} aria-expanded={!isMachineListCollapsed}><Layers className="mr-1 size-4"/>Makineler</Button>
+        {editMode ? <span className="whitespace-nowrap px-2 text-xs font-medium">Plan düzenleme · Sürükleyerek yerleştirin</span> :
+          (['walk','iso','plan'] as const).map((value,index)=><button type="button" key={value} aria-pressed={mode===value} className={cn('shrink-0 rounded-lg px-3 py-2 text-xs font-semibold',mode===value?'bg-sky-100 text-sky-900':'hover:bg-slate-100')} onClick={()=>{setMode(value);setFocus(null);setSelectedMachine(null)}}>{['İçeriden','İzometrik','Kat planı'][index]}</button>)}
+      </div>
 
       {/* ── BODY ── */}
       <div className="flex flex-1 overflow-hidden relative w-full h-full">
@@ -1176,7 +1187,7 @@ export default function FisekFabrikasiPage() {
         {/* Machine List Sidebar */}
         <div className={cn(
           "h-full bg-slate-900/90 border-r border-white/10 flex flex-col transition-all duration-300 relative z-20 backdrop-blur-md shrink-0",
-          isMachineListCollapsed ? "w-8 sm:w-12" : "w-80 max-w-[85%]"
+          isMachineListCollapsed ? "hidden" : "max-md:!absolute max-md:left-0 w-80 max-w-[85%]"
         )}>
           {/* Toggle button */}
           <Button
@@ -1195,7 +1206,7 @@ export default function FisekFabrikasiPage() {
               </div>
             </div>
           ) : (
-            <div className="flex flex-col h-full overflow-hidden p-4 space-y-4">
+            <div className="flex flex-col h-full overflow-y-auto p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-black uppercase text-white tracking-wider">Makine Listesi</span>
@@ -1216,15 +1227,17 @@ export default function FisekFabrikasiPage() {
               <div className="relative">
                 <Search className="absolute left-2.5 top-2.5 size-3.5 text-slate-500" />
                 <Input
-                  placeholder="Makine ara..."
+                  placeholder="Makine veya bölüm ara…"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="h-8 pl-8 text-xs bg-slate-950/40 border-white/10 text-white placeholder-slate-500 rounded-lg focus-visible:ring-sky-500"
                 />
               </div>
 
+              <label className="flex items-center gap-2 text-xs text-slate-200"><input type="checkbox" checked={onlyPlaced} onChange={e=>setOnlyPlaced(e.target.checked)}/>Yalnızca plandakiler ({placedMachineCount})</label>
               {editMode && (
-                <div className="rounded-xl border border-white/10 bg-slate-950/30 p-2.5">
+                <details open className="rounded-xl border border-white/10 bg-slate-950/30 p-2.5">
+                  <summary className="cursor-pointer text-xs font-semibold text-slate-200">Yerleşim araçları</summary>
                   <div className="mb-2 flex items-center justify-between">
                     <span className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-white"><Layers className="size-3.5 text-sky-400" /> Fabrika Öğeleri</span>
                     <span className="text-[8px] font-bold text-slate-500">Tıklayarak ekle</span>
@@ -1240,13 +1253,14 @@ export default function FisekFabrikasiPage() {
                       );
                     })}
                   </div>
-                </div>
+                </details>
               )}
 
               {/* Machine scrollarea */}
-              <div className="flex-grow overflow-y-auto pr-1 space-y-2 max-h-[calc(100vh-280px)]">
+              <div className="min-h-44 flex-grow overflow-y-auto pr-1 space-y-2">
                 {filteredMachines
-                  .filter(m => m.name.toLowerCase().includes(searchQuery.toLowerCase()) || m.department.toLowerCase().includes(searchQuery.toLowerCase()))
+                  .filter(m => (!onlyPlaced || (localLayouts[m.id]&&localLayouts[m.id].visible!==false)) && [m.name,m.department].join(' ').toLocaleLowerCase('tr').includes(searchQuery.trim().toLocaleLowerCase('tr')))
+                  .sort((a,b)=>a.name.localeCompare(b.name,'tr',{numeric:true}))
                   .map(m => {
                     const hasLayout = !!localLayouts[m.id] && localLayouts[m.id].visible !== false;
                     return (
@@ -1258,10 +1272,16 @@ export default function FisekFabrikasiPage() {
                         )}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="truncate">
-                            <span className="text-xs font-bold text-white block truncate">{m.name}</span>
-                            <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider block mt-0.5">{m.department}</span>
-                          </div>
+                          <button disabled={!hasLayout} className="min-w-0 flex-1 text-left enabled:hover:underline text-white" onClick={()=>{
+                            if(showPlan){
+                              const view=viewport.current, point=localLayouts[m.id],factor=editMode?1:zoom;
+                              if(view)view.scrollTo({left:point.x*factor-view.clientWidth/2+60,top:point.y*factor-view.clientHeight/2+70,behavior:'smooth'});
+                            }else setFocus({id:m.id})
+                            if(window.innerWidth<768)setIsMachineListCollapsed(true)
+                          }}>
+                            <span className="text-sm font-bold block">{m.name}</span>
+                            <span className="text-xs text-slate-300 block mt-0.5">{m.department}</span>
+                          </button>
                           <div className="flex items-center gap-1.5">
                             {canEditLayout && editMode && hasLayout && (
                               <Button
@@ -1289,7 +1309,7 @@ export default function FisekFabrikasiPage() {
                               Plana Eklendi
                             </Badge>
                           ) : (
-                            canEditLayout ? (
+                            canEditLayout && editMode ? (
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -1367,6 +1387,7 @@ export default function FisekFabrikasiPage() {
           </aside>
         )}
 
+        {!showPlan ? <FactoryScene layouts={localLayouts} elements={localFactoryElements} zones={localHats} width={canvasWidth} height={canvasHeight} scale={machineSizeScale} iso={mode==='iso'} focus={focus} fallback={()=>{setMode('plan');toast({title:'3D açılamadı',description:'WebGL desteklenmediği için kat planı açıldı.'})}}/> : <>
         {!editMode && <div className="absolute bottom-4 right-3 z-20 flex items-center rounded-xl border border-slate-200 bg-white p-1 text-slate-800 shadow-lg">
           <Button variant="ghost" size="icon" aria-label="Uzaklaştır" onClick={()=>changeZoom(zoom-.1)}>−</Button>
           <button type="button" className="w-14 text-xs font-bold tabular-nums" title="Gerçek boyut" onClick={()=>changeZoom(1)}>%{Math.round(zoom*100)}</button>
@@ -1487,6 +1508,7 @@ export default function FisekFabrikasiPage() {
 
           </div>
         </main>
+        </>}
       </div>
 
       {/* ── SETTINGS DIALOG (Canvas Limits, Machine & Avatar Scaling) ── */}
