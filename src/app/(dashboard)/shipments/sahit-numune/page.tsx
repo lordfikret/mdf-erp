@@ -112,7 +112,7 @@ export default function WitnessSamplePalletStoragePage() {
   const [historyOpen, setHistoryOpen] = React.useState(false);
   const [placeOpen, setPlaceOpen] = React.useState(false);
   const [editItem, setEditItem] = React.useState<WitnessSlotItem | null>(null);
-  const [moveItem, setMoveItem] = React.useState<WitnessSlotItem | null>(null);
+  const [moveItems, setMoveItems] = React.useState<WitnessSlotItem[]>([]);
   const [checkoutItems, setCheckoutItems] = React.useState<WitnessSlotItem[]>([]);
   const [deleteTarget, setDeleteTarget] = React.useState<{ type: 'pallet' | 'layer'; palletId: string; palletName: string; layer?: string } | null>(null);
 
@@ -447,25 +447,26 @@ export default function WitnessSamplePalletStoragePage() {
     setCheckoutItems([]);
   };
 
-  const handleMoveItem = async (item: WitnessSlotItem, toPalletId: string, toSlotCode: string) => {
-    if (!selectedPallet || !selectedSlotCode) return;
+  const handleMoveItems = async (itemsToMove: WitnessSlotItem[], toPalletId: string, toSlotCode: string) => {
+    if (!selectedPallet || !selectedSlotCode || !itemsToMove.length) return;
     if (toPalletId === selectedPallet.id && toSlotCode === selectedSlotCode) return;
     const toPallet = storage.pallets.find(p => p.id === toPalletId);
     if (!toPallet) return;
+    const moveIds = new Set(itemsToMove.map(i => i.id));
     const now = new Date().toISOString();
     const nextPallets = storage.pallets.map(p => {
-      let nextSlots = { ...(p.slots || {}) };
+      const nextSlots = { ...(p.slots || {}) };
       if (p.id === selectedPallet.id) {
-        const remaining = (nextSlots[selectedSlotCode] || []).filter(i => i.id !== item.id);
+        const remaining = (nextSlots[selectedSlotCode] || []).filter(i => !moveIds.has(i.id));
         if (remaining.length > 0) nextSlots[selectedSlotCode] = remaining;
         else delete nextSlots[selectedSlotCode];
       }
       if (p.id === toPalletId) {
-        nextSlots[toSlotCode] = [...(nextSlots[toSlotCode] || []), item];
+        nextSlots[toSlotCode] = [...(nextSlots[toSlotCode] || []), ...itemsToMove];
       }
       return { ...p, slots: nextSlots };
     });
-    const log: WitnessCirculationLog = {
+    const newLogs: WitnessCirculationLog[] = itemsToMove.map(item => ({
       id: createId('WLOG'),
       type: 'move',
       timestamp: now,
@@ -479,12 +480,15 @@ export default function WitnessSamplePalletStoragePage() {
       productName: item.productName,
       quantity: item.quantity,
       reason: `${selectedPallet.name} ${selectedSlotCode} → ${toPallet.name} ${toSlotCode}`,
-    };
-    await persist({ ...storage, pallets: nextPallets, logs: [log, ...storage.logs] }, `${toPallet.name} · ${toSlotCode} konumuna taşındı`);
+    }));
+    const title = itemsToMove.length === 1
+      ? `${toPallet.name} · ${toSlotCode} konumuna taşındı`
+      : `${itemsToMove.length} lot ${toPallet.name} · ${toSlotCode} konumuna toplu taşındı`;
+    await persist({ ...storage, pallets: nextPallets, logs: [...newLogs, ...storage.logs] }, title);
     const targetLayer = toSlotCode.replace(/\d+$/, '') || 'A';
     setActiveLayerByPallet(prev => ({ ...prev, [toPalletId]: targetLayer }));
     setSelectedTarget({ palletId: toPalletId, slotCode: toSlotCode });
-    setMoveItem(null);
+    setMoveItems([]);
   };
 
   if (!canView) {
@@ -764,14 +768,24 @@ export default function WitnessSamplePalletStoragePage() {
                   <Printer className="mr-1.5 h-4 w-4" />Koli Etiketi Yazdır
                 </Button>
                 {canManage && selectedSlotItems.length > 0 && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="destructive"
-                    onClick={() => setCheckoutItems(selectedSlotItems)}
-                  >
-                    <LogOut className="mr-1.5 h-4 w-4" />Toplu Çıkış ({selectedSlotItems.length})
-                  </Button>
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setMoveItems(selectedSlotItems)}
+                    >
+                      <ArrowLeftRight className="mr-1.5 h-4 w-4" />Koliyi Taşı ({selectedSlotItems.length})
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => setCheckoutItems(selectedSlotItems)}
+                    >
+                      <LogOut className="mr-1.5 h-4 w-4" />Toplu Çıkış ({selectedSlotItems.length})
+                    </Button>
+                  </>
                 )}
                 {canManage && (
                   <Button size="sm" onClick={() => setPlaceOpen(true)}>
@@ -844,7 +858,7 @@ export default function WitnessSamplePalletStoragePage() {
                                 <Button size="icon" variant="ghost" className="h-7 w-7" title="Tarih ve bilgileri düzenle" onClick={() => setEditItem(item)}>
                                   <Pencil className="h-3.5 w-3.5" />
                                 </Button>
-                                <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => setMoveItem(item)}>
+                                <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => setMoveItems([item])}>
                                   <ArrowLeftRight className="mr-1 h-3 w-3" />Taşı
                                 </Button>
                                 <Button size="sm" variant="destructive" className="h-7 px-2 text-[11px]" onClick={() => setCheckoutItems([item])}>
@@ -922,17 +936,17 @@ export default function WitnessSamplePalletStoragePage() {
         }}
       />
 
-      {/* Başka Göze Taşı Modalı */}
+      {/* Başka Göze Taşı Modalı (Tekli veya Toplu Koli) */}
       <MoveSampleDialog
-        open={!!moveItem}
-        onOpenChange={open => !open && setMoveItem(null)}
-        item={moveItem}
+        open={moveItems.length > 0}
+        onOpenChange={open => !open && setMoveItems([])}
+        items={moveItems}
         pallets={storage.pallets}
         currentPalletId={selectedPallet?.id || ''}
         currentSlotCode={selectedSlotCode || ''}
         saving={saving}
         onConfirm={async (toPalletId, toSlotCode) => {
-          if (moveItem) await handleMoveItem(moveItem, toPalletId, toSlotCode);
+          if (moveItems.length > 0) await handleMoveItems(moveItems, toPalletId, toSlotCode);
         }}
       />
 
@@ -1959,7 +1973,7 @@ function EditSampleDialog({
 function MoveSampleDialog({
   open,
   onOpenChange,
-  item,
+  items,
   pallets,
   currentPalletId,
   currentSlotCode,
@@ -1968,7 +1982,7 @@ function MoveSampleDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  item: WitnessSlotItem | null;
+  items: WitnessSlotItem[];
   pallets: WitnessStoragePallet[];
   currentPalletId: string;
   currentSlotCode: string;
@@ -1994,13 +2008,19 @@ function MoveSampleDialog({
   );
   const targetCode = `${layer}${slotNum}`;
   const isSame = palletId === currentPalletId && targetCode === currentSlotCode;
+  const totalQty = items.reduce((sum, i) => sum + (i.quantity || 0), 0);
+  const isBulk = items.length > 1;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Numuneyi Başka Koliye Taşı</DialogTitle>
-          <DialogDescription>{item?.lotNumber} ({item?.quantity.toLocaleString('tr-TR')} adet)</DialogDescription>
+          <DialogTitle>{isBulk ? `Koliyi Taşı (${items.length} Lot)` : 'Numuneyi Başka Koliye Taşı'}</DialogTitle>
+          <DialogDescription>
+            {isBulk
+              ? `Bu kolideki tüm ${items.length} kayıt (toplam ${totalQty.toLocaleString('tr-TR')} adet) hedef konuma taşınacak.`
+              : `${items[0]?.lotNumber || ''} (${(items[0]?.quantity || 0).toLocaleString('tr-TR')} adet)`}
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2">
           <div className="space-y-1">
@@ -2033,15 +2053,26 @@ function MoveSampleDialog({
               <Label className="text-xs">Koli No (1–{targetSlots.length})</Label>
               <Select value={slotNum} onValueChange={setSlotNum}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>{targetSlots.map(s => <SelectItem key={s.slotNumber} value={String(s.slotNumber)}>{layer}{s.slotNumber}</SelectItem>)}</SelectContent>
+                <SelectContent>
+                  {targetSlots.map(s => {
+                    const code = `${layer}${s.slotNumber}`;
+                    const occ = targetPallet?.slots?.[code]?.length || 0;
+                    return (
+                      <SelectItem key={s.slotNumber} value={String(s.slotNumber)}>
+                        {code}{occ > 0 ? ` (${occ} dolu)` : ' (Boş)'}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
               </Select>
             </div>
           </div>
         </div>
         <DialogFooter>
           <Button variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>İptal</Button>
-          <Button disabled={saving || isSame} onClick={() => onConfirm(palletId, targetCode)}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Taşı ({targetCode})
+          <Button disabled={saving || isSame || items.length === 0} onClick={() => onConfirm(palletId, targetCode)}>
+            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {isBulk ? `Tümünü Taşı (${targetCode})` : `Taşı (${targetCode})`}
           </Button>
         </DialogFooter>
       </DialogContent>
