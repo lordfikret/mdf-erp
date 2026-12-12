@@ -1,12 +1,15 @@
 "use client";
 
+import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { useState } from 'react';
-import { FileDown, Printer } from 'lucide-react';
+import { FileDown, Loader2, Pencil, Printer, Save } from 'lucide-react';
 import type { Shipment, ShipmentPallet } from '@/lib/data';
 import { getPalletWitnessSampleCount, getShipmentPlanningTotals, getShipmentWitnessLots } from '@/lib/shipment-planning';
+import { useStore } from '@/lib/store';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 
 const ink = '#182230';
@@ -137,10 +140,63 @@ export function WitnessSamplePrintButton({ shipment, pallet, batchSize, size = '
 }
 
 export function WitnessSampleDialog({ shipment, pallet, open, onOpenChange }: { shipment: Shipment; pallet?: ShipmentPallet; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { updateShipment, hasPermission } = useStore();
+  const canEdit = hasPermission('edit_shipments') || hasPermission('manage_shipments');
   const [batchSize, setBatchSize] = useState<500 | 1000>(500);
   const [size, setSize] = useState<'70x100' | '100x70'>('70x100');
   const [exporting, setExporting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [savingBulk, setSavingBulk] = useState(false);
+  const [applyAllValue, setApplyAllValue] = useState('');
+  const [draftCounts, setDraftCounts] = useState<Record<string, string>>({});
   const { toast } = useToast();
+
+  const editableRows = React.useMemo(() => getShipmentWitnessLots(shipment, pallet), [shipment, pallet]);
+
+  React.useEffect(() => {
+    if (!open) {
+      setEditing(false);
+      return;
+    }
+    const next: Record<string, string> = {};
+    for (const row of editableRows) {
+      next[row.lotId] = String(row.count ?? 0);
+    }
+    setDraftCounts(next);
+    setApplyAllValue('');
+  }, [open, editableRows]);
+
+  const handleApplyAll = () => {
+    const parsed = Math.max(0, Math.floor(Number(applyAllValue) || 0));
+    const next: Record<string, string> = {};
+    for (const row of editableRows) {
+      next[row.lotId] = String(parsed);
+    }
+    setDraftCounts(next);
+  };
+
+  const handleSaveBulk = async () => {
+    if (!canEdit || savingBulk) return;
+    setSavingBulk(true);
+    try {
+      const targetIds = new Set(editableRows.map(r => r.lotId));
+      const nextLots = (shipment.lots || []).map(lot => {
+        if (!targetIds.has(lot.id)) return lot;
+        const parsed = Math.max(0, Math.floor(Number(draftCounts[lot.id]) || 0));
+        return { ...lot, witnessSampleCount: parsed };
+      });
+      await updateShipment(shipment.id, { lots: nextLots });
+      toast({ title: 'Şahit numune adetleri güncellendi', description: `${targetIds.size} lotun şahit numune adedi kaydedildi.` });
+      setEditing(false);
+    } catch (error) {
+      toast({ title: 'Kaydedilemedi', description: error instanceof Error ? error.message : 'Şahit numune adetleri güncellenemedi.', variant: 'destructive' });
+    } finally {
+      setSavingBulk(false);
+    }
+  };
+
+  const draftTotal = editableRows.reduce((sum, row) => sum + Math.max(0, Math.floor(Number(draftCounts[row.lotId]) || 0)), 0);
+
   const downloadExcel = async () => {
     if (exporting) return;
     setExporting(true);
@@ -163,5 +219,126 @@ export function WitnessSampleDialog({ shipment, pallet, open, onOpenChange }: { 
       setExporting(false);
     }
   };
-  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>Şahit Numune Bilgileri{pallet ? ` · ${pallet.name}` : ''}</DialogTitle></DialogHeader><WitnessSampleLabel shipment={shipment} pallet={pallet} /><div className="space-y-3 rounded-lg border p-3"><div className="flex flex-wrap items-center gap-2"><span className="mr-2 text-sm font-medium">Etiket başına</span>{([500, 1000] as const).map(count => <Button key={count} size="sm" variant={batchSize === count ? 'default' : 'outline'} aria-pressed={batchSize === count} onClick={() => setBatchSize(count)}>{count.toLocaleString('tr-TR')} adet</Button>)}</div><div className="flex flex-wrap items-center gap-2"><span className="mr-2 text-sm font-medium">Etiket yönü</span>{(['70x100', '100x70'] as const).map(format => <Button key={format} size="sm" variant={size === format ? 'default' : 'outline'} aria-pressed={size === format} onClick={() => setSize(format)}>{format === '100x70' ? 'Yatay' : 'Dikey'}</Button>)}</div><WitnessSamplePrintButton shipment={shipment} pallet={pallet} batchSize={batchSize} size={size} /></div><DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button><Button variant="outline" disabled={exporting} onClick={() => void downloadExcel()}><FileDown className="mr-2 h-4 w-4" />{exporting ? 'Hazırlanıyor…' : 'Excel İndir'}</Button><WitnessSamplePrintButton shipment={shipment} pallet={pallet} /></DialogFooter></DialogContent></Dialog>;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[88vh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+            <DialogTitle>Şahit Numune Bilgileri{pallet ? ` · ${pallet.name}` : ''}</DialogTitle>
+            {canEdit && editableRows.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant={editing ? 'secondary' : 'outline'}
+                className="h-8 text-xs"
+                onClick={() => setEditing(prev => !prev)}
+              >
+                <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                {editing ? 'Önizlemeye Dön' : 'Adetleri Toplu Düzenle'}
+              </Button>
+            )}
+          </div>
+        </DialogHeader>
+
+        {editing ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/25 p-2.5">
+              <span className="text-xs font-medium text-muted-foreground">Tüm lotlara tek değer uygula:</span>
+              <div className="flex items-center gap-1.5">
+                <Input
+                  type="number"
+                  min="0"
+                  className="h-8 w-24 bg-background text-right text-xs tabular-nums"
+                  placeholder="Örn. 50"
+                  value={applyAllValue}
+                  onChange={e => setApplyAllValue(e.target.value)}
+                />
+                <Button type="button" size="sm" variant="outline" className="h-8 text-xs" disabled={applyAllValue === ''} onClick={handleApplyAll}>
+                  Tümüne Uygula
+                </Button>
+              </div>
+            </div>
+
+            <div className="max-h-[340px] overflow-y-auto rounded-lg border">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 border-b bg-muted/60 text-[11px] text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Lot Numarası</th>
+                    <th className="px-3 py-2 font-semibold">Ürün</th>
+                    <th className="w-32 px-3 py-2 text-right font-semibold">Şahit Adedi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {editableRows.map(row => (
+                    <tr key={row.lotId} className="hover:bg-muted/20">
+                      <td className="px-3 py-1.5 font-mono font-semibold">{row.lotNumber}</td>
+                      <td className="max-w-[240px] truncate px-3 py-1.5 text-muted-foreground">{row.productName || '—'}</td>
+                      <td className="px-3 py-1.5 text-right">
+                        <Input
+                          type="number"
+                          min="0"
+                          className="ml-auto h-7 w-24 text-right text-xs tabular-nums"
+                          value={draftCounts[row.lotId] ?? '0'}
+                          onChange={e => setDraftCounts(prev => ({ ...prev, [row.lotId]: e.target.value }))}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2 text-xs">
+              <span className="text-muted-foreground">{editableRows.length} lot düzenleniyor</span>
+              <span className="font-semibold tabular-nums">Toplam: {draftTotal.toLocaleString('tr-TR')} adet</span>
+            </div>
+          </div>
+        ) : (
+          <>
+            <WitnessSampleLabel shipment={shipment} pallet={pallet} />
+            <div className="space-y-3 rounded-lg border p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="mr-2 text-sm font-medium">Etiket başına</span>
+                {([500, 1000] as const).map(count => (
+                  <Button key={count} size="sm" variant={batchSize === count ? 'default' : 'outline'} aria-pressed={batchSize === count} onClick={() => setBatchSize(count)}>
+                    {count.toLocaleString('tr-TR')} adet
+                  </Button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="mr-2 text-sm font-medium">Etiket yönü</span>
+                {(['70x100', '100x70'] as const).map(format => (
+                  <Button key={format} size="sm" variant={size === format ? 'default' : 'outline'} aria-pressed={size === format} onClick={() => setSize(format)}>
+                    {format === '100x70' ? 'Yatay' : 'Dikey'}
+                  </Button>
+                ))}
+              </div>
+              <WitnessSamplePrintButton shipment={shipment} pallet={pallet} batchSize={batchSize} size={size} />
+            </div>
+          </>
+        )}
+
+        <DialogFooter>
+          {editing ? (
+            <>
+              <Button variant="outline" disabled={savingBulk} onClick={() => setEditing(false)}>İptal</Button>
+              <Button disabled={savingBulk} onClick={() => void handleSaveBulk()}>
+                {savingBulk ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                Değişiklikleri Kaydet
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="outline" onClick={() => onOpenChange(false)}>Kapat</Button>
+              <Button variant="outline" disabled={exporting} onClick={() => void downloadExcel()}>
+                <FileDown className="mr-2 h-4 w-4" />{exporting ? 'Hazırlanıyor…' : 'Excel İndir'}
+              </Button>
+              <WitnessSamplePrintButton shipment={shipment} pallet={pallet} />
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 }
