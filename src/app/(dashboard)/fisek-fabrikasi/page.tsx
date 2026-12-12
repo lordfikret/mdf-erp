@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { HallSurface, MachineShell } from "./hall"
 import { db } from "@/lib/firebase/config"
 import { doc, setDoc } from "firebase/firestore"
 import { useStore, type Machine, type User, type Malfunction, type Downtime, type MachineLayout, type FloorElement, type Hat } from "@/lib/store"
@@ -275,7 +276,6 @@ const IsoMachine = ({
   avatarScale?: number;
 }) => {
   const isActive = machine.status === 'Aktif';
-  const hasIssue = hasMalfunction || hasDowntime;
 
   // Solid Black / Dark Charcoal 3D square styling with color variants
   const get3DColors = (colorName?: string, isSelected?: boolean) => {
@@ -294,9 +294,7 @@ const IsoMachine = ({
   };
 
   const colors = get3DColors(layout?.color, isSelected);
-  const topColor = colors.top;
-  const leftColor = colors.left;
-  const rightColor = colors.right;
+  const accent = isSelected ? '#0284c7' : layout?.color ? colors.top : '#216579';
 
   const rotationAngle = layout?.rotation || 0;
 
@@ -307,16 +305,13 @@ const IsoMachine = ({
   } : {
     position: 'relative'
   };
-
-  // Tall box depth styling with customization support
-  const baseBoxHeight = 36;
-  const boxHeight = baseBoxHeight * sizeScale;
+  const signal = hasMalfunction ? '#ef4444' : hasDowntime ? '#fbbf24' : isActive ? '#22d895' : '#94a3b8';
 
   return (
     <div
       className={cn(
         "flex flex-col items-center transition-all select-none",
-        isSelected ? "z-30 scale-105" : "hover:scale-102 hover:z-10",
+        isSelected ? "z-30 scale-105" : "z-[6] hover:scale-105 hover:z-10",
         editMode ? "cursor-move" : "cursor-pointer"
       )}
       style={{
@@ -342,88 +337,7 @@ const IsoMachine = ({
           height: `${120 * sizeScale}px`,
         }}
       >
-        <div 
-          className="relative transition-transform duration-500"
-          style={{
-            width: `${80 * sizeScale}px`,
-            height: `${80 * sizeScale}px`,
-            transform: `rotateX(60deg) rotateZ(${-45 + rotationAngle}deg)`,
-            transformStyle: 'preserve-3d',
-          }}
-        >
-          {/* Shadow */}
-          <div 
-            className="absolute bg-black/60 blur-md translate-z-[-24px] rounded-lg scale-95" 
-            style={{
-              inset: `${-8 * sizeScale}px`
-            }}
-          />
-
-          {/* Bottom Face */}
-          <div className="absolute inset-0 bg-slate-950/70 border border-white/5" />
-
-          {/* Left Face */}
-          <div 
-            className="absolute top-0 left-0 bottom-0 origin-left transition-all duration-300"
-            style={{
-              transform: 'rotateY(-90deg)',
-              backgroundColor: leftColor,
-              width: `${boxHeight}px`,
-              borderRight: '1px solid rgba(255,255,255,0.12)',
-            }}
-          />
-
-          {/* Right Face */}
-          <div 
-            className="absolute bottom-0 left-0 right-0 origin-bottom transition-all duration-300"
-            style={{
-              transform: 'rotateX(-90deg)',
-              backgroundColor: rightColor,
-              height: `${boxHeight}px`,
-              borderTop: '1px solid rgba(255,255,255,0.12)',
-            }}
-          />
-
-          {/* Top Face - Clean Black Square */}
-          <div 
-            className="absolute inset-0 flex flex-col items-center justify-between border border-white/15 transition-all duration-300 shadow-2xl"
-            style={{
-              transform: `translateZ(${boxHeight}px)`,
-              backgroundColor: topColor,
-              padding: `${10 * sizeScale}px`
-            }}
-          >
-            {/* LED Status indicator */}
-            <div className="flex justify-between w-full items-center">
-              <div 
-                className={cn(
-                  "rounded-full border border-white/30 shadow-lg",
-                  hasIssue ? "bg-red-500 animate-pulse" : isActive ? "bg-emerald-500" : "bg-amber-500"
-                )} 
-                style={{
-                  width: `${12 * sizeScale}px`,
-                  height: `${12 * sizeScale}px`,
-                }}
-              />
-              
-              <div className="flex flex-col gap-0.5">
-                <div className="bg-white/15" style={{ width: `${16 * sizeScale}px`, height: `${2 * sizeScale}px` }} />
-                <div className="bg-white/15" style={{ width: `${16 * sizeScale}px`, height: `${2 * sizeScale}px` }} />
-              </div>
-            </div>
-            
-            {/* Machine text/number */}
-            <div 
-              className="font-black text-slate-300 tracking-wider uppercase leading-none mt-auto"
-              style={{
-                fontSize: `${9 * sizeScale}px`
-              }}
-            >
-              {machine.name.replace(/[^0-9]/g, '') || machine.name.substring(0, 3)}
-            </div>
-          </div>
-        </div>
-
+        <MachineShell rotation={rotationAngle} accent={accent} signal={signal} selected={isSelected} />
         {/* User Avatars Overlay with customization scaling */}
         {users.length > 0 && (
           <div className="absolute top-1 right-2 flex -space-x-1 z-30">
@@ -459,7 +373,7 @@ const IsoMachine = ({
           {machine.name}
         </span>
         <span 
-          className="text-slate-400 font-semibold bg-slate-950/30 px-1.5 py-0.5 rounded mt-0.5"
+          className="text-slate-800 font-semibold bg-white/80 px-1.5 py-0.5 rounded mt-0.5"
           style={{
             fontSize: `${9 * sizeScale}px`
           }}
@@ -516,11 +430,21 @@ const FactoryFloorObject = ({
   const catalogItem = FACTORY_OBJECT_CATALOG.find(item => item.type === element.type);
   if (!catalogItem) return null;
   const Icon = catalogItem.icon;
+  const surface = {
+    industrial_shelf: 'repeating-linear-gradient(90deg,#334b62 0 5px,transparent 5px 48px),repeating-linear-gradient(0deg,#d57926 0 5px,#445565 5px 8px,#be9764 8px 26px,#8a673f 26px 30px)',
+    conveyor: 'linear-gradient(0deg,#394a54 0 10%,transparent 10% 90%,#394a54 90%),repeating-linear-gradient(90deg,#42515c,#edf3f6 5px,#7e909e 10px,#27353e 12px)',
+    pallet: 'repeating-linear-gradient(90deg,#a1713d,#ecc795 3px,#c89865 14px,#65492d 15px,#46301e 18px)',
+    box: 'linear-gradient(90deg,transparent 45%,#e0c290 45% 55%,transparent 55%),linear-gradient(32deg,#ab7540,#e6bf8c)',
+    warehouse_stock: 'repeating-linear-gradient(90deg,transparent 0 36px,#6b5843 36px 39px),repeating-linear-gradient(0deg,#93663d,#e2b984 4px,#c69a66 28px,#62513d 30px)',
+    empty_room: 'linear-gradient(#f3f5f550,#e1eaec50)',
+    security_gate: 'repeating-linear-gradient(135deg,#3b4751 0 10px,#f4c656 10px 20px)',
+    forklift: 'linear-gradient(90deg,#282f35 0 12%,#f0a71d 12% 36%,#394852 36% 75%,#f0a71d 75% 88%,#282f35 88%)',
+  }[catalogItem.type];
 
   return (
     <div
       className={cn(
-        "absolute group select-none rounded-2xl border-2 shadow-lg transition-[box-shadow,border-color]",
+        "absolute group select-none rounded-sm border-2 shadow-[3px_6px_0_#44525d,7px_12px_12px_#19263059] transition-[box-shadow,border-color]",
         editMode ? "cursor-move border-dashed" : "cursor-pointer",
         isSelected ? "border-sky-500 ring-4 ring-sky-500/20 z-30" : "border-white/80 z-[5]"
       )}
@@ -531,7 +455,8 @@ const FactoryFloorObject = ({
         height: element.height,
         transform: `rotate(${element.rotation || 0}deg)`,
         transformOrigin: 'center',
-        backgroundColor: `${element.color}22`,
+        backgroundImage: surface,
+        borderColor: element.color,
         opacity: element.opacity ?? 1,
       }}
       onMouseDown={(event) => editMode && onDragStart(event, element.id)}
@@ -540,18 +465,13 @@ const FactoryFloorObject = ({
         onSelect();
       }}
     >
-      <div className="absolute inset-1 rounded-xl border border-white/70 bg-white/75 backdrop-blur-sm" />
-      <div className="relative z-10 flex h-full w-full flex-col items-center justify-center gap-1 p-2 text-center" style={{ color: element.color }}>
-        <Icon className="size-7 drop-shadow-sm" />
-        <span className="max-w-full truncate text-[10px] font-black uppercase tracking-wider text-slate-800">
+      <div className="relative flex h-full w-full items-center justify-center p-1 text-center">
+        <span className="flex max-w-full items-center gap-1 rounded-sm bg-slate-900/90 px-1.5 py-1 text-[10px] font-bold text-white shadow">
+          <Icon className="size-3 shrink-0" />
+          <span className="truncate">
           {element.text || catalogItem.label}
+          </span>
         </span>
-        {element.type === 'warehouse_stock' && (
-          <div className="mt-1 grid w-4/5 grid-cols-3 gap-1 opacity-70">
-            {Array.from({ length: 6 }).map((_, index) => <span key={index} className="h-2 rounded-sm bg-slate-500/40" />)}
-          </div>
-        )}
-        {element.type === 'conveyor' && <div className="mt-1 h-2 w-4/5 rounded-full bg-sky-500/30 bg-[repeating-linear-gradient(90deg,transparent_0,transparent_10px,rgba(2,132,199,.55)_10px,rgba(2,132,199,.55)_14px)]" />}
       </div>
 
       {editMode && (
@@ -623,12 +543,14 @@ export default function FisekFabrikasiPage() {
   const [isAddMachineOpen, setIsAddMachineOpen] = React.useState(false);
   const [machineToRemove, setMachineToRemove] = React.useState<{ id: string; name: string } | null>(null);
   const [selectedFloorElementId, setSelectedFloorElementId] = React.useState<string | null>(null);
-  const [showInfoPanel, setShowInfoPanel] = React.useState(true);
+  const [showInfoPanel, setShowInfoPanel] = React.useState(false);
+  const [zoom,setZoom] = React.useState(0.8);
+  const viewport = React.useRef<HTMLElement>(null);
   const [snapToGrid, setSnapToGrid] = React.useState(true);
 
   // Machine List Search & Collapsing
   const [searchQuery, setSearchQuery] = React.useState("");
-  const [isMachineListCollapsed, setIsMachineListCollapsed] = React.useState(false);
+  const [isMachineListCollapsed, setIsMachineListCollapsed] = React.useState(true);
 
   // Add Machine Form State
   const [newMachineName, setNewMachineName] = React.useState("");
@@ -1172,6 +1094,18 @@ export default function FisekFabrikasiPage() {
     && dataLoaded.categories
     && dataLoaded.users;
 
+  const changeZoom = (value: number | 'fit') => {
+    const view = viewport.current;
+    if (!view) return;
+    const current = zoom;
+    const next = value === 'fit'
+      ? Math.min(view.clientWidth/canvasWidth, view.clientHeight/canvasHeight, 1)
+      : Math.min(1.6, Math.max(.1, value));
+    const x = (view.scrollLeft + view.clientWidth/2)/current;
+    const y = (view.scrollTop + view.clientHeight/2)/current;
+    setZoom(next);
+    requestAnimationFrame(() => view.scrollTo(value === 'fit' ? 0 : x*next-view.clientWidth/2, value === 'fit' ? 0 : y*next-view.clientHeight/2));
+  };
   if (!loaded) return (
     <div className="flex h-screen w-full items-center justify-center bg-[#1a2332]">
       <Loader2 className="h-10 w-10 animate-spin text-sky-400" />
@@ -1182,14 +1116,14 @@ export default function FisekFabrikasiPage() {
     <div className="relative flex h-[calc(100vh-80px)] w-full flex-col overflow-hidden rounded-xl border border-white/5 shadow-2xl bg-[#1a2332]">
 
       {/* ── HEADER ── */}
-      <header className="flex items-center justify-between px-5 py-3 shrink-0 z-30 bg-slate-900/60 backdrop-blur-xl border-b border-white/10">
+      <header className="flex flex-wrap gap-2 items-center justify-between px-3 sm:px-5 py-3 shrink-0 z-30 bg-slate-900 border-b border-white/10">
         <div className="flex items-center gap-3">
           <div className="size-9 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-sky-500/20">
             <Factory className="size-4.5" />
           </div>
           <div>
             <h2 className="text-sm font-black tracking-tight text-white uppercase leading-none">Fişek Fabrikası</h2>
-            <p className="text-[9px] text-sky-300/70 font-bold tracking-[0.12em] uppercase mt-0.5">3D Zemin Planı Yerleşimi</p>
+            <p className="text-[9px] text-sky-300/70 font-bold tracking-[0.12em] uppercase mt-0.5">Fabrika görünümü</p>
           </div>
         </div>
 
@@ -1197,7 +1131,7 @@ export default function FisekFabrikasiPage() {
           <StatsBar machines={filteredMachines} malfunctions={malfunctions} downtimes={downtimes} />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex max-w-full items-center gap-2 overflow-x-auto">
           <Button size="sm" variant="ghost" onClick={() => setShowInfoPanel(value => !value)} className="h-8 text-slate-300 hover:bg-white/10 hover:text-white text-xs font-bold gap-1 px-3">
             <Info className="size-3.5" /> Bilgi
           </Button>
@@ -1228,7 +1162,7 @@ export default function FisekFabrikasiPage() {
                 </Button>
               </>
             ) : (
-              <Button size="sm" variant="outline" onClick={startEditing} className="h-8 border-white/10 bg-white/5 hover:bg-white/10 hover:text-white text-xs font-bold gap-1.5 px-3 text-slate-300">
+              <Button size="sm" variant="outline" onClick={()=>{changeZoom(1);startEditing();setIsMachineListCollapsed(false);setShowInfoPanel(true)}} className="h-8 border-white/10 bg-white/5 hover:bg-white/10 hover:text-white text-xs font-bold gap-1.5 px-3 text-slate-300">
                 <Edit3 className="size-3.5" /> Fabrikayı Düzenle
               </Button>
             )
@@ -1242,7 +1176,7 @@ export default function FisekFabrikasiPage() {
         {/* Machine List Sidebar */}
         <div className={cn(
           "h-full bg-slate-900/90 border-r border-white/10 flex flex-col transition-all duration-300 relative z-20 backdrop-blur-md shrink-0",
-          isMachineListCollapsed ? "w-12" : "w-80"
+          isMachineListCollapsed ? "w-8 sm:w-12" : "w-80 max-w-[85%]"
         )}>
           {/* Toggle button */}
           <Button
@@ -1256,7 +1190,7 @@ export default function FisekFabrikasiPage() {
 
           {isMachineListCollapsed ? (
             <div className="flex flex-col items-center pt-16 gap-4 text-slate-400">
-              <div className="writing-mode-vertical rotate-180 font-bold uppercase tracking-widest text-[10px] select-none py-2">
+              <div className="[writing-mode:vertical-rl] rotate-180 font-bold uppercase tracking-widest text-[10px] select-none py-2">
                 Makineler
               </div>
             </div>
@@ -1433,41 +1367,31 @@ export default function FisekFabrikasiPage() {
           </aside>
         )}
 
-        {/* Main Drag-and-Drop Floor Area */}
-        <main 
-          className="flex-1 overflow-auto relative bg-[#eef2f6]" 
+        {!editMode && <div className="absolute bottom-4 right-3 z-20 flex items-center rounded-xl border border-slate-200 bg-white p-1 text-slate-800 shadow-lg">
+          <Button variant="ghost" size="icon" aria-label="Uzaklaştır" onClick={()=>changeZoom(zoom-.1)}>−</Button>
+          <button type="button" className="w-14 text-xs font-bold tabular-nums" title="Gerçek boyut" onClick={()=>changeZoom(1)}>%{Math.round(zoom*100)}</button>
+          <Button variant="ghost" size="icon" aria-label="Yakınlaştır" onClick={()=>changeZoom(zoom+.1)}>+</Button>
+          <Button variant="ghost" size="sm" onClick={()=>changeZoom('fit')}>Sığdır</Button>
+        </div>}
+        <main ref={viewport}
+          className="flex-1 overflow-auto relative bg-[#a3b1b8]"
           onClick={() => { setSelectedMachine(null); setSelectedFloorElementId(null); }}
           onMouseMove={handleMouseMove}
           onMouseUp={handleMouseUp}
           onMouseLeave={handleMouseUp}
         >
-          {/* Floor grid effect */}
-          <div className="absolute inset-0 z-0">
-            <div className="absolute inset-0 opacity-[0.25]" style={{
-              backgroundImage: `
-                linear-gradient(#cfd8dc 1px, transparent 1px),
-                linear-gradient(90deg, #cfd8dc 1px, transparent 1px)
-              `,
-              backgroundSize: '40px 40px',
-            }} />
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.7)_0%,transparent_100%)]" />
-          </div>
-
-          {/* Interactive Playground Canvas using customized width/height values */}
-          <div 
+          <div
             ref={containerRef}
-            className="relative z-10 p-10"
-            style={{
-              minWidth: `${canvasWidth}px`,
-              height: `${canvasHeight}px`
-            }}
+            className="relative isolate"
+            style={{width:canvasWidth,height:canvasHeight,zoom: editMode ? 1 : zoom}}
           >
+            <HallSurface editing={editMode && snapToGrid} />
             {/* Render customizable Hat Area Boundary Frames */}
             {Object.entries(localHats).map(([hatId, area]) => (
               <div
                 key={hatId}
                 className={cn(
-                  "absolute border-2 border-[#b0bec5] rounded-3xl p-5 bg-white/30 shadow-sm transition-shadow",
+                  "absolute border-[3px] border-[#ffe487] rounded-sm p-3 bg-white/10 shadow-[inset_0_0_0_2px_#766e50,inset_0_10px_16px_#23334420,0_0_0_1px_#827c64] transition-shadow",
                   editMode ? "cursor-move hover:shadow-md border-dashed" : ""
                 )}
                 style={{
@@ -1480,7 +1404,7 @@ export default function FisekFabrikasiPage() {
               >
                 {/* Zone Label */}
                 <div className="flex items-center justify-between border-b border-[#cfd8dc] pb-1.5 mb-2">
-                  <div className="text-[10px] font-black text-[#78909c] uppercase tracking-widest">{area.name}</div>
+                  <div className="bg-slate-800 text-white border-l-4 border-amber-400 rounded-sm shadow-md px-3 py-1 text-xs font-bold uppercase tracking-widest">{area.name}</div>
                   <div className="flex items-center gap-2">
                     {editMode && (
                       <span className="text-[8px] text-slate-400 font-bold">{Math.round(area.w)}x{Math.round(area.h)}</span>
@@ -1514,7 +1438,7 @@ export default function FisekFabrikasiPage() {
               />
             ))}
 
-            {/* Render black square isometric machines */}
+            {/* Machine positions follow the saved floor plan. */}
             {filteredMachines.filter(machine => !!localLayouts[machine.id] && localLayouts[machine.id].visible !== false).map((machine) => {
               const machineUsers = (machine.responsibleUserIds || []).map(id => userMap.get(id)).filter(Boolean) as User[];
               const layout = localLayouts[machine.id];
