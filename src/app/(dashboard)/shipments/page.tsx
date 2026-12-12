@@ -207,33 +207,32 @@ export default function ShipmentsPage() {
   const [globalSearchShipments, setGlobalSearchShipments] = React.useState<Shipment[]>([]);
   const [globalSearchLoaded, setGlobalSearchLoaded] = React.useState(false);
   const [globalSearchLoading, setGlobalSearchLoading] = React.useState(false);
+  const globalSearchStartedRef = React.useRef(false);
 
   // Kullanıcı arama yazdığında (aktif + tamamlanan tüm sevkiyatlarda aramak için) tek seferlik önbellek yükle
   React.useEffect(() => {
     const trimmed = planSearch.trim();
-    if (trimmed.length < 2 || globalSearchLoaded || globalSearchLoading) return;
-    let active = true;
+    if (trimmed.length < 2 || globalSearchLoaded || globalSearchStartedRef.current) return;
     const timer = window.setTimeout(async () => {
-      if (!active) return;
+      if (globalSearchStartedRef.current) return;
+      globalSearchStartedRef.current = true;
       setGlobalSearchLoading(true);
       try {
         const snap = await getDocs(
           query(collection(db, 'shipments'), orderBy('submissionTimestamp', 'desc'), limit(250))
         );
-        if (!active) return;
         setGlobalSearchShipments(snap.docs.map(d => ({ id: d.id, ...d.data() } as Shipment)));
         setGlobalSearchLoaded(true);
       } catch {
-        // sessizce mevcut liste ile devam et
+        globalSearchStartedRef.current = false;
       } finally {
-        if (active) setGlobalSearchLoading(false);
+        setGlobalSearchLoading(false);
       }
     }, 250);
     return () => {
-      active = false;
       window.clearTimeout(timer);
     };
-  }, [planSearch, globalSearchLoaded, globalSearchLoading]);
+  }, [planSearch, globalSearchLoaded]);
 
   React.useEffect(() => {
     fetchWorkOrders(undefined, 300);
