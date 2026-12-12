@@ -16,6 +16,7 @@ type MixedLotDraft = {
   key: string
   lotNumber: string
   productName: string
+  marking: string
   quantity: string
 }
 
@@ -26,10 +27,10 @@ const createRequestId = (prefix: string) => {
   return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2, 14)}`
 }
 
-const createInitialMixedDrafts = (productName: string): MixedLotDraft[] => [
-  { key: 'mixed-1', lotNumber: '', productName, quantity: '' },
-  { key: 'mixed-2', lotNumber: '', productName, quantity: '' },
-  { key: 'mixed-3', lotNumber: '', productName, quantity: '' },
+const createInitialMixedDrafts = (productName: string, marking: string): MixedLotDraft[] => [
+  { key: 'mixed-1', lotNumber: '', productName, marking, quantity: '' },
+  { key: 'mixed-2', lotNumber: '', productName, marking, quantity: '' },
+  { key: 'mixed-3', lotNumber: '', productName, marking, quantity: '' },
 ]
 
 export function PalletBoxesDialog({ shipment, pallet, open, onOpenChange, editLotId }: {
@@ -41,6 +42,7 @@ export function PalletBoxesDialog({ shipment, pallet, open, onOpenChange, editLo
   const [lotId, setLotId] = React.useState('')
   const [lotNumber, setLotNumber] = React.useState('')
   const [productName, setProductName] = React.useState('')
+  const [marking, setMarking] = React.useState('')
   const [boxCount, setBoxCount] = React.useState('')
   const [quantityPerBox, setQuantityPerBox] = React.useState('1000')
   const [samples, setSamples] = React.useState('0')
@@ -53,9 +55,12 @@ export function PalletBoxesDialog({ shipment, pallet, open, onOpenChange, editLo
   const request = React.useRef({ payload: '', id: '' })
 
   const defaultProduct = shipment?.productName || shipment?.product || ''
+  const defaultMarking = shipment?.workOrderMarking || ''
 
   const selectPlacement = (allocation: ShipmentPalletAllocation) => {
+    const linkedLot = shipment?.lots?.find(l => l.id === allocation.lotId)
     setEditing({ ...allocation }); setLotNumber(allocation.lotNumber); setProductName(allocation.productName)
+    setMarking(allocation.marking ?? linkedLot?.marking ?? defaultMarking)
     setBoxCount(String(allocation.boxCount)); setQuantityPerBox(String(allocation.quantityPerBox)); setLengthAccepted(false)
     request.current = { payload: '', id: '' }
   }
@@ -63,11 +68,11 @@ export function PalletBoxesDialog({ shipment, pallet, open, onOpenChange, editLo
   React.useEffect(() => {
     if (!open) return
     setMode('direct'); setLotId(''); setSamples('0'); setLengthAccepted(false)
-    setMixedLots(createInitialMixedDrafts(defaultProduct))
+    setMixedLots(createInitialMixedDrafts(defaultProduct, defaultMarking))
     request.current = { payload: '', id: '' }
     const allocation = editLotId ? pallet?.allocations.find(item => item.lotId === editLotId) : undefined
     if (allocation) selectPlacement(allocation)
-    else { setEditing(null); setLotNumber(''); setProductName(defaultProduct); setBoxCount(''); setQuantityPerBox('1000') }
+    else { setEditing(null); setLotNumber(''); setProductName(defaultProduct); setMarking(defaultMarking); setBoxCount(''); setQuantityPerBox('1000') }
     // Capture the opening snapshot; a realtime change must not overwrite an unsaved edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, pallet?.id, editLotId])
@@ -95,7 +100,7 @@ export function PalletBoxesDialog({ shipment, pallet, open, onOpenChange, editLo
     ? activeMixedLots.some(item => !!item.lotNumber.trim() && otherLengths.length > 0 && !otherLengths.includes(item.lotNumber.trim().replace(/\s/g, '').length))
     : (!!actualLotNumber && otherLengths.length > 0 && !otherLengths.includes(actualLotNumber.replace(/\s/g, '').length))
 
-  const unchanged = editing && actualLotNumber === editing.lotNumber && productName.trim() === editing.productName && boxes === editing.boxCount && perBox === editing.quantityPerBox
+  const unchanged = editing && actualLotNumber === editing.lotNumber && productName.trim() === editing.productName && marking.trim() === (editing.marking || '') && boxes === editing.boxCount && perBox === editing.quantityPerBox
 
   const standardValid = !unchanged && !!actualLotNumber && (!direct || !!productName.trim()) &&
     (isEditingPartialBox
@@ -119,6 +124,7 @@ export function PalletBoxesDialog({ shipment, pallet, open, onOpenChange, editLo
         const items = activeMixedLots.map((item, idx) => ({
           lotNumber: item.lotNumber.trim(),
           productName: item.productName.trim(),
+          marking: item.marking.trim(),
           quantity: mixedQuantities[idx],
         }))
         const payload = JSON.stringify({ mixed: true, items })
@@ -126,7 +132,7 @@ export function PalletBoxesDialog({ shipment, pallet, open, onOpenChange, editLo
         await saveShipmentMixedBox(shipment.id, pallet.id, { requestId: request.current.id, items })
         toast({ title: 'Karışık koli palete eklendi', description: `1 koli içine ${items.length} lot (${mixedTotal.toLocaleString('tr-TR')} adet) yerleştirildi.` })
       } else if (direct) {
-        const values = { lotNumber: actualLotNumber, productName: productName.trim(), boxCount: boxes, quantityPerBox: perBox,
+        const values = { lotNumber: actualLotNumber, productName: productName.trim(), marking: marking.trim(), boxCount: boxes, quantityPerBox: perBox,
           witnessSampleCount: !selectedLot && !editLotId ? parseCountInput(samples) : 0,
           ...(editing ? { allocationId: editing.id, expectedAllocation: editing } : {}) }
         const payload = JSON.stringify(values)
@@ -145,7 +151,10 @@ export function PalletBoxesDialog({ shipment, pallet, open, onOpenChange, editLo
   const changeLotNumber = (value: string) => {
     setLotNumber(value); setLengthAccepted(false)
     const existing = shipment?.lots?.find(lot => lot.lotNumber.trim().toLocaleLowerCase('tr-TR') === value.trim().toLocaleLowerCase('tr-TR'))
-    if (existing) setProductName(existing.productName)
+    if (existing) {
+      setProductName(existing.productName)
+      if (existing.marking) setMarking(existing.marking)
+    }
   }
 
   const updateMixedDraft = (key: string, patch: Partial<MixedLotDraft>) => {
@@ -155,7 +164,10 @@ export function PalletBoxesDialog({ shipment, pallet, open, onOpenChange, editLo
       const next = { ...item, ...patch }
       if (patch.lotNumber !== undefined) {
         const existing = shipment?.lots?.find(lot => lot.lotNumber.trim().toLocaleLowerCase('tr-TR') === patch.lotNumber!.trim().toLocaleLowerCase('tr-TR'))
-        if (existing) next.productName = existing.productName
+        if (existing) {
+          next.productName = existing.productName
+          if (existing.marking) next.marking = existing.marking
+        }
       }
       return next
     }))
@@ -168,6 +180,7 @@ export function PalletBoxesDialog({ shipment, pallet, open, onOpenChange, editLo
     updateMixedDraft(key, {
       lotNumber: found.lotNumber,
       productName: found.productName,
+      marking: found.marking || defaultMarking,
       quantity: rem > 0 ? String(rem) : '',
     })
   }
@@ -175,7 +188,7 @@ export function PalletBoxesDialog({ shipment, pallet, open, onOpenChange, editLo
   const addMixedSlot = () => {
     setMixedLots(prev => [
       ...prev,
-      { key: `mixed-${Date.now()}-${prev.length + 1}`, lotNumber: '', productName: defaultProduct, quantity: '' },
+      { key: `mixed-${Date.now()}-${prev.length + 1}`, lotNumber: '', productName: defaultProduct, marking: defaultMarking, quantity: '' },
     ])
   }
 
@@ -257,6 +270,14 @@ export function PalletBoxesDialog({ shipment, pallet, open, onOpenChange, editLo
                     onChange={e => updateMixedDraft(draft.key, { productName: e.target.value })}
                   />
                 </BoxField>
+                <BoxField label="Case Headstamp / FMJ Type">
+                  <Input
+                    className="h-9 text-sm"
+                    value={draft.marking}
+                    onChange={e => updateMixedDraft(draft.key, { marking: e.target.value })}
+                    placeholder="Örn. VNM 9x19 / 115 gr FMJ"
+                  />
+                </BoxField>
                 <BoxField label="Bu Kolideki Adet *">
                   <CountInput
                     className="h-10 text-base"
@@ -285,7 +306,13 @@ export function PalletBoxesDialog({ shipment, pallet, open, onOpenChange, editLo
       ) : (
         <>
           {editLotId && (pallet?.allocations.filter(item => item.lotId === editLotId).length || 0) > 1 && <div className="grid gap-2"><Label>Düzenlenecek koli kaydı</Label>{pallet?.allocations.filter(item => item.lotId === editLotId).map(item => <Button type="button" key={item.id} className="h-auto justify-start whitespace-normal py-3 text-left" variant={editing?.id === item.id ? 'default' : 'outline'} onClick={() => selectPlacement(item)}>{item.boxCount.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} koli {item.boxCount < 1 ? '(Karışık)' : `× ${item.quantityPerBox.toLocaleString('tr-TR')}`} = {item.totalQuantity.toLocaleString('tr-TR')} adet</Button>)}</div>}
-          {direct ? <div className="grid gap-4 sm:grid-cols-2"><BoxField label="Lot Numarası *"><Input ref={lotNumberInput} className="h-12 font-mono text-base" value={lotNumber} onChange={e => changeLotNumber(e.target.value)} /></BoxField><BoxField label="Ürün Adı *"><Input className="h-12 text-base" value={productName} onChange={e => setProductName(e.target.value)} /></BoxField></div> : <BoxField label="Lot *"><Select value={lotId} onValueChange={value => { setLotId(value); setLengthAccepted(false) }}><SelectTrigger className="h-12 text-base"><SelectValue placeholder="Dağıtılacak lotu seçin" /></SelectTrigger><SelectContent>{poolLotsWithRemaining.map(lot => <SelectItem key={lot.id} value={lot.id}>{lot.lotNumber} · {getLotRemainingQuantity(shipment!, lot).toLocaleString('tr-TR')} adet kalan</SelectItem>)}</SelectContent></Select></BoxField>}
+          {direct ? (
+            <div className="grid gap-4 sm:grid-cols-3">
+              <BoxField label="Lot Numarası *"><Input ref={lotNumberInput} className="h-12 font-mono text-base" value={lotNumber} onChange={e => changeLotNumber(e.target.value)} /></BoxField>
+              <BoxField label="Ürün Adı *"><Input className="h-12 text-base" value={productName} onChange={e => setProductName(e.target.value)} /></BoxField>
+              <BoxField label="Case Headstamp / FMJ Type"><Input className="h-12 text-base" value={marking} onChange={e => setMarking(e.target.value)} placeholder="Örn. VNM 9x19 / 115 gr" /></BoxField>
+            </div>
+          ) : <BoxField label="Lot *"><Select value={lotId} onValueChange={value => { setLotId(value); setLengthAccepted(false) }}><SelectTrigger className="h-12 text-base"><SelectValue placeholder="Dağıtılacak lotu seçin" /></SelectTrigger><SelectContent>{poolLotsWithRemaining.map(lot => <SelectItem key={lot.id} value={lot.id}>{lot.lotNumber} · {getLotRemainingQuantity(shipment!, lot).toLocaleString('tr-TR')} adet kalan</SelectItem>)}</SelectContent></Select></BoxField>}
           {direct && !editLotId && <p className="text-sm text-muted-foreground">{selectedLot ? 'Girilen ürün adedi mevcut lotun toplamına eklenir; havuzdaki kalan miktardan düşülmez.' : 'Lot kaydı ve palet yerleşimi birlikte oluşturulur.'}</p>}
           {isEditingPartialBox ? (
             <div className="grid grid-cols-2 gap-4">

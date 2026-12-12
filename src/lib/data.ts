@@ -210,6 +210,8 @@ export type ShipmentLot = {
   id: string;
   lotNumber: string;
   productName: string;
+  /** Case Headstamp / FMJ Type (Markalama / Grain) */
+  marking?: string;
   quantity: number;
   /** Lot bazındaki şahit numune adedi. Eski kayıtlar için isteğe bağlı bırakılmıştır. */
   witnessSampleCount?: number;
@@ -223,6 +225,8 @@ export type ShipmentPalletAllocation = {
   lotId: string;
   lotNumber: string;
   productName: string;
+  /** Case Headstamp / FMJ Type (Markalama / Grain) */
+  marking?: string;
   boxCount: number;
   quantityPerBox: number;
   totalQuantity: number;

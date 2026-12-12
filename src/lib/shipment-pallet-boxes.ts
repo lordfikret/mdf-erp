@@ -4,6 +4,7 @@ export type PalletBoxesInput = {
   requestId: string
   lotNumber: string
   productName: string
+  marking?: string
   boxCount: number
   quantityPerBox: number
   witnessSampleCount?: number
@@ -15,6 +16,7 @@ export type PalletBoxesInput = {
 export type MixedBoxItemInput = {
   lotNumber: string
   productName: string
+  marking?: string
   quantity: number
   witnessSampleCount?: number
 }
@@ -27,6 +29,7 @@ export type MixedBoxInput = {
 const normalizeLot = (value: string) => value.trim().toLocaleLowerCase('tr-TR')
 const sameAllocation = (a: ShipmentPalletAllocation, b: ShipmentPalletAllocation) =>
   a.lotId === b.lotId && a.lotNumber === b.lotNumber && a.productName === b.productName &&
+  (a.marking || '') === (b.marking || '') &&
   a.boxCount === b.boxCount && a.quantityPerBox === b.quantityPerBox && a.totalQuantity === b.totalQuantity &&
   a.lastEditRequestId === b.lastEditRequestId
 
@@ -35,6 +38,7 @@ export function planPalletBoxesChange(shipment: Shipment, palletId: string, inpu
   if (!/^[a-zA-Z0-9-]{8,100}$/.test(input.requestId)) throw new Error('İşlem kimliği geçersiz.')
   const lotNumber = input.lotNumber.trim()
   const productName = input.productName.trim()
+  const marking = (input.marking || '').trim()
   if (!lotNumber || !productName) throw new Error('Lot numarası ve ürün adı zorunludur.')
   const isPartialBoxEdit = Boolean(input.allocationId && input.boxCount > 0 && input.boxCount < 1)
   const total = isPartialBoxEdit ? input.quantityPerBox : input.boxCount * input.quantityPerBox
@@ -65,26 +69,28 @@ export function planPalletBoxesChange(shipment: Shipment, palletId: string, inpu
   const source = old ? lots.find(lot => lot.id === old.lotId) : undefined
   if (old && !source) throw new Error('Mevcut kolinin lot kaydı bulunamadı.')
   const targetId = target?.id || context.newLotId
-  if (old && old.lotId === targetId && old.productName === productName && old.boxCount === input.boxCount && old.quantityPerBox === input.quantityPerBox) return null
+  if (old && old.lotId === targetId && old.productName === productName && (old.marking || '') === marking && old.boxCount === input.boxCount && old.quantityPerBox === input.quantityPerBox) return null
   const transferSamples = source && source.id !== targetId && source.quantity === old!.totalQuantity
     ? source.witnessSampleCount || 0 : 0
   const nextLots: ShipmentLot[] = lots.map(lot => {
     const delta = (lot.id === targetId ? total : 0) - (lot.id === source?.id ? old!.totalQuantity : 0)
-    if (!delta) return lot
+    const markingPatch = lot.id === targetId && marking ? { marking } : {}
+    if (!delta) return Object.keys(markingPatch).length ? { ...lot, ...markingPatch } : lot
     const quantity = lot.quantity + delta
     const witnessSampleCount = (lot.witnessSampleCount || 0) + (lot.id === targetId ? transferSamples : 0) - (lot.id === source?.id ? transferSamples : 0)
     if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity < witnessSampleCount) throw new Error('Yeni miktar lotun şahit numune adedinden az olamaz. Önce lot bilgilerini kontrol edin.')
     const allocatedElsewhere = (shipment.pallets || []).flatMap(p => p.allocations).filter(a => a.lotId === lot.id && a.id !== old?.id).reduce((sum, a) => sum + a.totalQuantity, 0)
     if (quantity < allocatedElsewhere + (lot.id === targetId ? total : 0)) throw new Error('Lot miktarı diğer paletlerdeki ürünleri karşılamıyor. Lot bilgilerini kontrol edin.')
-    return { ...lot, quantity, ...(transferSamples ? { witnessSampleCount } : {}) }
+    return { ...lot, quantity, ...markingPatch, ...(transferSamples ? { witnessSampleCount } : {}) }
   })
   if (!target) {
     if (transferSamples > total) throw new Error('Yeni miktar lotun şahit numune adedinden az olamaz.')
-    nextLots.push({ id: targetId, lotNumber, productName, quantity: total, witnessSampleCount: transferSamples || samples, createdAt: context.now, createdBy: context.userName })
+    nextLots.push({ id: targetId, lotNumber, productName, ...(marking ? { marking } : {}), quantity: total, witnessSampleCount: transferSamples || samples, createdAt: context.now, createdBy: context.userName })
   }
   const allocation: ShipmentPalletAllocation = {
     ...(old || {}), id: old?.id || input.requestId, lotId: targetId,
     lotNumber: target?.lotNumber || lotNumber, productName,
+    ...(marking ? { marking } : { marking: '' }),
     boxCount: input.boxCount, quantityPerBox: input.quantityPerBox, totalQuantity: total,
     createdAt: old?.createdAt || context.now, createdBy: old?.createdBy || context.userName,
     ...(old ? { lastEditRequestId: input.requestId, updatedAt: context.now, updatedBy: context.userName } : {}),
@@ -112,6 +118,7 @@ export function planMixedBoxAddition(
   const normalizedItems = input.items.map(item => ({
     lotNumber: item.lotNumber.trim(),
     productName: item.productName.trim(),
+    marking: (item.marking || '').trim(),
     quantity: item.quantity,
     witnessSampleCount: item.witnessSampleCount ?? 0,
   }))
@@ -155,10 +162,14 @@ export function planMixedBoxAddition(
         .filter(a => a.lotId === existing.id)
         .reduce((sum, a) => sum + a.totalQuantity, 0)
       const remaining = Math.max(0, existing.quantity - alreadyAllocated)
-      if (item.quantity > remaining) {
-        const deficit = item.quantity - remaining
+      if (item.quantity > remaining || item.marking) {
+        const deficit = Math.max(0, item.quantity - remaining)
         const lotIndex = nextLots.findIndex(lot => lot.id === existing.id)
-        nextLots[lotIndex] = { ...existing, quantity: existing.quantity + deficit }
+        nextLots[lotIndex] = {
+          ...existing,
+          quantity: existing.quantity + deficit,
+          ...(item.marking ? { marking: item.marking } : {}),
+        }
       }
     } else {
       targetId = context.createLotId(index)
@@ -167,6 +178,7 @@ export function planMixedBoxAddition(
         id: targetId,
         lotNumber: resolvedLotNumber,
         productName: item.productName,
+        ...(item.marking ? { marking: item.marking } : {}),
         quantity: item.quantity,
         witnessSampleCount: item.witnessSampleCount,
         createdAt: context.now,
@@ -180,6 +192,7 @@ export function planMixedBoxAddition(
       lotId: targetId,
       lotNumber: resolvedLotNumber,
       productName: item.productName,
+      ...(item.marking ? { marking: item.marking } : {}),
       boxCount: boxShare,
       quantityPerBox: item.quantity,
       totalQuantity: item.quantity,
