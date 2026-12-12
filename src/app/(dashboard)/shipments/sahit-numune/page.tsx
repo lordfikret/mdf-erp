@@ -1863,12 +1863,12 @@ function PlaceSampleDialog({
             <div className="space-y-1"><Label className="text-xs">Saklama Süresi (Ay)</Label><Input type="number" min="0" className="h-9 text-xs" value={retentionMonths} onChange={e => setRetentionMonths(e.target.value)} /></div>
             <div className="space-y-1"><Label className="text-xs">Not (İsteğe Bağlı)</Label><Input className="h-9 text-xs" value={notes} onChange={e => setNotes(e.target.value)} placeholder="Açıklama" /></div>
           </div>
+        </div>
 
-          <div className={cn('rounded-lg border px-3 py-2 text-xs', nextTotal > settings.boxCapacity ? 'border-amber-300 bg-amber-50 text-amber-900' : 'bg-muted/30 text-muted-foreground')}>
-            Koli doluluk: <strong>{nextTotal.toLocaleString('tr-TR')} / {settings.boxCapacity.toLocaleString('tr-TR')} adet</strong>
-            {addingQty > 0 && ` (+${addingQty.toLocaleString('tr-TR')} adet)`}
-            {nextTotal > settings.boxCapacity && ' — Belirlenen koli kapasitesi aşılıyor'}
-          </div>
+        <div className={cn('shrink-0 rounded-lg border px-3 py-2 text-xs', nextTotal > settings.boxCapacity ? 'border-amber-300 bg-amber-50 text-amber-900' : 'bg-muted/30 text-muted-foreground')}>
+          Koli doluluk: <strong>{nextTotal.toLocaleString('tr-TR')} / {settings.boxCapacity.toLocaleString('tr-TR')} adet</strong>
+          {addingQty > 0 && ` (+${addingQty.toLocaleString('tr-TR')} adet)`}
+          {nextTotal > settings.boxCapacity && ' — Belirlenen koli kapasitesi aşılıyor'}
         </div>
 
         <DialogFooter>
