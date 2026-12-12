@@ -1416,7 +1416,7 @@ export default function FisekFabrikasiPage() {
           </aside>
         )}
 
-        {!showPlan ? <FactoryScene onSelect={id=>{setSelectedMachine(filteredMachines.find(m=>m.id===id)??null);setShowInfoPanel(false)}} layouts={localLayouts} elements={localFactoryElements} zones={localHats} width={canvasWidth} height={canvasHeight} scale={machineSizeScale} iso={mode==='iso'} focus={focus} fallback={()=>{setMode('plan');toast({title:'3D açılamadı',description:'WebGL desteklenmediği için kat planı açıldı.'})}}/> : <>
+        {!showPlan ? <FactoryScene machines={filteredMachines} selectedId={selectedMachine?.id} onSelect={id=>{setSelectedMachine(filteredMachines.find(m=>m.id===id)??null);setShowInfoPanel(false)}} layouts={localLayouts} elements={localFactoryElements} zones={localHats} width={canvasWidth} height={canvasHeight} scale={machineSizeScale} iso={mode==='iso'} focus={focus} fallback={()=>{setMode('plan');toast({title:'3D açılamadı',description:'WebGL desteklenmediği için kat planı açıldı.'})}}/> : <>
         {!editMode && <div className="absolute bottom-4 right-3 z-20 flex items-center rounded-xl border border-slate-200 bg-white p-1 text-slate-800 shadow-lg">
           <Button variant="ghost" size="icon" aria-label="Uzaklaştır" onClick={()=>changeZoom(zoom-.1)}>−</Button>
           <button type="button" className="w-14 text-xs font-bold tabular-nums" title="Gerçek boyut" onClick={()=>changeZoom(1)}>%{Math.round(zoom*100)}</button>

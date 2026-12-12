@@ -7,6 +7,8 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import type { MachineLayout, FloorElement } from "@/lib/store"
 
 type Props = {
+  machines: ReadonlyArray<{id:string;name:string}>
+  selectedId?:string
   layouts: Record<string, MachineLayout>
   elements: Record<string, FloorElement>
   zones: Record<string,{x:number;y:number;w:number;h:number}>
@@ -204,6 +206,8 @@ function buildHall(scene:T.Scene,p:Props){
 
 export default function Scene(props:Props){
   const host=useRef<HTMLDivElement>(null)
+  const redraw=useRef<()=>void>(()=>{})
+  useEffect(()=>{redraw.current()},[props.selectedId])
   const [reset,setReset]=useState(0)
   const movement=useRef(new Set<string>())
   const latest=useRef(props)
@@ -244,7 +248,7 @@ export default function Scene(props:Props){
     const focus=hall.placed.find(m=>m.id===props.focus?.id)
     const first=focus||hall.placed.slice().sort((a,b)=>a.y-b.y||a.x-b.x)[0]
     const center=first?new T.Vector3((first.x+70*props.scale)/unit,1.4,(first.y+70*props.scale)/unit):new T.Vector3(w/2,1.4,d/2)
-    const orbit=props.iso?new OrbitControls(ortho,canvas):null
+    const orbit=props.iso?new OrbitControls(ortho,el):null
     if(orbit){
       orbit.target.copy(focus?center:new T.Vector3(w/2,0,d/2))
       ortho.position.copy(orbit.target).add(new T.Vector3(1,1,1).multiplyScalar(radius*2))
@@ -262,6 +266,45 @@ export default function Scene(props:Props){
     }
     let frame=0,last=0,drag:number|undefined,x=0,y=0
     const keys=movement.current
+    const labels=props.iso?document.createElement('div'):null
+    if(labels){
+      labels.className='pointer-events-none absolute inset-0 overflow-hidden'
+      el.append(labels)
+    }
+    const names=new Map(props.machines.map(m=>[m.id,m.name]))
+    const tags=labels?hall.placed.map(m=>{
+      const button=document.createElement('button')
+      button.type='button'
+      button.textContent=names.get(m.id)||''
+      button.title=button.textContent
+      button.onpointerdown=e=>e.stopPropagation()
+      button.className='pointer-events-auto absolute left-0 top-0 max-w-[190px] truncate rounded-md border border-white/60 px-2 py-1 text-[11px] font-semibold leading-4 text-white shadow-md hover:brightness-125 focus-visible:ring-2 focus-visible:ring-sky-400'
+      button.onclick=()=>latest.current.onSelect(m.id)
+      labels.append(button)
+      return {id:m.id,button,point:new T.Vector3((m.x+70*props.scale)/unit,2.65*props.scale,(m.y+70*props.scale)/unit)}
+    }):[]
+    const projected=new T.Vector3()
+    function positionLabels(){
+      if(!labels)return
+      const w=el.clientWidth,h=el.clientHeight
+      const taken=[{x:0,y:0,right:278,bottom:48},{x:w-165,y:h-62,right:w,bottom:h}]
+      const priority=(id:string)=>id===latest.current.selectedId?2:id===focus?.id?1:0
+      const measured=tags.map(tag=>({...tag,width:tag.button.offsetWidth,height:tag.button.offsetHeight}))
+      measured.sort((a,b)=>priority(b.id)-priority(a.id))
+      for(const {button,id,point,width,height} of measured){
+        projected.copy(point).project(ortho)
+        const x=Math.round((projected.x+1)*w/2-width/2)
+        const y=Math.round((1-projected.y)*h/2-height-3)
+        const right=x+width,bottom=y+height
+        const hide=!button.textContent||x<2||y<2||right>w-2||bottom>h-2||
+          taken.some(r=>x<r.right+4&&right>r.x-4&&y<r.bottom+3&&bottom>r.y-3)
+        button.style.visibility=hide?'hidden':'visible'
+        if(hide)continue
+        taken.push({x,y,right,bottom})
+        button.style.transform='translate('+x+'px,'+y+'px)'
+        button.style.background=id===latest.current.selectedId?'#0369a1':'rgba(15,32,49,.92)'
+      }
+    }
     function render(time:number){
       frame=0
       if(!orbit&&keys.size){
@@ -274,8 +317,10 @@ export default function Scene(props:Props){
         invalidate()
       }
       last=time;renderer.render(scene,camera)
+      positionLabels()
     }
     function invalidate(){if(!frame)frame=requestAnimationFrame(render)}
+    redraw.current=invalidate
     orbit?.addEventListener('change',invalidate)
     const resize=new ResizeObserver(()=>{
       const {clientWidth:a,clientHeight:b}=el
@@ -327,9 +372,10 @@ export default function Scene(props:Props){
     return ()=>{
       window.removeEventListener('blur',stop);el.parentElement?.removeEventListener('pointerdown',invalidate)
       keys.clear();resize.disconnect();cancelAnimationFrame(frame);orbit?.dispose()
+      redraw.current=()=>{};labels?.remove()
       hall.dispose();reflections.dispose();sun.shadow.dispose();renderer.dispose();canvas.remove()
     }
-  },[props.layouts,props.zones,props.elements,props.scale,props.width,props.height,props.iso,props.focus,reset])
+  },[props.machines,props.layouts,props.zones,props.elements,props.scale,props.width,props.height,props.iso,props.focus,reset])
   return <section className="relative min-w-0 flex-1 overflow-hidden bg-slate-200">
     <div ref={host} className="absolute inset-0"/>
     <div className="absolute left-3 top-3 rounded-lg bg-slate-950/75 px-3 py-2 text-xs text-white pointer-events-none">
