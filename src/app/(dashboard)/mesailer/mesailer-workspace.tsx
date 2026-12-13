@@ -1881,7 +1881,7 @@ function OvertimeManagement() {
                       className="mb-2 h-8 w-full bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700"
                     >
                       {busy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Check className="mr-1.5 h-3.5 w-3.5" />}
-                      Tümünü Onayla ({activeDaily.rows.length} talep · {totalPendingRows} kişi)
+                      Tümünü Onayla ({activeDaily.rows.length} talep)
                     </Button>
                   );
                 })()}
