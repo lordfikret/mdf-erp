@@ -495,8 +495,12 @@ const PrintableWorkOrder = ({
           <tr>
             <td className="wo-lbl">Bitiş Tarihi</td>
             <td className="wo-val">{formatDate(order.uretimBitisTarihi)}</td>
-            <td className="wo-lbl">Tahmini Kalan Süre</td>
-            <td className="wo-val">{order.estimatedRemainingTime || "—"}</td>
+            <td className="wo-lbl">Kapanış Zamanı</td>
+            <td className="wo-val">
+              {order.kapanisZamani
+                ? new Date(order.kapanisZamani).toLocaleString("tr-TR")
+                : "—"}
+            </td>
           </tr>
           <tr>
             <td className="wo-lbl">Grain / Ceket</td>
