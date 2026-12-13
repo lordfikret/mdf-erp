@@ -104,6 +104,7 @@ export type Department = {
     hat: string;
     sortOrder: number;
     responsibleUserId?: string;
+    responsibleUserIds?: string[];
 };
 
 export type Hat = {
@@ -112,6 +113,7 @@ export type Hat = {
     category: string;
     sortOrder: number;
     responsibleUserId?: string;
+    responsibleUserIds?: string[];
 };
 
 export type Category = {
@@ -119,6 +121,7 @@ export type Category = {
     name: string;
     sortOrder: number;
     responsibleUserId?: string;
+    responsibleUserIds?: string[];
 };
 
 export type Malfunction = {

@@ -97,9 +97,12 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Checkbox } from "@/components/ui/checkbox";
 
-const UNASSIGNED_VALUE = "__unassigned__";
-
 const norm = (v: unknown) => String(v ?? "").trim().toLocaleLowerCase("tr");
+
+function getResponsibleIds(item: { responsibleUserIds?: string[]; responsibleUserId?: string }): string[] {
+  if (Array.isArray(item.responsibleUserIds)) return item.responsibleUserIds.filter(Boolean);
+  return item.responsibleUserId ? [item.responsibleUserId] : [];
+}
 
 function SafeImagePreview({ url, size = 80 }: { url: string; size?: number }) {
   const [failed, setFailed] = React.useState(false);
@@ -351,25 +354,30 @@ const MetricDefinitionsEditor = ({
   );
 };
 
-function OperatorPickerDropdown({
-  machine,
+function MultiUserPickerDropdown({
+  selectedIds,
   users,
   disabled,
+  label = "Sorumlu Personeller",
+  placeholder = "Atanmamış",
+  buttonClassName = "h-8 max-w-[230px]",
   onChange,
 }: {
-  machine: Machine;
+  selectedIds: string[];
   users: User[];
   disabled: boolean;
+  label?: string;
+  placeholder?: string;
+  buttonClassName?: string;
   onChange: (userIds: string[]) => void;
 }) {
   const [search, setSearch] = React.useState("");
-  const assignedIds = machine.responsibleUserIds || [];
   const assignedNames = React.useMemo(
     () =>
-      assignedIds
+      selectedIds
         .map(id => users.find(u => u.id === id)?.name)
         .filter((n): n is string => Boolean(n)),
-    [assignedIds, users]
+    [selectedIds, users]
   );
 
   const filteredUsers = React.useMemo(() => {
@@ -385,12 +393,12 @@ function OperatorPickerDropdown({
         <Button
           variant="outline"
           size="sm"
-          className="h-8 max-w-[230px] justify-start text-xs font-normal"
-          title={assignedNames.join(", ") || "Operatör atanmamış"}
+          className={`${buttonClassName} justify-start text-xs font-normal`}
+          title={assignedNames.join(", ") || placeholder}
         >
           <Users className="mr-1.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           {assignedNames.length === 0 ? (
-            <span className="text-muted-foreground">Atanmamış</span>
+            <span className="text-muted-foreground">{placeholder}</span>
           ) : assignedNames.length === 1 ? (
             <span className="truncate">{assignedNames[0]}</span>
           ) : (
@@ -401,10 +409,21 @@ function OperatorPickerDropdown({
           )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-64" align="start">
-        <DropdownMenuLabel className="text-xs">
-          Sorumlu Operatörler ({assignedIds.length})
-        </DropdownMenuLabel>
+      <DropdownMenuContent className="w-64" align="end">
+        <div className="flex items-center justify-between px-2 py-1.5">
+          <span className="text-xs font-semibold">
+            {label} ({selectedIds.length})
+          </span>
+          {selectedIds.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onChange([])}
+              className="text-[11px] text-rose-600 hover:underline"
+            >
+              Temizle
+            </button>
+          )}
+        </div>
         <div className="px-2 pb-2">
           <Input
             value={search}
@@ -424,12 +443,12 @@ function OperatorPickerDropdown({
             filteredUsers.map(user => (
               <DropdownMenuCheckboxItem
                 key={user.id}
-                checked={assignedIds.includes(user.id)}
+                checked={selectedIds.includes(user.id)}
                 onSelect={e => e.preventDefault()}
                 onCheckedChange={checked => {
                   const nextIds = checked
-                    ? [...assignedIds, user.id]
-                    : assignedIds.filter(id => id !== user.id);
+                    ? [...selectedIds, user.id]
+                    : selectedIds.filter(id => id !== user.id);
                   onChange(nextIds);
                 }}
               >
@@ -711,33 +730,36 @@ export default function MachinesPage() {
   const handleResponsibilityChange = async (
     type: "category" | "hat" | "department",
     id: string,
-    rawUserId: string
+    userIds: string[]
   ) => {
-    const userId = rawUserId === UNASSIGNED_VALUE ? "" : rawUserId;
+    const payload = {
+      responsibleUserIds: userIds,
+      responsibleUserId: userIds[0] || "",
+    };
     let itemName = "";
     try {
       switch (type) {
         case "category":
-          await store.updateCategory(id, { responsibleUserId: userId });
+          await store.updateCategory(id, payload);
           itemName = store.categories.find(c => c.id === id)?.name || "";
           break;
         case "hat":
-          await store.updateHat(id, { responsibleUserId: userId });
+          await store.updateHat(id, payload);
           itemName = store.hats.find(h => h.id === id)?.name || "";
           break;
         case "department":
-          await store.updateDepartment(id, { responsibleUserId: userId });
+          await store.updateDepartment(id, payload);
           itemName = store.departments.find(d => d.id === id)?.name || "";
           break;
       }
       toast({
         title: "Atama Güncellendi",
-        description: `"${itemName}" için sorumlu personel ${userId ? "atandı" : "kaldırıldı"}.`,
+        description: `"${itemName}" için sorumlu personeller güncellendi (${userIds.length} kişi).`,
       });
     } catch {
       toast({
         title: "Hata",
-        description: "Sorumlu personel güncellenirken bir hata oluştu.",
+        description: "Sorumlu personeller güncellenirken bir hata oluştu.",
         variant: "destructive",
       });
     }
@@ -1275,10 +1297,11 @@ export default function MachinesPage() {
         )}
 
         <TableCell>
-          <OperatorPickerDropdown
-            machine={machine}
+          <MultiUserPickerDropdown
+            selectedIds={machine.responsibleUserIds || []}
             users={sortedUsers}
             disabled={!canEditMachine}
+            label="Sorumlu Operatörler"
             onChange={newIds => void handleMachineResponsibilityChange(machine.id, newIds)}
           />
         </TableCell>
@@ -1720,25 +1743,17 @@ export default function MachinesPage() {
                           <Label className="text-xs text-muted-foreground hidden sm:inline">
                             Sorumlu:
                           </Label>
-                          <Select
-                            value={category.responsibleUserId || UNASSIGNED_VALUE}
+                          <MultiUserPickerDropdown
+                            selectedIds={getResponsibleIds(category)}
+                            users={sortedUsers}
                             disabled={!canManageCategories}
-                            onValueChange={userId =>
-                              void handleResponsibilityChange("category", category.id, userId)
+                            label={`${category.name} Sorumluları`}
+                            placeholder="Personel Seç"
+                            buttonClassName="h-8 w-[180px]"
+                            onChange={userIds =>
+                              void handleResponsibilityChange("category", category.id, userIds)
                             }
-                          >
-                            <SelectTrigger className="w-[170px] h-8 text-xs">
-                              <SelectValue placeholder="Personel Seç" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value={UNASSIGNED_VALUE}>— Atanmamış —</SelectItem>
-                              {sortedUsers.map(user => (
-                                <SelectItem key={user.id} value={user.id}>
-                                  {user.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                          />
                         </div>
 
                         {canManageCategories && (
@@ -1844,27 +1859,17 @@ export default function MachinesPage() {
                                     <Label className="text-xs text-muted-foreground hidden sm:inline">
                                       Sorumlu:
                                     </Label>
-                                    <Select
-                                      value={hat.responsibleUserId || UNASSIGNED_VALUE}
+                                    <MultiUserPickerDropdown
+                                      selectedIds={getResponsibleIds(hat)}
+                                      users={sortedUsers}
                                       disabled={!canManageHats}
-                                      onValueChange={userId =>
-                                        void handleResponsibilityChange("hat", hat.id, userId)
+                                      label={`${hat.name} Sorumluları`}
+                                      placeholder="Personel Seç"
+                                      buttonClassName="h-8 w-[175px]"
+                                      onChange={userIds =>
+                                        void handleResponsibilityChange("hat", hat.id, userIds)
                                       }
-                                    >
-                                      <SelectTrigger className="w-[165px] h-8 text-xs">
-                                        <SelectValue placeholder="Personel Seç" />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        <SelectItem value={UNASSIGNED_VALUE}>
-                                          — Atanmamış —
-                                        </SelectItem>
-                                        {sortedUsers.map(user => (
-                                          <SelectItem key={user.id} value={user.id}>
-                                            {user.name}
-                                          </SelectItem>
-                                        ))}
-                                      </SelectContent>
-                                    </Select>
+                                    />
                                   </div>
 
                                   {canManageHats && (
@@ -1997,33 +2002,21 @@ export default function MachinesPage() {
                                               <Label className="text-xs text-muted-foreground hidden sm:inline">
                                                 Sorumlu:
                                               </Label>
-                                              <Select
-                                                value={
-                                                  department.responsibleUserId || UNASSIGNED_VALUE
-                                                }
+                                              <MultiUserPickerDropdown
+                                                selectedIds={getResponsibleIds(department)}
+                                                users={sortedUsers}
                                                 disabled={!canManageDepartments}
-                                                onValueChange={userId =>
+                                                label={`${department.name} Sorumluları`}
+                                                placeholder="Personel Seç"
+                                                buttonClassName="h-7 w-[170px]"
+                                                onChange={userIds =>
                                                   void handleResponsibilityChange(
                                                     "department",
                                                     department.id,
-                                                    userId
+                                                    userIds
                                                   )
                                                 }
-                                              >
-                                                <SelectTrigger className="w-[160px] h-7 text-xs">
-                                                  <SelectValue placeholder="Personel Seç" />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                  <SelectItem value={UNASSIGNED_VALUE}>
-                                                    — Atanmamış —
-                                                  </SelectItem>
-                                                  {sortedUsers.map(user => (
-                                                    <SelectItem key={user.id} value={user.id}>
-                                                      {user.name}
-                                                    </SelectItem>
-                                                  ))}
-                                                </SelectContent>
-                                              </Select>
+                                              />
                                             </div>
 
                                             {canManageDepartments && (
