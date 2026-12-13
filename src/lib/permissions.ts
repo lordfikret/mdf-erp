@@ -403,7 +403,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         label: "Raporlama ve Analiz",
         permissions: [
             { id: 'view_detailed_reports', label: 'Detaylı Raporları Görüntüle' },
-            { id: 'view_lot_traceability', label: 'Lot 360° İzlenebilirlik Ekranını Görüntüle' },
+            { id: 'view_lot_traceability', label: 'Lot Arama Sayfasını Görüntüle' },
             { id: 'email_capsule_report', label: 'Kapsül Raporu E-posta Adreslerini Yönet ve Gönder' },
             { id: 'manage_report_ai_prompt', label: 'Detaylı Raporlar Yapay Zekâ Promptunu Düzenle' },
             { id: 'export_reports', label: 'Raporları Dışa Aktar' },

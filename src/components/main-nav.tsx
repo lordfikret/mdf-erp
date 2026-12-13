@@ -236,7 +236,7 @@ const mainFactoryLinks: NavLink[] = [
     permission: 'view_downtime',
   },
   {
-    name: "Lot 360° İzlenebilirlik",
+    name: "Lot Arama",
     href: "/lot-360",
     icon: Search,
     permission: 'view_lot_traceability',

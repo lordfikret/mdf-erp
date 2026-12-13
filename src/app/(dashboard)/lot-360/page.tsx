@@ -386,7 +386,7 @@ function Lot360Content() {
         <ShieldAlert className="mx-auto h-10 w-10 text-rose-500" />
         <h1 className="text-lg font-semibold">Yetkisiz Erişim</h1>
         <p className="text-sm text-muted-foreground">
-          Lot 360° İzlenebilirlik ekranını görüntülemek için yetkiniz bulunmuyor.
+          Lot Arama sayfasını görüntülemek için yetkiniz bulunmuyor.
         </p>
       </div>
     );
@@ -408,11 +408,8 @@ function Lot360Content() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <FileSearch className="h-6 w-6 text-primary" />
-            Lot 360° İzlenebilirlik
+            Lot Arama
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Tek bir lot numarası ile üretimden GKK, kalite formları, karantina, sertifika, sevkiyat ve şahit numune konumuna kadar tüm yaşam döngüsünü görün.
-          </p>
         </div>
         {result && (
           <Button variant="outline" size="sm" onClick={() => window.print()}>
@@ -697,7 +694,7 @@ export default function Lot360Page() {
       fallback={
         <div className="flex items-center justify-center py-20 text-muted-foreground gap-2">
           <Loader2 className="h-5 w-5 animate-spin" />
-          Lot 360° hazırlanıyor...
+          Lot Arama hazırlanıyor...
         </div>
       }
     >
