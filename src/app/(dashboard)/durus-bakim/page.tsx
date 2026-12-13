@@ -312,9 +312,6 @@ export default function DurusBakimPage() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold">Duruş Bakım Yönetimi</h1>
-            <p className="text-muted-foreground">
-              Planlı duruşları ve bakımları bildirin ve takip edin.
-            </p>
           </div>
           {canManage && (
             <Button onClick={() => setCreateDialogOpen(true)}>

@@ -1119,9 +1119,6 @@ export default function SevkiyatPage() {
                 <div className={cn("flex items-center justify-between", mobile.heading)}>
                     <div>
                         <h1 className="text-3xl font-bold">Cup-Örs Sevkiyat</h1>
-                        <p className="text-muted-foreground">
-                            Ürünleri tartıp kalite kontrol onayı için sevkiyat kaydı oluşturun.
-                        </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <Button asChild size="lg" variant="outline">

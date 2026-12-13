@@ -79,9 +79,6 @@ export default function SettingsPage() {
       <div className="flex flex-col gap-8">
         <div>
           <h1 className="text-3xl font-bold">Ayarlar</h1>
-          <p className="text-muted-foreground">
-            Hesap ve profil ayarlarınızı yönetin.
-          </p>
         </div>
           <Card>
             <CardHeader>

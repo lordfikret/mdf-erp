@@ -385,9 +385,6 @@ export default function UretimRaporuPage() {
     <div className="flex flex-col gap-8">
         <div>
             <h1 className="text-3xl font-bold">Üretim Raporu</h1>
-            <p className="text-muted-foreground">
-            Filtreleme seçeneklerini kullanarak hızlı üretim raporları oluşturun.
-            </p>
         </div>
         <Card>
             <CardHeader>

@@ -568,7 +568,6 @@ export default function ShipmentsPage() {
         <div className="flex flex-col gap-2 xl:flex-row xl:items-center xl:gap-x-4">
           <div>
             <h1 className="text-lg font-bold tracking-tight sm:text-xl">Sevkiyat Yönetimi</h1>
-            <p className="text-xs text-muted-foreground">Palet hazırlama, kalite kontrol, depo transferi ve fabrika çıkışı</p>
           </div>
           <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
             <SummaryPill icon={<Truck />} label={shipmentListMode === 'active' ? 'Açık' : 'Tamamlanan'} value={orderedShipments.length.toLocaleString('tr-TR')} tone="blue" />

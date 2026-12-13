@@ -665,9 +665,6 @@ export default function WorkOrdersPage() {
         <div className="flex items-start justify-between flex-wrap gap-4">
           <div>
             <h1 className="text-3xl font-bold">İş Emirleri</h1>
-            <p className="text-muted-foreground">
-              Üretim iş emirlerini üretim hatlarına göre oluşturun ve takip edin.
-            </p>
           </div>
           <div className="flex items-center flex-wrap gap-2">
             <Popover>

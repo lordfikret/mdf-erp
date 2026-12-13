@@ -350,9 +350,6 @@ export default function FactoryViewPage() {
     <div className="flex flex-col min-h-full overflow-x-auto p-4 gap-6" style={{ backgroundImage: "url('/grid.png')" }}>
       <div className="relative z-10">
         <h1 className="text-3xl font-bold">Fabrika Görünümü</h1>
-        <p className="text-muted-foreground">
-          Fabrika katındaki makine yerleşimini, durumlarını ve sorumlularını bir bakışta görün.
-        </p>
       </div>
 
       <div className="space-y-6 relative z-10">

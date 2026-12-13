@@ -887,9 +887,6 @@ export default function DetailedReportsPage() {
         <div className="flex flex-col gap-4">
             <div>
                 <h1 className="text-3xl font-bold">Detaylı Raporlar</h1>
-                <p className="text-muted-foreground">
-                Üretim verilerini interaktif bir tablo üzerinde analiz edin, filtreleyin ve gruplayın.
-                </p>
             </div>
             <div className="space-y-4">
                 <div className="flex flex-wrap items-end gap-2">

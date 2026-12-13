@@ -8,9 +8,6 @@ export default function KaliteVerileriPage() {
     <div className="flex flex-col gap-8">
         <div>
             <h1 className="text-3xl font-bold">Kalite Verileri</h1>
-            <p className="text-muted-foreground">
-                Google E-Tablolar üzerinden paylaşılan kalite kontrol verileri.
-            </p>
         </div>
         <Card>
             <CardHeader>

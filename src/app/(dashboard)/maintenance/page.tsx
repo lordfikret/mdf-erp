@@ -321,9 +321,6 @@ export default function MaintenancePage() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold">Arıza Yönetimi</h1>
-            <p className="text-muted-foreground">
-              Makinelerdeki arızaları bildirin ve takip edin.
-            </p>
           </div>
           {canManage && (
             <Button onClick={() => setCreateDialogOpen(true)}>

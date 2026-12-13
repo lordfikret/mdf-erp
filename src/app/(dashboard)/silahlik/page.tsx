@@ -370,7 +370,6 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
           <ShieldCheck aria-hidden className="size-8 shrink-0 rounded-lg bg-primary/10 p-1.5 text-primary sm:size-11 sm:rounded-xl sm:p-2.5"/>
           <div>
             <h1 className="text-lg font-semibold leading-tight tracking-tight sm:text-3xl">Silahlık</h1>
-            <p className="hidden text-xs text-muted-foreground sm:block sm:text-sm">Envanter, faal durumu, bakım ve arıza takibi</p>
           </div>
         </div>
         <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
@@ -454,6 +453,8 @@ function Catalog({email, actorName, canManageInventory, canRecordCustody, canMan
         canDelete={canManageInventory}
         busy={busy}
         onDeleteRecord={handleDeleteMovement}
+        editError={error}
+        onEditRecord={payload => mutateCatalog({...payload, action:'edit_movement'}, 'İşlem kaydı güncellendi.')}
       />
     ) : (
     <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">

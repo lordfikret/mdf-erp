@@ -98,9 +98,6 @@ export default function AnnouncementsPage() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold">Duyurular</h1>
-            <p className="text-muted-foreground">
-              Tüm ekibe yönelik genel duyurular ve bildirimler.
-            </p>
           </div>
           {canManageAnnouncements && (
              <Button onClick={() => setDialogOpen(true)}>

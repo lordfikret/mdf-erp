@@ -473,9 +473,6 @@ function WitnessQrTerminalContent() {
       <div className="mx-auto my-12 max-w-md rounded-xl border bg-card p-8 text-center space-y-3">
         <ShieldAlert className="mx-auto h-10 w-10 text-rose-500" />
         <h1 className="text-lg font-semibold">Yetkisiz Erişim</h1>
-        <p className="text-sm text-muted-foreground">
-          Şahit Numune QR Tarama ekranına erişim yetkiniz bulunmuyor.
-        </p>
       </div>
     );
   }

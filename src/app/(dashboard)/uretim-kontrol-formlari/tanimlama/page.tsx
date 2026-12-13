@@ -831,9 +831,6 @@ export default function FormTanimlamaPage() {
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
             <Settings className="h-6 w-6 text-indigo-600" /> Kalite Kontrol Şablon Tanımlamaları
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Form yapılarını, ölçüm kolonlarını, klasörleri yönetin ve canlı önizleme ile tasarlayın.
-          </p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => handleRestoreDefaults(false)} className="text-slate-600 hover:text-slate-900 text-xs">

@@ -134,7 +134,6 @@ export default function DashboardPage() {
     <div className="flex flex-col gap-8">
        <div>
         <h1 className="text-3xl font-bold">Genel Durum Paneli</h1>
-        <p className="text-muted-foreground">Medef Defence Rapor Sayfası</p>
       </div>
       
       {/* KPI Cards */}
