@@ -40,6 +40,8 @@ import {
   Bug,
   Bot,
   ScanLine,
+  History,
+  Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarSeparator, SidebarMenuSub, SidebarMenuSubItem, SidebarMenuSubButton, useSidebar } from "@/components/ui/sidebar";
@@ -172,7 +174,6 @@ const mainFactoryLinks: NavLink[] = [
         { name: "Kalite Haftalık Rapor", href: "/kalite-kontrol/haftalik-rapor", icon: BarChart3, permission: 'view_quality_weekly_report' },
         { name: "GKK Takip", href: "/kalite-kontrol/gkk-takip", icon: Dot, permission: 'view_gkk_tracking' },
         { name: "GKK Raporları", href: "/kalite-kontrol/gkk-raporlari", icon: FileSpreadsheet, permission: 'view_gkk_reports' },
-        { name: "Şahit Numune", href: "/kalite-kontrol/sahit-numune", icon: TestTube, permission: 'view_reference_samples' },
         { name: "GKK Tanımlamaları", href: "/kalite-kontrol/gkk-tanimlamalari", icon: ListPlus, permission: 'manage_gkk_definitions' },
     ]
   },
@@ -213,6 +214,7 @@ const mainFactoryLinks: NavLink[] = [
     subItems: [
       { name: "Sevkiyat Planları", href: "/shipments", icon: Package, permission: 'view_general_shipments' },
       { name: "Şahit Numune Deposu", href: "/shipments/sahit-numune", icon: TestTube, permission: 'view_witness_pallet_storage' },
+      { name: "Şahit Numune QR Tara", href: "/shipments/sahit-numune/tara", icon: ScanLine, permission: 'view_witness_pallet_storage' },
     ],
   },
   {
@@ -232,6 +234,12 @@ const mainFactoryLinks: NavLink[] = [
     href: "/durus-bakim",
     icon: Hammer,
     permission: 'view_downtime',
+  },
+  {
+    name: "Lot 360° İzlenebilirlik",
+    href: "/lot-360",
+    icon: Search,
+    permission: 'view_lot_traceability',
   },
    {
     name: "Detaylı Raporlar",
@@ -257,6 +265,12 @@ const mainFactoryLinks: NavLink[] = [
     href: "/permissions",
     icon: UserCog,
     permission: 'view_permissions',
+  },
+  {
+    name: "İşlem Geçmişi (Audit Log)",
+    href: "/audit-log",
+    icon: History,
+    permission: 'view_audit_log',
   },
   {
     name: "Ayarlar",
@@ -311,16 +325,7 @@ const capsuleFactoryLinks: NavLink[] = [
     },
 ];
 
-const reportingLinks: NavLink[] = [
-/*
-    {
-        name: "Rapor Abonelikleri",
-        href: "/subscriptions",
-        icon: Mail,
-        permission: 'manage_roles', // Placeholder, needs specific permission
-    }
-*/
-];
+const reportingLinks: NavLink[] = [];
 
 type CheckPermission = (permission: Permission) => boolean;
 const canViewPermission = (hasPermission: CheckPermission, permission?: Permission) => !permission || (permission === 'view_own_overtime'
@@ -341,6 +346,8 @@ const canViewNavLink = (hasPermission: CheckPermission, link: NavLink) => link.n
     ? hasPermission('view_witness_pallet_storage') || hasPermission('manage_witness_pallet_storage')
     : link.permission === 'view_permissions'
     ? hasPermission('view_permissions') || hasPermission('view_registration_requests')
+    : link.permission === 'view_lot_traceability'
+    ? hasPermission('view_lot_traceability') || hasPermission('view_detailed_reports')
     : hasPermission(link.permission);
 
 export function availableDashboardShortcuts(hasPermission: CheckPermission) {

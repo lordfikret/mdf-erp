@@ -93,6 +93,7 @@ import { applyProductionDelta, calculateProductionEntryTotals, calculateWorkOrde
 import { ensureMachineMetricContract } from '@/lib/machine-metric-contract';
 import { productionInventoryDeltas } from '@/lib/production-inventory';
 import { normalizePackagingQualityMetrics } from '@/lib/filling-line-metric-binding';
+import { logAuditEvent } from '@/lib/audit-log';
 import { withMetricIds, synchronizeMetricFields, metricSchemaSignature } from '@/lib/metric-synchronization';
 import { defaultFillingLineConfiguration, fillingLineProcessConfigs, type FillingLineConfiguration } from '@/lib/filling-line';
 type FillingLineWrite = { id: string; data: Record<string, unknown> };
@@ -2272,6 +2273,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
               transaction.delete(orderRef);
           });
           setState(previous => ({ ...previous, workOrders: previous.workOrders.filter(order => order.id !== orderId) }));
+          void logAuditEvent({
+            action: 'delete',
+            module: 'work_orders',
+            entityId: orderId,
+            entityLabel: order.data().id_custom || orderId,
+            summary: `İş emri silindi (${order.data().id_custom || orderId})`,
+            actor: state.currentUser,
+          });
           return { success: true };
       } catch (error: any) {
           return { success: false, error: error instanceof Error ? error.message : 'İş emri silinirken bir hata oluştu.' };
@@ -2811,7 +2820,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!hasPermission('delete_user')) return { success: false, error: "Yetkiniz yok." };
     if (uid === state.currentUser?.id || !canManageLowerRole(state.currentUser, state.users.find(item => item.id === uid)?.role, state.roles)) return { success: false, error: "Yalnızca alt rollerdeki kullanıcıları silebilirsiniz." };
     try {
+      const deletedUser = state.users.find(item => item.id === uid);
       await deleteItem('users', uid);
+      void logAuditEvent({
+        action: 'delete',
+        module: 'permissions',
+        entityId: uid,
+        entityLabel: deletedUser?.name || uid,
+        summary: `Kullanıcı silindi (${deletedUser?.name || uid})`,
+        actor: state.currentUser,
+      });
       return { success: true };
     } catch (error) {
       console.error("Error deleting user profile:", error);
@@ -2853,6 +2871,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           normalizeIncomingQualityPermissions({ ...rolePermissions, ...customPermissions }), hasPermission);
       }
       await updateItem('users', userId, { customPermissions });
+      void logAuditEvent({
+        action: 'permission',
+        module: 'permissions',
+        entityId: userId,
+        entityLabel: target?.name || userId,
+        summary: `Kullanıcı özel yetkileri güncellendi (${target?.name || userId})`,
+        actor: state.currentUser,
+      });
       setState(prev => ({
           ...prev,
           users: prev.users.map(u => u.id === userId ? { ...u, customPermissions } : u),
@@ -2886,6 +2912,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     assertLowerRole(state.currentUser, roleId, state.roles);
     if (state.currentUser?.role !== 'Admin') assertPermissionDelegation(normalizeIncomingQualityPermissions(state.roles.find(item => item.id === roleId)?.permissions || {}), normalizeIncomingQualityPermissions(permissions), hasPermission);
     await updateItem('roles', roleId, { permissions });
+    void logAuditEvent({
+      action: 'permission',
+      module: 'permissions',
+      entityId: roleId,
+      entityLabel: roleId,
+      summary: `Rol yetkileri güncellendi (${roleId})`,
+      actor: state.currentUser,
+    });
   }, [hasPermission, state.currentUser, state.roles]);
 
   const updateRoleOrder = React.useCallback(async (roles: Role[]) => {
@@ -3152,8 +3186,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteShipment = React.useCallback(async (shipmentId: string) => {
       if (!hasShipmentPermission('delete_shipments')) return;
+      const target = state.shipments.find(s => s.id === shipmentId);
       await deleteItem('shipments', shipmentId);
-  }, [hasShipmentPermission]);
+      void logAuditEvent({
+        action: 'delete',
+        module: 'shipments',
+        entityId: shipmentId,
+        entityLabel: target?.shipmentName || target?.workOrderNumber || shipmentId,
+        summary: `Sevkiyat silindi (${target?.shipmentName || target?.productName || shipmentId})`,
+        actor: state.currentUser,
+      });
+  }, [hasShipmentPermission, state.shipments, state.currentUser]);
 
   const initializeShipmentPalletPlan = React.useCallback(async (shipmentId: string) => {
     const currentUser = state.currentUser;
@@ -3815,6 +3858,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const batch = writeBatch(db);
     batch.set(newRef, cleanData); notification.write(batch, null, cleanData);
     await batch.commit(); notification.dispatch();
+    void logAuditEvent({
+      action: 'create',
+      module: 'shipments',
+      entityId: newRef.id,
+      entityLabel: data.lotNumber || data.productName,
+      summary: `Cup/Örs sevkiyatı oluşturuldu (${data.productName}${data.lotNumber ? ` · Lot: ${data.lotNumber}` : ''})`,
+      actor: currentUser,
+    });
 
     // Send notification to Google Chat
     const webhookUrl = "https://chat.googleapis.com/v1/spaces/AAQAaxDwdQA/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=PUF3os2Hjh7Ewr80hPHB0jKZHHIVFdLLTggqh-nIEWQ";
@@ -5082,6 +5133,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const notification = await prepareWorkflowNotification(currentUser, 'gkk', ref.id);
     const batch = writeBatch(db); batch.set(ref, removeUndefinedFields(item)); notification.write(batch, null, item);
     await batch.commit(); notification.dispatch();
+    void logAuditEvent({
+      action: 'create',
+      module: 'gkk',
+      entityId: ref.id,
+      entityLabel: data.rawMaterialLot || data.product,
+      summary: `GKK kaydı oluşturuldu (${data.product}${data.rawMaterialLot ? ` · Lot: ${data.rawMaterialLot}` : ''})`,
+      actor: currentUser,
+    });
   }, [state.currentUser, state.gkkProducts, hasPermission]);
   
    const updateGkkItem = React.useCallback(async (id: string, data: Partial<Omit<GkkItem, 'id' | 'createdAt' | 'createdBy'>>) => {
@@ -5093,8 +5152,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteGkkItem = React.useCallback(async (id: string) => {
     if (!hasPermission('delete_gkk_item')) throw new Error('GKK kaydı silme yetkiniz yok.');
+    const target = state.gkkItems.find(item => item.id === id);
     await deleteItem('gkkItems', id);
-  }, [hasPermission]);
+    void logAuditEvent({
+      action: 'delete',
+      module: 'gkk',
+      entityId: id,
+      entityLabel: target?.rawMaterialLot || target?.product || id,
+      summary: `GKK kaydı silindi (${target?.product || id}${target?.rawMaterialLot ? ` · Lot: ${target.rawMaterialLot}` : ''})`,
+      actor: state.currentUser,
+    });
+  }, [hasPermission, state.gkkItems, state.currentUser]);
 
   const addGkkSupplier = React.useCallback(async (data: Omit<GkkSupplier, 'id'>) => {
     if (!hasPermission('manage_gkk_definitions')) return;

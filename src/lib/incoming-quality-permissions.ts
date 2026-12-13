@@ -30,6 +30,5 @@ export const incomingQualityRoutes: Record<string, Permission> = {
   '/kalite-kontrol/haftalik-rapor': 'view_quality_weekly_report',
   '/kalite-kontrol/gkk-takip': 'view_gkk_tracking',
   '/kalite-kontrol/gkk-raporlari': 'view_gkk_reports',
-  '/kalite-kontrol/sahit-numune': 'view_reference_samples',
   '/kalite-kontrol/gkk-tanimlamalari': 'manage_gkk_definitions',
 };

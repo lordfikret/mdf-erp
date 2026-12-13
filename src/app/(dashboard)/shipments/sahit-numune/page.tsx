@@ -6,6 +6,8 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowLeftRight,
+  ArrowUp,
+  ArrowDown,
   Boxes,
   History,
   Layers3,
@@ -15,6 +17,7 @@ import {
   Pencil,
   Plus,
   Printer,
+  ScanLine,
   Search,
   Settings2,
   ShieldCheck,
@@ -48,6 +51,10 @@ import {
   getPalletSlotsPerLayer,
   getSlotExpiryStatus,
   getSlotQuantity,
+  indexWitnessLocations,
+  validWitnessSlot,
+  witnessItemsStillPresent,
+  moveWitnessPallet,
   saveWitnessPalletStorage,
   subscribeWitnessPalletStorage,
   type WitnessCirculationLog,
@@ -98,6 +105,7 @@ export default function WitnessSamplePalletStoragePage() {
 
   const [storage, setStorage] = React.useState<WitnessPalletStorageState>(() => createDefaultWitnessStorageState());
   const [loaded, setLoaded] = React.useState(false);
+  const [loadError, setLoadError] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
 
   // Her palet için aktif kat (paletId -> 'A' | 'B' | ...)
@@ -110,7 +118,9 @@ export default function WitnessSamplePalletStoragePage() {
   const [addPalletOpen, setAddPalletOpen] = React.useState(false);
   const [labelTargets, setLabelTargets] = React.useState<WitnessBoxLabelTarget[]>([]);
   const [historyOpen, setHistoryOpen] = React.useState(false);
-  const [placeOpen, setPlaceOpen] = React.useState(false);
+  const [placeTarget, setPlaceTarget] = React.useState<typeof selectedTarget>(null);
+  const placeOpen = !!placeTarget;
+  const [shipmentsRequested, setShipmentsRequested] = React.useState(false);
   const [editItem, setEditItem] = React.useState<WitnessSlotItem | null>(null);
   const [moveItems, setMoveItems] = React.useState<WitnessSlotItem[]>([]);
   const [checkoutItems, setCheckoutItems] = React.useState<WitnessSlotItem[]>([]);
@@ -120,8 +130,7 @@ export default function WitnessSamplePalletStoragePage() {
   const canManage = hasPermission('manage_witness_pallet_storage') || currentUser?.role === 'Admin';
 
   React.useEffect(() => {
-    let unsubShipments: (() => void) | undefined;
-    fetchAndSetShipments(undefined, 100, 'active').then(fn => { if (typeof fn === 'function') unsubShipments = fn; });
+    if (!canView) return;
     const unsubStorage = subscribeWitnessPalletStorage(
       next => {
         setStorage(next);
@@ -133,24 +142,48 @@ export default function WitnessSamplePalletStoragePage() {
         });
       },
       err => {
-        setLoaded(true);
+        setLoadError(true);
         toast({ title: 'Veri yüklenemedi', description: err.message, variant: 'destructive' });
       }
     );
-    return () => {
-      unsubStorage();
-      unsubShipments?.();
-    };
-  }, [fetchAndSetShipments, toast]);
+    return unsubStorage;
+  }, [canView, toast]);
+
+  React.useEffect(() => {
+    if (!shipmentsRequested || !canManage) return;
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    void fetchAndSetShipments(undefined, 100, 'active').then(fn => {
+      if (typeof fn !== 'function') return;
+      if (disposed) fn();
+      else stop = fn;
+    });
+    return () => { disposed = true; stop?.(); };
+  }, [shipmentsRequested, canManage, fetchAndSetShipments]);
 
   const persist = async (next: WitnessPalletStorageState, successTitle: string) => {
+    if (!canManage || saving || !loaded || loadError) return false;
     setSaving(true);
     try {
       await saveWitnessPalletStorage(next);
-      setStorage(next);
       toast({ title: successTitle });
+      return true;
     } catch (error) {
       toast({ title: 'Kaydedilemedi', description: error instanceof Error ? error.message : 'İşlem başarısız.', variant: 'destructive' });
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const reorderPallet = async (index: number, offset: -1 | 1) => {
+    const neighbor = storage.pallets[index + offset];
+    if (!canManage || saving || !neighbor) return;
+    setSaving(true);
+    try {
+      await moveWitnessPallet(storage.pallets[index].id, offset, neighbor.id);
+    } catch (error) {
+      toast({ title: 'Sıralama kaydedilemedi', description: error instanceof Error ? error.message : 'Tekrar deneyin.', variant: 'destructive' });
     } finally {
       setSaving(false);
     }
@@ -166,10 +199,17 @@ export default function WitnessSamplePalletStoragePage() {
     const seen = new Set<string>();
 
     for (const pallet of storage.pallets) {
-      // Önce dolu kolilerde ara (lot, iş emri, ürün, müşteri, not, konum kodu)
+      const code = pallet.code?.trim().toLocaleLowerCase('tr-TR');
+      if (code && code === normalizedQuery) {
+        const first = Object.keys(pallet.slots || {}).find(k => pallet.slots[k]?.length && validWitnessSlot(pallet, k))
+          || pallet.layers[0] + '1';
+        results.unshift({ pallet, layer: first.replace(/\d+$/, ''), slotCode: first, items: pallet.slots?.[first] || [] });
+        continue;
+      }
       for (const [slotCode, items] of Object.entries(pallet.slots || {})) {
         if (!items.length) continue;
         const hitSlot = slotCode.toLocaleLowerCase('tr-TR') === normalizedQuery ||
+          (code && (code + ' ' + slotCode.toLocaleLowerCase('tr-TR')).includes(normalizedQuery)) ||
           `${pallet.name} ${slotCode}`.toLocaleLowerCase('tr-TR').includes(normalizedQuery);
         const hitItem = items.some(item =>
           [item.lotNumber, item.workOrderNumber, item.productName, item.customerName, item.notes]
@@ -190,7 +230,7 @@ export default function WitnessSamplePalletStoragePage() {
         const num = Number(upperCode.replace(/^[A-Z]+/, ''));
         const key = `${pallet.id}:${upperCode}`;
         const maxSlot = getPalletSlotsPerLayer(pallet);
-        if (!seen.has(key) && pallet.layers.includes(layer) && num >= 1 && num <= maxSlot) {
+        if (!seen.has(key) && pallet.layers.includes(layer) && num >= 1 && num <= maxSlot && validWitnessSlot(pallet, upperCode)) {
           seen.add(key);
           results.push({ pallet, layer, slotCode: upperCode, items: pallet.slots?.[upperCode] || [] });
         }
@@ -199,9 +239,12 @@ export default function WitnessSamplePalletStoragePage() {
     return results;
   }, [normalizedQuery, storage.pallets]);
 
-  // Arama eşleşme bulduğunda ilgili paletleri otomatik eşleşen kata geçir ve ilk koliyi seç
+  // Depo güncellendiğinde kullanıcının seçtiği hedefi ilk arama sonucuna döndürme.
+  const lastSearch = React.useRef('');
   React.useEffect(() => {
-    if (!normalizedQuery || searchMatches.length === 0) return;
+    if (!normalizedQuery) { lastSearch.current = ''; return; }
+    if (lastSearch.current === normalizedQuery || !searchMatches.length) return;
+    lastSearch.current = normalizedQuery;
     setActiveLayerByPallet(prev => {
       const next = { ...prev };
       let changed = false;
@@ -242,8 +285,15 @@ export default function WitnessSamplePalletStoragePage() {
   }, [storage]);
 
   const selectedPallet = storage.pallets.find(p => p.id === selectedTarget?.palletId) || null;
+  const [lotFilter, setLotFilter] = React.useState('');
+  React.useEffect(() => { setLotFilter(''); }, [selectedTarget?.palletId, selectedTarget?.slotCode]);
   const selectedPalletSettings = getEffectivePalletSettings(selectedPallet, storage.settings);
-  const selectedSlotCode = selectedTarget?.slotCode || null;
+  const selectedSlotCode = selectedTarget && selectedPallet &&
+    selectedPallet.layers.includes(selectedTarget.slotCode.replace(/\d+$/, '')) &&
+    Number(selectedTarget.slotCode.match(/\d+$/)?.[0]) <= getPalletSlotsPerLayer(selectedPallet)
+    ? selectedTarget.slotCode : null;
+  const targetCode = selectedPallet?.code?.trim() || selectedPallet?.name;
+  const targetLabel = [selectedPallet?.name, selectedPallet?.code?.trim()].filter(Boolean).join(' · ');
   const selectedSlotItems = (selectedPallet && selectedSlotCode ? selectedPallet.slots?.[selectedSlotCode] : []) || [];
   const selectedSlotQty = getSlotQuantity(selectedSlotItems);
 
@@ -264,7 +314,7 @@ export default function WitnessSamplePalletStoragePage() {
       settings,
       createdAt: new Date().toISOString(),
     };
-    await persist({ ...storage, pallets: [...storage.pallets, newPallet] }, `${newPallet.name} eklendi`);
+    if (!(await persist({ ...storage, pallets: [...storage.pallets, newPallet] }, `${newPallet.name} eklendi`))) return;
     setAddPalletOpen(false);
   };
 
@@ -275,8 +325,9 @@ export default function WitnessSamplePalletStoragePage() {
     const nextPallets = storage.pallets.map(p =>
       p.id === palletId ? { ...p, layers: [...p.layers, nextLetter] } : p
     );
-    await persist({ ...storage, pallets: nextPallets }, `${target.name} için ${nextLetter} Katı eklendi`);
+    if (!(await persist({ ...storage, pallets: nextPallets }, `${target.name} için ${nextLetter} Katı eklendi`))) return;
     setActiveLayerByPallet(prev => ({ ...prev, [palletId]: nextLetter }));
+    setSelectedTarget({ palletId, slotCode: nextLetter + '1' });
   };
 
   const handleConfirmDelete = async () => {
@@ -291,7 +342,7 @@ export default function WitnessSamplePalletStoragePage() {
         return;
       }
       const remaining = storage.pallets.filter(p => p.id !== target.id);
-      await persist({ ...storage, pallets: remaining }, `${target.name} silindi`);
+      if (!(await persist({ ...storage, pallets: remaining }, `${target.name} silindi`))) return;
       if (selectedTarget?.palletId === target.id && remaining[0]) {
         setSelectedTarget({ palletId: remaining[0].id, slotCode: `${remaining[0].layers[0] || 'A'}1` });
       }
@@ -313,7 +364,7 @@ export default function WitnessSamplePalletStoragePage() {
       }
       const nextLayers = target.layers.filter(l => l !== layerPrefix);
       const nextPallets = storage.pallets.map(p => (p.id === target.id ? { ...p, layers: nextLayers } : p));
-      await persist({ ...storage, pallets: nextPallets }, `${target.name} · ${layerPrefix} Katı silindi`);
+      if (!(await persist({ ...storage, pallets: nextPallets }, `${target.name} · ${layerPrefix} Katı silindi`))) return;
       const fallbackLayer = nextLayers[nextLayers.length - 1] || 'A';
       setActiveLayerByPallet(prev => ({ ...prev, [target.id]: fallbackLayer }));
       if (selectedTarget?.palletId === target.id && selectedTarget.slotCode.startsWith(layerPrefix)) {
@@ -324,27 +375,19 @@ export default function WitnessSamplePalletStoragePage() {
   };
 
   // Depoda halihazırda yerleştirilmiş sevkiyat lotlarını haritala (mükerrer eklemeyi engelle)
-  const placedShipmentLotLocation = React.useMemo(() => {
-    const map = new Map<string, string>();
-    for (const pal of storage.pallets) {
-      for (const [sCode, items] of Object.entries(pal.slots || {})) {
-        for (const item of items) {
-          const loc = `${pal.name} · ${sCode}`;
-          if (item.sourceKey) map.set(item.sourceKey, loc);
-          const normLot = (item.lotNumber || '').trim().toLocaleLowerCase('tr-TR');
-          if (item.shipmentId && normLot) {
-            map.set(`${item.shipmentId}::${normLot}`, loc);
-          }
-          if (item.workOrderNumber && normLot && !item.sourceKey?.startsWith('gkk:')) {
-            map.set(`wo::${item.workOrderNumber.trim().toLocaleLowerCase('tr-TR')}::${normLot}`, loc);
-          }
-        }
-      }
-    }
-    return map;
-  }, [storage.pallets]);
+  const placedShipmentLotLocation = React.useMemo(() => indexWitnessLocations(storage.pallets), [storage.pallets]);
+
+  const verifySource = (items: WitnessSlotItem[]) => {
+    if (witnessItemsStillPresent(selectedSlotItems, items)) return true;
+    toast({ title: 'Numune değişti veya taşındı. Listeyi kontrol edip tekrar seçin.', variant: 'destructive' });
+    return false;
+  };
 
   const handlePlaceItems = async (drafts: PlaceDraft[]) => {
+    if (placeTarget?.palletId !== selectedPallet?.id || placeTarget?.slotCode !== selectedSlotCode) {
+      toast({ title: 'Hedef konum değişti. Pencereyi kapatıp tekrar seçin.', variant: 'destructive' });
+      return;
+    }
     if (!selectedPallet || !selectedSlotCode || !drafts.length) return;
     // Mükerrer sevkiyat lotu kontrolü
     const validDrafts = drafts.filter(draft => {
@@ -352,7 +395,7 @@ export default function WitnessSamplePalletStoragePage() {
       if (draft.shipmentId && placedShipmentLotLocation.has(`${draft.shipmentId}::${draft.lotNumber.trim().toLocaleLowerCase('tr-TR')}`)) return false;
       return true;
     });
-    if (!validDrafts.length) {
+    if (validDrafts.length !== drafts.length) {
       toast({ title: 'Seçilen lotlar zaten depoda mevcut', variant: 'destructive' });
       return;
     }
@@ -392,18 +435,18 @@ export default function WitnessSamplePalletStoragePage() {
       quantity: newItem.quantity,
       reason: newItem.notes || 'Şahit numune yerleştirildi',
     }));
-    await persist(
+    if (!(await persist(
       { ...storage, pallets: nextPallets, logs: [...newLogs, ...storage.logs] },
       `${selectedPallet.name} · ${selectedSlotCode} konumuna ${newItems.length} lot yerleştirildi`
-    );
-    setPlaceOpen(false);
+    ))) return;
+    setPlaceTarget(null);
   };
 
   const handleUpdateItem = async (
     item: WitnessSlotItem,
     patch: { placedAt: string; expiresAt: string | null; quantity: number; notes: string }
   ) => {
-    if (!selectedPallet || !selectedSlotCode) return;
+    if (!selectedPallet || !selectedSlotCode || !verifySource([item])) return;
     const nextPallets = storage.pallets.map(p => {
       if (p.id !== selectedPallet.id) return p;
       const updated = (p.slots?.[selectedSlotCode] || []).map(row =>
@@ -411,12 +454,13 @@ export default function WitnessSamplePalletStoragePage() {
       );
       return { ...p, slots: { ...(p.slots || {}), [selectedSlotCode]: updated } };
     });
-    await persist({ ...storage, pallets: nextPallets }, `${item.lotNumber} bilgileri güncellendi`);
+    if (!(await persist({ ...storage, pallets: nextPallets }, `${item.lotNumber} bilgileri güncellendi`))) return;
     setEditItem(null);
   };
 
   const handleCheckoutItems = async (itemsToRemove: WitnessSlotItem[], reason: string) => {
     if (!selectedPallet || !selectedSlotCode || !itemsToRemove.length) return;
+    if (!verifySource(itemsToRemove)) return;
     const removeIds = new Set(itemsToRemove.map(i => i.id));
     const now = new Date().toISOString();
     const nextPallets = storage.pallets.map(p => {
@@ -443,7 +487,7 @@ export default function WitnessSamplePalletStoragePage() {
     const title = itemsToRemove.length === 1
       ? `${itemsToRemove[0].lotNumber} çıkışı kaydedildi`
       : `${itemsToRemove.length} numunenin toplu çıkışı kaydedildi`;
-    await persist({ ...storage, pallets: nextPallets, logs: [...newLogs, ...storage.logs] }, title);
+    if (!(await persist({ ...storage, pallets: nextPallets, logs: [...newLogs, ...storage.logs] }, title))) return;
     setCheckoutItems([]);
   };
 
@@ -451,7 +495,11 @@ export default function WitnessSamplePalletStoragePage() {
     if (!selectedPallet || !selectedSlotCode || !itemsToMove.length) return;
     if (toPalletId === selectedPallet.id && toSlotCode === selectedSlotCode) return;
     const toPallet = storage.pallets.find(p => p.id === toPalletId);
-    if (!toPallet) return;
+    if (!verifySource(itemsToMove)) return;
+    if (!toPallet || !validWitnessSlot(toPallet, toSlotCode)) {
+      toast({ title: 'Hedef konum değişti. Tekrar seçin.', variant: 'destructive' });
+      return;
+    }
     const moveIds = new Set(itemsToMove.map(i => i.id));
     const now = new Date().toISOString();
     const nextPallets = storage.pallets.map(p => {
@@ -484,7 +532,7 @@ export default function WitnessSamplePalletStoragePage() {
     const title = itemsToMove.length === 1
       ? `${toPallet.name} · ${toSlotCode} konumuna taşındı`
       : `${itemsToMove.length} lot ${toPallet.name} · ${toSlotCode} konumuna toplu taşındı`;
-    await persist({ ...storage, pallets: nextPallets, logs: [...newLogs, ...storage.logs] }, title);
+    if (!(await persist({ ...storage, pallets: nextPallets, logs: [...newLogs, ...storage.logs] }, title))) return;
     const targetLayer = toSlotCode.replace(/\d+$/, '') || 'A';
     setActiveLayerByPallet(prev => ({ ...prev, [toPalletId]: targetLayer }));
     setSelectedTarget({ palletId: toPalletId, slotCode: toSlotCode });
@@ -502,6 +550,7 @@ export default function WitnessSamplePalletStoragePage() {
     );
   }
 
+  if (loadError) return <p role="alert" className="p-6">Depo yüklenemedi. Sayfayı yenileyin.</p>;
   if (!loaded) {
     return <div className="flex min-h-[55vh] items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
   }
@@ -541,6 +590,11 @@ export default function WitnessSamplePalletStoragePage() {
               </Button>
             )}
           </div>
+          <Button size="sm" variant="outline" className="h-8 text-xs" asChild>
+            <Link href="/shipments/sahit-numune/tara">
+              <ScanLine className="mr-1.5 h-3.5 w-3.5" />QR Tara
+            </Link>
+          </Button>
           <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setHistoryOpen(true)}>
             <History className="mr-1.5 h-3.5 w-3.5" />Sirkülasyon ({storage.logs.length})
           </Button>
@@ -569,17 +623,56 @@ export default function WitnessSamplePalletStoragePage() {
                 }}
                 className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400 bg-background px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
               >
-                {match.pallet.name} · {match.slotCode} ({match.items.map(i => i.lotNumber).join(', ')})
+                {match.pallet.name} · {match.pallet.code} · {match.slotCode} ({match.items.length ? match.items.map(i => i.lotNumber).join(', ') : 'Boş'})
               </button>
             ))
           )}
         </div>
       )}
 
-      {/* Yan Yana 3D Paletler */}
-      <div className="grid gap-4 xl:grid-cols-2">
-        {storage.pallets.map(pallet => {
-          const activeLayer = getActiveLayer(pallet);
+      <div className="grid min-w-0 items-start gap-3 lg:grid-cols-[190px_minmax(0,1fr)_246px] 2xl:grid-cols-[230px_minmax(0,1fr)_288px]">
+        <aside className="min-w-0 rounded-xl border bg-card p-2 shadow-sm">
+          <div className="flex items-center justify-between px-2 py-2 text-sm font-semibold">Paletler <span className="text-muted-foreground">{storage.pallets.length}</span></div>
+          <div className="flex gap-2 overflow-auto lg:max-h-[65vh] lg:flex-col">
+            {storage.pallets.map((p, index) => {
+              const active = selectedPallet?.id === p.id;
+              const capacity = buildWitnessPalletGeometry(getEffectivePalletLayout(p)).slots.length * p.layers.length;
+              const used = Object.values(p.slots || {}).filter(items => items.length).length;
+              return <div key={p.id}
+                className={cn('flex w-52 items-center shrink-0 rounded-lg border transition-colors lg:w-full',
+                  active ? 'border-slate-500 bg-slate-100 dark:bg-slate-800' : 'border-transparent hover:bg-muted')}>
+              <button type="button" aria-pressed={active} className="min-w-0 flex-1 p-2.5 text-left"
+                onClick={() => {
+                  if (active) return;
+                  const layer = getActiveLayer(p);
+                  setSelectedTarget({palletId:p.id, slotCode: (p.layers.includes(layer) ? layer : p.layers[0] || 'A') + '1'});
+                }}>
+                <span className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="break-all">{p.name}</span><span>{used}/{capacity}</span>
+                </span>
+                <span className="mt-1 block break-all font-mono text-lg font-bold">{p.code?.trim() || p.name}</span>
+                <span className="mt-2 block h-1 overflow-hidden rounded bg-slate-200"><span className="block h-full bg-slate-600" style={{width: Math.min(100,100*used/(capacity||1))+'%'}} /></span>
+              </button>
+              {canManage && storage.pallets.length > 1 && (
+                <div className="flex pr-1 lg:flex-col">
+                  {([-1, 1] as const).map(offset => {
+                    const Icon = offset === -1 ? ArrowUp : ArrowDown;
+                    const label = `${p.name}: ${offset === -1 ? 'Önceki sıraya' : 'Sonraki sıraya'} taşı`;
+                    return <Button key={offset} type="button" size="icon" variant="ghost"
+                      className="h-9 w-9 text-slate-600 disabled:opacity-20 dark:text-slate-300 lg:h-8 lg:w-8"
+                      title={label} aria-label={label} disabled={saving || !storage.pallets[index + offset]}
+                      onClick={() => reorderPallet(index, offset)}>
+                      <Icon className="h-4 w-4 -rotate-90 lg:rotate-0" />
+                    </Button>;
+                  })}
+                </div>
+              )}
+              </div>;
+            })}
+          </div>
+        </aside>
+        {storage.pallets.filter(p => p.id === selectedPallet?.id).map(pallet => {
+          const activeLayer = selectedSlotCode?.replace(/\d+$/, '') || pallet.layers[0] || 'A';
           const palletSettings = getEffectivePalletSettings(pallet, storage.settings);
           const palletLayout = getEffectivePalletLayout(pallet);
           const palletSlots = buildWitnessPalletGeometry(palletLayout).slots;
@@ -590,14 +683,11 @@ export default function WitnessSamplePalletStoragePage() {
           const matchedSet = new Set(searchMatches.filter(m => m.pallet.id === pallet.id && m.layer === activeLayer).map(m => m.slotCode));
 
           return (
-            <Card key={pallet.id} className="overflow-hidden shadow-sm">
+            <Card key={pallet.id} className="min-w-0 overflow-hidden shadow-sm">
               <CardHeader className="border-b bg-muted/20 px-4 py-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <CardTitle className="text-base font-bold">{pallet.name}</CardTitle>
-                    {pallet.code?.trim() && (
-                      <Badge variant="outline" className="font-mono text-[11px]">{pallet.code}</Badge>
-                    )}
+                    <CardTitle className="w-full break-words text-xl font-bold tracking-tight">{targetLabel}</CardTitle>
                     <Badge variant="secondary" className="text-[11px] tabular-nums">{layerOccupied}/{palletSlots.length} dolu</Badge>
                     <Badge variant="outline" className="text-[10px] tabular-nums text-muted-foreground" title={`Sol/Sağ: ${palletLayout.sideBoxCount}, Ön/Arka: ${palletLayout.frontBoxCount}`}>
                       Yan {palletLayout.sideBoxCount} · Ön {palletLayout.frontBoxCount}
@@ -659,7 +749,11 @@ export default function WitnessSamplePalletStoragePage() {
                         size="sm"
                         variant={activeLayer === layer ? 'default' : 'outline'}
                         className="h-7 px-2.5 text-xs"
-                        onClick={() => setActiveLayerByPallet(prev => ({ ...prev, [pallet.id]: layer }))}
+                        onClick={() => {
+                          if (layer === activeLayer) return;
+                          setActiveLayerByPallet(prev => ({ ...prev, [pallet.id]: layer }));
+                          setSelectedTarget({ palletId:pallet.id, slotCode:layer+'1' });
+                        }}
                       >
                         {layer} Katı
                       </Button>
@@ -741,16 +835,17 @@ export default function WitnessSamplePalletStoragePage() {
             </Card>
           );
         })}
-      </div>
-
-      {/* Seçili Koli İçeriği ve Sirkülasyon Paneli */}
-      {selectedPallet && selectedSlotCode && (
-        <Card className="overflow-hidden border-primary/30 shadow-sm">
-          <CardHeader className="border-b bg-primary/5 px-4 py-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+        {selectedPallet && selectedSlotCode && (
+        <Card className="min-w-0 overflow-hidden shadow-sm">
+          <CardHeader className="space-y-3 p-4">
+            <div className="border-b pb-3">
+              <div className="text-xs font-medium text-muted-foreground">Hedef palet · {selectedPallet.name}</div>
+              <div className="mt-1 break-words font-mono text-xl font-bold">{targetCode} → {selectedSlotCode}</div>
+            </div>
+            <div className="flex items-center justify-between text-sm"><span>Lot</span><strong>{selectedSlotItems.length}</strong></div>
+            <div className="flex items-start justify-between gap-2 text-sm"><span className="shrink-0">İş emri</span><strong className="break-all text-right">{Array.from(new Set(selectedSlotItems.map(i => i.workOrderNumber).filter(Boolean))).join(', ') || '—'}</strong></div>
+            <div className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge className="font-mono text-xs">{selectedPallet.name} · {selectedSlotCode}</Badge>
-                <span className="text-sm font-semibold">Koli İçeriği</span>
                 <span className="rounded-md bg-background px-2 py-0.5 font-mono text-xs tabular-nums ring-1 ring-border">
                   {selectedSlotQty.toLocaleString('tr-TR')} / {selectedPalletSettings.boxCapacity.toLocaleString('tr-TR')} adet
                 </span>
@@ -758,7 +853,7 @@ export default function WitnessSamplePalletStoragePage() {
                   <Badge variant="destructive" className="text-[11px]">Koli kapasitesi aşıldı</Badge>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-col gap-2">
                 <Button
                   type="button"
                   size="sm"
@@ -780,7 +875,8 @@ export default function WitnessSamplePalletStoragePage() {
                     <Button
                       type="button"
                       size="sm"
-                      variant="destructive"
+                      variant="outline"
+                      className="text-destructive hover:text-destructive"
                       onClick={() => setCheckoutItems(selectedSlotItems)}
                     >
                       <LogOut className="mr-1.5 h-4 w-4" />Toplu Çıkış ({selectedSlotItems.length})
@@ -788,8 +884,11 @@ export default function WitnessSamplePalletStoragePage() {
                   </>
                 )}
                 {canManage && (
-                  <Button size="sm" onClick={() => setPlaceOpen(true)}>
-                    <PackagePlus className="mr-1.5 h-4 w-4" />Bu Koliye Numune Yerleştir
+                  <Button className="order-first h-auto whitespace-normal break-all py-2" size="sm" onClick={() => {
+                    setPlaceTarget(selectedTarget);
+                    setShipmentsRequested(true);
+                  }}>
+                    <PackagePlus className="mr-1.5 h-4 w-4" /><span>Numune Yerleştir<br />{targetCode} → {selectedSlotCode}</span>
                   </Button>
                 )}
               </div>
@@ -804,10 +903,18 @@ export default function WitnessSamplePalletStoragePage() {
               </span>
             </div>
           </CardHeader>
-          <CardContent className="p-4">
+        </Card>)}
+      </div>
+      {selectedPallet && selectedSlotCode && (
+        <Card className="min-w-0 overflow-hidden shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">
+            <h2 className="font-semibold">Koli İçeriği <span className="ml-2 font-mono text-sm text-muted-foreground">{targetCode} · {selectedSlotCode}</span></h2>
+            <Input aria-label="Koli içinde lot ara" placeholder="Lot no ara…" className="h-8 w-full sm:w-44" value={lotFilter} onChange={e=>setLotFilter(e.target.value)} />
+          </div>
+          <CardContent className="p-3">
             {selectedSlotItems.length === 0 ? (
               <div className="rounded-xl border border-dashed bg-muted/20 p-6 text-center text-sm text-muted-foreground">
-                <strong>{selectedPallet.name} · {selectedSlotCode}</strong> konumu şu an boş. Numune eklemek için yukarıdaki <strong>Bu Koliye Numune Yerleştir</strong> butonuna tıklayın.
+                <strong>{selectedPallet.name} · {selectedSlotCode}</strong> konumu şu an boş. Numune eklemek için yukarıdaki <strong>Numune Yerleştir</strong> butonuna tıklayın.
               </div>
             ) : (
               <div className="overflow-x-auto rounded-xl border">
@@ -824,7 +931,7 @@ export default function WitnessSamplePalletStoragePage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y">
-                    {selectedSlotItems.map(item => {
+                    {selectedSlotItems.filter(item => (item.lotNumber || '').toLowerCase().includes(lotFilter.trim().toLowerCase())).map(item => {
                       const expiry = getSlotExpiryStatus([item], selectedPalletSettings.warningDaysBeforeExpiry);
                       const isRowMatched = Boolean(normalizedQuery) && [item.lotNumber, item.workOrderNumber, item.productName, item.customerName, item.notes]
                         .some(v => (v || '').toLocaleLowerCase('tr-TR').includes(normalizedQuery));
@@ -888,12 +995,17 @@ export default function WitnessSamplePalletStoragePage() {
         saving={saving}
         onSave={async (name, code, nextLayout, nextSettings) => {
           if (!settingsPallet) return;
+          const current = storage.pallets.find(p => p.id === settingsPallet.id);
+          if (!current || JSON.stringify(current) !== JSON.stringify(settingsPallet)) {
+            toast({ title: 'Palet değişti. Ayarları tekrar açın.', variant: 'destructive' });
+            return;
+          }
           const nextPallets = storage.pallets.map(p =>
             p.id === settingsPallet.id
               ? { ...p, name: name.trim() || p.name, code: code.trim(), layout: nextLayout, settings: nextSettings }
               : p
           );
-          await persist({ ...storage, pallets: nextPallets }, `${name.trim() || settingsPallet.name} tasarımı ve ayarları kaydedildi`);
+          if (!(await persist({ ...storage, pallets: nextPallets }, `${name.trim() || settingsPallet.name} tasarımı ve ayarları kaydedildi`))) return;
           setSettingsPallet(null);
         }}
       />
@@ -913,8 +1025,8 @@ export default function WitnessSamplePalletStoragePage() {
       {/* Numune Yerleştir Modalı */}
       <PlaceSampleDialog
         open={placeOpen}
-        onOpenChange={setPlaceOpen}
-        palletName={selectedPallet?.name || ''}
+        onOpenChange={open => { if (!open && !saving) setPlaceTarget(null); }}
+        palletName={targetLabel}
         slotCode={selectedSlotCode || ''}
         currentSlotQty={selectedSlotQty}
         settings={selectedPalletSettings}
@@ -1176,7 +1288,7 @@ function PalletSettingsDialog({
             </div>
             {hiddenOccupiedCount > 0 && (
               <p className="text-[11px] font-medium text-amber-600">
-                Uyarı: Yeni toplam ({totalPerLayer}) mevcut dolu {hiddenOccupiedCount} konumun numarasından küçük. Veriler silinmez ancak bu konumlar görünmez.
+                Bu düzen {hiddenOccupiedCount} dolu konumu gizler. Önce bu konumlardaki numuneleri taşıyın.
               </p>
             )}
           </div>
@@ -1199,7 +1311,7 @@ function PalletSettingsDialog({
         <DialogFooter>
           <Button variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>İptal</Button>
           <Button
-            disabled={saving || !name.trim() || Number(boxCapacity) < 1}
+            disabled={saving || hiddenOccupiedCount > 0 || !name.trim() || Number(boxCapacity) < 1}
             onClick={() => onSave(
               name,
               code,
@@ -1280,6 +1392,7 @@ function PlaceSampleDialog({
   const [qtyByKey, setQtyByKey] = React.useState<Record<string, string>>({});
   const [gkkItems, setGkkItems] = React.useState<GkkItem[]>([]);
   const [gkkLoaded, setGkkLoaded] = React.useState(false);
+  const [gkkError, setGkkError] = React.useState(false);
   const [gkkLoading, setGkkLoading] = React.useState(false);
   const [gkkHasMore, setGkkHasMore] = React.useState(false);
   const gkkLastDocRef = React.useRef<QueryDocumentSnapshot | null>(null);
@@ -1308,6 +1421,9 @@ function PlaceSampleDialog({
       setGkkHasMore(snap.docs.length === pageSize);
       setGkkItems(prev => (append ? [...prev, ...batch] : batch));
       setGkkLoaded(true);
+      setGkkError(false);
+    } catch {
+      setGkkError(true);
     } finally {
       setGkkLoading(false);
     }
@@ -1315,14 +1431,14 @@ function PlaceSampleDialog({
 
   // Yalnızca kullanıcı "GKK'dan Seç" sekmesine tıkladığında ilk 25 kaydı tek seferlik (getDocs) çeker
   React.useEffect(() => {
-    if (open && mode === 'gkk' && !gkkLoaded && !gkkLoading) {
+    if (open && mode === 'gkk' && !gkkLoaded && !gkkLoading && !gkkError) {
       void loadGkkPage(false);
     }
-  }, [open, mode, gkkLoaded, gkkLoading, loadGkkPage]);
+  }, [open, mode, gkkLoaded, gkkLoading, gkkError, loadGkkPage]);
 
   React.useEffect(() => {
     if (!open) return;
-    setMode(shipments.length > 0 ? 'shipment' : 'manual');
+    setMode('shipment');
     setShipmentId('');
     setSelectedKeys(new Set());
     setQtyByKey({});
@@ -1336,7 +1452,7 @@ function PlaceSampleDialog({
     setPlacedDate(toDateInput(new Date().toISOString()));
     setRetentionMonths(String(settings.retentionMonths || 24));
     setNotes('');
-  }, [open, settings.retentionMonths, shipments.length]);
+  }, [open, settings.retentionMonths]);
 
   const selectedShipment = shipments.find(s => s.id === shipmentId);
 
@@ -1584,6 +1700,7 @@ function PlaceSampleDialog({
                 <span>{filteredGkkItems.length} / {gkkItems.length} kayıt</span>
               </div>
 
+              {gkkError && <Button variant="outline" disabled={gkkLoading} onClick={() => void loadGkkPage(gkkItems.length > 0)}>GKK kayıtları yüklenemedi · Tekrar dene</Button>}
               {gkkLoading && gkkItems.length === 0 ? (
                 <div className="flex items-center justify-center gap-2 rounded-lg border py-8 text-xs text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" />Son GKK kayıtları yükleniyor...
@@ -1687,8 +1804,9 @@ function PlaceSampleDialog({
                       (s.pallets || []).forEach(pal => {
                         groupPalletAllocations(pal.allocations).forEach(it => {
                           const normLot = it.lotNumber.trim().toLocaleLowerCase('tr-TR');
-                          if (uniqueLots.has(normLot)) return;
-                          uniqueLots.add(normLot);
+                          const key = pal.id + ':' + it.lotId;
+                          if (uniqueLots.has(key)) return;
+                          uniqueLots.add(key);
                           const isPlaced = Boolean(
                             placedShipmentLotLocation.get(`${s.id}:${pal.id}:${it.lotId}`) ||
                             placedShipmentLotLocation.get(`${s.id}::${normLot}`) ||
@@ -1993,10 +2111,13 @@ function MoveSampleDialog({
   const [layer, setLayer] = React.useState('A');
   const [slotNum, setSlotNum] = React.useState('1');
 
+  const wasOpen = React.useRef(false);
   React.useEffect(() => {
-    if (!open) return;
+    const opening = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!opening) return;
     setPalletId(currentPalletId);
-    const pal = pallets.find(p => p.id === currentPalletId) || pallets[0];
+    const pal = pallets.find(p => p.id === currentPalletId);
     setLayer(pal?.layers[0] || 'A');
     setSlotNum('1');
   }, [open, currentPalletId, pallets]);
@@ -2070,7 +2191,7 @@ function MoveSampleDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>İptal</Button>
-          <Button disabled={saving || isSame || items.length === 0} onClick={() => onConfirm(palletId, targetCode)}>
+          <Button disabled={saving || isSame || !targetPallet || !validWitnessSlot(targetPallet, targetCode) || items.length === 0} onClick={() => onConfirm(palletId, targetCode)}>
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {isBulk ? `Tümünü Taşı (${targetCode})` : `Taşı (${targetCode})`}
           </Button>

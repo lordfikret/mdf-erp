@@ -108,6 +108,8 @@ export type Permission =
   | 'manage_automation_faults'
   // Reports
   | 'view_detailed_reports'
+  | 'view_lot_traceability'
+  | 'email_capsule_report'
   | 'manage_report_ai_prompt'
   | 'export_reports'
   // Communication
@@ -163,6 +165,7 @@ export type Permission =
   | 'send_overtime_email'
   // Admin
   | 'view_permissions'
+  | 'view_audit_log'
   | 'view_registration_requests'
   | 'manage_registration_requests'
   | 'delete_registration_requests'
@@ -398,6 +401,8 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         label: "Raporlama ve Analiz",
         permissions: [
             { id: 'view_detailed_reports', label: 'Detaylı Raporları Görüntüle' },
+            { id: 'view_lot_traceability', label: 'Lot 360° İzlenebilirlik Ekranını Görüntüle' },
+            { id: 'email_capsule_report', label: 'Kapsül Raporu E-posta Adreslerini Yönet ve Gönder' },
             { id: 'manage_report_ai_prompt', label: 'Detaylı Raporlar Yapay Zekâ Promptunu Düzenle' },
             { id: 'export_reports', label: 'Raporları Dışa Aktar' },
         ]
@@ -429,6 +434,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         label: "Yönetimsel",
         permissions: [
             { id: 'view_permissions', label: 'Yetkileri Görüntüle' },
+            { id: 'view_audit_log', label: 'İşlem Geçmişi (Audit Log) Görüntüle' },
             { id: 'view_users', label: 'Kullanıcıları Görüntüle' },
             { id: 'add_user', label: 'Yeni Kullanıcı Ekle' },
             { id: 'edit_user', label: 'Kullanıcı Düzenle' },
