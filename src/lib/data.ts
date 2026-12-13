@@ -56,7 +56,7 @@ export type Machine = {
   metricDefinitions: MetricDefinition[];
   metricSchemaRevision?: number;
   hourlyCapacity?: number;
-  workingHoursPerDay?: 8 | 16 | 24;
+  workingHoursPerDay?: number;
   sortOrder: number;
   imageUrl?: string;
   responsibleUserIds?: string[];

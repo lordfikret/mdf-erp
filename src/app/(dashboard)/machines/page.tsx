@@ -972,9 +972,9 @@ export default function MachinesPage() {
         hourlyCapacity: newMachineHourlyCapacity
           ? parseInt(newMachineHourlyCapacity, 10)
           : undefined,
-        workingHoursPerDay: (newMachineWorkingHours
-          ? parseInt(newMachineWorkingHours, 10)
-          : 16) as 8 | 16 | 24,
+        workingHoursPerDay: newMachineWorkingHours
+          ? Math.min(24, Math.max(0.5, parseFloat(newMachineWorkingHours.replace(",", ".")) || 16))
+          : 16,
         imageUrl: newMachineImageUrl.trim() || undefined,
         sortOrder: 999,
       });
@@ -1050,9 +1050,9 @@ export default function MachinesPage() {
         hourlyCapacity: editedMachineHourlyCapacity
           ? parseInt(editedMachineHourlyCapacity, 10)
           : undefined,
-        workingHoursPerDay: (editedMachineWorkingHours
-          ? parseInt(editedMachineWorkingHours, 10)
-          : 16) as 8 | 16 | 24,
+        workingHoursPerDay: editedMachineWorkingHours
+          ? Math.min(24, Math.max(0.5, parseFloat(editedMachineWorkingHours.replace(",", ".")) || 16))
+          : 16,
         imageUrl: editedMachineImageUrl.trim() || undefined,
       });
 
@@ -2457,17 +2457,35 @@ export default function MachinesPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Günlük Çalışma</Label>
-                <Select value={newMachineWorkingHours} onValueChange={setNewMachineWorkingHours}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="8">8 Saat (1 Vardiya)</SelectItem>
-                    <SelectItem value="16">16 Saat (2 Vardiya)</SelectItem>
-                    <SelectItem value="24">24 Saat (3 Vardiya)</SelectItem>
-                  </SelectContent>
-                </Select>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="new-working-hours">Günlük Çalışma (Saat)</Label>
+                  <div className="flex gap-1">
+                    {["8", "16", "24"].map(h => (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => setNewMachineWorkingHours(h)}
+                        className={`px-1.5 py-0.5 text-[11px] rounded border ${
+                          newMachineWorkingHours === h
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "text-muted-foreground hover:bg-muted"
+                        }`}
+                      >
+                        {h}s
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <Input
+                  id="new-working-hours"
+                  type="number"
+                  min={0.5}
+                  max={24}
+                  step="0.5"
+                  value={newMachineWorkingHours}
+                  onChange={e => setNewMachineWorkingHours(e.target.value)}
+                  placeholder="örn: 16 veya 12.5"
+                />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="new-image-url">Görsel URL (Opsiyonel)</Label>
@@ -2597,20 +2615,35 @@ export default function MachinesPage() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label>Günlük Çalışma</Label>
-                <Select
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="edit-working-hours">Günlük Çalışma (Saat)</Label>
+                  <div className="flex gap-1">
+                    {["8", "16", "24"].map(h => (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => setEditedMachineWorkingHours(h)}
+                        className={`px-1.5 py-0.5 text-[11px] rounded border ${
+                          editedMachineWorkingHours === h
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "text-muted-foreground hover:bg-muted"
+                        }`}
+                      >
+                        {h}s
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <Input
+                  id="edit-working-hours"
+                  type="number"
+                  min={0.5}
+                  max={24}
+                  step="0.5"
                   value={editedMachineWorkingHours}
-                  onValueChange={setEditedMachineWorkingHours}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="8">8 Saat (1 Vardiya)</SelectItem>
-                    <SelectItem value="16">16 Saat (2 Vardiya)</SelectItem>
-                    <SelectItem value="24">24 Saat (3 Vardiya)</SelectItem>
-                  </SelectContent>
-                </Select>
+                  onChange={e => setEditedMachineWorkingHours(e.target.value)}
+                  placeholder="örn: 16 veya 12.5"
+                />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="edit-image-url">Görsel URL (Opsiyonel)</Label>
