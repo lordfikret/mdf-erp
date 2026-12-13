@@ -267,7 +267,7 @@ const mainFactoryLinks: NavLink[] = [
     permission: 'view_permissions',
   },
   {
-    name: "İşlem Geçmişi (Audit Log)",
+    name: "İşlem Geçmişi",
     href: "/audit-log",
     icon: History,
     permission: 'view_audit_log',

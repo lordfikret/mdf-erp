@@ -181,7 +181,7 @@ export default function AuditLogPage() {
         <ShieldAlert className="mx-auto h-10 w-10 text-rose-500" />
         <h1 className="text-lg font-semibold">Yetkisiz Erişim</h1>
         <p className="text-sm text-muted-foreground">
-          İşlem Geçmişi (Audit Log) sayfasını görüntülemek için yetkiniz bulunmuyor.
+          İşlem Geçmişi sayfasını görüntülemek için yetkiniz bulunmuyor.
         </p>
       </div>
     );
@@ -193,11 +193,8 @@ export default function AuditLogPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <History className="h-6 w-6 text-primary" />
-            Merkezi İşlem Geçmişi (Audit Log)
+            İşlem Geçmişi
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Kim, ne zaman, hangi modülde hangi işlemi yaptı — sayfalama ile veri dostu denetim kaydı.
-          </p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => void fetchLogs(false)} disabled={loading}>

@@ -436,7 +436,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
         label: "Yönetimsel",
         permissions: [
             { id: 'view_permissions', label: 'Yetkileri Görüntüle' },
-            { id: 'view_audit_log', label: 'İşlem Geçmişi (Audit Log) Görüntüle' },
+            { id: 'view_audit_log', label: 'İşlem Geçmişi Sayfasını Görüntüle' },
             { id: 'view_users', label: 'Kullanıcıları Görüntüle' },
             { id: 'add_user', label: 'Yeni Kullanıcı Ekle' },
             { id: 'edit_user', label: 'Kullanıcı Düzenle' },
