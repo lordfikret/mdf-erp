@@ -1443,6 +1443,7 @@ function OvertimeManagement() {
       }
     }).catch(() => {});
   };
+  const [confirmApproveAllOpen, setConfirmApproveAllOpen] = React.useState(false);
   const reviewRows = (items: OvertimeReviewItem[], decision: 'approved' | 'rejected', note: string) => execute(async () => {
     if (!currentUser || !can('approve_overtime')) throw new Error('Mesai onay yetkiniz yok.');
     if (activeDaily && items.length) setListChoice({ key: activeDaily.key });
@@ -1860,10 +1861,30 @@ function OvertimeManagement() {
               </nav>
 
               <div className="border-t pt-2">
-                <div className="mb-1.5 flex items-center justify-between px-1 text-[11px] font-medium text-muted-foreground">
+                <div className="mb-1.5 flex items-center justify-between gap-2 px-1 text-[11px] font-medium text-muted-foreground">
                   <span>{activeDaily?.label || 'Mesai Talepleri'}</span>
                   <span className="tabular-nums">{activeDaily?.rows.length || 0} talep</span>
                 </div>
+                {activeDaily?.id === 'pending' && can('approve_overtime') && activeDaily.rows.length > 0 && (() => {
+                  const totalPendingRows = activeDaily.rows.reduce((sum, list) => {
+                    const req = list.records[0];
+                    const rows = list.shownRows?.get(req.id) ?? req.rows;
+                    return sum + rows.filter(r => r.decision === 'pending').length;
+                  }, 0);
+                  if (totalPendingRows === 0) return null;
+                  return (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={busy || loading}
+                      onClick={() => setConfirmApproveAllOpen(true)}
+                      className="mb-2 h-8 w-full bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700"
+                    >
+                      {busy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Check className="mr-1.5 h-3.5 w-3.5" />}
+                      Tümünü Onayla ({activeDaily.rows.length} talep · {totalPendingRows} kişi)
+                    </Button>
+                  );
+                })()}
                 {loading && !records.length ? (
                   <p className="px-1 py-3 text-xs text-muted-foreground">Yükleniyor…</p>
                 ) : !activeDaily?.rows.length ? (
@@ -1951,6 +1972,49 @@ function OvertimeManagement() {
               })()}
             </section>}
           </div>
+          <Dialog open={confirmApproveAllOpen} onOpenChange={open => { if (!busy) setConfirmApproveAllOpen(open); }}>
+            <DialogContent className="max-w-md rounded-lg p-5">
+              <DialogTitle>Tüm Bekleyen Talepleri Onayla</DialogTitle>
+              <DialogDescription>
+                {(() => {
+                  const pendingLists = activeDaily?.id === 'pending' ? activeDaily.rows : [];
+                  const totalRows = pendingLists.reduce((sum, list) => {
+                    const req = list.records[0];
+                    const rows = list.shownRows?.get(req.id) ?? req.rows;
+                    return sum + rows.filter(r => r.decision === 'pending').length;
+                  }, 0);
+                  return `Listelenen ${pendingLists.length} talepteki toplam ${totalRows} bekleyen personel mesaisini toplu olarak onaylamak istediğinize emin misiniz?`;
+                })()}
+              </DialogDescription>
+              <div className="mt-4 flex justify-end gap-2">
+                <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setConfirmApproveAllOpen(false)}>
+                  İptal
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  className="bg-emerald-600 text-white hover:bg-emerald-700"
+                  onClick={() => {
+                    const pendingLists = activeDaily?.id === 'pending' ? activeDaily.rows : [];
+                    const items: OvertimeReviewItem[] = pendingLists
+                      .map(list => {
+                        const req = list.records[0];
+                        const rows = list.shownRows?.get(req.id) ?? req.rows;
+                        const ids = rows.filter(r => r.decision === 'pending').map(r => r.id);
+                        return { record: req, ids };
+                      })
+                      .filter(item => item.ids.length > 0);
+                    setConfirmApproveAllOpen(false);
+                    if (items.length > 0) void reviewRows(items, 'approved', '');
+                  }}
+                >
+                  {busy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Check className="mr-1.5 h-3.5 w-3.5" />}
+                  Evet, Tümünü Onayla
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
           <Dialog open={!!selected} onOpenChange={open => { if (!open && !busy) setSelected(null); }}>
             <DialogContent className="max-h-[90dvh] w-[calc(100%_-_1rem)] overflow-y-auto rounded-lg p-3 pt-5">
               <DialogTitle>Talep İşlemleri</DialogTitle>
