@@ -308,14 +308,19 @@ const WORK_ORDER_PRINT_CSS = `
   .wo-dept-table th.num, .wo-dept-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .wo-dept-table td { border: 1px solid #cbd5e1; padding: 4.5px 6px; vertical-align: middle; }
   .wo-dept-table tr:nth-child(even) td { background: #f8fafc; }
-  .wo-dept-table tr.wo-bottleneck td { background: #fffbeb !important; }
   .wo-bar-wrap { width: 100%; height: 6px; background: #e2e8f0; border-radius: 3px; overflow: hidden; margin-top: 2px; }
   .wo-bar-fill { height: 100%; background: #0f172a; }
-  .wo-tag-bn { display: inline-block; font-size: 8.5px; font-weight: 700; padding: 1px 4px; border-radius: 3px; background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; margin-left: 4px; }
-  .wo-kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; border: 1px solid #cbd5e1; padding: 8px; background: #ffffff; }
-  .wo-kpi-box { border: 1px solid #e2e8f0; border-radius: 4px; padding: 6px 8px; background: #f8fafc; text-align: center; }
-  .wo-kpi-lbl { font-size: 9.5px; color: #475569; font-weight: 600; }
-  .wo-kpi-val { font-size: 14px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .wo-summary-wrap { border: 1px solid #cbd5e1; padding: 10px; background: #ffffff; }
+  .wo-summary-hero { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+  .wo-hero-box { border: 1.5px solid #cbd5e1; border-radius: 6px; padding: 10px 12px; background: #f8fafc; text-align: center; }
+  .wo-hero-box-green { border-color: #86efac; background: #f0fdf4; }
+  .wo-hero-lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #475569; }
+  .wo-hero-val { font-size: 20px; font-weight: 800; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .wo-hero-sub { font-size: 9.5px; color: #64748b; margin-top: 2px; }
+  .wo-kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .wo-kpi-box { border: 1px solid #e2e8f0; border-radius: 5px; padding: 7px 6px; background: #f8fafc; text-align: center; }
+  .wo-kpi-lbl { font-size: 9px; color: #475569; font-weight: 600; }
+  .wo-kpi-val { font-size: 13.5px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
   .wo-kpi-sub { font-size: 8.5px; color: #64748b; margin-top: 1px; }
   .wo-green { color: #15803d; }
   .wo-red { color: #b91c1c; }
@@ -323,10 +328,6 @@ const WORK_ORDER_PRINT_CSS = `
   .wo-indigo { color: #3730a3; }
   .wo-notes-box { border: 1px solid #cbd5e1; padding: 7px 9px; font-size: 10.5px; white-space: pre-wrap; background: #ffffff; }
   .wo-notes-warn { background: #fffbeb; border-color: #fcd34d; }
-  .wo-sign-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; page-break-inside: avoid; }
-  .wo-sign-box { border: 1px solid #cbd5e1; border-radius: 4px; padding: 8px 10px; min-height: 62px; display: flex; flex-direction: column; justify-content: space-between; }
-  .wo-sign-role { font-size: 10px; font-weight: 700; color: #334155; text-align: center; border-bottom: 1px dashed #cbd5e1; padding-bottom: 4px; }
-  .wo-sign-line { font-size: 9px; color: #64748b; text-align: center; padding-top: 24px; }
 `;
 
 const PrintableWorkOrder = ({
@@ -401,8 +402,6 @@ const PrintableWorkOrder = ({
   const productionEfficiency =
     firstMachineProduction > 0 ? (lastMachineNetProduction / firstMachineProduction) * 100 : 0;
 
-  // Darboğaz tespiti
-  let maxRemHours = 0;
   const deptRows = deptsInHat.map(dept => {
     const deptProduced = order.producedByDepartment?.[dept.name] || 0;
     const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
@@ -417,21 +416,6 @@ const PrintableWorkOrder = ({
     );
     const pct = order.target > 0 ? (deptProduced / order.target) * 100 : 0;
     const scrapPct = deptProduced + deptScrap > 0 ? (deptScrap / (deptProduced + deptScrap)) * 100 : 0;
-    const cap = order.departmentHourlyCapacities?.[dept.name];
-    const remaining = Math.max(0, (order.target || 0) - deptProduced);
-    const dailyHours =
-      machines.find(m => m.department === dept.name && m.workingHoursPerDay)?.workingHoursPerDay ||
-      16;
-    let remHours = 0;
-    if (cap === -1) remHours = Infinity;
-    else if (cap && cap > 0 && remaining > 0) remHours = remaining / cap;
-    if (remHours > maxRemHours) maxRemHours = remHours;
-    const remLabel =
-      remHours <= 0
-        ? "Bitti"
-        : remHours === Infinity
-          ? "Arızalı"
-          : `${Math.floor(remHours / dailyHours)}g ${Math.round(remHours % dailyHours)}s`;
     return {
       dept,
       deptProduced,
@@ -441,9 +425,6 @@ const PrintableWorkOrder = ({
       deptTertiary,
       net,
       pct,
-      cap,
-      remHours,
-      remLabel,
     };
   });
 
@@ -537,57 +518,42 @@ const PrintableWorkOrder = ({
       </table>
 
       {/* 2. Bölüm İlerlemeleri */}
-      <div className="wo-section-title">2. Bölüm İlerlemeleri ve Darboğaz Durumu</div>
+      <div className="wo-section-title">2. Bölüm İlerlemeleri</div>
       <table className="wo-dept-table">
         <thead>
           <tr>
-            <th style={{ width: "22%" }}>Bölüm</th>
-            <th className="num" style={{ width: "11%" }}>
-              Kapasite
-            </th>
-            <th className="num" style={{ width: "14%" }}>
+            <th style={{ width: "26%" }}>Bölüm</th>
+            <th className="num" style={{ width: "22%" }}>
               Üretilen / İlerleme
             </th>
-            <th className="num" style={{ width: "13%" }}>
+            <th className="num" style={{ width: "17%" }}>
               Hurda
             </th>
-            <th className="num" style={{ width: "14%" }}>
+            <th className="num" style={{ width: "17%" }}>
               2./3. Seçim
             </th>
-            <th className="num" style={{ width: "14%" }}>
+            <th className="num" style={{ width: "18%" }}>
               Bölüm Net
-            </th>
-            <th className="num" style={{ width: "12%" }}>
-              Kalan Süre
             </th>
           </tr>
         </thead>
         <tbody>
           {deptRows.length === 0 ? (
             <tr>
-              <td colSpan={7} style={{ textAlign: "center", color: "#64748b", padding: "10px" }}>
+              <td colSpan={5} style={{ textAlign: "center", color: "#64748b", padding: "10px" }}>
                 Bu hat için bölüm tanımlanmamış.
               </td>
             </tr>
           ) : (
             deptRows.map(row => {
-              const isBn =
-                order.status !== "Tamamlandı" &&
-                maxRemHours > 0 &&
-                row.remHours > 0 &&
-                (row.remHours === Infinity || row.remHours >= maxRemHours * 0.98);
               const salvageParts = [
                 row.deptSalvaged > 0 ? `2S:+${row.deptSalvaged.toLocaleString("tr-TR")}` : "",
                 row.deptTertiary > 0 ? `3S:+${row.deptTertiary.toLocaleString("tr-TR")}` : "",
               ].filter(Boolean);
               return (
-                <tr key={row.dept.id} className={isBn ? "wo-bottleneck" : ""}>
+                <tr key={row.dept.id}>
                   <td>
                     <strong>{row.dept.name}</strong>
-                    {isBn && <span className="wo-tag-bn">DARBOĞAZ</span>}
-                  </td>
-                  <td className="num">
-                    {row.cap && row.cap > 0 ? `${row.cap.toLocaleString("tr-TR")}/sa` : "—"}
                   </td>
                   <td className="num">
                     <div>
@@ -609,9 +575,6 @@ const PrintableWorkOrder = ({
                   <td className="num wo-green">
                     <strong>{row.net.toLocaleString("tr-TR")}</strong>
                   </td>
-                  <td className="num">
-                    <strong>{row.remLabel}</strong>
-                  </td>
                 </tr>
               );
             })
@@ -621,51 +584,57 @@ const PrintableWorkOrder = ({
 
       {/* 3. Üretim Sonucu Özeti */}
       <div className="wo-section-title">3. Üretim Sonucu Özeti</div>
-      <div className="wo-kpi-grid">
-        <div className="wo-kpi-box">
-          <div className="wo-kpi-lbl">İlk Makine Üretimi</div>
-          <div className="wo-kpi-val">{firstMachineProduction.toLocaleString("tr-TR")}</div>
-          <div className="wo-kpi-sub">{firstDept?.name || "—"}</div>
-        </div>
-        <div className="wo-kpi-box">
-          <div className="wo-kpi-lbl">Son Makina Net</div>
-          <div className="wo-kpi-val wo-green">
-            {lastMachineNetProduction.toLocaleString("tr-TR")}
+      <div className="wo-summary-wrap">
+        <div className="wo-summary-hero">
+          <div className="wo-hero-box">
+            <div className="wo-hero-lbl">İlk Makine Üretimi</div>
+            <div className="wo-hero-val">{firstMachineProduction.toLocaleString("tr-TR")}</div>
+            <div className="wo-hero-sub">{firstDept?.name || "—"}</div>
           </div>
-          <div className="wo-kpi-sub">{lastDept?.name || "—"}</div>
-        </div>
-        <div className="wo-kpi-box">
-          <div className="wo-kpi-lbl">Kalan Hedef</div>
-          <div className="wo-kpi-val wo-indigo">{remainingTarget.toLocaleString("tr-TR")}</div>
-          <div className="wo-kpi-sub">Hedef: {(order.target || 0).toLocaleString("tr-TR")}</div>
-        </div>
-        <div className="wo-kpi-box">
-          <div className="wo-kpi-lbl">Üretim Verimi</div>
-          <div className={`wo-kpi-val ${productionEfficiency < 90 ? "wo-amber" : "wo-green"}`}>
-            %{productionEfficiency.toFixed(2).replace(".", ",")}
+          <div className="wo-hero-box wo-hero-box-green">
+            <div className="wo-hero-lbl">Son Makina Net Üretim</div>
+            <div className="wo-hero-val wo-green">
+              {lastMachineNetProduction.toLocaleString("tr-TR")}
+            </div>
+            <div className="wo-hero-sub">
+              {lastDept?.name || "—"} · Hedef: {(order.target || 0).toLocaleString("tr-TR")}
+            </div>
           </div>
-          <div className="wo-kpi-sub">Son / İlk Makine</div>
-        </div>
-        <div className="wo-kpi-box">
-          <div className="wo-kpi-lbl">Net Hurda</div>
-          <div className="wo-kpi-val wo-red">{finalNetScrap.toLocaleString("tr-TR")}</div>
-        </div>
-        <div className="wo-kpi-box">
-          <div className="wo-kpi-lbl">Hurda Oranı</div>
-          <div className="wo-kpi-val wo-red">
-            %{scrapPercentage.toFixed(2).replace(".", ",")}
+          <div className="wo-hero-box">
+            <div className="wo-hero-lbl">Üretim Verimi</div>
+            <div className={`wo-hero-val ${productionEfficiency < 90 ? "wo-amber" : "wo-green"}`}>
+              %{productionEfficiency.toFixed(2).replace(".", ",")}
+            </div>
+            <div className="wo-hero-sub">Son Makina Net / İlk Makine</div>
           </div>
         </div>
-        <div className="wo-kpi-box">
-          <div className="wo-kpi-lbl">Kayıp Adet</div>
-          <div className={`wo-kpi-val ${totalLoss < 0 ? "wo-red" : "wo-amber"}`}>
-            {totalLoss.toLocaleString("tr-TR")}
+
+        <div className="wo-kpi-grid">
+          <div className="wo-kpi-box">
+            <div className="wo-kpi-lbl">Kalan Hedef</div>
+            <div className="wo-kpi-val wo-indigo">{remainingTarget.toLocaleString("tr-TR")}</div>
           </div>
-        </div>
-        <div className="wo-kpi-box">
-          <div className="wo-kpi-lbl">Kayıp Oranı</div>
-          <div className={`wo-kpi-val ${totalLossPercentage > 0 ? "wo-amber" : "wo-green"}`}>
-            %{totalLossPercentage.toFixed(2).replace(".", ",")}
+          <div className="wo-kpi-box">
+            <div className="wo-kpi-lbl">Net Hurda</div>
+            <div className="wo-kpi-val wo-red">{finalNetScrap.toLocaleString("tr-TR")}</div>
+          </div>
+          <div className="wo-kpi-box">
+            <div className="wo-kpi-lbl">Hurda Oranı</div>
+            <div className="wo-kpi-val wo-red">
+              %{scrapPercentage.toFixed(2).replace(".", ",")}
+            </div>
+          </div>
+          <div className="wo-kpi-box">
+            <div className="wo-kpi-lbl">Kayıp Adet</div>
+            <div className={`wo-kpi-val ${totalLoss < 0 ? "wo-red" : "wo-amber"}`}>
+              {totalLoss.toLocaleString("tr-TR")}
+            </div>
+          </div>
+          <div className="wo-kpi-box">
+            <div className="wo-kpi-lbl">Kayıp Oranı</div>
+            <div className={`wo-kpi-val ${totalLossPercentage > 0 ? "wo-amber" : "wo-green"}`}>
+              %{totalLossPercentage.toFixed(2).replace(".", ",")}
+            </div>
           </div>
         </div>
       </div>
@@ -683,22 +652,6 @@ const PrintableWorkOrder = ({
           <div className="wo-notes-box wo-notes-warn">{order.closeNotes}</div>
         </>
       )}
-
-      {/* 5. Onay / İmza Alanı */}
-      <div className="wo-sign-grid">
-        <div className="wo-sign-box">
-          <div className="wo-sign-role">Hazırlayan</div>
-          <div className="wo-sign-line">Ad Soyad / İmza</div>
-        </div>
-        <div className="wo-sign-box">
-          <div className="wo-sign-role">Üretim Sorumlusu</div>
-          <div className="wo-sign-line">Ad Soyad / İmza</div>
-        </div>
-        <div className="wo-sign-box">
-          <div className="wo-sign-role">Kalite Kontrol</div>
-          <div className="wo-sign-line">Ad Soyad / İmza</div>
-        </div>
-      </div>
     </div>
   );
 };
