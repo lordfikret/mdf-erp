@@ -590,11 +590,13 @@ export default function WitnessSamplePalletStoragePage() {
               </Button>
             )}
           </div>
-          <Button size="sm" variant="outline" className="h-8 text-xs" asChild>
-            <Link href="/shipments/sahit-numune/tara">
-              <ScanLine className="mr-1.5 h-3.5 w-3.5" />QR Tara
-            </Link>
-          </Button>
+          {(currentUser?.role === 'Admin' || hasPermission('view_witness_qr_scanner')) && (
+            <Button size="sm" variant="outline" className="h-8 text-xs" asChild>
+              <Link href="/shipments/sahit-numune/tara">
+                <ScanLine className="mr-1.5 h-3.5 w-3.5" />QR Tara
+              </Link>
+            </Button>
+          )}
           <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setHistoryOpen(true)}>
             <History className="mr-1.5 h-3.5 w-3.5" />Sirkülasyon ({storage.logs.length})
           </Button>

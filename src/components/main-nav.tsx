@@ -214,7 +214,7 @@ const mainFactoryLinks: NavLink[] = [
     subItems: [
       { name: "Sevkiyat Planları", href: "/shipments", icon: Package, permission: 'view_general_shipments' },
       { name: "Şahit Numune Deposu", href: "/shipments/sahit-numune", icon: TestTube, permission: 'view_witness_pallet_storage' },
-      { name: "Şahit Numune QR Tara", href: "/shipments/sahit-numune/tara", icon: ScanLine, permission: 'view_witness_pallet_storage' },
+      { name: "Şahit Numune QR Tara", href: "/shipments/sahit-numune/tara", icon: ScanLine, permission: 'view_witness_qr_scanner' },
     ],
   },
   {
@@ -346,8 +346,6 @@ const canViewNavLink = (hasPermission: CheckPermission, link: NavLink) => link.n
     ? hasPermission('view_witness_pallet_storage') || hasPermission('manage_witness_pallet_storage')
     : link.permission === 'view_permissions'
     ? hasPermission('view_permissions') || hasPermission('view_registration_requests')
-    : link.permission === 'view_lot_traceability'
-    ? hasPermission('view_lot_traceability') || hasPermission('view_detailed_reports')
     : hasPermission(link.permission);
 
 export function availableDashboardShortcuts(hasPermission: CheckPermission) {

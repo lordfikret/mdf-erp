@@ -74,10 +74,10 @@ function WitnessQrTerminalContent() {
 
   const canView =
     currentUser?.role === 'Admin' ||
-    hasPermission('view_witness_pallet_storage') ||
-    hasPermission('manage_witness_pallet_storage');
+    hasPermission('view_witness_qr_scanner');
   const canManage =
-    currentUser?.role === 'Admin' || hasPermission('manage_witness_pallet_storage');
+    currentUser?.role === 'Admin' ||
+    (hasPermission('view_witness_qr_scanner') && hasPermission('manage_witness_pallet_storage'));
 
   const [storageState, setStorageState] = React.useState<WitnessPalletStorageState>(() =>
     createDefaultWitnessStorageState()

@@ -57,6 +57,7 @@ export type Permission =
   | 'revert_shipment_workflow'
   | 'view_witness_pallet_storage'
   | 'manage_witness_pallet_storage'
+  | 'view_witness_qr_scanner'
   // Quarantine
   | 'view_quarantine'
   | 'manage_quarantine'
@@ -324,6 +325,7 @@ export const permissionGroups: Record<string, { label: string, permissions: Perm
             { id: 'revert_shipment_workflow', label: 'Palet Sevkiyat İşlemini Geri Al' },
             { id: 'view_witness_pallet_storage', label: 'Şahit Numune Deposunu Görüntüle' },
             { id: 'manage_witness_pallet_storage', label: 'Şahit Numune Deposunu Yönet (Yerleştir / Taşı / Çıkış / Ayar)' },
+            { id: 'view_witness_qr_scanner', label: 'Şahit Numune QR Tara (El Terminali) Kullan' },
             { id: 'view_quarantine', label: 'Karantina Sayfasını Görüntüle'},
             { id: 'manage_quarantine', label: 'Karantinayı Yönet (Ekle/Çıkış Talebi)'},
             { id: 'approve_quarantine_release', label: 'Karantina Çıkışını Onayla (Üretim Direktörü)'},

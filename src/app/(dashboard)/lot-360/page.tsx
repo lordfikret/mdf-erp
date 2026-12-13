@@ -105,8 +105,7 @@ function Lot360Content() {
 
   const canView =
     currentUser?.role === 'Admin' ||
-    hasPermission('view_lot_traceability') ||
-    hasPermission('view_detailed_reports');
+    hasPermission('view_lot_traceability');
 
   const [lotInput, setLotInput] = React.useState(searchParams.get('lot') || '');
   const [searching, setSearching] = React.useState(false);
