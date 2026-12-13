@@ -8,12 +8,14 @@ import { tr } from "date-fns/locale";
 import { type DateRange } from "react-day-picker";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
+  AlertTriangle,
   BrainCircuit,
   Calendar as CalendarIcon,
   CheckCircle2,
   ChevronDown,
   ClipboardList,
   Clock,
+  Gauge,
   HelpCircle,
   Loader2,
   MoreHorizontal,
@@ -1607,366 +1609,670 @@ export default function WorkOrdersPage() {
                         <CollapsibleContent asChild>
                           <TableRow className="bg-muted/35 hover:bg-muted/35">
                             <TableCell colSpan={8} className="p-0">
-                              <div className="p-4 sm:p-5 space-y-5 border-t">
-                                {/* Dolu Teknik Bilgiler */}
-                                {detailFields.length > 0 && (
-                                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs">
-                                    {detailFields.map(field => (
-                                      <div
-                                        key={field.label}
-                                        className="rounded-md border bg-background px-3 py-2"
-                                      >
-                                        <div className="text-[11px] text-muted-foreground">
-                                          {field.label}
+                              {(() => {
+                                const openMalfunctionSet = new Set(
+                                  malfunctions.filter(m => m.status === "Açık").map(m => m.machine)
+                                );
+                                const openDowntimeSet = new Set(
+                                  downtimes.filter(d => d.status === "Açık").map(d => d.machine)
+                                );
+
+                                const deptAnalytics = deptsInHat.map(dept => {
+                                  const deptMachines = machines.filter(
+                                    m => m.department === dept.name
+                                  );
+                                  const dailyWorkHours =
+                                    deptMachines.find(m => m.workingHoursPerDay)
+                                      ?.workingHoursPerDay || 16;
+                                  const deptProduced =
+                                    order.producedByDepartment?.[dept.name] || 0;
+                                  const deptScrap = order.scrapByDepartment?.[dept.name] || 0;
+                                  const deptSalvaged =
+                                    order.salvagedByDepartment?.[dept.name] || 0;
+                                  const deptTertiarySalvaged =
+                                    order.tertiarySalvagedByDepartment?.[dept.name] || 0;
+
+                                  const remainingQty = Math.max(0, order.target - deptProduced);
+                                  const deptProgress =
+                                    order.target > 0 ? (deptProduced / order.target) * 100 : 0;
+                                  const scrapTotalInput = deptProduced + deptScrap;
+                                  const deptScrapPct =
+                                    scrapTotalInput > 0 ? (deptScrap / scrapTotalInput) * 100 : 0;
+
+                                  const capacity =
+                                    order.departmentHourlyCapacities?.[dept.name];
+                                  let deptRemainingHours = 0;
+                                  if (capacity === -1) {
+                                    deptRemainingHours = Infinity;
+                                  } else if (capacity && capacity > 0 && remainingQty > 0) {
+                                    deptRemainingHours = remainingQty / capacity;
+                                  }
+
+                                  let timePressurePct = 0;
+                                  if (bottleneckHours > 0 && bottleneckHours !== Infinity) {
+                                    timePressurePct = (deptRemainingHours / bottleneckHours) * 100;
+                                  } else if (
+                                    bottleneckHours === Infinity &&
+                                    deptRemainingHours === Infinity
+                                  ) {
+                                    timePressurePct = 100;
+                                  } else if (deptProduced >= order.target) {
+                                    timePressurePct = 0;
+                                  }
+
+                                  const inactiveMachines = deptMachines
+                                    .filter(
+                                      m =>
+                                        openMalfunctionSet.has(m.name) ||
+                                        openDowntimeSet.has(m.name)
+                                    )
+                                    .map(m => ({
+                                      name: m.name,
+                                      kind: openMalfunctionSet.has(m.name) ? "Arıza" : "Duruş",
+                                    }));
+
+                                  const isBottleneck =
+                                    bottleneckHours > 0 &&
+                                    deptRemainingHours > 0 &&
+                                    (deptRemainingHours === Infinity ||
+                                      deptRemainingHours >= bottleneckHours * 0.98);
+
+                                  const remainingText = (() => {
+                                    if (deptRemainingHours <= 0) return "Tamamlandı";
+                                    if (deptRemainingHours === Infinity) return "Arızalı/Duruş";
+                                    const days = Math.floor(deptRemainingHours / dailyWorkHours);
+                                    const remHours = Math.round(
+                                      deptRemainingHours % dailyWorkHours
+                                    );
+                                    return `${days}g ${remHours}s`;
+                                  })();
+
+                                  const netProductionDisplay = workOrderDepartmentNet(
+                                    dept.name,
+                                    deptProduced,
+                                    deptScrap,
+                                    deptSalvaged,
+                                    deptTertiarySalvaged
+                                  );
+
+                                  return {
+                                    dept,
+                                    dailyWorkHours,
+                                    deptProduced,
+                                    deptScrap,
+                                    deptSalvaged,
+                                    deptTertiarySalvaged,
+                                    remainingQty,
+                                    deptProgress,
+                                    deptScrapPct,
+                                    capacity,
+                                    deptRemainingHours,
+                                    timePressurePct,
+                                    inactiveMachines,
+                                    isBottleneck,
+                                    remainingText,
+                                    netProductionDisplay,
+                                  };
+                                });
+
+                                const bottleneckDept = deptAnalytics.find(d => d.isBottleneck);
+                                const allInactiveMachines = deptAnalytics.flatMap(d =>
+                                  d.inactiveMachines.map(im => ({
+                                    ...im,
+                                    deptName: d.dept.name,
+                                  }))
+                                );
+                                const remainingOverallTarget = Math.max(
+                                  0,
+                                  (order.target || 0) - lastMachineNetProduction
+                                );
+
+                                return (
+                                  <div className="p-4 sm:p-5 space-y-5 border-t">
+                                    {/* 1. Darboğaz & Hat Analiz Paneli */}
+                                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                                      <div className="rounded-lg border bg-background p-3.5 space-y-2">
+                                        <div className="flex items-center justify-between">
+                                          <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+                                            <Gauge className="h-3.5 w-3.5 text-amber-500" />
+                                            Darboğaz Analizi
+                                          </span>
+                                          {bottleneckDept && order.status !== "Tamamlandı" ? (
+                                            <Badge
+                                              variant="outline"
+                                              className="text-[10px] border-amber-300 text-amber-700 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-300"
+                                            >
+                                              En Yavaş Bölüm
+                                            </Badge>
+                                          ) : (
+                                            <Badge variant="secondary" className="text-[10px]">
+                                              Darboğaz Yok
+                                            </Badge>
+                                          )}
                                         </div>
-                                        <div className="font-semibold mt-0.5 truncate" title={String(field.value)}>
-                                          {field.value}
-                                        </div>
+                                        {bottleneckDept && order.status !== "Tamamlandı" ? (
+                                          <div className="space-y-1">
+                                            <div className="text-base font-bold text-amber-700 dark:text-amber-400">
+                                              {bottleneckDept.dept.name}
+                                            </div>
+                                            <div className="text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
+                                              <span>
+                                                Kalan:{" "}
+                                                <strong className="text-foreground">
+                                                  {bottleneckDept.remainingQty.toLocaleString(
+                                                    "tr-TR"
+                                                  )}{" "}
+                                                  ad.
+                                                </strong>
+                                              </span>
+                                              <span>
+                                                Kapasite:{" "}
+                                                <strong className="text-foreground">
+                                                  {bottleneckDept.capacity &&
+                                                  bottleneckDept.capacity > 0
+                                                    ? `${bottleneckDept.capacity.toLocaleString("tr-TR")} ad/sa`
+                                                    : "Durmuş"}
+                                                </strong>
+                                              </span>
+                                              <span>
+                                                Süre:{" "}
+                                                <strong className="text-foreground">
+                                                  {bottleneckDept.remainingText}
+                                                </strong>
+                                              </span>
+                                            </div>
+                                          </div>
+                                        ) : (
+                                          <p className="text-xs text-muted-foreground">
+                                            {order.status === "Tamamlandı"
+                                              ? "İş emri tamamlandı."
+                                              : "Tüm bölümler hedefe ulaşmış veya kapasite tanımı bekleniyor."}
+                                          </p>
+                                        )}
+
+                                        {allInactiveMachines.length > 0 && (
+                                          <div className="pt-2 border-t space-y-1">
+                                            <div className="text-[11px] font-semibold text-rose-600 flex items-center gap-1">
+                                              <AlertTriangle className="h-3.5 w-3.5" />
+                                              Hattaki Açık Arıza / Duruş (
+                                              {allInactiveMachines.length})
+                                            </div>
+                                            <div className="flex flex-wrap gap-1">
+                                              {allInactiveMachines.map((im, idx) => (
+                                                <Badge
+                                                  key={idx}
+                                                  variant="destructive"
+                                                  className="text-[10px] font-normal"
+                                                >
+                                                  {im.name} ({im.kind})
+                                                </Badge>
+                                              ))}
+                                            </div>
+                                          </div>
+                                        )}
                                       </div>
-                                    ))}
-                                  </div>
-                                )}
 
-                                {(order.description || order.closeNotes) && (
-                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                                    {order.description && (
-                                      <div className="rounded-md border bg-background p-3">
-                                        <div className="font-semibold text-muted-foreground mb-1">
-                                          Ek Açıklamalar
+                                      {/* Bölüm Bazlı Darboğaz / Süre Yükü Karşılaştırması */}
+                                      <div className="lg:col-span-2 rounded-lg border bg-background p-3.5 space-y-2">
+                                        <div className="flex items-center justify-between">
+                                          <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                            Bölüm Bazlı Süre Yükü (Darboğaz Dağılımı)
+                                          </span>
+                                          <span className="text-[11px] text-muted-foreground">
+                                            Genel Tahmin:{" "}
+                                            <strong className="text-foreground">
+                                              {order.estimatedRemainingTime || "—"}
+                                            </strong>
+                                          </span>
                                         </div>
-                                        <p className="whitespace-pre-wrap">{order.description}</p>
-                                      </div>
-                                    )}
-                                    {order.closeNotes && (
-                                      <div className="rounded-md border border-amber-300 bg-amber-50/70 dark:bg-amber-950/30 p-3">
-                                        <div className="font-semibold text-amber-800 dark:text-amber-300 mb-1">
-                                          Kapanış Notları
-                                        </div>
-                                        <p className="whitespace-pre-wrap">{order.closeNotes}</p>
-                                      </div>
-                                    )}
-                                  </div>
-                                )}
-
-                                {/* Bölüm İlerleme Kartları */}
-                                <div>
-                                  <h4 className="font-semibold text-sm mb-2.5">
-                                    Bölüm İlerlemeleri ({deptsInHat.length})
-                                  </h4>
-                                  {deptsInHat.length > 0 ? (
-                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                                      {deptsInHat.map(dept => {
-                                        const machine = machines.find(
-                                          m => m.department === dept.name
-                                        );
-                                        const deptProduced =
-                                          order.producedByDepartment?.[dept.name] || 0;
-                                        const deptScrap =
-                                          order.scrapByDepartment?.[dept.name] || 0;
-                                        const deptSalvaged =
-                                          order.salvagedByDepartment?.[dept.name] || 0;
-                                        const deptTertiarySalvaged =
-                                          order.tertiarySalvagedByDepartment?.[dept.name] || 0;
-
-                                        const deptProgress =
-                                          order.target > 0
-                                            ? (deptProduced / order.target) * 100
-                                            : 0;
-                                        const scrapTotalInput = deptProduced + deptScrap;
-                                        const deptScrapPct =
-                                          scrapTotalInput > 0
-                                            ? (deptScrap / scrapTotalInput) * 100
-                                            : 0;
-
-                                        const hasExtraSalvage =
-                                          deptSalvaged > 0 || deptTertiarySalvaged > 0;
-                                        const isOptical = dept.name.toLowerCase().includes("optik");
-                                        const scrapLabel = isOptical
-                                          ? "2. Seçime Girecek"
-                                          : "Hurda";
-                                        const remainingScrapAfterSalvage = isOptical
-                                          ? deptScrap - deptSalvaged
-                                          : 0;
-
-                                        const capacity =
-                                          order.departmentHourlyCapacities?.[dept.name];
-                                        let deptRemainingHours = 0;
-                                        if (capacity === -1) {
-                                          deptRemainingHours = Infinity;
-                                        } else if (capacity && capacity > 0) {
-                                          const remainingToProduce = order.target - deptProduced;
-                                          if (remainingToProduce > 0) {
-                                            deptRemainingHours = remainingToProduce / capacity;
-                                          }
-                                        }
-
-                                        const isBottleneck =
-                                          bottleneckHours > 0 &&
-                                          deptRemainingHours > 0 &&
-                                          (deptRemainingHours === Infinity ||
-                                            deptRemainingHours >= bottleneckHours * 0.98);
-
-                                        const netProductionDisplay = workOrderDepartmentNet(
-                                          dept.name,
-                                          deptProduced,
-                                          deptScrap,
-                                          deptSalvaged,
-                                          deptTertiarySalvaged
-                                        );
-
-                                        const remainingText = (() => {
-                                          if (deptRemainingHours <= 0) return "Tamamlandı";
-                                          if (deptRemainingHours === Infinity) return "Arızalı/Duruş";
-                                          const dailyWorkHours = machine?.workingHoursPerDay || 16;
-                                          const days = Math.floor(
-                                            deptRemainingHours / dailyWorkHours
-                                          );
-                                          const remHours = Math.round(
-                                            deptRemainingHours % dailyWorkHours
-                                          );
-                                          return `${days}g ${remHours}s`;
-                                        })();
-
-                                        return (
-                                          <div
-                                            key={dept.id}
-                                            className="p-3.5 bg-background rounded-lg border space-y-2.5 flex flex-col justify-between"
-                                          >
-                                            <div className="space-y-2.5">
-                                              <div className="flex items-center justify-between gap-2">
-                                                <span className="font-semibold text-sm">
-                                                  {dept.name}
-                                                </span>
-                                                <div className="flex items-center gap-1.5">
-                                                  {isBottleneck && order.status !== "Tamamlandı" && (
-                                                    <Badge
-                                                      variant="outline"
-                                                      className="text-[10px] border-amber-300 text-amber-700 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-300"
-                                                    >
-                                                      Darboğaz
-                                                    </Badge>
-                                                  )}
-                                                  <Badge
-                                                    variant="secondary"
-                                                    className="text-[10px] font-mono"
-                                                  >
-                                                    {remainingText}
-                                                  </Badge>
-                                                </div>
-                                              </div>
-
-                                              <div>
-                                                <div className="flex justify-between text-xs tabular-nums mb-1">
-                                                  <span className="text-muted-foreground">
-                                                    {deptProduced.toLocaleString("tr-TR")} /{" "}
-                                                    {order.target.toLocaleString("tr-TR")}
+                                        {deptAnalytics.length > 0 ? (
+                                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-2">
+                                            {deptAnalytics.map(da => (
+                                              <div key={da.dept.id} className="space-y-1">
+                                                <div className="flex items-center justify-between text-xs">
+                                                  <span className="font-medium truncate pr-2">
+                                                    {da.dept.name}
                                                   </span>
-                                                  <span className="font-semibold">
-                                                    %{deptProgress.toFixed(1).replace(".", ",")}
+                                                  <span className="font-mono text-[11px] text-muted-foreground whitespace-nowrap">
+                                                    %{clampPct(da.timePressurePct).toFixed(0)} ·{" "}
+                                                    {da.remainingText}
                                                   </span>
                                                 </div>
                                                 <Progress
-                                                  value={clampPct(deptProgress)}
-                                                  className="h-2"
+                                                  value={clampPct(da.timePressurePct)}
+                                                  className="h-1.5"
+                                                  indicatorClassName={
+                                                    da.isBottleneck
+                                                      ? "bg-amber-500"
+                                                      : "bg-cyan-500"
+                                                  }
                                                 />
                                               </div>
+                                            ))}
+                                          </div>
+                                        ) : (
+                                          <p className="text-xs text-muted-foreground">
+                                            Bölüm verisi yok.
+                                          </p>
+                                        )}
+                                      </div>
+                                    </div>
 
-                                              <div className="grid grid-cols-2 gap-2 text-xs pt-1">
-                                                <div className="rounded bg-emerald-50/70 dark:bg-emerald-950/25 px-2.5 py-1.5">
-                                                  <div className="text-[10px] text-emerald-700 dark:text-emerald-400">
-                                                    Bölüm Net Üretim
-                                                  </div>
-                                                  <div className="font-mono font-bold text-sm text-emerald-700 dark:text-emerald-400">
-                                                    {netProductionDisplay.toLocaleString("tr-TR")}
-                                                  </div>
-                                                </div>
-                                                <div className="rounded bg-rose-50/70 dark:bg-rose-950/25 px-2.5 py-1.5">
-                                                  <div className="text-[10px] text-rose-700 dark:text-rose-400">
-                                                    {scrapLabel}
-                                                  </div>
-                                                  <div className="font-mono font-bold text-sm text-rose-700 dark:text-rose-400">
-                                                    {deptScrap.toLocaleString("tr-TR")}{" "}
-                                                    <span className="text-[10px] font-normal">
-                                                      (%{deptScrapPct.toFixed(1).replace(".", ",")})
-                                                    </span>
-                                                  </div>
-                                                </div>
-                                              </div>
-
-                                              {hasExtraSalvage && (
-                                                <div className="p-2 bg-muted/40 rounded-md text-[11px] space-y-1">
-                                                  {deptSalvaged > 0 && (
-                                                    <div className="flex justify-between text-emerald-600">
-                                                      <span>2. Seçim Doğru:</span>
-                                                      <span className="font-mono font-semibold">
-                                                        +{deptSalvaged.toLocaleString("tr-TR")}
-                                                      </span>
-                                                    </div>
-                                                  )}
-                                                  {isOptical && (
-                                                    <div className="flex justify-between text-rose-600">
-                                                      <span>2. Seçim Kalan Hurda:</span>
-                                                      <span className="font-mono font-semibold">
-                                                        {remainingScrapAfterSalvage.toLocaleString(
-                                                          "tr-TR"
-                                                        )}
-                                                      </span>
-                                                    </div>
-                                                  )}
-                                                  {deptTertiarySalvaged > 0 && (
-                                                    <div className="flex justify-between text-emerald-600">
-                                                      <span>3. Seçim Doğru:</span>
-                                                      <span className="font-mono font-semibold">
-                                                        +
-                                                        {deptTertiarySalvaged.toLocaleString(
-                                                          "tr-TR"
-                                                        )}
-                                                      </span>
-                                                    </div>
-                                                  )}
-                                                </div>
-                                              )}
+                                    {/* 2. Dolu Teknik Bilgiler */}
+                                    {detailFields.length > 0 && (
+                                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-xs">
+                                        {detailFields.map(field => (
+                                          <div
+                                            key={field.label}
+                                            className="rounded-md border bg-background px-3 py-2"
+                                          >
+                                            <div className="text-[11px] text-muted-foreground">
+                                              {field.label}
                                             </div>
-
-                                            <div className="pt-2 border-t flex justify-end">
-                                              <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                className="h-7 px-2 text-xs text-primary"
-                                                onClick={e => {
-                                                  e.stopPropagation();
-                                                  setDetailDialogState({
-                                                    isOpen: true,
-                                                    workOrderId: order.id,
-                                                    workOrderCustomId: order.id_custom,
-                                                    departmentName: dept.name,
-                                                  });
-                                                }}
-                                              >
-                                                <Search className="h-3.5 w-3.5 mr-1" />
-                                                Üretim Kayıtları
-                                              </Button>
+                                            <div
+                                              className="font-semibold mt-0.5 truncate"
+                                              title={String(field.value)}
+                                            >
+                                              {field.value}
                                             </div>
                                           </div>
-                                        );
-                                      })}
-                                    </div>
-                                  ) : (
-                                    <p className="text-xs text-muted-foreground">
-                                      Bu hat için bölüm tanımlanmamış.
-                                    </p>
-                                  )}
-                                </div>
+                                        ))}
+                                      </div>
+                                    )}
 
-                                {/* Üretim Sonucu Özeti */}
-                                <div className="border bg-background p-4 rounded-lg">
-                                  <div className="flex items-center justify-between mb-3">
-                                    <h4 className="font-semibold text-sm">Üretim Sonucu Özeti</h4>
-                                    <Tooltip>
-                                      <TooltipTrigger asChild>
-                                        <Button variant="ghost" size="icon" className="h-6 w-6">
-                                          <HelpCircle className="h-3.5 w-3.5 text-muted-foreground" />
-                                        </Button>
-                                      </TooltipTrigger>
-                                      <TooltipContent side="left" className="text-xs space-y-1">
-                                        <p>
-                                          <b>İlk Makine:</b> {firstDept?.name || "—"}
-                                        </p>
-                                        <p>
-                                          <b>Son Makina Net:</b> {lastDept?.name || "—"}
-                                        </p>
-                                        <p>
-                                          <b>Kayıp Adet:</b> (İlk Makine − Son Makina Net) − Net Hurda
-                                        </p>
-                                      </TooltipContent>
-                                    </Tooltip>
-                                  </div>
+                                    {(order.description || order.closeNotes) && (
+                                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                                        {order.description && (
+                                          <div className="rounded-md border bg-background p-3">
+                                            <div className="font-semibold text-muted-foreground mb-1">
+                                              Ek Açıklamalar
+                                            </div>
+                                            <p className="whitespace-pre-wrap">
+                                              {order.description}
+                                            </p>
+                                          </div>
+                                        )}
+                                        {order.closeNotes && (
+                                          <div className="rounded-md border border-amber-300 bg-amber-50/70 dark:bg-amber-950/30 p-3">
+                                            <div className="font-semibold text-amber-800 dark:text-amber-300 mb-1">
+                                              Kapanış Notları
+                                            </div>
+                                            <p className="whitespace-pre-wrap">
+                                              {order.closeNotes}
+                                            </p>
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
 
-                                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-center">
-                                    <div className="p-2.5 rounded-md bg-muted/40">
-                                      <div className="text-[11px] text-muted-foreground">
-                                        İlk Makine
-                                      </div>
-                                      <div className="font-bold text-base tabular-nums">
-                                        {firstMachineProduction.toLocaleString("tr-TR")}
-                                      </div>
-                                      <div className="text-[10px] text-muted-foreground truncate">
-                                        {firstDept?.name || "—"}
-                                      </div>
+                                    {/* 3. Bölüm İlerleme Kartları */}
+                                    <div>
+                                      <h4 className="font-semibold text-sm mb-2.5">
+                                        Bölüm İlerlemeleri ({deptAnalytics.length})
+                                      </h4>
+                                      {deptAnalytics.length > 0 ? (
+                                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                                          {deptAnalytics.map(da => {
+                                            const {
+                                              dept,
+                                              dailyWorkHours,
+                                              deptProduced,
+                                              deptScrap,
+                                              deptSalvaged,
+                                              deptTertiarySalvaged,
+                                              remainingQty,
+                                              deptProgress,
+                                              deptScrapPct,
+                                              capacity,
+                                              timePressurePct,
+                                              inactiveMachines,
+                                              isBottleneck,
+                                              remainingText,
+                                              netProductionDisplay,
+                                            } = da;
+
+                                            const hasExtraSalvage =
+                                              deptSalvaged > 0 || deptTertiarySalvaged > 0;
+                                            const isOptical = dept.name
+                                              .toLowerCase()
+                                              .includes("optik");
+                                            const scrapLabel = isOptical
+                                              ? "2. Seçime Girecek"
+                                              : "Hurda";
+                                            const remainingScrapAfterSalvage = isOptical
+                                              ? deptScrap - deptSalvaged
+                                              : 0;
+
+                                            return (
+                                              <div
+                                                key={dept.id}
+                                                className={cn(
+                                                  "p-3.5 bg-background rounded-lg border space-y-2.5 flex flex-col justify-between",
+                                                  isBottleneck &&
+                                                    order.status !== "Tamamlandı" &&
+                                                    "border-amber-300 dark:border-amber-800"
+                                                )}
+                                              >
+                                                <div className="space-y-2.5">
+                                                  {/* Bölüm Başlığı + Kapasite */}
+                                                  <div className="flex items-start justify-between gap-2">
+                                                    <div>
+                                                      <div className="font-semibold text-sm">
+                                                        {dept.name}
+                                                      </div>
+                                                      <div className="text-[11px] text-muted-foreground tabular-nums">
+                                                        {capacity && capacity > 0
+                                                          ? `${capacity.toLocaleString("tr-TR")} ad/sa`
+                                                          : "Kapasite yok"}{" "}
+                                                        · {dailyWorkHours} sa/gün
+                                                      </div>
+                                                    </div>
+                                                    <div className="flex items-center gap-1">
+                                                      {isBottleneck &&
+                                                        order.status !== "Tamamlandı" && (
+                                                          <Badge
+                                                            variant="outline"
+                                                            className="text-[10px] border-amber-300 text-amber-700 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-300"
+                                                          >
+                                                            Darboğaz
+                                                          </Badge>
+                                                        )}
+                                                      <Badge
+                                                        variant="secondary"
+                                                        className="text-[10px] font-mono"
+                                                      >
+                                                        {remainingText}
+                                                      </Badge>
+                                                    </div>
+                                                  </div>
+
+                                                  {inactiveMachines.length > 0 && (
+                                                    <div className="flex flex-wrap gap-1">
+                                                      {inactiveMachines.map((im, i) => (
+                                                        <Badge
+                                                          key={i}
+                                                          variant="destructive"
+                                                          className="text-[10px] font-normal"
+                                                        >
+                                                          {im.name}: {im.kind}
+                                                        </Badge>
+                                                      ))}
+                                                    </div>
+                                                  )}
+
+                                                  {/* İlerleme Barı */}
+                                                  <div>
+                                                    <div className="flex justify-between text-xs tabular-nums mb-1">
+                                                      <span>
+                                                        <strong>
+                                                          {deptProduced.toLocaleString("tr-TR")}
+                                                        </strong>{" "}
+                                                        <span className="text-muted-foreground">
+                                                          / {order.target.toLocaleString("tr-TR")}
+                                                        </span>
+                                                      </span>
+                                                      <span className="font-semibold">
+                                                        %{deptProgress.toFixed(1).replace(".", ",")}
+                                                      </span>
+                                                    </div>
+                                                    <Progress
+                                                      value={clampPct(deptProgress)}
+                                                      className="h-2"
+                                                    />
+                                                    {remainingQty > 0 && (
+                                                      <div className="text-[10px] text-muted-foreground text-right mt-0.5 tabular-nums">
+                                                        Kalan: {remainingQty.toLocaleString("tr-TR")}{" "}
+                                                        ad.
+                                                      </div>
+                                                    )}
+                                                  </div>
+
+                                                  {/* Hurda Barı */}
+                                                  <div>
+                                                    <div className="flex justify-between text-[11px] tabular-nums mb-1">
+                                                      <span className="text-rose-600 dark:text-rose-400 font-medium">
+                                                        {scrapLabel}
+                                                      </span>
+                                                      <span className="font-mono text-rose-600 dark:text-rose-400">
+                                                        {deptScrap.toLocaleString("tr-TR")} ad. (%
+                                                        {deptScrapPct.toFixed(2).replace(".", ",")})
+                                                      </span>
+                                                    </div>
+                                                    <Progress
+                                                      value={clampPct(deptScrapPct)}
+                                                      className="h-1.5"
+                                                      indicatorClassName="bg-destructive"
+                                                    />
+                                                  </div>
+
+                                                  {/* Süre Yükü (Darboğaz Oranı) Barı */}
+                                                  <div>
+                                                    <div className="flex justify-between text-[11px] tabular-nums mb-1">
+                                                      <span className="text-cyan-700 dark:text-cyan-400 font-medium">
+                                                        Süre Yükü (Darboğaz Oranı)
+                                                      </span>
+                                                      <span className="font-mono text-muted-foreground">
+                                                        %{clampPct(timePressurePct).toFixed(0)} ·{" "}
+                                                        {remainingText}
+                                                      </span>
+                                                    </div>
+                                                    <Progress
+                                                      value={clampPct(timePressurePct)}
+                                                      className="h-1.5"
+                                                      indicatorClassName={
+                                                        isBottleneck
+                                                          ? "bg-amber-500"
+                                                          : "bg-cyan-500"
+                                                      }
+                                                    />
+                                                  </div>
+
+                                                  {/* Bölüm Net Üretimi */}
+                                                  <div className="rounded bg-emerald-50/70 dark:bg-emerald-950/25 px-2.5 py-1.5 flex items-center justify-between">
+                                                    <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                                                      Bölüm Net Üretimi
+                                                    </span>
+                                                    <span className="font-mono font-bold text-sm text-emerald-700 dark:text-emerald-400">
+                                                      {netProductionDisplay.toLocaleString("tr-TR")}
+                                                    </span>
+                                                  </div>
+
+                                                  {hasExtraSalvage && (
+                                                    <div className="p-2 bg-muted/40 rounded-md text-[11px] space-y-1">
+                                                      <div className="font-semibold text-emerald-700 dark:text-emerald-400 text-center">
+                                                        Optik Ekstra Seçim
+                                                      </div>
+                                                      {deptSalvaged > 0 && (
+                                                        <div className="flex justify-between text-emerald-600">
+                                                          <span>2. Seçim Doğru:</span>
+                                                          <span className="font-mono font-semibold">
+                                                            +{deptSalvaged.toLocaleString("tr-TR")}
+                                                          </span>
+                                                        </div>
+                                                      )}
+                                                      {isOptical && (
+                                                        <div className="flex justify-between text-rose-600">
+                                                          <span>2. Seçim Kalan Hurda:</span>
+                                                          <span className="font-mono font-semibold">
+                                                            {remainingScrapAfterSalvage.toLocaleString(
+                                                              "tr-TR"
+                                                            )}
+                                                          </span>
+                                                        </div>
+                                                      )}
+                                                      {deptTertiarySalvaged > 0 && (
+                                                        <div className="flex justify-between text-emerald-600">
+                                                          <span>3. Seçim Doğru:</span>
+                                                          <span className="font-mono font-semibold">
+                                                            +
+                                                            {deptTertiarySalvaged.toLocaleString(
+                                                              "tr-TR"
+                                                            )}
+                                                          </span>
+                                                        </div>
+                                                      )}
+                                                    </div>
+                                                  )}
+                                                </div>
+
+                                                <div className="pt-2 border-t flex justify-end">
+                                                  <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="h-7 px-2 text-xs text-primary"
+                                                    onClick={e => {
+                                                      e.stopPropagation();
+                                                      setDetailDialogState({
+                                                        isOpen: true,
+                                                        workOrderId: order.id,
+                                                        workOrderCustomId: order.id_custom,
+                                                        departmentName: dept.name,
+                                                      });
+                                                    }}
+                                                  >
+                                                    <Search className="h-3.5 w-3.5 mr-1" />
+                                                    Üretim Kayıtları
+                                                  </Button>
+                                                </div>
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      ) : (
+                                        <p className="text-xs text-muted-foreground">
+                                          Bu hat için bölüm tanımlanmamış.
+                                        </p>
+                                      )}
                                     </div>
-                                    <div className="p-2.5 rounded-md bg-muted/40">
-                                      <div className="text-[11px] text-muted-foreground">
-                                        Son Makina Net
+
+                                    {/* 4. Üretim Sonucu Özeti */}
+                                    <div className="border bg-background p-4 rounded-lg">
+                                      <div className="flex items-center justify-between mb-3">
+                                        <h4 className="font-semibold text-sm">
+                                          Üretim Sonucu Özeti
+                                        </h4>
+                                        <Tooltip>
+                                          <TooltipTrigger asChild>
+                                            <Button
+                                              variant="ghost"
+                                              size="icon"
+                                              className="h-6 w-6"
+                                            >
+                                              <HelpCircle className="h-3.5 w-3.5 text-muted-foreground" />
+                                            </Button>
+                                          </TooltipTrigger>
+                                          <TooltipContent side="left" className="text-xs space-y-1">
+                                            <p>
+                                              <b>İlk Makine:</b> {firstDept?.name || "—"}
+                                            </p>
+                                            <p>
+                                              <b>Son Makina Net:</b> {lastDept?.name || "—"}
+                                            </p>
+                                            <p>
+                                              <b>Kayıp Adet:</b> (İlk Makine − Son Makina Net) −
+                                              Net Hurda
+                                            </p>
+                                          </TooltipContent>
+                                        </Tooltip>
                                       </div>
-                                      <div className="font-bold text-base text-emerald-600 tabular-nums">
-                                        {lastMachineNetProduction.toLocaleString("tr-TR")}
-                                      </div>
-                                      <div className="text-[10px] text-muted-foreground truncate">
-                                        {lastDept?.name || "—"}
-                                      </div>
-                                    </div>
-                                    <div className="p-2.5 rounded-md bg-muted/40">
-                                      <div className="text-[11px] text-muted-foreground">
-                                        Net Hurda
-                                      </div>
-                                      <div className="font-bold text-base text-rose-600 tabular-nums">
-                                        {finalNetScrap.toLocaleString("tr-TR")}
-                                      </div>
-                                    </div>
-                                    <div className="p-2.5 rounded-md bg-muted/40">
-                                      <div className="text-[11px] text-muted-foreground">
-                                        Hurda %
-                                      </div>
-                                      <div className="font-bold text-base text-rose-600 tabular-nums">
-                                        %{scrapPercentage.toFixed(2).replace(".", ",")}
-                                      </div>
-                                    </div>
-                                    <div className="p-2.5 rounded-md bg-muted/40">
-                                      <div className="text-[11px] text-muted-foreground">
-                                        Kayıp Adet
-                                      </div>
-                                      <div
-                                        className={cn(
-                                          "font-bold text-base tabular-nums",
-                                          totalLoss < 0 ? "text-destructive" : "text-amber-600"
-                                        )}
-                                      >
-                                        {totalLoss.toLocaleString("tr-TR")}
-                                      </div>
-                                    </div>
-                                    <div className="p-2.5 rounded-md bg-muted/40">
-                                      <div className="text-[11px] text-muted-foreground">
-                                        Kayıp %
-                                      </div>
-                                      <div
-                                        className={cn(
-                                          "font-bold text-base tabular-nums",
-                                          totalLossPercentage > 0
-                                            ? "text-amber-600"
-                                            : "text-emerald-600"
-                                        )}
-                                      >
-                                        %{totalLossPercentage.toFixed(2).replace(".", ",")}
-                                      </div>
-                                    </div>
-                                    <div className="p-2.5 rounded-md bg-muted/40">
-                                      <div className="text-[11px] text-muted-foreground">
-                                        Üretim Verimi
-                                      </div>
-                                      <div
-                                        className={cn(
-                                          "font-bold text-base tabular-nums",
-                                          productionEfficiency < 90
-                                            ? "text-amber-600"
-                                            : "text-emerald-600"
-                                        )}
-                                      >
-                                        %{productionEfficiency.toFixed(2).replace(".", ",")}
+
+                                      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 text-center">
+                                        <div className="p-2.5 rounded-md bg-muted/40">
+                                          <div className="text-[11px] text-muted-foreground">
+                                            İlk Makine
+                                          </div>
+                                          <div className="font-bold text-base tabular-nums">
+                                            {firstMachineProduction.toLocaleString("tr-TR")}
+                                          </div>
+                                          <div className="text-[10px] text-muted-foreground truncate">
+                                            {firstDept?.name || "—"}
+                                          </div>
+                                        </div>
+                                        <div className="p-2.5 rounded-md bg-muted/40">
+                                          <div className="text-[11px] text-muted-foreground">
+                                            Son Makina Net
+                                          </div>
+                                          <div className="font-bold text-base text-emerald-600 tabular-nums">
+                                            {lastMachineNetProduction.toLocaleString("tr-TR")}
+                                          </div>
+                                          <div className="text-[10px] text-muted-foreground truncate">
+                                            {lastDept?.name || "—"}
+                                          </div>
+                                        </div>
+                                        <div className="p-2.5 rounded-md bg-muted/40">
+                                          <div className="text-[11px] text-muted-foreground">
+                                            Kalan Hedef
+                                          </div>
+                                          <div className="font-bold text-base text-indigo-600 tabular-nums">
+                                            {remainingOverallTarget.toLocaleString("tr-TR")}
+                                          </div>
+                                        </div>
+                                        <div className="p-2.5 rounded-md bg-muted/40">
+                                          <div className="text-[11px] text-muted-foreground">
+                                            Net Hurda
+                                          </div>
+                                          <div className="font-bold text-base text-rose-600 tabular-nums">
+                                            {finalNetScrap.toLocaleString("tr-TR")}
+                                          </div>
+                                        </div>
+                                        <div className="p-2.5 rounded-md bg-muted/40">
+                                          <div className="text-[11px] text-muted-foreground">
+                                            Hurda %
+                                          </div>
+                                          <div className="font-bold text-base text-rose-600 tabular-nums">
+                                            %{scrapPercentage.toFixed(2).replace(".", ",")}
+                                          </div>
+                                        </div>
+                                        <div className="p-2.5 rounded-md bg-muted/40">
+                                          <div className="text-[11px] text-muted-foreground">
+                                            Kayıp Adet
+                                          </div>
+                                          <div
+                                            className={cn(
+                                              "font-bold text-base tabular-nums",
+                                              totalLoss < 0
+                                                ? "text-destructive"
+                                                : "text-amber-600"
+                                            )}
+                                          >
+                                            {totalLoss.toLocaleString("tr-TR")}
+                                          </div>
+                                        </div>
+                                        <div className="p-2.5 rounded-md bg-muted/40">
+                                          <div className="text-[11px] text-muted-foreground">
+                                            Kayıp %
+                                          </div>
+                                          <div
+                                            className={cn(
+                                              "font-bold text-base tabular-nums",
+                                              totalLossPercentage > 0
+                                                ? "text-amber-600"
+                                                : "text-emerald-600"
+                                            )}
+                                          >
+                                            %{totalLossPercentage.toFixed(2).replace(".", ",")}
+                                          </div>
+                                        </div>
+                                        <div className="p-2.5 rounded-md bg-muted/40">
+                                          <div className="text-[11px] text-muted-foreground">
+                                            Üretim Verimi
+                                          </div>
+                                          <div
+                                            className={cn(
+                                              "font-bold text-base tabular-nums",
+                                              productionEfficiency < 90
+                                                ? "text-amber-600"
+                                                : "text-emerald-600"
+                                            )}
+                                          >
+                                            %{productionEfficiency.toFixed(2).replace(".", ",")}
+                                          </div>
+                                        </div>
                                       </div>
                                     </div>
                                   </div>
-                                </div>
-                              </div>
+                                );
+                              })()}
                             </TableCell>
                           </TableRow>
                         </CollapsibleContent>
