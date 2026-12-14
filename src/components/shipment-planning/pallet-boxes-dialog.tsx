@@ -329,7 +329,28 @@ export function PalletBoxesDialog({ shipment, pallet, open, onOpenChange, editLo
               <div className="grid grid-cols-2 gap-2">{[500, 1000].map(n => <Button key={n} type="button" className="h-12" variant={perBox === n ? 'default' : 'outline'} onClick={() => setQuantityPerBox(String(n))}>{n.toLocaleString('tr-TR')} adet</Button>)}</div>
             </>
           )}
-          {direct && !selectedLot && !editLotId && <BoxField label="Şahit Numune Adedi"><CountInput className="h-12" value={samples} onValueChange={setSamples} /></BoxField>}
+          {direct && !selectedLot && !editLotId && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label>Şahit Numune Adedi</Label>
+                <div className="flex items-center gap-1">
+                  {[50, 40, 20].map(n => (
+                    <Button
+                      key={n}
+                      type="button"
+                      size="sm"
+                      variant={parseCountInput(samples) === n ? 'default' : 'outline'}
+                      className="h-6 px-2 text-xs tabular-nums"
+                      onClick={() => setSamples(String(n))}
+                    >
+                      {n}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              <CountInput className="h-12" value={samples} onValueChange={setSamples} />
+            </div>
+          )}
           <div className="rounded-xl border bg-muted/30 p-4"><div className="flex justify-between gap-3"><span>{isEditingPartialBox ? `${boxes.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} koli (Karışık)` : `${boxes.toLocaleString('tr-TR')} koli × ${perBox.toLocaleString('tr-TR')}`}</span><strong>{total.toLocaleString('tr-TR')} adet</strong></div>{!direct && <p className={total > remaining ? 'mt-2 text-sm text-destructive' : 'mt-2 text-sm text-muted-foreground'}>Lot kalan miktarı: {remaining.toLocaleString('tr-TR')} adet</p>}</div>
         </>
       )}

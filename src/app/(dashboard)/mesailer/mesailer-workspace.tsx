@@ -549,7 +549,27 @@ function MesaiEditor({
                     <strong title={safeDuration(row)} className="truncate whitespace-nowrap text-right text-[11px] tabular-nums">{safeDuration(row)}</strong>
                     <Button type="button" variant="ghost" size="icon" className="h-8 w-6 sm:w-7" disabled={busy} aria-label={`${row.name} kaldır`} onClick={() => setRows(old => old.filter(item => item.id !== row.id))}><X className="size-3.5" /></Button>
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5">
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={row.breakMinutes === 0}
+                      title="Mola çıkılmamıştır (seçilirse 30 dk düşülmez)"
+                      onClick={() => update(row.id, { breakMinutes: row.breakMinutes === 0 ? 30 : 0 })}
+                      className={cn(
+                        "inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-[10px] font-semibold transition-all disabled:opacity-50",
+                        row.breakMinutes === 0
+                          ? "border-amber-600 bg-amber-600 text-white shadow-xs"
+                          : "border-dashed border-amber-400/70 bg-amber-50/50 text-amber-800 hover:bg-amber-100/70 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-300",
+                      )}
+                    >
+                      {row.breakMinutes === 0 ? (
+                        <Check className="size-3" aria-hidden="true" />
+                      ) : (
+                        <span className="size-1.5 rounded-full bg-amber-500/70" aria-hidden="true" />
+                      )}
+                      Molasız
+                    </button>
                     <input
                       type="text"
                       aria-label={`${row.name} kişi açıklaması`}
@@ -558,7 +578,7 @@ function MesaiEditor({
                       value={row.note || ''}
                       disabled={busy}
                       onChange={event => update(row.id, { note: event.target.value })}
-                      className="h-6 min-w-0 flex-1 rounded border border-transparent bg-muted/40 px-1.5 text-[11px] text-foreground placeholder:text-muted-foreground/70 focus:border-input focus:bg-background focus:outline-none"
+                      className="h-6 min-w-[120px] flex-1 rounded border border-transparent bg-muted/40 px-1.5 text-[11px] text-foreground placeholder:text-muted-foreground/70 focus:border-input focus:bg-background focus:outline-none"
                     />
                     <div className="flex shrink-0 items-center gap-1">
                       <button
@@ -616,21 +636,6 @@ function MesaiEditor({
                         )}
                       >
                         08–00
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-pressed={row.breakMinutes === 0}
-                        title="Mola çıkılmamıştır (seçilirse 30 dk düşülmez)"
-                        onClick={() => update(row.id, { breakMinutes: row.breakMinutes === 0 ? 30 : 0 })}
-                        className={cn(
-                          "h-5 rounded border px-1.5 text-[10px] font-medium transition-colors disabled:opacity-50",
-                          row.breakMinutes === 0
-                            ? "border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                            : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
-                        )}
-                      >
-                        Molasız
                       </button>
                     </div>
                   </div>
