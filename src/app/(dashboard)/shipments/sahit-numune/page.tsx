@@ -31,10 +31,11 @@ import {
   orderBy,
   query,
   startAfter,
+  where,
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
-import type { GkkItem } from '@/lib/data';
+import type { GkkItem, Shipment } from '@/lib/data';
 import { useStore } from '@/lib/store';
 import { getShipmentWitnessLots, groupPalletAllocations } from '@/lib/shipment-planning';
 import { useToast } from '@/hooks/use-toast';
@@ -1389,6 +1390,12 @@ function PlaceSampleDialog({
   onSave: (drafts: PlaceDraft[]) => Promise<void>;
 }) {
   const [mode, setMode] = React.useState<'shipment' | 'gkk' | 'manual'>('shipment');
+  const [shipmentSourceTab, setShipmentSourceTab] = React.useState<'active' | 'completed'>('active');
+  const [completedShipments, setCompletedShipments] = React.useState<Shipment[]>([]);
+  const [completedLoaded, setCompletedLoaded] = React.useState(false);
+  const [completedLoading, setCompletedLoading] = React.useState(false);
+  const [completedError, setCompletedError] = React.useState(false);
+  const [completedSearch, setCompletedSearch] = React.useState('');
   const [shipmentId, setShipmentId] = React.useState('');
   const [selectedKeys, setSelectedKeys] = React.useState<Set<string>>(() => new Set());
   const [qtyByKey, setQtyByKey] = React.useState<Record<string, string>>({});
@@ -1431,6 +1438,34 @@ function PlaceSampleDialog({
     }
   }, []);
 
+  const loadCompletedShipments = React.useCallback(async () => {
+    setCompletedLoading(true);
+    try {
+      const q = query(
+        collection(db, 'shipments'),
+        where('status', 'in', ['Tamamlandı', 'Sevk Edildi']),
+        limit(150)
+      );
+      const snap = await getDocs(q);
+      const list = snap.docs
+        .map(d => ({ id: d.id, ...d.data() } as Shipment))
+        .sort((a, b) => String(b.submissionTimestamp || '').localeCompare(String(a.submissionTimestamp || '')));
+      setCompletedShipments(list);
+      setCompletedLoaded(true);
+      setCompletedError(false);
+    } catch {
+      setCompletedError(true);
+    } finally {
+      setCompletedLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (open && mode === 'shipment' && shipmentSourceTab === 'completed' && !completedLoaded && !completedLoading && !completedError) {
+      void loadCompletedShipments();
+    }
+  }, [open, mode, shipmentSourceTab, completedLoaded, completedLoading, completedError, loadCompletedShipments]);
+
   // Yalnızca kullanıcı "GKK'dan Seç" sekmesine tıkladığında ilk 25 kaydı tek seferlik (getDocs) çeker
   React.useEffect(() => {
     if (open && mode === 'gkk' && !gkkLoaded && !gkkLoading && !gkkError) {
@@ -1441,6 +1476,8 @@ function PlaceSampleDialog({
   React.useEffect(() => {
     if (!open) return;
     setMode('shipment');
+    setShipmentSourceTab('active');
+    setCompletedSearch('');
     setShipmentId('');
     setSelectedKeys(new Set());
     setQtyByKey({});
@@ -1456,7 +1493,28 @@ function PlaceSampleDialog({
     setNotes('');
   }, [open, settings.retentionMonths]);
 
-  const selectedShipment = shipments.find(s => s.id === shipmentId);
+  const filteredCompletedShipments = React.useMemo(() => {
+    const q = completedSearch.trim().toLocaleLowerCase('tr-TR');
+    if (!q) return completedShipments;
+    return completedShipments.filter(s => {
+      const haystack = [
+        s.workOrderNumber,
+        s.customerName,
+        s.shipmentName,
+        s.productName,
+        s.product,
+        ...(s.lots || []).map(l => l.lotNumber),
+        ...(s.pallets || []).flatMap(p => (p.allocations || []).map(a => a.lotNumber)),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLocaleLowerCase('tr-TR');
+      return haystack.includes(q);
+    });
+  }, [completedShipments, completedSearch]);
+
+  const displayedShipments = shipmentSourceTab === 'completed' ? filteredCompletedShipments : shipments;
+  const selectedShipment = (shipmentSourceTab === 'completed' ? completedShipments : shipments).find(s => s.id === shipmentId);
 
   const palletGroups = React.useMemo(() => {
     if (!selectedShipment) return [] as Array<{ palletName: string; items: ShipmentPalletLotOption[] }>;
@@ -1794,43 +1852,117 @@ function PlaceSampleDialog({
             </div>
           ) : mode === 'shipment' ? (
             <>
-              <div className="space-y-1">
-                <Label className="text-xs">Sevkiyat Seçin *</Label>
-                <Select value={shipmentId} onValueChange={handleSelectShipment}>
-                  <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Aktif sevkiyat planı seçin..." /></SelectTrigger>
-                  <SelectContent>
-                    {shipments.map(s => {
-                      const normWo = (s.workOrderNumber || '').trim().toLocaleLowerCase('tr-TR');
-                      const uniqueLots = new Set<string>();
-                      let placedCount = 0;
-                      (s.pallets || []).forEach(pal => {
-                        groupPalletAllocations(pal.allocations).forEach(it => {
-                          const normLot = it.lotNumber.trim().toLocaleLowerCase('tr-TR');
-                          const key = pal.id + ':' + it.lotId;
-                          if (uniqueLots.has(key)) return;
-                          uniqueLots.add(key);
-                          const isPlaced = Boolean(
-                            placedShipmentLotLocation.get(`${s.id}:${pal.id}:${it.lotId}`) ||
-                            placedShipmentLotLocation.get(`${s.id}::${normLot}`) ||
-                            (normWo ? placedShipmentLotLocation.get(`wo::${normWo}::${normLot}`) : undefined)
-                          );
-                          if (isPlaced) placedCount += 1;
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label className="text-xs">Sevkiyat Planı Seçin *</Label>
+                  <div className="inline-flex rounded-lg border bg-muted/40 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShipmentSourceTab('active');
+                        setShipmentId('');
+                        setSelectedKeys(new Set());
+                        setQtyByKey({});
+                      }}
+                      className={cn(
+                        'rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors',
+                        shipmentSourceTab === 'active'
+                          ? 'bg-background text-foreground shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground'
+                      )}
+                    >
+                      Aktif Sevkiyatlar ({shipments.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShipmentSourceTab('completed');
+                        setShipmentId('');
+                        setSelectedKeys(new Set());
+                        setQtyByKey({});
+                      }}
+                      className={cn(
+                        'rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors',
+                        shipmentSourceTab === 'completed'
+                          ? 'bg-background text-foreground shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground'
+                      )}
+                    >
+                      Tamamlanan Sevkiyatlar{completedLoaded ? ` (${completedShipments.length})` : ''}
+                    </button>
+                  </div>
+                </div>
+
+                {shipmentSourceTab === 'completed' && (
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-muted-foreground" />
+                    <Input
+                      value={completedSearch}
+                      onChange={e => setCompletedSearch(e.target.value)}
+                      placeholder="Tamamlanan sevkiyatlarda ara (İE, müşteri, ürün, lot)..."
+                      className="h-8 pl-8 text-xs"
+                    />
+                  </div>
+                )}
+
+                {shipmentSourceTab === 'completed' && completedError && (
+                  <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => void loadCompletedShipments()}>
+                    Tamamlanan sevkiyatlar yüklenemedi · Tekrar dene
+                  </Button>
+                )}
+
+                {shipmentSourceTab === 'completed' && completedLoading ? (
+                  <div className="flex h-9 items-center gap-2 rounded-md border px-3 text-xs text-muted-foreground">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Tamamlanan sevkiyatlar yükleniyor...
+                  </div>
+                ) : (
+                  <Select value={shipmentId} onValueChange={handleSelectShipment}>
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue
+                        placeholder={
+                          shipmentSourceTab === 'completed'
+                            ? displayedShipments.length > 0
+                              ? 'Tamamlanan sevkiyat planı seçin...'
+                              : 'Eşleşen tamamlanmış sevkiyat bulunamadı'
+                            : 'Aktif sevkiyat planı seçin...'
+                        }
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {displayedShipments.map(s => {
+                        const normWo = (s.workOrderNumber || '').trim().toLocaleLowerCase('tr-TR');
+                        const uniqueLots = new Set<string>();
+                        let placedCount = 0;
+                        (s.pallets || []).forEach(pal => {
+                          groupPalletAllocations(pal.allocations).forEach(it => {
+                            const normLot = it.lotNumber.trim().toLocaleLowerCase('tr-TR');
+                            const key = pal.id + ':' + it.lotId;
+                            if (uniqueLots.has(key)) return;
+                            uniqueLots.add(key);
+                            const isPlaced = Boolean(
+                              placedShipmentLotLocation.get(`${s.id}:${pal.id}:${it.lotId}`) ||
+                              placedShipmentLotLocation.get(`${s.id}::${normLot}`) ||
+                              (normWo ? placedShipmentLotLocation.get(`wo::${normWo}::${normLot}`) : undefined)
+                            );
+                            if (isPlaced) placedCount += 1;
+                          });
                         });
-                      });
-                      const totalCount = uniqueLots.size;
-                      const statusTag = totalCount > 0 && placedCount === totalCount
-                        ? ' · ✓ Tümü eklendi'
-                        : placedCount > 0
-                          ? ` · (${placedCount}/${totalCount} eklendi)`
-                          : '';
-                      return (
-                        <SelectItem key={s.id} value={s.id}>
-                          İE {s.workOrderNumber} · {s.customerName} · {s.shipmentName || s.productName || s.product || ''}{statusTag}
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
+                        const totalCount = uniqueLots.size;
+                        const statusTag = totalCount > 0 && placedCount === totalCount
+                          ? ' · ✓ Tümü eklendi'
+                          : placedCount > 0
+                            ? ` · (${placedCount}/${totalCount} eklendi)`
+                            : '';
+                        return (
+                          <SelectItem key={s.id} value={s.id}>
+                            İE {s.workOrderNumber} · {s.customerName} · {s.shipmentName || s.productName || s.product || ''}{statusTag}
+                          </SelectItem>
+                        );
+                      })}
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
 
               {selectedShipment && (
