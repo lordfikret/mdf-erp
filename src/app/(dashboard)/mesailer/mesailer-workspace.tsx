@@ -234,9 +234,12 @@ function MesaiEditor({
   });
   const [start, setStart] = React.useState(record?.rows[0]?.start || duplicateSource?.rows[0]?.start || "08:00"),
     [end, setEnd] = React.useState(record?.rows[0]?.end || duplicateSource?.rows[0]?.end || "20:00");
+  const [noBreak, setNoBreak] = React.useState(() =>
+    Boolean(record?.rows.length && record.rows.every(r => r.breakMinutes === 0))
+  );
   const isSunday = isOvertimeSunday(date);
   const effectiveRegularMinutes = isSunday ? 0 : 480;
-  const effectiveBreakMinutes = 30;
+  const effectiveBreakMinutes = noBreak ? 0 : 30;
   const [search, setSearch] = React.useState(""),
     [personDepartment, setPersonDepartment] = React.useState("");
   const [error, setError] = React.useState("");
@@ -362,7 +365,7 @@ function MesaiEditor({
                       ...row,
                       date: nextDate,
                       regularMinutes: nextSunday ? 0 : 480,
-                      breakMinutes: 30,
+                      breakMinutes: row.breakMinutes,
                       endDate:
                         row.end <= row.start
                           ? nextOvertimeDay(nextDate)
@@ -411,6 +414,29 @@ function MesaiEditor({
             >
               <Check className="size-4 sm:hidden" aria-hidden="true" />
               <span className="hidden sm:inline">Saatleri Tümüne Uygula</span>
+            </Button>
+            <Button
+              type="button"
+              variant={noBreak ? "default" : "outline"}
+              size="sm"
+              disabled={busy}
+              aria-pressed={noBreak}
+              title="Seçilirse 30 dakika mola süresi düşülmez"
+              className={cn(
+                "col-span-3 h-8 text-xs sm:col-span-1 sm:h-9",
+                noBreak
+                  ? "bg-amber-600 text-white hover:bg-amber-700"
+                  : "border-dashed text-muted-foreground hover:text-foreground",
+              )}
+              onClick={() => {
+                const next = !noBreak;
+                setNoBreak(next);
+                const nextBreak = next ? 0 : 30;
+                setRows(old => old.map(row => ({ ...row, breakMinutes: nextBreak })));
+              }}
+            >
+              {noBreak && <Check className="mr-1.5 size-3.5" aria-hidden="true" />}
+              Mola Çıkılmamıştır {noBreak ? "(0 dk)" : "(-30 dk)"}
             </Button>
           </div>
         </div>
@@ -576,6 +602,35 @@ function MesaiEditor({
                         )}
                       >
                         16–08
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        title={`${row.name} için 08:00 - 00:00`}
+                        onClick={() => update(row.id, { start: '08:00', end: '00:00', endDate: nextOvertimeDay(row.date) })}
+                        className={cn(
+                          "h-5 rounded border px-1.5 text-[10px] font-medium tabular-nums transition-colors disabled:opacity-50",
+                          row.start === '08:00' && row.end === '00:00'
+                            ? "border-primary/50 bg-primary/10 text-primary"
+                            : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
+                        )}
+                      >
+                        08–00
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-pressed={row.breakMinutes === 0}
+                        title="Mola çıkılmamıştır (seçilirse 30 dk düşülmez)"
+                        onClick={() => update(row.id, { breakMinutes: row.breakMinutes === 0 ? 30 : 0 })}
+                        className={cn(
+                          "h-5 rounded border px-1.5 text-[10px] font-medium transition-colors disabled:opacity-50",
+                          row.breakMinutes === 0
+                            ? "border-amber-500/60 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                            : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
+                        )}
+                      >
+                        Molasız
                       </button>
                     </div>
                   </div>
